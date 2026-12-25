@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { chromium, webkit } from 'playwright';
 import { assertNoErrors, env, trapErrors } from './lib/checks.mjs';
 import { checkRematchKings } from './lib/king-art.mjs';
+import { isOn, returning, tile } from './lib/screen-names.mjs';
 import { P, R, parseSq, releaseContext, releaseDriver, squareLabel, text } from './lib/release-browser.mjs';
 
 const out = env('PLAYABLE_OUT');
@@ -160,15 +161,15 @@ for (const [name, engine, device] of [
         await hold; await route.continue();
       });
       await page.addInitScript(() => { try { if (!localStorage.getItem('kingdown.board-style')) localStorage.setItem('kingdown.board-style', 'paper'); } catch {} }); // Paper's stills: Pixel is the default look
+      await returning(page);
       await page.addInitScript(observeBoard, pieces);
       const press = locator => name === 'phone' ? locator.tap() : locator.click();
       try {
         await page.goto(home, { waitUntil: 'domcontentloaded' });
         await driver.openSoloSetup();
-        const cardsSwitch = page.getByRole('dialog', { name: text.newGame, exact: true }).getByRole('switch', { name: text.cards, exact: true });
-        if ((await cardsSwitch.getAttribute('aria-checked') === 'true') !== (cards === 'On')) await press(cardsSwitch);
+        if (await isOn(page, 'cards') !== (cards === 'On')) await press(tile(page, 'cards'));
         const began = Date.now();
-        await driver.startFromSetup();
+        await driver.startGame();
         // The limit ends at the board that takes input: the Versus intro (1.8 s with motion) follows it.
         await ready(page, { timeout: 5000 }).catch(() => {});
         assert.ok(Date.now() - began < 5000, 'the first frame does not wait for the held art (limit: five seconds)');

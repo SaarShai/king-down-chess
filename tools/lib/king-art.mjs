@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import { env, shot } from './checks.mjs';
+import { AGAIN, choice, done, plate, play, returning, showSetup } from './screen-names.mjs';
 
 /**
  * page.screenshot without Playwright's wait for document.fonts.ready. On GitHub that wait never ended after
@@ -40,7 +41,7 @@ export async function checkBodies(page, name) {
   }
 }
 
-/** Rematch swaps the armies on a live board. The two new Kings are the only uncached figures. */
+/** Play again swaps the armies on a live board. The two new Kings are the only uncached figures. */
 export async function checkRematchKings(browser, viewport) {
   const url = new URL('/next.html?board=paper', env('PLAYABLE_URL')).href;
   const phone = viewport.width < 700;
@@ -52,22 +53,18 @@ export async function checkRematchKings(browser, viewport) {
     page.on('pageerror', error => errors.push(error.message));
     const press = locator => phone ? locator.tap() : locator.click();
     const button = (scope, name) => scope.getByRole('button', { name, exact: true });
-    await page.addInitScript(() => {
-      localStorage.setItem('kingdown.setup', 'powers');
-      localStorage.setItem('kingdown.solo-launch-seen', '1');
-    });
+    await returning(page);
+    await page.addInitScript(() => localStorage.setItem('kingdown.setup', 'powers'));
     await page.goto(url, { waitUntil: 'domcontentloaded' });
-    await press(page.locator('.home-hero-new:visible, .home-side-new:visible').first());
-    const setup = page.locator('dialog.new-game-panel[open]');
-    // The random opponent in setup may have already put a black Spirit in the image cache.
-    const opponent = await setup.locator('.setup-figures').getAttribute('data-opponent');
-    const mine = opponent === 'spirit' ? 'Frost' : 'Spirit';
-    for (const [seat, king] of [['king', mine], ['opponent', 'Shadow']]) {
-      await press(setup.locator(`.setup-seat[data-focus="${seat}"]`));
-      await press(setup.locator(`.king-choice[data-king="${king}"]`));
-      await press(button(setup.locator('.setup-sheet'), 'Close'));
+    await showSetup(page);
+    // The random opponent on Home may have already put a black Spirit in the image cache.
+    const mine = /Spirit/.test(await plate(page, 'other').innerText()) ? 'Frost' : 'Spirit';
+    for (const [seat, king] of [['own', mine], ['other', 'Shadow']]) {
+      await press(plate(page, seat));
+      await press(choice(page).locator(`[data-king="${king}"]`).first());
+      await press(done(page)); await choice(page).waitFor({ state: 'hidden' });
     }
-    await press(button(setup, 'Start game'));
+    await press(play(page));
     const ready = page.locator('.play-game[data-state="ready"] .play-board-host[data-figures="paper"]');
     await ready.waitFor();
     await press(button(page, 'Menu'));
@@ -79,7 +76,7 @@ export async function checkRematchKings(browser, viewport) {
     const [light, dark] = await Promise.all([
       page.waitForRequest('**/ui/pieces/king-shadow-w.webp'),
       page.waitForRequest(`**/ui/pieces/king-${mine.toLowerCase()}-b.webp`),
-      press(button(result, 'Rematch')),
+      press(button(result, AGAIN)),
     ]);
     await result.waitFor({ state: 'hidden' });
     await ready.waitFor();

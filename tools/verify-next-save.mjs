@@ -4,15 +4,17 @@
 // that this page cannot open. Unit tests cannot reach main.ts.
 import assert from 'node:assert/strict';
 import { assertNoErrors, env, launch, shot, trapErrors } from './lib/checks.mjs';
-import { kingDisplayName, releaseDriver, text } from './lib/release-browser.mjs';
+import { releaseDriver, text } from './lib/release-browser.mjs';
+import { isOn, pickKing, RETURNING, turn } from './lib/screen-names.mjs';
 const browser = await launch();
 const NEXT = new URL('next.html', env('PLAYABLE_URL')).href;
 const button = (page, name) => page.getByRole('button', { name, exact: true });
-async function open(save, kept) {
+async function open(save, kept, marks = {}) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
   // Each write of the save, in order. The seed goes in before the record starts, so it is not a write of the page.
-  await context.addInitScript(([save, kept]) => {
+  await context.addInitScript(([save, kept, marks]) => {
     localStorage.setItem('kingdown.solo-launch-seen', '1');
+    for (const [key, value] of Object.entries(marks)) if (localStorage.getItem(key) === null) localStorage.setItem(key, value);
     if (save) localStorage.setItem('kingdown.save', JSON.stringify(save));
     if (kept) localStorage.setItem('kingdown.save.kept', JSON.stringify(kept));
     window.writes = [];
@@ -28,7 +30,7 @@ async function open(save, kept) {
       if (key === 'kingdown.save') { const s = JSON.parse(value); window.writes.push({ moves: s.moves.length, staged: s.staged ?? 0, skill: s.skill, pace: s.pace, coords: s.coords, sound: s.sound }); }
       return set.call(this, key, value);
     };
-  }, [save ?? null, kept ?? null]);
+  }, [save ?? null, kept ?? null, marks]);
   const page = await context.newPage(); trapErrors(page);
   const driver = releaseDriver(page, NEXT);
   await driver.openHome();
@@ -44,22 +46,19 @@ const writes = page => page.evaluate(() => window.writes);
 const ready = page => page.waitForFunction(lines => document.body.dataset.page === 'game' && document.querySelector('.play-game')?.checkVisibility({ visibilityProperty: true }) && lines.includes(document.querySelector('.play-state')?.textContent), [text.ready, text.first, text.check]);
 try {
   {
-    // A fresh device: With powers (in the New game panel, launch decision 26), a step, Undo, a step, End turn and the reply.
-    const { page, context, driver } = await open();
+    // The second visit of a player who chooses Powers on Home (launch decision 26): a step, Undo, a step, End turn and the reply.
+    const { page, context, driver } = await open(null, null, RETURNING);
     await driver.openSoloSetup();
-    await button(page, 'You (White). Change king').click();
-    await button(page, kingDisplayName('Spirit')).click();
-    await driver.goBack(0);
-    // A king with a power turns Powers on and leaves Cards alone. Cards goes on and off without a change of Powers.
-    const panel = page.locator('dialog.new-game-panel[open]');
-    const powers = panel.getByRole('switch', { name: 'Powers', exact: true }), cards = panel.getByRole('switch', { name: text.cards, exact: true });
-    const states = async () => [await powers.getAttribute('aria-checked'), await cards.getAttribute('aria-checked')];
-    assert.deepEqual(await states(), ['true', 'false'], 'the chosen king turns on Powers only');
-    await cards.click();
-    assert.deepEqual(await states(), ['true', 'true'], 'Cards goes on with Powers');
-    await cards.click();
-    assert.deepEqual(await states(), ['true', 'false'], 'Cards goes off alone');
-    await driver.startFromSetup(); await ready(page);
+    const states = async () => [await isOn(page, 'powers'), await isOn(page, 'cards')];
+    await turn(page, 'powers', true);
+    assert.deepEqual(await states(), [true, false], 'Powers changes only itself');
+    await pickKing(page, 'own', 'Spirit');
+    assert.deepEqual(await states(), [true, false], 'a chosen king turns no switch');
+    await turn(page, 'cards', true);
+    assert.deepEqual(await states(), [true, true], 'Cards goes on with Powers');
+    await turn(page, 'cards', false);
+    assert.deepEqual(await states(), [true, false], 'Cards goes off alone');
+    await driver.startGame(); await ready(page);
     assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.game-type')), 'powers', 'the last game type is stored');
     assert.deepEqual((await writes(page)).map(w => [w.moves, w.staged]), [[0, 0]], 'the new game writes a save with no move');
     assert.match(await guidance(page), news, 'the first turn names the new power and where to read it');
