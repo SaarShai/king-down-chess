@@ -50,7 +50,7 @@ import { pictureButton } from '../crown/share';
 import { copyText } from '../../clipboard';
 import { mountShell, type Route } from './shell';
 import { freshPage, loadPage, pageFailed, pageWait } from './page-wait';
-import { quietCount } from './quiet-count';
+import { quietCount, repeatLine } from './quiet-count';
 import { guidePage, closeGuidePanel, warmGuide } from './guide-host';
 import { button, closeX, confirmDialog, errorState, liveRegion, setButtonState, targetChoice } from '../ui/kit.js';
 import { turnControls } from '../ui/turn-controls';
@@ -1127,7 +1127,7 @@ const youPlay = () => `You play ${player ? 'Black' : 'White'}`;
 /** The count of a match or a puzzle shows in the narrator. */
 function quietLine() {
   if (ended || thinking || arrangement || choice.length || shown || draft.armed || selected != null || inspected != null) return;
-  const count = quietCount(draft.position, game.context.rules);
+  const count = !draft.length && repeatLine(game) || quietCount(draft.position, game.context.rules);
   return count ? el('p', 'play-quiet-count', count) : undefined;
 }
 let resumableGauntletRaw: string | null = null;
@@ -3891,7 +3891,7 @@ function readerModel(looking?: number): ReaderModel {
     secondary: [], tools: [], summary: null };
 
   if (scroll?.looking) return { state: '', title: 'This is the past', named: false, headTools: [], primary: [], tools: [], summary: null,
-    secondary: [line('play-instruction', screen.hasAttribute('data-stands') ? 'Press the newest move to go on.' : 'Close the scroll to go on.')] };
+    secondary: [line('play-instruction', screen.hasAttribute('data-stands') ? 'Tap the board to go on.' : 'Close the scroll to go on.')] };
   const active = armedResource(), res = shown ?? active, square = looking ?? inspected ?? selected, code = draft.position.board[square ?? -1];
   const check = choice.length || playingAction && !checkShown ? { mine: false, lines: [] as string[] }
     : checkLines(game.context, draft.position, player, onlineActive || gauntletActive || trySpotlight ? undefined : rivalName());

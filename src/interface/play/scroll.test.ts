@@ -158,10 +158,10 @@ it('shows no other moment while the board is busy, and goes back to the match wh
   expect(host.home).not.toHaveBeenCalled();
 });
 
-it('writes your move and the answer in one row, and starts a new row when a side plays twice', () => {
+it('reads each row as it was played, and starts a new row when a side plays twice', () => {
   const places = (sides: boolean[]) => match(sides).moves().map(move => move.style.gridArea);
   expect(places([true, false, true, false])).toEqual(['1 / 1', '1 / 2', '2 / 1', '2 / 2']);
-  expect(places([false, true, false])).toEqual(['1 / 2', '1 / 1', '2 / 2']); // the rival began
+  expect(places([false, true, false])).toEqual(['1 / 1', '1 / 2', '2 / 1']); // the rival began
   expect(places([true, false, false, true])).toEqual(['1 / 1', '1 / 2', '2 / 2', '3 / 1']);
 });
 

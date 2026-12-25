@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest';
 import { GameRules } from '../../game-rules';
-import { status } from '../../rules/engine';
+import { sqName, status } from '../../rules/engine';
 import { setPuzzles } from '../../puzzles/daily';
 import { puzzleGame } from '../../puzzles/play';
-import { quietCount, QUIET_LIMIT, QUIET_SHOWN_FROM } from './quiet-count';
+import { Game } from '../../game';
+import { quietCount, repeatLine, QUIET_LIMIT, QUIET_SHOWN_FROM } from './quiet-count';
 
 const { rules } = new GameRules({});
 
@@ -27,4 +28,14 @@ it('reads the count of the live puzzle: a quiet action adds one, a capture hides
   expect(quietCount(after(false), game.context.rules)).toBe('100 moves without a capture or pawn move. Draw at 100.');
   const captures = game.context.legalMoves(game.pos).some(m => m.captures.length);
   if (captures) expect(quietCount(after(true), game.context.rules)).toBe('');
+});
+
+it('warns when the board stands as it did before, and the engine draws at the third time', () => {
+  const game = new Game(); game.load(game.context.fromFen('6k1/5ppp/8/8/8/8/5PPP/3Q2K1 w - - 0 1'));
+  const seen = ['g1h1', 'g8h8', 'h1g1', 'h8g8', 'g1h1', 'g8h8', 'h1g1', 'h8g8'].map(way => {
+    game.play(game.legal.find(m => sqName(m.from) + sqName(m.to) === way && !m.power)!); return [repeatLine(game) !== '', game.status];
+  });
+  expect(seen.slice(0, 3)).toEqual(Array(3).fill([false, 'playing']));
+  expect(seen.slice(3, 7)).toEqual(Array(4).fill([true, 'playing']));
+  expect(seen[7][1]).toBe('drawRepetition');
 });

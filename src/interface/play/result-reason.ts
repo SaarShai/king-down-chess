@@ -311,7 +311,7 @@ export function resultReason(game: Match, player: Color, { resigned = null, time
       return line(`The ${type === K ? kingLabel(game.rules.kings[rival]?.king, rival) : name(code)} captured your last ${name(victim)} on move ${moveOf(history, end - 1)}.`, end - 1, 'draw', restart(turns.length, BEFORE_BLOW));
     }
     if (final < CLEARLY) return null;
-    if (status === 'drawRepetition') return line('You were ahead when the moves repeated.', end - 1, 'draw', lastTurn());
+    if (status === 'drawRepetition') return line('Same position three times. You were ahead.', end - 1, 'draw', lastTurn());
     if (status === 'draw50') return line('You were ahead, but 100 moves passed without a capture or pawn move.', end - 1, 'draw');
     return null;
   }

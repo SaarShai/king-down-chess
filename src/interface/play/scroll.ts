@@ -59,6 +59,10 @@ export function matchScroll(screen: HTMLElement, host: ScrollHost) {
     const top = row.offsetTop, bottom = top + row.offsetHeight;
     if (top < log.scrollTop) log.scrollTop = top; else if (bottom > log.scrollTop + log.clientHeight) log.scrollTop = bottom - log.clientHeight;
   }
+  // The log gets lower when the buttons under it come back: then the newest row must not slide out of sight.
+  let atEnd = true;
+  log.addEventListener('scroll', () => { atEnd = log.scrollHeight - log.clientHeight - log.scrollTop < 8; });
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (atEnd && at === null) log.scrollTop = log.scrollHeight; }).observe(log);
   function line(turn: ScrollTurn) {
     const words = node('span', 'scroll-words');
     // What you lost stands in red, as a check does.
@@ -106,21 +110,19 @@ export function matchScroll(screen: HTMLElement, host: ScrollHost) {
     if (next) look(next.step);
   }
   function draw(next: ScrollTurn[]) {
-    const kept = log.scrollTop, end = log.scrollHeight - log.clientHeight - kept < 8;
     turns = next; pairs = new Map();
-    // Your move and the answer stand in one row: you at the left, the rival at the right. Who plays twice takes a new row.
+    // One row reads as it was played: who moved first stands at the left, the answer at the right. Who plays twice takes a new row.
     let pair = 0, before: boolean | undefined; const first = turns.at(-1)?.own;
     log.replaceChildren(...turns.slice().reverse().map(turn => {
       if (turn.own === before || turn.own === first) pair++;
       before = turn.own; pairs.set(turn.step, pair);
       const button = press('scroll-move', said(turn), () => { if (button.hasAttribute('aria-current')) back(); else look(turn.step); });
-      button.dataset.step = String(turn.step); button.style.gridArea = `${pair} / ${turn.own ? 1 : 2}`;
+      button.dataset.step = String(turn.step); button.style.gridArea = `${pair} / ${turn.own === first ? 1 : 2}`;
       button.append(...line(turn));
       return button;
     }));
     root.style.setProperty('--rows', String(Math.max(1, pair)));
-    // The reader keeps the place where they read; at the newest end the log follows the match.
-    log.scrollTop = !end && (open || stands) ? kept : log.scrollHeight;
+    log.scrollTop = log.scrollHeight; // a new move always shows
   }
   /** The marked move again, or the paper itself: the match comes back. */
   function back(focus = true) { if (open) set(false, focus); else if (at !== null) { leave(); label(); follow(); host.changed(); } }
