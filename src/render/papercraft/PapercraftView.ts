@@ -1734,7 +1734,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           if (own === generation) {
             position = structuredClone(after ?? rules.makeMove(before, action));
             lit = {};
-            syncPieces(skipped || placed || !motionOn(), motionOn() && !reduced);
+            syncPieces(skipped || placed || !motionOn(), motionOn() && !reduced && !placed);
             if (placed && !('kind' in action) && motionOn() && !reduced) { cards.get(action.to)?.piece.triggerLandingSettle?.(1); scene.pulseTileDip(action.to); juice('landing-dust', { toSquare: action.to }); }
             syncEffects();
           }
