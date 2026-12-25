@@ -374,7 +374,7 @@ it('opens one section and restores the preferred king power when cards go off', 
     expect(await frame.locator('#kingPowers-body').isHidden()).toBe(true);
     await frame.locator('#kingPowers-heading').click();
     expect(await frame.locator('#cards-body').isHidden()).toBe(true);
-    expect(await frame.locator('#setup-king-reason').innerText()).toContain('Turn cards off to restore it.');
+    expect(await frame.locator('#setup-king-reason').innerText()).toContain('Turn cards off to get it back.');
     await frame.locator('#setup-king').click();
     expect(await frame.locator('[data-king="Frost"]').getAttribute('title')).toBe("With cards, this king's powers come as cards.");
     await frame.locator('#setup-done').click();

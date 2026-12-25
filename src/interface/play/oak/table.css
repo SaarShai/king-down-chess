@@ -96,7 +96,7 @@
     /* The longest rule keeps to three lines. */
     @media (max-width: 340px) { &[data-form=compact] > .play-reader:not([data-floating=true]) { --say: min(.875rem, 14px); } }
     /* A title with a text below it leaves room for two lines of text. */
-    @media (max-width: 575px) { &[data-form=tall] > .play-reader:not([data-floating=true]) { --say: min(.95rem, 16px); & .play-narr-copy:has(> .play-headline):has(> :is(p, div):not(.play-headline)) { gap: 0; & > * { margin-block: 0; } & > .play-headline { font-size: min(1.2rem, 21px); line-height: 1.1; } } } }
+    @media (max-width: 575px) { &[data-form=tall] > .play-reader:not([data-floating=true]) { --say: min(.95rem, 16px); & .play-narr-copy:has(> .play-headline):has(> :is(p, div):not(.play-headline)) { gap: 0; & > * { margin-block: 0; } & :is(.play-title, .play-headline) { font-size: min(1.2rem, 21px); line-height: 1.1; } } } }
     @media (max-width: 370px) { &[data-form=tall] > .play-reader:not([data-floating=true]) { --say: min(.875rem, 14px); } }
     &[data-words=turn] > .play-reader:not([data-floating=true]) { top: var(--t-end-y); height: var(--t-end-h); }
     &[data-words=end] > .play-reader:not([data-floating=true]) { left: var(--t-end-x); top: var(--t-end-y); width: var(--t-end-w); height: var(--t-end-h); & :is(.play-title, .play-headline) { font-size: min(1.15rem, 20px); } }
