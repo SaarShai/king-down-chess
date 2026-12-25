@@ -17,6 +17,7 @@ import { countdownPrompt, judgeTurn, puzzleGame } from '../../puzzles/play';
 import { sealsEarned } from '../play/seals';
 import { vignetteSource } from '../play/journey';
 import { wrongReason } from '../daily-puzzles/missed-mate';
+import { hold, type TrapBoard } from '../daily-puzzles/spring';
 import { ownerWords } from '../gauntlet/view-types';
 import { pulse, sound } from '../play/fx';
 import type { TacticPuzzle } from '../../puzzles';
@@ -40,6 +41,8 @@ export interface LearnHost {
   play(round: { game: Game; prompt: string; boss: { title: string; tier: string; portrait: string } }, replaceRoute?: boolean): Promise<void>;
   /** A short message over the board. */
   notice(line: string): void;
+  /** The board in play: why a move was wrong stands on the paper of its puzzle. */
+  trap?(): TrapBoard | undefined;
   /** The puzzle is solved: the board takes no more input, plays its win moment, and the narrator shows `line`. */
   solved(line: string): void;
   /** Go to Home. The game page then calls `leave`. */
@@ -221,7 +224,7 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
    * `direct`: open the puzzle also when it is locked: a `?learn=<n>` link (for proof pictures), and a retry or the
    * reply of the puzzle in play. The progress stays.
    */
-  async function open(index: number, { game, line, notice, remainingTurns = 0, direct = false, replaceRoute = false }: { game?: Game; line?: string; notice?: boolean; remainingTurns?: number; direct?: boolean; replaceRoute?: boolean } = {}) {
+  async function open(index: number, { game, line, wrong, remainingTurns = 0, direct = false, replaceRoute = false }: { game?: Game; line?: string; wrong?: boolean; remainingTurns?: number; direct?: boolean; replaceRoute?: boolean } = {}) {
     if (closed || !direct && !isOpen(state, index, earned)) return;
     clearTimeout(pause); closeSheet(); clearHint();
     if (!game && state.current !== index && isOpen(state, index)) keep(openState(state, index));
@@ -232,7 +235,10 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
     const prompt = game ? countdownPrompt(goalLine(puzzle), puzzle.goal, remainingTurns) : goalLine(puzzle);
     await host.play({ game: board, prompt, boss: { title: puzzle.title, tier: `Puzzle ${index + 1}`, portrait: vignetteSource(puzzle, false) } }, replaceRoute);
     if (closed) return;
-    if (notice && line) host.notice(line);
+    if (wrong && line) {
+      const field = host.trap?.();
+      if (field) { host.announce(line); hold(field, line); } else host.notice(line);
+    }
     // The game page itself says your side, the goal and the Bot's reply: a second message would cut them off.
     else if (!game && line) host.announce(line);
   }
@@ -294,7 +300,7 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
         // The game's refusal cue: the same sound and buzz as a tap that the board refuses.
         sound('no'); pulse('refuse');
         keep(recordMiss(state, CAMPAIGN[index].puzzle.id));
-        void open(index, { line: verdict.trapWhy ? ownerWords(verdict.trapWhy) : wrongReason(game, CAMPAIGN[index].puzzle.goal, left), notice: true, direct: true });
+        void open(index, { line: verdict.trapWhy ? ownerWords(verdict.trapWhy) : wrongReason(game, CAMPAIGN[index].puzzle.goal, left), wrong: true, direct: true });
         return true;
       }
       if (verdict.kind === 'reply') {

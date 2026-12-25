@@ -5286,6 +5286,7 @@ function mountLinkedPuzzle(route: Route): boolean {
     // The opening puzzle after a loss opens once. Without this, the map's own entry would open it again on Back.
     if (route.afterWarmup) shell.go({ place: 'play', practice: 'learn' }, false, true);
     gauntletRun = withPractice(mountLearn, replayPuzzleReply, puzzleBoard)({
+      trap: puzzleBoard,
       afterWarmup: route.afterWarmup,
       bot: replacement() || sessionPanel() ? undefined : () => {
         endGauntletAtHome();

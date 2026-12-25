@@ -32,6 +32,7 @@
 
     /* A note about another piece lies on the lower part of the paper: the goal stays in view. */
     &[data-words=note] > .play-reader:not([data-floating=true]) { top: calc(var(--t-log-y) + var(--t-log-h) + 2px); translate: 0 -100%; }
+    &[data-words=note] .task-line { visibility: hidden; } /* never cut through a line */
     &[data-words=note]:has(> .first-chain) > .play-reader:not([data-floating=true]) { top: var(--t-log-y); translate: none; } /* the drawing counts: it stays in view */
 
     /* Why a move was wrong stands on the paper, under the goal. */
@@ -53,6 +54,7 @@
 
     /* THE DRAWING of an exercise lies on the lower part of the paper. */
     &:has(> .first-chain) .task-words { margin: 0; text-align: center; & .task-line { font-size: 1rem; } }
+    &[data-seal=finish]:not([data-state=result]) .task-words .task-line { font-size: min(1.1rem, 20px); font-weight: 700; color: var(--ink-red); margin-top: 6px; }
     & > .first-chain {
       --diameter: clamp(28px, calc(var(--t-log-h) - 104px), 48px);
       z-index: 5; left: calc(var(--t-log-x) + 14px); right: auto; width: calc(var(--t-log-w) - 28px); top: calc(var(--t-log-y) + var(--t-log-h) - var(--diameter) - 14px); height: var(--diameter); bottom: auto;
@@ -60,6 +62,8 @@
     }
     & > .first-flight path:first-child { stroke: #a8641c; } & > .first-flight path:is(:nth-child(2), .px-ink) { fill: #a8641c; } & > .first-flight path.px-ink.px-edge { fill: #0000; }
     & > .finish-cast > div { color: #33170e; text-shadow: none; }
+    /* Why a move was wrong takes the place of the figures. The hint stays in the place of the words. */
+    &:has(.task-line:not(:empty)) > .finish-cast { display: none; }
     /* The end of a linked puzzle: its words and the seven pieces stand on the paper. */
     & > .finish-panel {
       left: calc(var(--t-log-x) + 12px); top: calc(var(--t-log-y) + 6px); right: auto; bottom: auto; width: calc(var(--t-log-w) - 24px); height: calc(var(--t-log-h) - 12px); gap: 4px; justify-content: space-evenly; z-index: 8; color: #33170e;
