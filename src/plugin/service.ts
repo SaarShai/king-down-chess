@@ -70,7 +70,7 @@ export class PluginService {
     return (await this.store.pool.query("select r.other_id as user_id,p.handle from public.relations r left join public.profiles p on p.id=r.other_id where r.user_id=$1 and r.kind='block' and ($2::uuid is null or r.other_id>$2) order by r.other_id limit 51", [id(actor), after === undefined ? null : id(after)])).rows;
   }
   /** Read-only. The ID and the handle; never the email. */
-  async profile(actor: string) { const { user_id, handle, icon } = await this.accounts.profile(actor); return { user_id, handle, icon }; }
+  async profile(actor: string) { const { user_id, handle, icon, deletion } = await this.accounts.profile(actor); return { user_id, handle, icon, ...(deletion && { deletion }) }; }
   /** Board settings and last setup, with the account's online visibility. */
   async settings(actor: string, input: unknown = {}): Promise<PlayerSettings> {
     const { online_visible_to, ...board } = parse(settingsSchema, input);

@@ -542,8 +542,12 @@ suite('website API and jobs on PostgreSQL (runtime role, website sessions)', () 
   expect((await gus.api.updateProfile({ quiet_mode: true, icon: 'rook' }))).toMatchObject({ quiet_mode: true, icon: 'rook' });
   expect((await gus.api.setHandle(`gus2-${tag}`)).handle).toBe(`gus2-${tag}`);
   await expect(hal.api.setHandle(`gus-${tag}`)).rejects.toMatchObject({ code: 'HANDLE_TAKEN', status: 409 });
-  expect((await gus.api.requestDeletion()).deletion).not.toBeNull();
+  // Each signed-in device reads its settings at the start: a waiting deletion must stand there, or it cannot offer "Keep my account".
+  expect((await gus.api.settings()).me).not.toHaveProperty('deletion');
+  const waits = (await gus.api.requestDeletion()).deletion; expect(waits).not.toBeNull();
+  expect((await gus.api.settings()).me).toEqual({ handle: `gus2-${tag}`, icon: 'rook', deletion: { run_after: waits!.run_after } });
   expect((await gus.api.cancelDeletion()).deletion).toBeNull();
+  expect((await gus.api.settings()).me).not.toHaveProperty('deletion');
   expect((await gus.api.setNotifications({ turn: { email: false } })).turn).toEqual({ email: false, push: false });
   expect((await gus.api.notifications()).reminder).toEqual({ email: true, push: false });
   const { view, invite } = await gus.api.create({ kind: 'friend', options: CLASSIC_OPTIONS });
