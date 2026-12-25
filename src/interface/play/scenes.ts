@@ -177,12 +177,15 @@ const answer = (path: string, method: string) => {
   if (method === 'POST' && path.endsWith('/seen')) return json(null, 204);
   return json({ code: 'NOT_FOUND', message: 'Not in the scene' }, 404);
 };
+const load = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input), location.href);
   const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
   if (method === 'GET' && url.origin === import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/, '') && url.pathname === '/auth/v1/settings') {
     return json({ external: { google: true, github: true, email: true } });
   }
+  // The sheet of the Pixel figures is a file of the site. Without it a scene shows stand-ins: no kneeling king and no blows.
+  if (method === 'GET' && url.origin === location.origin && /\/atlas[^/]*\.(?:bin|wasm)$/.test(url.pathname)) return load(input, init);
   if (url.origin !== location.origin || !url.pathname.startsWith('/api/')) throw new TypeError('Failed to fetch');
   return answer(url.pathname, method);
 };
