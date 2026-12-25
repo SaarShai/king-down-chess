@@ -78,8 +78,14 @@ export async function checkDaylightSetup(browser, origin) {
     await plate(page, 'own').click();
     for (const king of ['Frost', 'Flame', 'Stratus']) assert.match(await choice(page).locator(`[data-king="${king}"]`).first().innerText(), /not with cards/i, `${king} cannot play with cards`);
     for (const king of ['Mud', 'Spirit', 'Shadow']) assert.doesNotMatch(await choice(page).locator(`[data-king="${king}"]`).first().innerText(), /not with cards/i, `${king} can play with cards`);
+    // None is refused: a press chooses him, a line says that he plays without cards, and Cards goes off.
+    await choice(page).locator('[data-king="Frost"]').first().click();
+    assert.match(await choice(page).innerText(), /Frost King plays without cards/i, 'the page says what the choice of this king means');
     await page.goBack(); await choice(page).waitFor({ state: 'hidden' });
     assert.equal(await page.evaluate(() => document.activeElement?.closest('.home-plate')?.dataset.seat), 'own', 'Back of the browser closes the page of a plate, and the focus returns to the plate');
+    assert.equal(await states(home(page)), 'true,false', 'a king who cannot play with cards turns Cards off, and Powers stays on');
+    assert.match(await plate(page, 'own').getAttribute('aria-label') ?? '', /Frost/, 'the chosen king stands on the plate');
+    await turn(page, 'cards', true);
     await minTarget(page, '.home-tile, .home-plate');
     await noSidewaysScroll(page);
     // The last choice stays for the next visit, and Play starts what Home shows.
