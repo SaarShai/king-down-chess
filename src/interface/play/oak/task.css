@@ -100,7 +100,7 @@
   .play-game[data-log][data-puzzle]:not(#_#_):has(.task-paper[data-fit=drawing]) > .first-chain { --diameter: 34px; }
   /* One line of paper: a hand or a low window has the rest of the room. */
   .play-game[data-log][data-puzzle][data-thin]:not(#_) {
-    & .task-paper { padding: 3px 12px; &[data-fit] { --grow: max(8px, calc(2.3rem + 9px - var(--t-log-h))); height: calc(var(--t-log-h) + var(--grow)); margin-top: calc(4px - var(--grow)); } } & .task-picture { display: none; }
+    & .task-paper { padding: 3px 12px; &[data-fit] { height: calc(var(--t-log-h) + 8px); margin-top: -4px; } } & .task-picture { display: none; }
     & .task-words { margin: 0; align-self: center; flex-direction: row; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 12px; }
     & .task-goal { font-size: min(1.35rem, 24px); }
     &[data-trap] .task-paper { height: var(--t-more); z-index: 7; }

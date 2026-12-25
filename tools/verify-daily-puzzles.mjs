@@ -268,7 +268,7 @@ async function layoutFaults(page, { fit = false } = {}) {
           edge.top = Math.max(edge.top, top); edge.left = Math.max(edge.left, left);
           edge.bottom = Math.min(edge.bottom, top + p.clientHeight); edge.right = Math.min(edge.right, left + p.clientWidth);
         }
-        const over = Math.max(edge.top - r.top, r.bottom - edge.bottom, edge.left - r.left, r.right - edge.right, words.scrollWidth - words.clientWidth - .5);
+        const over = Math.max(edge.top - r.top, r.bottom - edge.bottom, edge.left - r.left, r.right - edge.right, words.matches('.task-replay') ? 0 : words.scrollWidth - words.clientWidth - .5); // Replay has a hit area wider than its word
         if (over > .5) faults.push(`words cut by ${Math.round(over)} px ${words.closest('.task-paper') ? 'on the paper' : 'under the board'}: ${name(words)}`);
       }
       const toast = document.querySelector('.play-toast');
