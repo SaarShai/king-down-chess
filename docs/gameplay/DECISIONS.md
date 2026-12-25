@@ -18,11 +18,17 @@ The save on the device keeps its number of hearts, because the version before re
 **Replaces:** the two hearts, the teal seal and the result tiles “Puzzles”, “First try” and “Hearts” of the [Daily](../specs/daily-puzzles/issues/01-three-puzzle-daily.md).
 [Branch and tests](https://github.com/SaarShai/king-down-chess/blob/thousand/no-lives/src/puzzles/daily.test.ts).
 
+## KD-2026-12-25-COSTLY-TURN
+
+**25 December 2026 · Saar, reported · Ship.** After a loss against the Bot, the game can show the turn that cost the match, and the player can go on from there.
+
+The result has the button “Show my mistake” when the search finds one clear turn. The board shows that turn and one sentence says what it cost. “Play from here” starts a new match at that turn. This second try changes no score, no level and no record. Matches against a person and puzzles do not have it. [Implementation](https://github.com/SaarShai/king-down-chess/blob/feat/thousand/src/interface/play/turning-point/moment.ts). **Replaces:** nothing.
+
 ## KD-2026-12-25-GUEST-LINKS
 
 **25 December 2026 · Saar, reported · Ship.** Asked whether invite links should let guests in without the switch in Settings, he said “Yes, let guests in”.
 
-An open link takes one guest, whoever opens it first. The switch is gone. A named invitation stays with its account, and a host whose challenge setting is `nobody` or `follows` still refuses guests. The server switch `guest_access.join_enabled` still decides whether a site takes guests at all; it stays off on the live site until its own decision. [Rules](../specs/guest-friend-links/spec.md)
+An open link takes one guest, whoever opens it first. The switch is gone. A named invitation stays with its account, and a host whose challenge setting is `nobody` or `follows` still refuses guests. The server switch `guest_access.join_enabled` still decides whether a site takes guests at all; it stays off on the live site until its own decision. [Rules](../specs/guest-friend-links/spec.md). [Implementation](https://github.com/SaarShai/king-down-chess/blob/thousand/guests-in/src/interface/people/guest.ts). **Replaces:** the switch in Settings that a host had to turn on for each open link.
 
 ## KD-2026-12-24-QUICK-TURNS
 

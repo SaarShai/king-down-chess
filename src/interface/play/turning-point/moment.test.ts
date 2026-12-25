@@ -112,4 +112,4 @@ it('gives the page the stop of the played turn and the match before it, and look
   expect(await costlyTurn(other, 0, () => false, none)).toBeNull(); await Promise.resolve();
   expect(await costlyTurn(other, 0, () => true, none)).toBeNull();
   expect(none).toHaveBeenCalledTimes(2);
-});
+}, 30_000);

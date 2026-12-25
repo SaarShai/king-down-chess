@@ -3732,7 +3732,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
       const status = el('section', 'online-status');
       status.setAttribute('role', 'status');
       const message = actions.hasAttribute('data-draw')
-        ? state.connection === 'offline' ? 'Offline. Your draw decision has not been sent.' : 'Your opponent offers a draw.'
+        ? state.connection === 'offline' ? 'Offline. Your draw decision has not been sent.' : `${!state.opponent?.deleted && state.opponent?.handle || 'Your opponent'} offers a draw.`
         : personTurn(state) ?? text.ready;
       status.append(el('p', 'play-turn-state', message), actions); placeTurnClock(status); detail.append(status); return;
     }
