@@ -26,9 +26,9 @@ describe('the final seat of the Bot king', () => {
 
   it('names the seated king in the crest and the spoken score after a loss', () => {
     const white = kingLabel(undefined, 0), black = kingLabel('Mud', 1);
-    expect(resultText('checkmate', false, 1, 1, false, white).title).toBe('Spirit King wins');
-    expect(resultText('playing', true, 0, 0, false, black)).toEqual({ title: 'Earth King wins', cause: 'You resigned.' });
-    expect(resultText('playing', true, 1, 1, true, white)).toEqual({ title: 'Spirit King wins', cause: 'Out of time.' });
+    expect(resultText('checkmate', false, 1, 1, false, white).title).toBe('You lose');
+    expect(resultText('playing', true, 0, 0, false, black)).toEqual({ title: 'You lose', cause: 'You resigned.' });
+    expect(resultText('playing', true, 1, 1, true, white)).toEqual({ title: 'You lose', cause: 'Out of time.' });
     expect(resultSheet({ moves: 5, captures: 1, playedMs: 12 }, 1, 'Friendly', white).players).toBe('You · Black / Spirit King · Friendly');
     expect(resultText('stalemate', false, 0, 0, false, black).title).toBe('Draw');
     expect(resultText('checkmate', false, 1, 0, false, black).title).toBe('You win');

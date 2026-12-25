@@ -1,0 +1,73 @@
+/* The words of a match. data-says on .play-game: "words" lays the reader (.play-reader) on your scroll, "scroll" leaves your last move there.
+   The foot (.play-foot) says whose turn it is. The buttons of a notice stand in the foot, at the places of End turn and Undo. */
+.play-foot { position: absolute; z-index: 5; box-sizing: border-box; left: var(--t-wait-x); top: var(--t-end-y); width: var(--t-wait-w); height: var(--t-end-h); margin: 0; display: grid; place-content: center; text-align: center;
+  color: #ffe7a8; font: 700 min(1.3rem, 24px)/1.12 var(--font-reading); pointer-events: none; -webkit-user-select: none; user-select: none; text-wrap: balance; overflow-wrap: anywhere;
+  &[hidden] { display: none; }
+}
+.play-game[data-form=compact] > .play-foot { font-size: min(1.1rem, 18px); }
+.play-clip { all: unset; position: relative; flex: none; width: 24px; height: 24px; display: grid; place-items: center; color: #7a4a2c; cursor: pointer; pointer-events: auto;
+  &::after { content: ''; position: absolute; inset: -12px -10px; } /* a finger needs 44 px */
+  & .table-icon { width: 20px; height: 20px; }
+  &:focus-visible { outline: 2px solid #7c1a0d; outline-offset: 2px; }
+}
+@media (forced-colors: none) { :root:not(#_#_#_#_#_) {
+  .play-game[data-says] {
+    /* Beside a button at the left the words take the rest of the foot. */
+    &:is([data-armed]:not([data-armed='']), [data-watching], [data-tray=seal], [data-back=rest], [data-back=list]) > .play-foot { left: var(--t-end-x); width: var(--t-end-w); }
+
+    /* THE WORDS ON THE PAPER */
+    & > .play-reader:not([data-floating=true]) { visibility: hidden; }
+    &:not([data-words=whole], [data-reading=result], [data-state=choice], [data-state^=arrange]) > .play-reader:not([data-floating=true]) {
+      --ink: #33170e; --say: min(1.06rem, 18px); --name: min(1.25rem, 21px); --rod: 10px;
+      position: absolute; inset: auto; left: var(--t-log-x); top: var(--t-log-y); width: var(--t-log-w); height: var(--t-log-h); min-height: 0; max-height: none; box-sizing: border-box; margin: 0; padding: var(--rod) 14px; translate: none; z-index: 9;
+      display: flex; flex-direction: column; justify-content: center; overflow: visible; text-align: left; background: none; outline: 0; color: var(--ink); pointer-events: none;
+      & .play-detail { overflow: visible; flex: none; width: 100%; height: auto; max-height: none; margin: 0; padding: 0; pointer-events: none; & :is(button, a, input, summary) { pointer-events: auto; } }
+      & .play-narrator { display: flex; align-items: center; justify-content: flex-start; gap: 10px; min-height: 0; padding: 0; margin: 0; }
+      & .play-narr-copy { display: block; flex: 1 1 auto; min-width: 0; text-align: left; container-type: normal; gap: 0; }
+      & .play-narr-copy > * { display: block; margin: 0; padding: 0; text-align: left; max-width: none; }
+      & :is(.play-title, .play-headline) { font: 700 var(--name)/1.12 var(--font-reading); color: var(--ink); text-shadow: none; letter-spacing: 0; }
+      & .play-narr-copy > :is(p, div):not(.play-headline) { font: 500 var(--say)/1.15 var(--font-reading); color: var(--ink); background: none; }
+      & .play-narr-copy > :is(p, div):empty { display: none; }
+      & .play-narr-copy > :is(.play-check, .play-notice) { color: #a32c17; font-weight: 700; }
+      & .play-narr-copy .turn-clock { float: right; margin-inline-start: 8px; }
+      & .play-art { flex: none; width: 34px; height: 34px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; object-fit: cover; object-position: 50% 0; --pxk: 1; }
+      & .play-narr-tools { flex: none; margin: 0; align-self: flex-start; }
+      &[data-fit='1'] { --say: min(1rem, 16px); --name: min(1.12rem, 18px); }
+      &[data-fit='2'] { --say: min(.88rem, 14.5px); --name: min(1rem, 16px); }
+      &[data-fit='3'], &[data-fit='4'] { --say: min(.82rem, 13.5px); --name: min(.94rem, 15px); & .play-art { display: none; } }
+    }
+    &[data-form=compact]:not([data-words=whole], [data-reading=result], [data-state=choice], [data-state^=arrange]) > .play-reader:not([data-floating=true]) { --rod: 6px; --say: min(.95rem, 16px); --name: min(1.1rem, 18px); padding-inline: 10px;
+      &[data-fit='2'] { --say: min(.86rem, 14px); --name: min(.94rem, 15px); } &[data-fit='3'], &[data-fit='4'] { --say: min(.8rem, 13px); --name: min(.88rem, 14px); } }
+    /* The scroll keeps its paper under the words: only its line, its arrow and its gold go. */
+    &[data-says=words] {
+      & > .play-reader:not([data-floating=true]) { visibility: visible; }
+      & > .match-scroll { visibility: visible; & .scroll-head, & .scroll-log { visibility: hidden; & * { visibility: hidden; } } &::before { background: var(--paper-1); } }
+    }
+    /* You would lose a piece. */
+    &[data-loss][data-says=words] { & > .match-scroll::before { background: #ffcfb8; } & > .play-reader:not([data-floating=true]) { --ink: #8c1a0c; } }
+
+    /* A NOTICE OF A FRIEND MATCH: its words on the paper, its buttons in the foot. */
+    & > .play-reader:not([data-floating=true]) .online-status {
+      display: block; width: 100%; margin: 0; padding: 0; background: none; border: 0; text-align: left;
+      & p { margin: 0; font: 500 var(--say)/1.15 var(--font-reading); color: var(--ink); text-align: left; }
+      & > .play-turn-state { font: 700 var(--name)/1.12 var(--font-reading); color: var(--ink); }
+      & .online-actions { display: block; margin: 0; padding: 0; }
+    }
+    &:not([data-notice='0']) {
+      & > .play-reader:not([data-floating=true]) .online-actions > .kd-button {
+        position: absolute; margin: 0; min-width: 0; min-height: 0; z-index: 7; pointer-events: auto; white-space: nowrap;
+        left: calc(var(--t-end-x) - var(--t-log-x)); top: calc(var(--t-end-y) - var(--t-log-y)); width: var(--t-end-w); height: var(--t-end-h);
+        & ~ .kd-button { left: calc(var(--t-undo-x) - var(--t-log-x)); width: var(--t-undo-w); }
+      }
+      /* Three buttons: the next game is a small plate at the end of your scroll. */
+      &[data-next] > .play-reader:not([data-floating=true]) { padding-inline-end: 118px; }
+      & > .play-turn > .play-turn-buttons > .play-next-game { left: calc(var(--t-log-x) + var(--t-log-w) - 110px); top: calc(var(--t-log-y) + (var(--t-log-h) - 44px) / 2); width: 100px; height: 44px; font-size: min(1rem, 16px); z-index: 10; & .table-icon { display: none; } }
+    }
+    &[data-notice='2'] > .play-turn > .play-turn-buttons > .play-wait-home { visibility: hidden; }
+
+    /* The line that offers a guest to keep the match has its own row over the foot. */
+    & > .play-reader:not([data-floating=true]) > .guest-keep { position: absolute; left: calc(var(--t-wait-x) - var(--t-log-x)); top: calc(var(--t-wait-y) - var(--t-log-y)); width: var(--t-wait-w); visibility: visible; pointer-events: auto; color: #ffe7a8; }
+  }
+} }
+/* Pixel: letters on whole steps of the drawn font (pixel/dress.ts snaps them). */
+:root:not(#_#_#_#_#_)[data-gui=pixel] .play-game[data-says] > .play-reader .play-narrator :is(.play-check, .play-notice) { background: none; padding-inline: 0; }

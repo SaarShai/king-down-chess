@@ -1,0 +1,31 @@
+/** The words that lie on your scroll in a match (oak/say.css): the sign that shows a clip, and the size of the letters. */
+import { mark } from './insignia';
+
+/** The turn alone: the foot says it, so your scroll stays free. */
+export const calmTurn = (state: string) => /^(Your turn\.?|Your opponent to move\.|.+’s turn\.?)$/.test(state);
+
+/** A play sign beside a name: its page of the Guide begins with the clip. */
+export function clipSign(name: string, open: () => void): HTMLButtonElement {
+  const sign = document.createElement('button');
+  sign.type = 'button'; sign.className = 'play-clip'; sign.setAttribute('aria-label', `See how ${name} works`); sign.setAttribute('aria-haspopup', 'dialog');
+  sign.append(mark('film')); sign.addEventListener('click', open);
+  return sign;
+}
+
+/** Measured once for each text and place: a second look at the same words costs no layout. */
+const known = new Map<string, string>();
+/** The paper keeps its height, so the letters of a long text get smaller, then the picture goes. Nothing is cut and nothing moves. */
+export function fitWords(reader: HTMLElement) {
+  const words = reader.querySelector<HTMLElement>('.play-narrator, .online-status');
+  if (!words) { delete reader.dataset.fit; return; }
+  const key = `${innerWidth}x${innerHeight} ${document.fonts.status} ${reader.parentElement?.dataset.notice} ${reader.parentElement?.hasAttribute('data-next')} ${!!words.querySelector('img[src]')} ${words.querySelectorAll('button').length} ${words.textContent}`;
+  const kept = known.get(key);
+  if (kept !== undefined) { reader.dataset.fit = kept; return; }
+  let fit = 0;
+  for (; fit < 4; fit++) {
+    reader.dataset.fit = String(fit);
+    if (words.scrollHeight <= reader.clientHeight + 1 && words.scrollWidth <= words.clientWidth + 1) break;
+  }
+  if (known.size > 400) known.clear();
+  known.set(key, reader.dataset.fit!);
+}

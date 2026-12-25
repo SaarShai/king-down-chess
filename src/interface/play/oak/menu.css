@@ -1,0 +1,21 @@
+/* The menu of a match, and the small window of the Guide (clip-window.ts). */
+@media (forced-colors: none) { :root:not(#_#_#_#_#_) {
+  /* Four plates of the same size, and the switches below them. */
+  & .game-menu[data-table] {
+    & .menu-exit { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 8px; padding: 0; border: 0; }
+    & .menu-exit > .kd-button { width: auto; min-width: 0; min-height: 56px; margin: 0; padding: 4px 8px; font: 700 min(1.1rem, 19px)/1.1 var(--font-reading); &[data-kind=danger] { color: #ffb29c; } &:only-child { grid-column: 1 / -1; } }
+    & .menu-quick { margin-block: 0; }
+    & .menu-preferences { margin-top: 4px; }
+    @media (max-height: 560px) { & .menu-exit > .kd-button { min-height: 46px; } }
+  }
+  /* A sheet of paper: the name, the clip, one line. */
+  & .kd-dialog.clip-window {
+    --edge: 14px; box-sizing: border-box; width: min(94vw, 588px); max-width: none; max-height: calc(100dvh - 24px); margin: auto; padding: var(--edge); overflow: auto; border: 2px solid #33170e; border-radius: 0; clip-path: none; background: #fce6c9; color: #33170e; text-align: center;
+    &:not([open]) { display: none; } &[open] { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+    &::before, &::after { content: none; }
+    & .clip-head { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 48px; background: none; & h2 { margin: 0; padding: 0; background: none; border: 0; font: 700 24px/1.1 var(--font-title); color: #33170e; text-shadow: none; outline: 0; } & .kd-x { position: absolute; top: var(--edge); right: var(--edge); } }
+    & .clip { flex: none; background: none; }
+    & .clip-line { margin: 0; font: 500 min(1.15rem, 20px)/1.2 var(--font-reading); color: #33170e; text-wrap: balance; }
+    & .clip-more.kd-button { align-self: center; min-height: 44px; margin: -4px 0 -6px; padding: 0 12px; background: none; border: 0; border-image: none; box-shadow: none; color: #7a4a2c; font: 700 min(1rem, 17px)/1 var(--font-reading); text-decoration: underline; text-underline-offset: 4px; &::before, &::after { content: none; } }
+  }
+} }

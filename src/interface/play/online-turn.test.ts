@@ -75,7 +75,7 @@ function next(first: Offer[] | Error, second: Offer[] | Error = first) {
   const name = node(), button = Object.assign(node(), { querySelector: () => name }), marks = new Set(['data-watching']);
   const reply = (value: Offer[] | Error) => value instanceof Error ? Promise.reject(value) : Promise.resolve(value);
   const waitingGames = vi.fn().mockImplementationOnce(() => reply(first)).mockImplementation(() => reply(second)), toast = vi.fn();
-  const screen = { isConnected: true, querySelector: (query: string) => query === '.play-wait-home' ? { classList: { toggle: (key: string, on: boolean) => { if (on) marks.add(key); else marks.delete(key); } } } : button, hasAttribute: (key: string) => marks.has(key) };
+  const screen = { isConnected: true, querySelector: (query: string) => query === '.play-wait-home' ? { classList: { toggle: (key: string, on: boolean) => { if (on) marks.add(key); else marks.delete(key); } } } : button, hasAttribute: (key: string) => marks.has(key), toggleAttribute: (key: string, on: boolean) => { if (on) marks.add(key); else marks.delete(key); } };
   const scope = { nextUp: undefined, nextUpFor: '', findingNext: false, onlineActive: true, screen, people: { waitingGames, host: { toast } },
     shell: { route: { place: 'online', entry: 'one' }, go: vi.fn(), settled: (run: () => void) => run() }, home: vi.fn(), showGameMessage: vi.fn(), personText: { noNextGame: 'none' }, placeWords: () => {} };
   bind(['offerNextGame', 'paintNextGame', 'openNextGame'], scope);

@@ -159,7 +159,7 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
         svg('circle', { cx: 0, cy: 0, r: Math.max(3.5, unit * .095) }));
       art.append(group);
     }
-    if (!info.squares.has(stop)) corners(stop, 'staged', true);
+    if (!info.squares.has(stop) && stop !== warning?.at) corners(stop, 'staged', true);
   }
   for (const [s, kind] of info.squares) {
     const { x, y } = at(s);
@@ -242,27 +242,8 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
       art.append(mark);
     }
   }
-  // A red corner on the piece that you can lose, and a small red arrowhead at each piece that can capture it.
-  const red = (points: Point[]) => {
-    if (!grid) { art.append(svg('polygon', { points: points.map(point).join(' '), class: 'guide-danger' })); return; }
-    // Filled with the blocks of the pixel board, row by row.
-    const rows: [Point, Point][] = [], ys = points.map(p => p.y);
-    for (let y = Math.min(...ys); y <= Math.max(...ys); y += grid.grain) {
-      const xs = points.flatMap((p, i) => { const q = points[(i + 1) % points.length], t = (y - p.y) / (q.y - p.y); return t >= 0 && t <= 1 ? [p.x + (q.x - p.x) * t] : []; });
-      if (xs.length) rows.push([{ x: Math.min(...xs), y }, { x: Math.max(...xs), y }]);
-    }
-    art.append(drawn(rows, 3, grid, 'guide-danger', '#2b0805'), drawn(rows, 1, grid, 'guide-danger', '#ff4a34'));
-  };
-  if (warning?.from.length) {
-    const quad = squareQuad(warning.at, at), foot = quad.indexOf([...quad].sort((p, q) => q.y - p.y || p.x - q.x)[0]);
-    const corner = between(at(warning.at), quad[foot], .86);
-    red([corner, between(corner, quad[(foot + 1) % 4], .3), between(corner, quad[(foot + 3) % 4], .3)]);
-    for (const from of warning.from) {
-      const a = at(from), b = at(warning.at), squares = Math.max(Math.abs((from & 7) - (warning.at & 7)), Math.abs((from >> 3) - (warning.at >> 3))) || 1;
-      const x = (b.x - a.x) / squares, y = (b.y - a.y) / squares, l = Math.hypot(x, y) || 1, side = { x: y / l * unit * .13, y: -x / l * unit * .13 };
-      red([{ x: a.x + x * .48, y: a.y + y * .48 }, { x: a.x + x * .27 + side.x, y: a.y + y * .27 + side.y }, { x: a.x + x * .27 - side.x, y: a.y + y * .27 - side.y }]);
-    }
-  }
+  // Before a loss: the red corners of a capture on both pieces, yours and the one that can capture it.
+  if (warning) for (const square of [warning.at, warning.from]) corners(square, 'capture', true);
   if (pickNames) {
     // A tall piece can hide a pawn behind it. Names lets a player choose by square.
     for (const { first, last } of labels) for (let s = first; s <= last; s++) {

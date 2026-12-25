@@ -77,6 +77,11 @@ const press = (label: string, fn: () => void, cls = '') => { const b = node('but
 
 /** The clip plays, the player acts on its board, or the player has done it. */
 type Phase = 'clip' | 'turn' | 'done';
+/** The clip of an entry alone, for the small window of a match (play/clip-window.ts). `said`: the sentence that belongs to the chosen clip. */
+export function clipBox(entry: Entry, still: () => boolean, fail: () => void, said: (line?: string) => void): HTMLElement | null {
+  const clips = clipsOf(entry);
+  return clips.length ? player(clips, still, fail, ([, , line]) => said(line)).box : null;
+}
 interface Player { box: HTMLElement; choose(i: number): void; /** The clip has a turn for the player */ turns(): boolean; /** The player acts now */ act(): void; /** The same turn once more */ again(): void; focus(): void }
 
 /** The player of one page: its box, and a way to choose a clip. `still` says if the reader wants no motion; `fail` runs when a picture does not load. With `phase`, the player acts on the board of each clip that has a turn. */
@@ -108,9 +113,9 @@ function player(list: readonly Part[], still: () => boolean, fail: () => void, c
   let zoomed = 1;
   /** One art pixel is a whole number of screen pixels. A narrow phone has no room for that: there the picture is drawn double and the browser makes it smaller. */
   function fit(): void {
-    const page = stage.closest('.fg-folio'), dpr = devicePixelRatio || 1; if (!page || !stage.clientWidth) return;
+    const page = stage.closest('.fg-folio, .clip-window'), dpr = devicePixelRatio || 1; if (!page || !stage.clientWidth) return;
     // The sentence and "Try it", or the first lines of "The match", stay in view below the clip. On a wide page they stand beside it.
-    const below = matchMedia('(min-width: 46.01em)').matches ? 40 : page.matches('.clip-match') ? 200 : 132, spare = innerHeight - stage.getBoundingClientRect().top - (getComputedStyle(box).position === 'sticky' ? 0 : page.scrollTop) - below - (still() ? 28 : 0);
+    const below = page.matches('.clip-window') ? 150 : matchMedia('(min-width: 46.01em)').matches ? 40 : page.matches('.clip-match') ? 200 : 132, spare = innerHeight - stage.getBoundingClientRect().top - (getComputedStyle(box).position === 'sticky' ? 0 : page.scrollTop) - below - (still() ? 28 : 0);
     const room = Math.min(stage.clientWidth + 6, Math.max(241, spare * WIDTH / part.high));
     const whole = Math.max(1, Math.floor(room * dpr / WIDTH)) / dpr, soft = whole < 1 && whole < .85 * Math.min(1, room / WIDTH), zoom = soft ? Math.min(1, room / WIDTH) : whole;
     canvas.style.width = `${WIDTH * zoom}px`; canvas.style.height = `${part.high * zoom}px`; stage.style.height = `${part.high * zoom + (still() ? 28 : 0)}px`;

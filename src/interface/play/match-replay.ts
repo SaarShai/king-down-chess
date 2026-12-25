@@ -60,7 +60,7 @@ export function openRecording(o: ReplayOptions) {
   if (!length) return;
   const dialog = node('dialog', 'match-replay');
   const head = node('header', 'match-replay-head');
-  const title = node('h3', '', 'Review game'); title.id = 'replay-title'; title.tabIndex = -1;
+  const title = node('h3', '', 'Look back'); title.id = 'replay-title'; title.tabIndex = -1;
   dialog.setAttribute('aria-labelledby', title.id);
   const caption = node('p', 'match-caption');
   caption.setAttribute('aria-live', 'polite'); caption.setAttribute('aria-atomic', 'true');
@@ -98,7 +98,7 @@ export function openRecording(o: ReplayOptions) {
     strip.hidden = open;
     moves.setAttribute('aria-expanded', String(open));
     moves.querySelector('[data-button-label]')!.textContent = open ? 'Back to review' : 'Moves';
-    title.textContent = open ? 'Move history' : 'Review game';
+    title.textContent = open ? 'Move history' : 'Look back';
     if (!open) return;
     list.replaceChildren(node('p', 'match-verdict', o.verdict), ...Array.from({ length: length + 1 }, (_, i) => jump(length - i)), o.copyMoves());
     const current = list.querySelector<HTMLElement>('[aria-current=step]');

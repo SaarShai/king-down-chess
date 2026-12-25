@@ -68,9 +68,9 @@ it('the line of a rival action comes with its last blow, or with the landing of 
     return (scope.scrollTurns as () => ScrollTurn[])()[0].words;
   };
   const castles = ['e2-e4', 'e7-e5', 'Ng1-f3', 'Ng8-f6', 'Bf1-c4', 'Bf8-c5', 'Nb1-c3', 'O-O'], captures = ['e2-e4', 'd7-d5', 'Nb1-c3', 'd5xe4'];
-  expect(read(castles, {})).toBe('Knight to c3');
+  expect(read(castles, {})).toBe('Knight b1 to c3');
   expect(read(castles, { landed: {} })).toBe('King to g8');
-  expect(read(captures, {})).toBe('Knight to c3');
+  expect(read(captures, {})).toBe('Knight b1 to c3');
   expect(read(captures, { hits: 1 })).toBe('Pawn captures Pawn');
   expect(read(captures, { landed: {} })).toBe('Pawn captures Pawn');
   // A Replay shows a turn that the list has already.
@@ -86,8 +86,8 @@ it('writes a free card and the move after it as one turn of the scroll, the newe
     gameWords: (words: string) => words, stateMarks: () => ({}), piece: () => 0 });
   const turns = (scope.scrollTurns as () => ScrollTurn[])();
   expect(turns.map(({ who, own, words, step }) => ({ who, own, words, step }))).toEqual([
-    { who: 'Shadow King', own: false, words: 'Pawn to e5', step: 3 },
-    { who: 'You', own: true, words: `${moveWords(played.history[0].pos, freeze)}, Pawn to e4`, step: 2 },
+    { who: 'Shadow King', own: false, words: 'Pawn e7 to e5', step: 3 },
+    { who: 'You', own: true, words: `${moveWords(played.history[0].pos, freeze)}, Pawn e2 to e4`, step: 2 },
   ]);
 });
 it('only the new history line takes its ink, one time; a redraw keeps its place in the 160 ms and starts nothing again', () => {

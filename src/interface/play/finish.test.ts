@@ -100,8 +100,8 @@ it.each([0, 1] as const)('King help and its legal example use the power on side 
 
 it('reads the winning side and the result cause from the final game state', () => {
   expect(resultText('checkmate', false, 1)).toEqual({ title: 'You win', cause: 'Checkmate.' });
-  expect(resultText('checkmate', false, 1, 1)).toEqual({ title: 'Bot wins', cause: 'Checkmate.' });
-  expect(resultText('playing', true, 0)).toEqual({ title: 'Bot wins', cause: 'You resigned.' });
+  expect(resultText('checkmate', false, 1, 1)).toEqual({ title: 'You lose', cause: 'Checkmate.' });
+  expect(resultText('playing', true, 0)).toEqual({ title: 'You lose', cause: 'You resigned.' });
   expect(resultText('drawMaterial', false, 0)).toEqual({ title: 'Draw', cause: 'Neither side can checkmate.' });
 });
 

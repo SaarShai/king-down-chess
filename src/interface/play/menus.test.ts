@@ -12,7 +12,7 @@ vi.mock('../../platform', async importOriginal => ({ ...await importOriginal<typ
 const source = (name: string) => readFileSync(`src/interface/${name}`, 'utf8');
 
 it('shows the board picker at Home and in the game, including the next-match notice for Painted', () => {
-  expect(SETTING_ORDER).toEqual(['board', 'pieces', 'coords', 'sound', 'music', 'crowd', 'voices', 'vibration', 'motion', 'pause']);
+  expect(SETTING_ORDER).toEqual(['board', 'pieces', 'coords', 'danger', 'sound', 'music', 'crowd', 'voices', 'vibration', 'motion', 'pause']);
   // The Think pause switch (ai/pace.ts) is one more row of the same list, so both places show it.
   expect(source('play/menus.ts')).toContain('pause: switchSetting(text.thinkPause, s.thinkPause, s.setThinkPause)');
   expect(source('play/texts.ts')).toContain("thinkPause: 'Pause before bot moves'");
@@ -20,7 +20,9 @@ it('shows the board picker at Home and in the game, including the next-match not
   expect(gameMenu).toBeTypeOf('function');
   const menus = source('play/menus.ts');
   expect(menus.match(/append\(\.\.\.controls\(s\)\)/g)).toHaveLength(1);
-  expect(menus).toContain('rows.append(...controls(s, true))');
+  // A match shows five switches in its menu, and the other rows closed under them.
+  expect(menus).toContain("const QUICK: readonly Setting[] = ['sound', 'music', 'voices', 'danger', 'motion'];");
+  expect(menus).toContain('rows.append(...controls(s, true, o.table ? false : undefined))');
   expect(menus).toContain("const settings = el('details', 'menu-preferences')");
   expect(menus).toContain('board: styleSetting(s, inGame)');
   expect(menus).not.toMatch(/name === 'board'.*row.hidden/);
