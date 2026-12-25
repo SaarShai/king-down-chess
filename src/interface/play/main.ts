@@ -3985,7 +3985,7 @@ function readerModel(looking?: number): ReaderModel {
       m.secondary = army ? [line('play-instruction play-goal', army)] : [];
     } else {
       const opening = form === 'wide' ? 'Select a piece for moves. Hold it for its rule.'
-        : 'Tap for moves. Hold a piece for its rule.';
+        : 'Tap a piece to move. Hold it for help.';
       Object.assign(m, { title: notice || (check.mine ? gameWords(check.lines[0]) : ''),
         primary: checks.slice(check.mine && !notice ? 1 : 0),
         secondary: quietIdle ? [] : [line('play-instruction', puzzlePrompt || (idle && last) || (fresh() ? opening : 'Choose a piece.'))] });

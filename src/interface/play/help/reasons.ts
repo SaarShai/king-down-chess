@@ -31,10 +31,10 @@ const reason = (code: Refusal['code'], line: string = lines[code]): Refusal => (
 
 /** What stops each piece type when no square, capture, swap or push is open to it. */
 const shut: Record<number, string> = {
-  [P]: 'The square ahead is not empty, and it has nothing to capture.',
+  [P]: 'A piece blocks this pawn, and it has nothing to capture.',
   [N]: 'Every square it can jump to is blocked.',
   [B]: 'Pieces block every diagonal.',
-  [R]: 'Pieces block its rank and file.',
+  [R]: 'Its row and column are blocked.',
   [Q]: 'Pieces block it on every side.',
   [K]: 'Every square around it is blocked.',
   [A]: 'No empty square beside it, and no enemy in shooting range.',
@@ -55,10 +55,10 @@ export function blockedReason(draft: DraftTurn, square: number): string {
   if (context.inCheck(pos) && draft.legal.some(move => !move.pass && (move.from === square || move.swap && move.to === square))) return lines['in-check'];
   const own = context.pseudoMoves(pos).filter(move => move.from === square && !move.pass && !armKey(move));
   if (context.inCheck(pos)) return type === K
-    ? 'Your king is in check and has no safe square. Stop the check another way.'
+    ? 'Your king has no safe square. Another piece must stop the check.'
     : `Your king is in check. ${context.theName(type, 'This')} cannot stop the check.`;
   if (own.length) return own.every(move => context.inCheck({ ...context.makeMove(pos, move), turn: side }))
-    ? type === K ? 'Every move puts it under attack.' : 'Any move it has now puts your king in check.' : general;
+    ? type === K ? 'Every move puts it under attack.' : 'If it moves, your king is in check.' : general;
   // In a second move the power limits which piece moves (`rage` 3: a Rally). The squares around this one are not the cause.
   if (pos.haste !== undefined) return pos.rage === 3 ? square === pos.haste ? 'It has moved. Another piece can move now.' : general
     : square === pos.haste ? general : 'Only the piece that just moved can move again.';
@@ -73,7 +73,7 @@ export function blockedReason(draft: DraftTurn, square: number): string {
     : type === N ? [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]]
     : type === B ? diagonal : type === R ? straight : [...straight, ...diagonal];
   if (steps.some(([dx, dy]) => step(dx, dy).some(sq => !pos.board[sq]))) return general;
-  if (darkness) return 'The squares ahead are not empty, and it has nothing to capture.';
+  if (darkness) return 'Pieces block this pawn, and it has nothing to capture.';
   // An enemy can stand in range and still be safe from the shot, for example a Guard.
   if (type === A && [...[[2, 0], [-2, 0], [0, 2], [0, -2]], [2, 2 * ahead], [-2, 2 * ahead]]
     .some(([dx, dy]) => step(dx, dy).some(sq => pos.board[sq] && colorOf(pos.board[sq]) !== side))) return noShot;

@@ -73,7 +73,7 @@ it.each([
   ['4k3/4n3/8/8/8/8/8/K3R3', 'Darkness', 'HolyLight', 'e1', 'e7', 'Holy Light protects that piece from capture.'],
   ['8/8/8/8/8/4k3/3P4/K7', 'Mercy', 'HolyLight', 'd2', 'e3', 'Holy Light protects the enemy King from pawns.'],
   ['7k/8/8/8/8/4n3/3P4/K7', 'Darkness', 'Mercy', 'd2', 'e3', 'With Darkness, your pawns capture only straight ahead.'],
-  ['7k/8/8/8/8/4n3/8/R3K3', 'Darkness', 'Mercy', 'e1', 'e3', 'With Darkness, your King needs two empty squares to move two steps.'],
+  ['7k/8/8/8/8/4n3/8/R3K3', 'Darkness', 'Mercy', 'e1', 'e3', 'To go two squares, your King needs both of them empty.'],
   ['7k/8/8/8/8/4n3/4P3/R3K3', 'DeathTouch', 'Mercy', 'e1', 'e3', 'Death Touch needs an empty square between your King and its target.'],
   ['7k/8/8/8/8/8/8/R3K1n1', 'DeathTouch', 'Mercy', 'e1', 'g1', 'Death Touch reaches two squares only straight ahead or back.'],
 ] as const)('names the power on an illegal tap %s', (fen, white, black, from, to, line) => {

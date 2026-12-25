@@ -186,7 +186,7 @@ describe('Refused taps', () => {
     expect(card(wall, 0, 'firewall')).toEqual({ code: 'in-check', line: 'Not while you are in check.' });
     expect(card(wall, 1, 'mimic')).toEqual({ code: 'in-check', line: 'This card cannot stop the check.' });
     const boxedKing = draftAt('k3r3/3r1r2/8/8/8/8/1R6/4K3 w - - 0 5');
-    expect(board(boxedKing, 'e1')).toMatchObject({ code: 'in-check', line: 'Your king is in check and has no safe square. Stop the check another way.' });
+    expect(board(boxedKing, 'e1')).toMatchObject({ code: 'in-check', line: 'Your king has no safe square. Another piece must stop the check.' });
     const pinned = draftAt('k3r3/8/8/8/8/8/4R3/4K3 w - - 0 5');
     expect(pinned.game.inCheck).toBe(false);
     expect(board(pinned, 'd2', 'e2')).toMatchObject({ code: 'in-check', line: 'Choose a move that keeps your king safe.' });

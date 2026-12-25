@@ -15,7 +15,7 @@ export function powerRefusal(draft: DraftTurn, from: number, to: number) {
   const two = Math.max(dx, Math.abs(dy)) === 2 && (dx === 0 || dy === 0 || dx === Math.abs(dy));
   const enemy = board[to] && colorOf(board[to]) !== turn;
   if (actor === K && two && power === 'Darkness' && rules.darknessKingStep2 && !rules.darknessKingStepTakes
-    && (board[(from + to) / 2] || enemy)) return 'With Darkness, your King needs two empty squares to move two steps.';
+    && (board[(from + to) / 2] || enemy)) return 'To go two squares, your King needs both of them empty.';
   if (!enemy) return '';
   if (actor === K && power === 'Mercy' && !rules.mercyCaptures && adjacent(from, to) && target !== G && target !== P) return mercyLimit;
   if (actor === P && dy === (turn ? -1 : 1)) {
