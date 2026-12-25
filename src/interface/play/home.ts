@@ -88,6 +88,8 @@ export interface PlayData {
   onChange(source: HTMLButtonElement): void;
   /** The match on the page changed: keep it. It is the match that Play starts. */
   onSetup?(next: NewGameDraft): void;
+  /** A choice opened in the wood: Back of the browser calls `close`. Null: it closed. */
+  onChoice?(close: (() => void) | null): void;
   onNewGame?(source: HTMLButtonElement): void;
   onLearn(afterWarmup?: boolean): void;
   onSeal?(index: number): void;
@@ -219,7 +221,10 @@ function createHome(d: PlayData, art: Art) {
       return { own: kings[own]?.king ?? PLAIN_KINGS[own], other: kings[other]?.king ?? PLAIN_KINGS[other], side: own };
     },
     first: () => firstVisit(view.data),
-    opened: choice => { if (choice) home.dataset.choice = choice; else delete home.dataset.choice; },
+    opened: choice => {
+      if (choice) home.dataset.choice = choice; else delete home.dataset.choice;
+      view.data.onChoice?.(choice ? () => { setup.close(); } : null);
+    },
   });
   home.append(horizon, setup.duel, dock);
   const stopValley = valley(home);
@@ -233,12 +238,14 @@ function createHome(d: PlayData, art: Art) {
     if (setup.close()) { event.preventDefault(); event.stopPropagation(); } else if (view.fresh) { event.preventDefault(); view.back(); }
   };
   document.addEventListener('keydown', escape);
+  // A door of Home leaves no open choice behind it.
+  home.addEventListener('click', event => { if ((event.target as Element).closest('.home-topbar, .home-topbar-modes')) setup.close(); }, true);
   const view = { element: home, focus: () => title.focus({ preventScroll: true }), dock, data: d, setup,
     /** A match waits, and the player looks at the next one. */
     fresh: false,
     /** The match whose kings stand on the page. Null: the next one. */
     shown: null as SavedPreview | null,
-    back() { view.fresh = false; playScreen(view.data, art, view); home.querySelector<HTMLElement>('.home-side-new')?.focus({ preventScroll: true }); },
+    back() { view.fresh = false; playScreen(view.data, art, view); home.querySelector<HTMLElement>('.home-side-new, .home-change')?.focus({ preventScroll: true }); },
     /** The data of the page is new: the match on it is the one that Play starts. */
     next() {
       seats = homeSeats(view.data.next, rivalChosen);
@@ -357,6 +364,8 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   signIn.classList.add('home-signin'); signIn.setAttribute('aria-haspopup', 'dialog');
   signIn.hidden = !d.account?.canSignIn;
   end.append(signIn, settingsBtn); topbar.append(end);
+  // Two things at the top right: on a phone the title stands under them.
+  home.toggleAttribute('data-signin', !signIn.hidden);
   home.querySelector('.home-topbar')?.remove();
   home.prepend(topbar);
 
@@ -389,13 +398,11 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     rows.push({ mine: invite.kind === 'incoming', deadline: null, state: invite.kind === 'incoming' ? 'setup' : 'finished', invite: true, row });
   }
   const hasGame = !!(strip || d.resume || primary);
-  if (!hasGame) view.fresh = false;
+  if (!hasGame && !rows.length) view.fresh = false;
   /** A running game stands at the place of the tiles and the plates. New match brings them back. */
   const waits = hasGame && !view.fresh;
-  const newGame = button(waits ? 'New match' : text.newGame, { onPress: () => {
-    if (!waits) { (d.onNewGame ?? d.onChange)(newGame); return; }
-    view.fresh = true; playScreen(d, art, view); home.querySelector<HTMLElement>('.home-quick')?.focus({ preventScroll: true });
-  } });
+  const fresh = () => { view.fresh = true; playScreen(d, art, view); home.querySelector<HTMLElement>('.home-quick')?.focus({ preventScroll: true }); };
+  const newGame = button(waits ? 'New match' : text.newGame, { onPress: () => { if (waits) fresh(); else (d.onNewGame ?? d.onChange)(newGame); } });
   newGame.classList.add(waits ? 'home-side-new' : 'home-hero-new');
   let main = newGame;
   /** One running game as a card. The card is the Continue control: a button holds phrasing content only, so the parts are spans. */
@@ -475,6 +482,11 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   }
   const secondary = el('div', 'home-secondary-actions');
   if (waits && !newGame.parentElement) secondary.append(newGame);
+  // Rows stand at the place of the plates: Play starts the match of the two kings above, and this shows its choices.
+  if (!waits && rows.length && !view.fresh && !firstVisit(d)) {
+    const change = button('Change match', { kind: 'quiet', onPress: fresh }); change.classList.add('home-change');
+    secondary.append(change);
+  }
   if (resumeRun) {
     const resume = button('Resume Gauntlet', { kind: 'quiet', onPress: () => resumeRun(resume) });
     secondary.append(resume);
@@ -515,7 +527,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   view.setup.update();
   view.setup.element.hidden ||= waits || listed;
   home.toggleAttribute('data-fresh', view.fresh);
-  if (view.fresh) end.replaceChildren(closeX('Back to your match', () => view.back()));
+  if (view.fresh) end.replaceChildren(closeX(hasGame ? 'Back to your match' : 'Back to your games', () => view.back()));
   if (cover) view.challenge(modes, topbar, d.onSeal);
   void view.showTrail(learn);
   return view;
