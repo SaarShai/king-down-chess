@@ -82,16 +82,16 @@ export function pieceGuide(context: ReadRules, t: PieceType): GuideRow {
       return {
         moves: 'Moves 1 square forward. Moves 2 from its start rank.',
         captures: 'Captures 1 square diagonally forward.',
-        special: 'Promotes on the last rank.',
+        special: r.promotionSet === 'standard' || r.promotionSet === 'anyNonKingNoFairy' ? 'On the last rank it becomes a queen, rook, bishop or knight.' : 'Promotes on the last rank.',
       };
     case N:
       return { moves: 'Moves in an L, over any piece. Moves 2 squares, then 1 across.', captures: 'Captures by moving onto the enemy.', special: '' };
     case B:
       return { moves: 'Moves any distance diagonally.', captures: 'Captures by moving onto the enemy.', special: '' };
     case R:
-      return { moves: 'Moves any distance orthogonally.', captures: 'Captures by moving onto the enemy.', special: '' };
+      return { moves: 'Moves any distance along its row or column.', captures: 'Captures by moving onto the enemy.', special: '' };
     case Q:
-      return { moves: 'Moves any distance in a straight line.', captures: 'Captures by moving onto the enemy.', special: '' };
+      return { moves: 'Moves any distance in any direction.', captures: 'Captures by moving onto the enemy.', special: '' };
     case K:
       return {
         moves: 'Moves 1 square in any direction.',
@@ -105,7 +105,7 @@ export function pieceGuide(context: ReadRules, t: PieceType): GuideRow {
       return {
         moves: step,
         captures: ARCHER_SHOT_TEXT[r.archerShots],
-        special: 'Never captures by moving onto a piece. ' + (r.archerChecks ? 'Gives check the same way it shoots.' : 'Cannot capture a king or give check.'),
+        special: 'Its step never captures. ' + (r.archerChecks ? 'Gives check the same way it shoots.' : 'Cannot capture a king or give check.'),
       };
     }
     case L: {
@@ -133,7 +133,7 @@ export function pieceGuide(context: ReadRules, t: PieceType): GuideRow {
       };
     case M: {
       const long = r.maesterLongSwap
-        ? ' It can swap with your king at any distance when both are on their first rank.'
+        ? ' It can swap with your king at any distance if both are on your back rank.'
         : '';
       const any = r.maesterSwapAny ? ' Swaps with any friendly piece anywhere.' : '';
       return {
@@ -302,7 +302,7 @@ export function unmarkedTap(context: ReadRules, pos: Position, sq: number, selec
       : power ? `${POWER_NAME[power]} cannot move ${context.theName(typeOf(pos.board[sq]), 'this')}.`
       // In check, name the check so the player looks for a piece that can stop it (playtest smoke-01).
       // A piece with a move that needs an armed power can still stop the check: it keeps the plain line.
-      : context.inCheck(pos) && !context.legalMoves(pos).some(m => m.from === sq) ? (typeOf(pos.board[sq]) === K ? 'Your king is in check and has no safe square. Block or capture the attacker.'
+      : context.inCheck(pos) && !context.legalMoves(pos).some(m => m.from === sq) ? (typeOf(pos.board[sq]) === K ? 'Your king is in check and has no safe square. Stop the check another way.'
         : `Your king is in check. ${context.theName(typeOf(pos.board[sq]), 'This')} cannot stop the check.`)
       : `${context.theName(typeOf(pos.board[sq]), 'This')} has no legal move.`;
   }

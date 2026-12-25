@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { dailyBarRoom, gameLayout, historyPanelBox, panelBox } from './layout';
 
@@ -152,4 +153,31 @@ it('uses the space on a portrait tablet without stretching the controls or shift
   expect([start.board, start.boardY]).toEqual([next.board, next.boardY]);
   expect(start.boardY + start.board).toBeLessThan(start.readerY);
   expect(start.readerY + start.reader).toBeLessThanOrEqual(start.handY);
+});
+
+it('keeps a picked card readable at large text on a phone', () => {
+  // The rule, the hand with its power coin, and the reason under it have 58, 52 and 44 px on an iPhone 14 in Safari.
+  const table = readFileSync(new URL('./table-game.css', import.meta.url), 'utf8');
+  const caps = ['strong', 'span'].map(part => Number(table.match(new RegExp(`\\[data-layout\\]\\[data-form\\] \\.play-turn-slip \\.play-slip-copy ${part} \\{ font-size: [^;]*min\\([.\\d]+rem, (\\d+)px\\)`))?.[1]));
+  expect(caps[0] * 1.14 + caps[1] * 1.1).toBeLessThanOrEqual(44);
+  // Beside Cancel an iPhone SE leaves 58 px: "Free · You can still move." needs letters that follow the width.
+  expect(table).toContain('.play-slip-copy strong { font-size: clamp(14px, 12.4cqw, min(1rem, 19px)); }');
+  // A card is armed and the reader shows the rival's power: the next step stays whole, and a long text never loses its first line.
+  // The slip always holds the second line, also when it is empty: then "Free · You can still move" must stay.
+  expect(table).toMatch(/\.play-turn-slip:has\(\.play-cancel-armed\) \.play-slip-copy \{\s*& strong:has\(\+ span:not\(:empty\)\) \{[^}]*\}\s*& span \{ font-size: min\(\.95rem, 15px\); line-height: 1\.05; \}/);
+  expect(table).toMatch(/@container \(max-width: 100px\) \{[^@]*& strong:has\(\+ span:not\(:empty\)\) \{ position: absolute; clip-path: inset\(50%\); \}/);
+  expect(table).toContain('.play-game .play-narrator { color: var(--parchment); gap: 8px; align-items: safe center; }');
+  expect(table).toMatch(/@container \(max-width: 20rem\) \{\s*:root:not\(#_\) \.play-game\[data-layout=portrait\]\[data-form\]:has\(\.play-turn-slip:not\(\[hidden\]\)\) \.play-own:has\(\.play-hand\) \.play-power-copy small \{\s*position: absolute;/);
+  expect(table).toContain('.play-narrator .play-headline { font-size: min(1.1rem, 20px); line-height: 1.07; }');
+  expect(table).toContain('.play-narr-copy > :is(p,div):not(.play-headline) { font-size: clamp(15px, 5.45cqw, min(1rem, 18px)); line-height: min(1.12em, 19px); }');
+});
+
+it('gives the empty player row of a Daily to the board when only the rival has a power', () => {
+  // Safari on an iPhone SE and an iPhone 14, and Chrome on a 360 px Android, under a one-line goal (67 px).
+  for (const [w, h, least] of [[375, 553, 246], [390, 664, 357], [360, 640, 333]]) {
+    const room = dailyBarRoom(67, w, h - 67, true);
+    expect(gameLayout(w, h - room, 'pieces', 2, 0, false, true).board, `${w}x${h}`).toBeGreaterThanOrEqual(least);
+  }
+  const main = readFileSync(new URL('./main.ts', import.meta.url), 'utf8');
+  expect(main).toContain("const setup = dailyBar && !game.context.rules.kings[player] && !cards(player) ? 'pieces' : gameType(game.context.rules);");
 });

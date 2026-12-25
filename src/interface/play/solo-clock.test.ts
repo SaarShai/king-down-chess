@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ANNOUNCE_MS, GRACE_MS, SPEED_TIMES, SoloClock, clockFace, clockWords, incrementFlash, isSpeedPreset, lowTimeMs, newClock, presetOf, readClock } from './solo-clock';
+import { ANNOUNCE_MS, GRACE_MS, SPEED_PRESETS, SPEED_TIMES, SoloClock, clockFace, clockWords, incrementFlash, isSpeedPreset, lowTimeMs, newClock, presetOf, readClock, speedSentence } from './solo-clock';
 
 const fresh = (preset: 'fast' | 'standard' | 'long' = 'fast', started = true) => new SoloClock({ ...newClock(preset)!, started });
 
@@ -129,5 +129,96 @@ describe('stored clock and display', () => {
   it('speaks times and the increment flash', () => {
     expect(clockWords(90_000)).toBe('1 minute 30 seconds'); expect(clockWords(10_000)).toBe('10 seconds'); expect(clockWords(0)).toBe('0 seconds');
     expect(incrementFlash(3_000)).toBe('+3'); expect(incrementFlash(10_000)).toBe('+10');
+  });
+});
+
+describe('Quick turns: the same time for each turn', () => {
+  const turn = (preset: 'turn30' | 'turn15' = 'turn15', change = {}) => new SoloClock({ ...newClock(preset)!, started: true, ...change });
+  it('has two times, and a stored shape that an older version reads as a generous clock', () => {
+    expect(newClock('turn30')).toEqual({ initialMs: 30_000, incrementMs: 30_000, leftMs: 30_000, started: false, eachTurn: true });
+    expect(newClock('turn15')).toEqual({ initialMs: 15_000, incrementMs: 15_000, leftMs: 15_000, started: false, eachTurn: true });
+    expect('eachTurn' in newClock('fast')!).toBe(false);
+    expect(presetOf(newClock('turn15')!)).toBe('turn15');
+    for (const preset of SPEED_PRESETS) expect(isSpeedPreset(preset)).toBe(true);
+  });
+  it('starts each turn full and saves nothing up', () => {
+    const c = turn();
+    c.setRunning(true, 0);
+    expect(c.turnEnd(2_000)).toEqual({ gainedMs: 0 }); expect(c.leftAt(2_000)).toBe(15_000); expect(c.running).toBe(false);
+    c.setRunning(true, 9_000); c.tick(23_900);
+    expect(c.leftAt(23_900)).toBe(100);
+    c.turnEnd(23_950); expect(c.leftAt(60_000)).toBe(15_000);
+  });
+  it('keeps the first turn free', () => {
+    const c = turn('turn30', { started: false });
+    expect(c.setRunning(true, 0)).toBe(false);
+    c.turnEnd(300_000); expect(c.leftAt(300_000)).toBe(30_000);
+    c.start(); c.setRunning(true, 301_000); expect(c.leftAt(311_000)).toBe(20_000);
+  });
+  it('fills again after a turn that ended at zero or in its grace', () => {
+    const c = turn();
+    c.setRunning(true, 0); expect(c.tick(15_000)).toMatchObject({ leftMs: 0, expired: false });
+    c.turnEnd(15_000); expect(c.leftAt(15_000)).toBe(15_000);
+    c.setRunning(true, 20_000); c.tick(35_050); expect(c.tick(35_800).expired).toBe(false);
+    c.turnEnd(35_900); expect(c.leftAt(35_900)).toBe(15_000); expect(c.expired(35_900)).toBe(false);
+  });
+  it('ends one second after zero, not before', () => {
+    const c = turn();
+    c.setRunning(true, 0); c.tick(14_990); c.tick(15_000);
+    expect(c.tick(15_000 + GRACE_MS - 1).expired).toBe(false);
+    expect(c.tick(15_000 + GRACE_MS).expired).toBe(true);
+  });
+  it('one slow frame never spends the grace: the page sees zero first, and then the whole second', () => {
+    const c = turn();
+    c.setRunning(true, 0); c.tick(14_700);
+    expect(c.tick(17_500)).toMatchObject({ leftMs: 0, expired: false });
+    expect(c.tick(18_499).expired).toBe(false); expect(c.tick(18_500).expired).toBe(true);
+    // The whole-match clock keeps its rule: the same frame ends it.
+    const match = new SoloClock({ initialMs: 180_000, incrementMs: 3_000, leftMs: 300, started: true });
+    match.setRunning(true, 0); expect(match.tick(2_800).expired).toBe(true);
+  });
+  it('keeps the time through a pause and a reload: no free refill', () => {
+    const c = turn();
+    c.setRunning(true, 0); c.setRunning(false, 6_000); expect(c.leftAt(500_000)).toBe(9_000);
+    const back = new SoloClock(readClock(JSON.parse(JSON.stringify(c.state(500_000))))!);
+    expect(back.eachTurn).toBe(true); expect(back.leftAt(1)).toBe(9_000);
+    back.setRunning(true, 1); expect(back.leftAt(4_001)).toBe(5_000);
+    back.turnEnd(4_001); expect(back.leftAt(4_001)).toBe(15_000);
+  });
+  it('is low for the last five seconds only, and says 10 and 5 seconds in every turn', () => {
+    expect(turn('turn30').lowMs).toBe(5_000); expect(turn('turn15').lowMs).toBe(5_000); expect(fresh('fast').lowMs).toBe(18_000);
+    const c = turn('turn30');
+    for (const at of [0, 100_000]) {
+      c.setRunning(true, at);
+      expect(c.tick(at + 19_900)).toMatchObject({ low: false, crossed: [] });
+      expect(c.tick(at + 20_000)).toMatchObject({ low: false, crossed: [10_000] });
+      expect(c.tick(at + 24_900).low).toBe(false);
+      expect(c.tick(at + 25_000)).toMatchObject({ low: true, crossed: [5_000] });
+      expect(c.tick(at + 29_000).crossed).toEqual([]);
+      c.turnEnd(at + 29_500);
+    }
+  });
+  it('shows whole seconds', () => {
+    expect(clockFace(15_000, false)).toBe('0:15'); expect(clockFace(4_200, false)).toBe('0:05'); expect(clockFace(1, false)).toBe('0:01'); expect(clockFace(-300, false)).toBe('0:00');
+  });
+  it('reads a stored clock: no time over one turn, and a match that an older version saved is still a quick one', () => {
+    const ok = { initialMs: 30_000, incrementMs: 30_000, leftMs: 12_000, started: true, eachTurn: true };
+    expect(readClock(ok)).toEqual(ok);
+    expect(readClock({ ...ok, leftMs: 900_000 })!.leftMs).toBe(30_000);
+    const { eachTurn: _, ...older } = ok; expect(readClock({ ...older, leftMs: 41_000 })).toEqual({ ...ok, leftMs: 30_000 });
+    for (const eachTurn of [undefined, 1, 'true', false, null]) expect('eachTurn' in readClock({ ...ok, incrementMs: 3_000, eachTurn })!).toBe(false);
+  });
+  it('an older version plays on with a clock that gains the time of a turn, and treats the new choices as Off', () => {
+    // readClock and the choices as they were before quick turns.
+    const oldRead = (v: { initialMs: number; incrementMs: number; leftMs: number; started: boolean }) =>
+      ({ initialMs: v.initialMs, incrementMs: v.incrementMs, leftMs: Math.min(v.initialMs + 3_600_000, Math.max(0, v.leftMs)), started: v.started });
+    const old = new SoloClock(oldRead({ ...newClock('turn15')!, leftMs: 4_000, started: true }));
+    expect(old.eachTurn).toBe(false);
+    old.setRunning(true, 0); expect(old.turnEnd(3_000).gainedMs).toBe(15_000); expect(old.leftAt(3_000)).toBe(16_000);
+    for (const preset of ['turn30', 'turn15']) expect(['off', 'fast', 'standard', 'long']).not.toContain(preset);
+  });
+  it('says the time and what happens at zero', () => {
+    expect(speedSentence('turn30')).toBe('30 seconds for each turn. At zero, your turn ends. If you have not moved, you lose the match.');
+    expect(speedSentence('fast')).toBe('3 minutes for the match, plus 3 seconds each turn. At zero, you lose.');
   });
 });

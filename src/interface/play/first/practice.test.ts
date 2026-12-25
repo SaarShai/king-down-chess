@@ -31,3 +31,20 @@ it('names where Skip and the last button go', () => {
   expect(source).toContain("if (skip) { back.setAttribute('aria-label', 'Skip to the battle');");
   expect(source).toContain("next.replaceChildren(host.bot ? 'Fight the Shadow King' : 'Home', mark('next'))");
 });
+
+it('gives the title of a scene its room on an iPhone SE in Safari, so "Capture the Queen" is whole', () => {
+  const css = readFileSync(new URL('./practice.css', import.meta.url), 'utf8');
+  // The row is as wide as the board (249 px of 375): Skip, the title and Menu fit, the round portrait does not.
+  expect(css).toMatch(/@media \(max-width: 360px\), \(max-width: 400px\) and \(max-height: 575px\) \{\s*\.play-game\[data-seal\] \.play-opp \{ gap: 4px; \}\s*\.play-game\[data-seal\] \.play-opp \.play-seat-ring \{ display: none; \}/);
+  // Two lines of large text must stay on the screen: upright 46 px of header, sideways 58 px. The upright rule comes last.
+  const base = css.indexOf('font: 700 clamp(1rem, 4.6vw, 1.4rem)/1.1'), low = css.indexOf('@media (max-height: 480px) { .play-game[data-seal] .play-opp .play-opponent-name { font-size: min(1.4rem, 3vw, 24px); } }');
+  expect(low).toBeGreaterThan(base);
+  const small = css.indexOf('@media (max-height: 480px) and (max-width: 700px) { .play-game[data-seal] .play-opp .play-opponent-name { font-size: min(1.1rem, 18px); } }');
+  expect(small).toBeGreaterThan(low);
+  expect(css.indexOf('.play-opponent-name { font-size: min(1rem, 18px); }')).toBeGreaterThan(small);
+});
+
+it('puts the diagram of a scene away while the Guide speaks in its place', () => {
+  const css = readFileSync(new URL('./practice.css', import.meta.url), 'utf8');
+  expect(css).toContain('.play-game[data-seal]:is([data-finale], [data-guide-index]) .first-chain { visibility: hidden; }');
+});

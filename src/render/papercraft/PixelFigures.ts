@@ -11,6 +11,7 @@ import { PIECE_CHOREOGRAPHY } from './PaperCombat';
 import { closeOn } from './PixelClose';
 import { blockOf, PixelCourt } from './PixelCourt';
 import { PixelInk } from './PixelInk';
+import { PixelPowers } from './PixelPowers';
 import { PixelDust, PixelStrike, type Fighter } from './PixelStrike';
 import { atlasPoint } from './PixelPoints';
 import { atlasSprite } from './PixelSprite';
@@ -107,6 +108,7 @@ class PixelFigures implements PixelStage {
   /** The side the last blow came from; undefined for a shot. */
   blow?: number;
   private readonly ink: PixelInk;
+  readonly powers: PixelPowers;
   private readonly stone: PixelCourt;
   private readonly strikes = new Set<PixelStrike>();
   private readonly dusts = new Set<PixelDust>();
@@ -129,6 +131,7 @@ class PixelFigures implements PixelStage {
     cache.pin(sheet);
     this.ink = new PixelInk(tex, scene.canvas);
     scene.scene.add(this.ink.mesh);
+    this.powers = new PixelPowers(this);
     this.stone = new PixelCourt(scene, () => { this.project(); return this.zoom; });
     this.timer = window.setInterval(() => {
       if (!active() || scene.paused || !this.figures.size) return;
@@ -186,11 +189,12 @@ class PixelFigures implements PixelStage {
   hold(squares: Iterable<number>) { this.frozen = new Set(squares); }
   held(square: number) { return this.frozen.has(square); }
 
-  /** The idle Pixel faces never use the tile depth shaders or the ink sheet.
-   * Prepare both while the board is opening, before a tap lifts a tile. */
+  /** The idle Pixel faces never use the tile depth shaders, the ink sheet or the drawn effects.
+   * Prepare all of them while the board is opening, before a tap lifts a tile. */
   prepare(marks: PaperMarks) {
     const { renderer, camera, scene } = this.scene;
     renderer.compile(marks.root, camera, scene);
+    renderer.compile(this.ink.mesh, camera, scene); // every power, card and spark: else the first capture waits for this shader
     const ink = marks.root.getObjectByName('ink-sheet') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | undefined;
     if (ink?.material.map) renderer.initTexture(ink.material.map);
     this.figures.values().next().value?.requestRender();
@@ -287,7 +291,7 @@ class PixelFigures implements PixelStage {
     const strike = new PixelStrike(striker, victim instanceof Figure ? victim : undefined, flight, s => {
       this.strikes.delete(s);
       this.scene.requestRender();
-    });
+    }, Number(/^beast-maul-(\d)/.exec(id)?.[1] ?? 1), this.scene.profile.tier === 'low');
     strike.at = victim instanceof Figure ? victim.root.position.clone() : undefined;
     this.strikes.add(strike);
     return strike;
@@ -296,7 +300,8 @@ class PixelFigures implements PixelStage {
     if (!foot || id !== 'landing-dust' && id !== 'ogre-shove') return;
     // A living figure that lands here has its dust in its own drawing.
     if ([...this.figures].some(f => f.dusty && f.root.position.distanceTo(foot) < TILE_SIZE / 2)) return { draws: () => true, update() {}, end() {} };
-    const dust = new PixelDust(foot.clone(), d => {
+    // Some callers give the centre of the square and some the feet on it. The dust lies at the feet.
+    const row = Math.floor(foot.z / TILE_SIZE + 4) - 3.5, dust = new PixelDust(foot.clone().setZ(row * TILE_SIZE + FOOT_OFFSET_Z), d => {
       this.dusts.delete(d);
       this.scene.requestRender();
     });
@@ -304,6 +309,7 @@ class PixelFigures implements PixelStage {
     return dust;
   }
   paint() {
+    this.powers.paint();
     if (!this.strikes.size && !this.dusts.size && !this.ink.mesh.visible) return;
     this.project();
     this.ink.start(this.zoom);
@@ -321,11 +327,12 @@ class PixelFigures implements PixelStage {
   }
   get pitch() { this.project(); return pitch * this.zoom / blockOf(this.zoom); }
   get block() { this.project(); return blockOf(this.zoom) / this.scene.renderer.getPixelRatio(); }
-  court(on: boolean) { this.stone.show(on); }
+  court(on: boolean) { this.stone.show(on); if (!on) this.powers.layers.hide(); }
   private cancels = 0;
   /** `same`: the board shows this position already, so a living figure may end his fall or his landing. */
   cancel(same = false) {
     this.cancels++;
+    this.powers.skip();
     for (const p of this.figures) {
       if (same && (p.gone || p.player?.landing && !p.swing)) continue;
       p.down = false;
@@ -347,6 +354,7 @@ class PixelFigures implements PixelStage {
     this.cast?.dispose();
     for (const prop of this.props) prop.dispose();
     this.ink.dispose();
+    this.powers.dispose();
     this.stone.dispose();
     this.cache.unpin(sheet);
   }

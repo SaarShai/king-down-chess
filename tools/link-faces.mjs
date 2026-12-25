@@ -37,6 +37,18 @@ if (piece) assert([...TRY_PIECES, 'daily'].includes(piece));
 
 const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
 const picture = id => 'ui/faces/' + id + '.jpg';
+/** The pages of the pieces show the Pixel pictures. This tool does not make those, and never writes over them. */
+const shown = id => id === 'daily' ? picture(id) : 'ui/faces-pixel/' + id + '.jpg';
+/** What each Pixel picture shows, for people who cannot see it. */
+const ALT = {
+  archer: 'The Archer in King Down shoots an arrow across the board.',
+  beast: 'The Beast in King Down jumps on an enemy piece.',
+  guard: 'The Guard in King Down stands between a Rook and his King.',
+  knight: 'The Knight in King Down in the middle of a jump.',
+  maester: 'The Maester in King Down trades places with a Rook.',
+  ogre: 'The Ogre in King Down pushes an enemy piece.',
+  paladin: 'The Paladin in King Down lands between two enemy pawns in a burst of light.',
+};
 // The same inline script on every piece page keeps one hash in the site's script policy.
 function landing(id) {
   const daily = id === 'daily', scene = daily ? {
@@ -45,9 +57,9 @@ function landing(id) {
   } : SCENES[id];
   const title = escape(scene.title), prompt = escape(scene.prompt);
   const self = daily ? 'https://kingdown.dev/daily.html' : sceneURL(id);
-  const image = new URL(picture(id), self).href;
+  const image = new URL(shown(id), self).href;
   const alt = daily ? 'Three wax seals, numbered one to three, for the King Down Daily Puzzles.'
-    : 'The ' + scene.name + ' and its starting position in King Down.';
+    : ALT[id];
   return `<!doctype html>
 <html lang="en"${daily ? '' : ` data-piece="${id}"`}>
 <head>

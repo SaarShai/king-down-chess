@@ -16,7 +16,7 @@
         "text": "Pieces between do not block its shot. Its shot squares give check."
       }
     ],
-    "watchOut": "An Archer never captures a piece next to it, and it cannot capture a Guard.",
+    "watchOut": "An Archer cannot shoot a Guard or a piece next to it.",
     "demos": [
       {
         "kind": "signature",
@@ -105,7 +105,7 @@
       }
     ],
     "contractDigest": "0fabaeb41aaf148aae8f3703abd085e0249bafa53cb6dd9d7d295aa0e41b498d",
-    "copyDigest": "e3d1e626ad72ffd2fb16ca70da0e65b4c0ba434abfaf6f8ad3087feeeeae41ed"
+    "copyDigest": "f3fc36ca1227e4f896a8e80dd1ce594b43ab87eabd9e45c8cf329aa6ca8fb12e"
   },
   {
     "id": "piece/S",
@@ -784,7 +784,7 @@
         "text": "Your pieces on the 8 squares next to your King: only pawns capture them."
       }
     ],
-    "watchOut": "Enemy pawns can still capture the pieces next to your King.",
+    "watchOut": "The other King can step next to it and give check. A King with Mercy cannot.",
     "demos": [
       {
         "kind": "signature",
@@ -873,7 +873,7 @@
       }
     ],
     "contractDigest": "7f9a33892e5ec0475d55a75b05dc3308cd6de5a85641d015372b365211a75857",
-    "copyDigest": "a5b06ad6b4ed3730c5b40ef82dd9ddd58fbe0ccbc52cc4bf9cf7c298f6029b3e"
+    "copyDigest": "724eb94f82be1bf158dd0938fc6b2c2742ce54c04f6d28217cea5c6c92156786"
   },
   {
     "id": "power/DeathTouch",
@@ -997,7 +997,7 @@
       },
       {
         "label": "King",
-        "text": "Your King can also step 2 squares in a line, over an empty square."
+        "text": "Your King can also step 2 empty squares in any direction."
       }
     ],
     "watchOut": "Your pawns cannot capture diagonally. They capture only straight ahead.",
@@ -1088,7 +1088,7 @@
       }
     ],
     "contractDigest": "68e05ae2e26986fbd8ceaeda2286aea18745e6fd8f1b801977730b72209dc9c7",
-    "copyDigest": "0922a82e48a6cb04c3cd9e3f2c0ea03637e84f2b9c64ada217bb611a6f99c112"
+    "copyDigest": "c64a55cf85d2f6c3e913641862ba7c31d027ddeb032fe60393975bacbc3fe663"
   },
   {
     "id": "power/Strike",
@@ -1203,7 +1203,7 @@
     "facts": [
       {
         "label": "First",
-        "text": "Any quiet move of one of your pieces."
+        "text": "Move any piece without a capture."
       },
       {
         "label": "Second",
@@ -1313,7 +1313,7 @@
       }
     ],
     "contractDigest": "007ac68b9cb6ea413597015c4febf6b76a5a54083264d4c06aa2552ed9346ec3",
-    "copyDigest": "a9ca2942052ce0073e19506461f1a566052c1646e2b5fb3012467d837adaa063"
+    "copyDigest": "45b880fba58223b19f826aa1fbf4b2fb8c2054350e819da428ba1c36053d0bc3"
   },
   {
     "id": "power/Freeze",
@@ -1332,7 +1332,7 @@
         "text": "You cannot use Freeze while your King is in check."
       }
     ],
-    "watchOut": "A frozen piece still attacks. Your King cannot step onto a square it attacks.",
+    "watchOut": "A frozen piece cannot capture. But your King still cannot step onto a square it attacks.",
     "demos": [
       {
         "kind": "signature",
@@ -1430,7 +1430,7 @@
       }
     ],
     "contractDigest": "b17c196b3727300c1afba7174885a1433a6db922a0c08e8cf37e77f5e59cb068",
-    "copyDigest": "2169c70050457f33a3b98f652a056831d3d577a74d2adc0ee5c3e9ae5a67c8db"
+    "copyDigest": "dd51edf3905cd4f49d24ad5e87a0dc12fb0d89c29461d0cba18b3770b49ba267"
   },
   {
     "id": "power/IceWall",
@@ -1769,7 +1769,7 @@
     "facts": [
       {
         "label": "Where",
-        "text": "Any empty square in your half (ranks 1 to 4 for Light). Nothing blocks it."
+        "text": "Any empty square in your half (ranks 1 to 4 for White). Nothing blocks it."
       },
       {
         "label": "Pawns",
@@ -1868,7 +1868,7 @@
       }
     ],
     "contractDigest": "4f5ad9bc3fcc4b683414d8a323311cd4acb97e73034fffb3c28b807409ccea63",
-    "copyDigest": "fb5a41d58a8ceee046e4df07c6acd39bdc132ada559603eb45c14db6ee0d0b11"
+    "copyDigest": "ce76294fa8d44f5ec5226fc94f38a99763872a9128da070043316975e3389c11"
   },
   {
     "id": "power/Sacrifice",
@@ -1987,7 +1987,7 @@
         "text": "Your opponent’s next turn only."
       }
     ],
-    "watchOut": "A frozen piece still attacks. You cannot play Freeze while your King is in check.",
+    "watchOut": "Frozen pieces cannot capture, but still give check. You cannot freeze in check.",
     "demos": [
       {
         "kind": "signature",
@@ -2085,7 +2085,7 @@
       }
     ],
     "contractDigest": "efee566c679e79ae74e1e7f798e723728e8a631ef7000be1e25edb5bd19b8fd1",
-    "copyDigest": "18ab5c6bd83b0e80cab3c0fc583dcb7a9cbf54caa926ff119d90d754fc528787"
+    "copyDigest": "8f91037972e498f178569a336c1a2807beeec425cd75db7b70615a051897170c"
   },
   {
     "id": "card/Strike",
@@ -2097,7 +2097,7 @@
       },
       {
         "label": "Where",
-        "text": "An empty square a Queen could reach. Pieces block."
+        "text": "An empty square on a Queen line that the piece cannot reach on its own."
       },
       {
         "label": "Cost",
@@ -2192,7 +2192,7 @@
       }
     ],
     "contractDigest": "590be6076699ccdda2e038a23fb275484b68097b4fa9297d28b2f002690eca42",
-    "copyDigest": "7df64efbcff935878fc923b4f0b790d95f3a778ff2cef1923a9603d77744418c"
+    "copyDigest": "1de0ad19cb88c834029b316e5cf2f5e7a47efed1c712b06ff8788cc4f345b689"
   },
   {
     "id": "card/Flight",
@@ -2204,7 +2204,7 @@
       },
       {
         "label": "Where",
-        "text": "Any empty square in your half (ranks 1 to 4 for Light)."
+        "text": "Any empty square in your half (ranks 1 to 4 for White)."
       },
       {
         "label": "Pawns",
@@ -2299,7 +2299,7 @@
       }
     ],
     "contractDigest": "878d39db9e63d4c27da85af4091201a2aba1d76a996238cb68a491d01faa9039",
-    "copyDigest": "53e95a414bc290135d8e3b6917ff964d5811acd7b3d9e31996833bfba3ee3e22"
+    "copyDigest": "c8654803b0a45c0b9604f9f32b7b3a0206125db52618ec8eceeab636120a8766"
   },
   {
     "id": "card/Sacrifice",
@@ -2315,7 +2315,7 @@
       },
       {
         "label": "Where",
-        "text": "Any of your pawns, on any rank."
+        "text": "Any unfrozen pawn, on any rank."
       }
     ],
     "watchOut": "A pawn never becomes a Guard, even if you lost one.",
@@ -2403,7 +2403,7 @@
       }
     ],
     "contractDigest": "c79af13ba5a750e52bde2a30d90cbe6f7750e48088ce1af7f646e74b7e3b6e15",
-    "copyDigest": "28b58f0dd16219dbfe8623cddb08bc4d868ddf71b4ef61abec5b1a3f01f331c3"
+    "copyDigest": "91dd1782d5fa0f51ecb67ec03ac146152f672922e948d54979184a179e296d18"
   },
   {
     "id": "card/Salvation",
@@ -2510,7 +2510,7 @@
   },
   {
     "id": "card/Firewall",
-    "headline": "None of your pieces can be captured on your opponent’s next turn. Then you move.",
+    "headline": "Nobody can capture your pieces on the next turn. You can still move.",
     "facts": [
       {
         "label": "Covers",
@@ -2525,7 +2525,7 @@
         "text": "You cannot play it while your King is in check."
       }
     ],
-    "watchOut": "An enemy Ogre cannot capture your pieces, but it can still push them.",
+    "watchOut": "The enemy can still push your pieces, or checkmate your King.",
     "demos": [
       {
         "kind": "signature",
@@ -2623,7 +2623,7 @@
       }
     ],
     "contractDigest": "c3cc3193d34875d109e7f58c4ac63844691a62cde71d621da35baedab0148d0d",
-    "copyDigest": "98b176239e4720867a6892a3c8e883f1a445c4fdf0063f276099ed04e393818f"
+    "copyDigest": "279cb762d5d8b16ba60386a490f4c9ab31cccb410f2ddf34a2f86ac5ce7a925b"
   },
   {
     "id": "card/Burn",
@@ -2631,7 +2631,7 @@
     "facts": [
       {
         "label": "Who",
-        "text": "Any of your pieces except a pawn, a Guard or the King."
+        "text": "Any piece except a pawn, a Guard, the King, a Queen or a Paladin."
       },
       {
         "label": "Captures",
@@ -2731,7 +2731,7 @@
       }
     ],
     "contractDigest": "2aa327eafe7c4a042c422126c1fb93a3b92b189cd8c8d8c15cf28bc8ce38eb0b",
-    "copyDigest": "17284682b38d8f5cef6c2afb4517fd3a2a08c683faead718704055d0eac14e98"
+    "copyDigest": "f81a78a7f24c9b449af22bfc9ab26af92da15c25e3b83ae77aaaadf77e71358c"
   },
   {
     "id": "card/Control",

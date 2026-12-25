@@ -104,7 +104,7 @@ describe('explain words', () => {
 
   it('explains a power and a card by name or id', () => {
     const wall = explainWords(null, 'ice wall')!;
-    expect(wall).toMatch(/^Ice Wall: Wall one of your pieces/);
+    expect(wall).toMatch(/^Ice Wall: Protect one of your pieces/);
     expect(explainWords(null, 'IceWall')).toBe(wall);
     expect(explainWords(FROST, 'freeze')).toMatch(/^Freeze: Freeze an enemy piece/);
     expect(explainWords(null, 'skylift')).toMatch(/^Sky ?Lift: Two of your pieces/);

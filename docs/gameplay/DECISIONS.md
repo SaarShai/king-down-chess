@@ -5,6 +5,12 @@
 **Try** permits a test, not a rule change. **Ship** adopts the stated rule, method or content choice.
 Neither is a release receipt. A merge does not tell us which build a player has.
 
+## KD-2026-12-24-QUICK-TURNS
+
+**24 December 2026 · Saar, reported · Ship.** Asked whether he wants a mode with a fixed time for each turn, he said “yes. for launch”. The team chose 30 and 15 seconds, and what happens at zero: the move on the board is played, and a player with no move there loses on time.
+
+This covers Bot matches in this version. It adds a choice beside the whole-match clock and changes no rule of the game and nothing in the Bot. Friend games have no such clock. [Implementation](https://github.com/SaarShai/king-down-chess/blob/feat/thousand/src/interface/play/time-up.ts). **Replaces:** nothing; Off stays the default.
+
 ## KD-2026-12-23-MATCH-END
 
 **23 December 2026 · Saar · Ship.** Asked whether a clearly beaten Bot may end the match, he chose “Yes, he offers you his crown”. He also approved the launch plan with an easier Friendly. Focused and Fierce keep their strength, and the rules of the game do not change.

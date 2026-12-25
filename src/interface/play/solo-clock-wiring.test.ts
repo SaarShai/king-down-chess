@@ -91,7 +91,7 @@ it('Speed Play: the paused colour and the low colour change over 150 ms on the r
   expect(values(row?.body ?? '', 'transition')).toEqual(['color .15s linear']);
   // One transition only: a colour transition on the clock too would make the row's change lag behind it.
   expect(values(rules.find(r => r.selector === '.play-clock')?.body ?? '', 'transition')).toEqual([]);
-  expect(main, 'paintClock sets the low and the running state').toMatch(/clockNode\.dataset\.low = String\(left <= lowTimeMs\(clock\.initialMs\)\);\s*clockNode\.dataset\.running = String\(clock\.running\);/);
+  expect(main, 'paintClock sets the low and the running state').toMatch(/clockNode\.dataset\.low = String\(left <= clock\.lowMs\);\s*clockNode\.dataset\.running = String\(clock\.running\);/);
 });
 
 it('Speed Play: a paused clock in low time has a quiet cue in each skin and in forced colours, at 4.5:1 or more', () => {

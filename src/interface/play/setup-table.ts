@@ -21,7 +21,7 @@ import { powerMark } from './power-mark';
 import { kingPortrait } from './king-portrait';
 import { keepSeats, plainSeat } from './rival/setup';
 import { battleDraft } from './first/battle';
-import { SPEED_TIMES, SPEED_PRESETS, isSpeedPreset, speedSentence, type SpeedPreset } from './solo-clock';
+import { SPEED_TIMES, SPEED_PRESETS, clockWords, isSpeedPreset, speedSentence, type SpeedPreset } from './solo-clock';
 import { folded, loadProgress } from './progress';
 import { cardLine, kingLabel, panelText, pieces, text } from './texts';
 
@@ -45,7 +45,7 @@ const seatEffect: Record<PowerName, string> = {
   HolyLight: 'Shield four neighbours.', DeathTouch: 'King captures in place.',
   Freeze: 'Freeze an enemy piece.', IceWall: 'Shield a friendly piece.',
   Strike: 'Borrow a queen’s move.', Haste: 'Move one piece twice.',
-  Flight: 'Fly to your half.', Sacrifice: 'A pawn revives a piece.',
+  Flight: 'Fly a piece to your half.', Sacrifice: 'A pawn revives a piece.',
 };
 
 type CreatedInvite = { id: string; message: string };
@@ -171,9 +171,12 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     const preset = SPEED_PRESETS[i];
     keyed(radio, `speed-${preset}`);
     if (preset === 'off') return;
-    const { initialMs, incrementMs } = SPEED_TIMES[preset];
-    radio.append(' ', el('span', 'speed-time', `${initialMs / 60_000}+${incrementMs / 1_000}`));
+    // Each choice stands under the name of its group; a screen reader hears the name with the time.
+    radio.setAttribute('aria-label', `${SPEED_TIMES[preset].eachTurn ? panelText.eachTurn : panelText.wholeMatch}, ${clockWords(SPEED_TIMES[preset].initialMs)}`);
   });
+  const speedGroups = el('div', 'speed-groups'); speedGroups.setAttribute('aria-hidden', 'true');
+  speedGroups.append(el('span', '', panelText.eachTurn), el('span', '', panelText.wholeMatch));
+  speedChoices.querySelector('.kd-segments')!.before(speedGroups);
   speedLine.textContent = speedWords(draft.options.speed ?? 'off');
   const speed = el('details', 'setup-speed'), speedTitle = el('summary', 'speed-label');
   const speedValue = el('span');
@@ -512,7 +515,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
       const choices = legal.filter(k => k.king === king);
       const name = kingDisplayName(king), picked = on && chosen?.king === king;
       const control = keyed(button(name, {
-        disabledReason: choices.length ? '' : 'In cards',
+        disabledReason: choices.length ? '' : 'No cards',
         onPress: () => { if (choices.length) pick(picked ? chosen : choices[0]); },
       }), king);
       control.setAttribute('aria-pressed', String(picked));
@@ -542,7 +545,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
     box.append(grid);
     if (unavailable.childElementCount) {
       const group = el('section', 'setup-unavailable-kings');
-      const heading = el('h3', '', 'Their powers are in the deck');
+      const heading = el('h3', '', 'Turn cards off to use these');
       heading.id = 'setup-unavailable-kings';
       group.setAttribute('aria-labelledby', heading.id);
       group.append(heading, unavailable); box.append(group);

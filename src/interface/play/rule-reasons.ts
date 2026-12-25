@@ -3,7 +3,7 @@ import { GameRules } from '../../game-rules';
 import { checkersOf } from '../../move-text';
 import { cardLender } from '../../render/effects/card-action';
 import { boardStates } from '../../render/effects/states';
-import { K, colorOf, sqName, typeOf, type Move, type Position } from '../../rules/engine';
+import { G, K, colorOf, sqName, typeOf, type Move, type Position } from '../../rules/engine';
 import { reachLine } from './attacks';
 import { pieces } from './texts';
 
@@ -24,6 +24,9 @@ export function controlReason(rules: GameRules, before: Position, move: Move, co
 export function enemyRule(rules: GameRules, pos: Position, square: number, short: string) {
   const code = pos.board[square];
   if (typeOf(code) === K && rules.inCheck({ ...pos, turn: colorOf(code) })) return 'You never capture the King. Trap him.';
+  // A sheltered Guard is the one Guard that a king cannot capture, so its own line would be false here.
+  const shelter = typeOf(code) === G && boardStates(rules, pos).find(state => state.sq === square && (state.kind === 'mercy' || state.kind === 'holy-light') && !state.exception);
+  if (shelter) return `${shelter.kind === 'mercy' ? 'Mercy' : 'Holy Light'} protects it from capture, even by a king. Step one square, never capture.`;
   const protection = mercyShield(rules, pos, square);
   // The count of a chain says more than the general rule, and the panel of a phone has room for one of them.
   return [protection, reachLine(rules, pos, square) || short].filter(Boolean).join(' ');
