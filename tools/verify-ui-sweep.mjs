@@ -88,7 +88,7 @@ async function open(size, both = false, speed, saved = {}) {
   if (both) await powersAndCards(panel);
   if (speed) {
     await openOptions(panel);
-    await panel.locator('.setup-speed:not([open]) summary').click();
+    const clocks = panel.locator('.setup-speed:not([open]) summary'); if (await clocks.count()) await clocks.click();
     const choice = panel.locator(`[data-focus="speed-${speed}"]`); await choice.click();
     await panel.locator(`[data-focus="speed-${speed}"][aria-checked="true"]`).waitFor();
   }

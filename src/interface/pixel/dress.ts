@@ -46,6 +46,7 @@ function draw(root: HTMLElement) {
   words.forEach((el, i) => { el.dataset.pxt = sizes[i]; });
   for (const el of words) {
     if (el.matches('.play-result h3')) oneLine(el);
+    else if (el.matches('.play-daily-rule')) aboveHand(el);
     else if (el.matches('[data-pxt=t16]:is(.spell-text > *)') && lines(el) > 2) el.dataset.pxt = 't14'; // the page of a card has room for two lines of its rule
     else if (el.matches('[data-pxt=t16].learn-short') && lines(el) > 3 || el.matches('[data-form=compact]:has(.play-own > .play-hand) .play-goal[data-pxt=t16]') && lines(el) > 1) el.dataset.pxt = 't14'; // above the cards of a small phone
   }
@@ -78,6 +79,13 @@ function tag(name: SVGGElement) {
   const long = word.getComputedTextLength(), wide = 2 * Math.ceil(long / 2 + 2), high = 18, set = (el: Element, values: Record<string, number | string>) => { for (const key in values) el.setAttribute(key, String(values[key])); };
   set(name, { transform: `translate(${Math.round(page.left + at.e) - page.left} ${Math.round(page.top + at.f) - page.top})` });
   set(plate, { x: -wide / 2, y: -high / 2, width: wide, height: high }); set(word, { x: -Math.round(long / 2), y: 5, 'text-anchor': 'start' });
+}
+/** A check and the rule of a card stand above the cards: with large text the letters get smaller until they do. */
+function aboveHand(rule: HTMLElement) {
+  const own = rule.closest('.play-game')?.querySelector('.play-own'), hand = own?.querySelector<HTMLElement>(':scope > .play-hand'), copy = rule.parentElement;
+  if (!own || !hand || !copy) return;
+  const top = own.getBoundingClientRect().top + hand.offsetTop; // where the hand stands, also while it moves
+  for (let i = TEXT.regular.indexOf(parseInt(rule.dataset.pxt!.slice(1))) - 1; i >= 0 && copy.getBoundingClientRect().bottom > top - 1; i--) rule.dataset.pxt = 't' + TEXT.regular[i];
 }
 /** How many lines the words take. */
 function lines(el: HTMLElement) {
