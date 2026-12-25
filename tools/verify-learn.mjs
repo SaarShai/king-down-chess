@@ -313,6 +313,24 @@ async function solve(page, index, { hints = false } = {}) {
   await page.locator('.kd-learn-cheer').waitFor({ timeout: 15_000 });
 }
 
+/** The number of pixels that `board` draws in `clip`, below `cover`: the picture without the cover changes there when the board goes too. */
+async function drawnBy(page, board, cover, clip) {
+  const hide = async selector => page.addStyleTag({ content: `:is(${selector}), :is(${selector}) * { visibility: hidden !important; }` });
+  const picture = async () => { await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))); return (await page.screenshot({ clip })).toString('base64'); };
+  const tags = [await hide(cover)], withBoard = await picture();
+  tags.push(await hide(board)); const without = await picture();
+  for (const tag of tags) await tag.evaluate(node => node.remove());
+  return page.evaluate(async pictures => {
+    const [a, b] = await Promise.all(pictures.map(async code => {
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(code), c => c.charCodeAt(0))])), ink = new OffscreenCanvas(image.width, image.height).getContext('2d');
+      ink.drawImage(image, 0, 0); return ink.getImageData(0, 0, image.width, image.height).data;
+    }));
+    let count = 0;
+    for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) count++;
+    return count;
+  }, [withBoard, without]);
+}
+
 /** The strip stands on the rival's side, in the place of his last move: it covers nothing there, fits its width and has no way out. */
 async function stripFits(page, step, { hints = true } = {}) {
   const hud = await box(page, '.play-opp .task-run > .kd-learn-hud');
@@ -332,14 +350,17 @@ async function stripFits(page, step, { hints = true } = {}) {
   // Its place (.task-run) ends beside the figure of the rival (layout.ts). Only Hint, which is parked, may make the strip wider.
   const place = await box(page, '.play-opp .task-run'), over = Math.round((hud.x + hud.width - place.x - place.width) * 10) / 10;
   if (!hints && over > .5) unfit.push(`${page.viewportSize().width}x${page.viewportSize().height}: the strip passes its place by ${over} px, over the figure of the rival`);
-  // The strip covers no square of the board.
-  // The frameless pieces stand up to about one square above their square: on a phone the strip keeps that room free
-  // on rank 8. On a wide screen the strip stands beside the board.
-  const { top, right, size } = await page.evaluate(() => {
-    const r = [...document.querySelectorAll('.play-square')].map(cell => cell.getBoundingClientRect()), top = Math.min(...r.map(b => b.top));
-    return { top, right: Math.max(...r.map(b => b.right)), size: Math.max(...r.filter(b => b.top < top + b.height / 2).map(b => b.height)) };
+  // The strip covers no square of the board, and on a wide screen it stands beside it. Above the board it has the place of the
+  // rival's scroll in a match. The figures on rank 8 rise over the edge of the board there: the strip covers no part of one.
+  const { top, right, from, to } = await page.evaluate(() => {
+    const cells = [...document.querySelectorAll('.play-square')], r = cells.map(cell => cell.getBoundingClientRect());
+    const last = cells.filter(cell => /^[a-h]8 /.test(cell.getAttribute('aria-label') ?? '')).map(cell => cell.getBoundingClientRect());
+    return { top: Math.min(...r.map(b => b.top)), right: Math.max(...r.map(b => b.right)), from: Math.min(...last.map(b => b.left)), to: Math.max(...last.map(b => b.right)) };
   });
-  assert.ok(hud.x >= right || hud.y + hud.height <= top - size + 1, `the strip (bottom ${hud.y + hud.height}) leaves the room of a piece on rank 8 (squares from ${top}, ${size} px)`);
+  if (hud.x >= right) return;
+  assert.ok(hud.y + hud.height <= top, `the strip (bottom ${hud.y + hud.height}) covers no square (from ${top})`);
+  const x = Math.max(from, hud.x), covered = await drawnBy(page, '.play-board-host', '.play-opp .kd-learn-hud', { x, y: hud.y, width: Math.min(to, hud.x + hud.width) - x, height: hud.height });
+  assert.equal(covered, 0, `the strip covers no part of a figure on rank 8 (${covered} px)`);
 }
 
 /** After a solve the paper says how, and the buttons stand below the board: neither covers a square of rank 1 or rank 8. The main action has the focus. */

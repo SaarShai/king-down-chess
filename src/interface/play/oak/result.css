@@ -108,6 +108,8 @@
       @media (max-width: 380px) { font-size: 14px; }
     }
     &[data-layout=wide] .play-result :is(.result-tools > .kd-button[data-place=paper], button.crown-print) { flex-direction: column; gap: 2px; font-size: min(1rem, 16px); }
+    /* On a low screen a sign and two lines fill the whole height of the paper. */
+    &[data-layout=wide][data-form=compact] .play-result :is(.result-tools > .kd-button[data-place=paper], button.crown-print) { gap: 0; font-size: clamp(14px, var(--aw) / 16, min(1rem, 16px)); line-height: 1; }
     /* "Challenge a friend" and "Show my mistake" take two lines under their sign: all signs of that row start at the same height. */
     @media (max-width: 480px) { & .play-result:has([data-guest=challenge], .play-result-turn) :is(.result-tools > .kd-button[data-place=paper], button.crown-print) { justify-content: flex-start; padding-top: max(0px, (var(--ah) - 2 * var(--rod) - 26px - 2.1em) / 2); } }
     /* Share is built inside the words above (crown/share.ts) and stands second in this row. */
@@ -126,6 +128,9 @@
     }
     & .play-result .result-tools > .kd-button.kd-button[data-place=left] { left: calc(var(--t-undo-x) - var(--ax)); top: calc(var(--t-undo-y) - var(--ay)); } /* with few buttons Home is a child of the scroll */
     &[data-form=compact] .play-result .kd-button.kd-button:is([data-place=left], [data-place=gold]) { font-size: min(1.05rem, 17.6px); gap: 6px; &[data-place=gold] { font-size: 24px; @media (max-width: 374px) { &:not([aria-describedby]) { font: 700 20px/1 var(--font-reading); white-space: nowrap; } } } }
+    /* Beside a small board the plates are narrow: "Home" and "Play again" stay on one line, and large text grows only as far as they fit. */
+    &[data-form=compact][data-layout=wide] .play-result .kd-button.kd-button:is([data-place=left], [data-place=gold]) { font-size: clamp(16px, var(--t-undo-w) / 6, min(1.05rem, 17.6px)); white-space: nowrap; &[data-place=gold] { font-size: clamp(18px, var(--t-end-w) / 7, 24px); } }
+    &[data-form=compact][data-layout=wide] .play-result:has(.play-result-facts) .kd-button.kd-button.kd-button[data-place=gold]:not([aria-describedby]) { font: 700 clamp(16px, var(--t-end-w) / 9, 22px)/1 var(--font-reading); } /* "Accept rematch" */
     /* "Bring your whole army" is too long for the title letters on a narrow button. */
     @media (max-width: 480px), (min-aspect-ratio: 1/1) { &[data-battle] .play-result:has([data-outcome=win]) .kd-button.kd-button.kd-button.kd-button[data-place=gold] { font: 700 18px/1 var(--font-reading); white-space: nowrap; } }
     /* "Accept rematch" is too long for the title letters on a phone. */

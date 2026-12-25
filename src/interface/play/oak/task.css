@@ -27,7 +27,7 @@
     &::before, &::after { content: ''; position: absolute; left: -4px; right: -4px; top: 0; height: var(--edge); background: var(--rods, linear-gradient(#fff6e6, #f1d6b0 55%, #c18f62)); box-shadow: var(--rods-edge, 0 0 0 1px #33170e); } &::after { top: auto; bottom: 0; }
     & > .kd-learn-trail { display: none; } /* the words say how many are solved */
     /* The name of the act shows whole or not at all: a line that is too long drops it below the edge. */
-    &.kd-learn-hud { flex-wrap: wrap; align-content: flex-start; padding-top: calc(var(--t-foe-h) / 2 - .6em); gap: 24px 10px; overflow: clip; overflow-clip-margin: 4px; & > span:not(.kd-learn-trail) { flex: none; max-width: none; } & > .kd-learn-hud-act.kd-learn-hud-act { color: #7a4a2c; font: 400 1em/1 var(--font-reading); } }
+    &.kd-learn-hud { flex-wrap: wrap; align-content: flex-start; padding-top: calc(var(--t-foe-h) / 2 - .6em); gap: 24px 10px; overflow: clip; overflow-clip-margin: 4px; & > span:not(.kd-learn-trail) { flex: none; max-width: none; } & > .kd-learn-hud-act.kd-learn-hud-act { color: #7a4a2c; font: 400 1em/1 var(--font-reading); } & > .kd-learn-hint { position: relative; z-index: 1; margin-block: calc(.6em - 22px); color: inherit; } /* 44 px to press, but one line of the strip */ }
   }
   .play-game[data-log][data-puzzle] {
     & > .play-own { visibility: visible; opacity: 1; }

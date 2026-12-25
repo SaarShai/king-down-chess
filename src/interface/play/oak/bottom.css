@@ -112,7 +112,10 @@
     &[data-form=compact] > .play-turn > .play-turn-buttons > :is(.play-step-back, .play-wait-home) .play-turn-action-label { font-size: min(1.1rem, 17.6px); }
     &[data-form=compact] > .play-turn > .play-turn-buttons > [data-kind=main] { font-size: 24px; }
     & > .play-turn > .play-turn-buttons > .play-wait-home [data-button-label] { white-space: nowrap; }
+    & > .play-turn > .play-turn-buttons > .play-wait-home { font-size: min(1.1rem, 17.6px); }
     & > .play-turn > .play-turn-buttons > .play-next-game { font-size: min(1.4rem, 22.4px); & .next-name { font-size: min(.88rem, 14px); } }
+    /* Beside a small board "Next game" is wider than its plate in the letters of End turn. */
+    &[data-form=compact][data-layout=wide] > .play-turn > .play-turn-buttons { & > .play-wait-home { font-size: clamp(16px, var(--t-undo-w) / 6, min(1.1rem, 17.6px)); gap: 5px; } & > .play-next-game[data-kind=main] { font-size: clamp(18px, var(--t-end-w) / 7, 24px); } }
     &:not([data-tray=seal]) > .play-turn > .play-turn-buttons > :is(.play-step-back, [data-kind=main]:not(.play-next-game)), &[data-tray=seal][data-words=end] > .play-turn > .play-turn-buttons > [data-kind=main] { visibility: hidden; }
     & > .play-turn > .play-turn-slip:not([hidden]) {
       position: absolute; inset: 0; width: auto; height: auto; margin: 0; padding: 0; display: block; background: none; border: 0; box-shadow: none; pointer-events: none;
