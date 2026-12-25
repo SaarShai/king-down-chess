@@ -69,12 +69,16 @@
     }
     /* A high scroll sets the crown over the words. A low one has a smaller title, and a low narrow one gives its width to the words: the crown then drops behind the title. */
     @container verdict (min-height: 105px) { & .play-result .play-result-body.play-result-body > .kd-paper-diorama { grid-area: 1 / 1 / 2 / 3; margin: 0 0 6px; } & .play-result .play-result-body.play-result-body > .kd-paper-diorama[data-outcome=loss] { margin: 0; } & .play-result .play-result-body.play-result-body > :is(h3, p) { grid-column: 1 / 3; } & .play-result .play-result-body.play-result-body > h3 { font-size: 34px; } & .play-result[data-outcome=loss] .play-result-body.play-result-body > h3 { font-size: 28px; } }
-    @container verdict (max-height: 62px) { & .play-result .play-result-body.play-result-body > h3 { font-size: 24px; } }
+    /* An offer of a new match is a third line. On a small phone the words take two lines and grow no further than the scroll. */
+    @container verdict (max-height: 104px) { & .play-result .play-result-body.play-result-body:has(> .play-result-facts:not([hidden])) { & > h3 { font-size: 24px; } & > p:not(#_) { margin: 0; line-height: 1.05; } } }
+    @container verdict (max-width: 440px) and (max-height: 104px) { & .play-result .play-result-body.play-result-body { & > h3 { font-size: 24px; } & > p:not(#_) { font-size: min(1.05rem, 16px); line-height: 1.05; } &:has(> .play-result-facts:not([hidden])) > p:not(#_) { font-size: 14px; } } }
+    @container verdict (max-height: 62px) { & .play-result .play-result-body.play-result-body { & > h3 { font-size: 24px; } & > p:not(#_) { margin: 0; font-size: 14px; } &:has(> .play-result-facts:not([hidden])) > .play-result-cause { position: absolute; clip-path: inset(50%); } } }
     @container verdict (max-width: 440px) and (max-height: 104px) { & .play-result .play-result-body.play-result-body > .kd-paper-diorama { display: none; } }
 
     /* BELOW: look back, share, and one more thing to play. */
     & .play-result {
-      --more: 0; --home: 0; --sent: 0; --cell: calc((var(--aw) - 12px) / (1 + var(--more) + var(--home) + var(--sent)));
+      --look: 0; --more: 0; --home: 0; --sent: 0; --cell: calc((var(--aw) - 12px) / max(1, var(--look) + var(--more) + var(--home) + var(--sent)));
+      &:has(.play-result-review) { --look: 1; }
       &:has(.result-tools > .kd-button:not(.play-result-review, .play-result-home)) { --more: 1; }
       &:has(.play-result-home[data-place=paper]) { --home: 1; }
       &:has(.crown-print) { --sent: 1; }
@@ -82,7 +86,7 @@
     }
     & .play-result .result-tools {
       left: var(--ax); top: var(--ay); width: var(--aw); height: var(--ah); padding: var(--rod) 6px; display: flex; gap: 0; align-items: stretch;
-      & > .play-result-review { margin-inline-end: calc(var(--sent) * var(--cell)); }
+      & > .play-result-review { margin-inline-end: calc(var(--sent) * var(--cell)); } &:not(:has(> .play-result-review)) { padding-inline-start: calc(6px + var(--sent) * var(--cell)); }
       &:has(> :is(.play-result-try, .play-result-puzzle)) > .play-result-new.kd-button { display: none; }
     }
     & .play-result :is(.result-tools > .kd-button[data-place=paper], button.crown-print) {
@@ -97,7 +101,7 @@
     &[data-layout=wide] .play-result :is(.result-tools > .kd-button[data-place=paper], button.crown-print) { flex-direction: column; gap: 2px; font-size: min(1rem, 16px); }
     /* Share is built inside the words above (crown/share.ts) and stands second in this row. */
     & .play-result .play-result-body.play-result-body.play-result-body button.crown-print {
-      position: absolute; left: calc(var(--ax) - var(--vx) + 6px + var(--cell)); top: calc(var(--ay) - var(--vy) + var(--rod)); right: auto; bottom: auto; align-self: auto; justify-self: auto; height: calc(var(--ah) - 2 * var(--rod)); translate: none;
+      position: absolute; left: calc(var(--ax) - var(--vx) + 6px + var(--look) * var(--cell)); top: calc(var(--ay) - var(--vy) + var(--rod)); right: auto; bottom: auto; align-self: auto; justify-self: auto; height: calc(var(--ah) - 2 * var(--rod)); translate: none;
       & > :is(img, canvas) { display: none; }
       & > [data-button-label] { display: flex; flex-direction: inherit; align-items: center; gap: inherit; font: inherit;
         &::before, :root[data-gui=pixel] &::before { content: ''; flex: none; display: block; width: calc(11 * var(--u)); height: calc(11 * var(--u)); margin: 0; background: currentColor; -webkit-mask: url('../../pixel/icons/share.webp') 50% / contain no-repeat; mask: url('../../pixel/icons/share.webp') 50% / contain no-repeat; } }
