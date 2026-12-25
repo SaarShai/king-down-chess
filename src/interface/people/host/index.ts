@@ -538,7 +538,11 @@ export function onlineHost(options: HostOptions) {
       void refresh();
     },
     checkName: async handle => (await api.handle({ handle, check: true })).available === true,
-    saveName: async (name: ReadyName) => { profile = (await api.handle(name)).me; },
+    saveName: async (name: ReadyName) => {
+      // The name sheet can open before the account has loaded. A player who has a name keeps it: a save would replace it.
+      const me = profile && !profile.handle ? profile : (await api.settings()).me;
+      profile = me.handle ? me : (await api.handle(name)).me;
+    },
     playComputer: options.playBotBrain ?? options.playBot ?? options.home, storage: sessionStorage,
     recent: async () => {
       const seen = new Set<string>(), list = [];

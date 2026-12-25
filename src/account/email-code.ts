@@ -12,9 +12,10 @@ function remember(address: string): void { try { sessionStorage.setItem(STEP_KEY
 export function forgetEmailCode(): void { try { sessionStorage.removeItem(STEP_KEY); } catch { /* storage blocked */ } }
 
 const failure = (error: unknown, sending: boolean): string => {
-  const { status, code } = (error ?? {}) as { status?: unknown; code?: unknown };
+  const { status, code, message } = (error ?? {}) as { status?: unknown; code?: unknown; message?: unknown };
   if (code === 'user_banned') return 'This account is suspended. To ask for a review, write to hello@kingdown.dev.';
-  if (status === 429) return 'Too many tries. Wait a minute and try again.';
+  // A send that names no seconds met the hourly limit of emails for all players: a minute does not help.
+  if (status === 429) return sending && !/after \d+ second/.test(String(message)) ? 'No code was sent. Try again later.' : 'Too many tries. Wait a minute and try again.';
   if (typeof status !== 'number' || status < 400) return 'Could not reach the sign-in service. Check your connection and try again.';
   if (status >= 500) return 'The sign-in service has a problem. Try again later.';
   return sending ? 'Could not send a code to that address. Check it and try again.' : 'That code is wrong or has expired. Try again, or ask for a new code.';
