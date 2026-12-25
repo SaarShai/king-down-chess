@@ -65,6 +65,7 @@ function draw(root: HTMLElement) {
 function tags(names: SVGGElement[]) {
   const crowded = names.length > 3 && names.some(name => {
     const plate = name.querySelector('rect'), word = name.querySelector('text'), set = word?.getAttribute('textLength');
+    if ('small' in name.dataset) return true; // these letters are small already: they say nothing about the width of the others
     if (!plate || !word) return false;
     word.removeAttribute('textLength'); const wide = word.getComputedTextLength() + 4; if (set) word.setAttribute('textLength', set);
     return wide > plate.width.baseVal.value + 5;
@@ -217,7 +218,7 @@ function changed(records: MutationRecord[]) {
   for (const { type, target, addedNodes } of records) {
     // A sheet that comes later (the match has its own) can change the size and the face of words that stand already.
     if (target === document.head) { for (const node of addedNodes) if (node instanceof HTMLLinkElement) { if (node.rel === 'stylesheet') node.addEventListener('load', again, { once: true }); } else if (node instanceof HTMLStyleElement) again(); continue; }
-    if (target instanceof SVGElement) { const svg = type === 'attributes' && target.closest<SVGSVGElement>('.first-trail'); if (svg) trails.add(svg); else if (type === 'childList') for (const name of target.querySelectorAll<SVGGElement>('.guide-name')) tag(name); continue; }
+    if (target instanceof SVGElement) { const svg = type === 'attributes' && target.closest<SVGSVGElement>('.first-trail'); if (svg) trails.add(svg); else if (type === 'childList') tags([...target.querySelectorAll<SVGGElement>('.guide-name')]); continue; }
     if (type === 'childList') { for (const node of addedNodes) { if (node instanceof HTMLElement) roots.add(node); else if (node.nodeType === 3 && target instanceof HTMLElement) roots.add(target); else if (node instanceof SVGElement && node.parentElement) roots.add(node.parentElement); } }
     else if (type === 'characterData') { if (target.parentElement && !target.parentElement.dataset.pxt) roots.add(target.parentElement); }
     else if (target instanceof HTMLElement) roots.add(target);
