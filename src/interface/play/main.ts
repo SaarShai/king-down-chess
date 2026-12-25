@@ -5006,6 +5006,7 @@ function openPuzzleGuide(type: number, source: HTMLElement) {
 }
 function openGameGuide(source?: HTMLElement, requested?: LearnSubject, heldSquare?: number) {
   if (document.querySelector('dialog[open]')) return;
+  if (scroll?.looking) scroll.close(false); // the match comes back first, as it does before Menu
   const dialog = el('dialog', 'kd-dialog guide-dialog');
   placeGuide(dialog, boardBox);
   dialog.setAttribute('aria-label', text.guide);
