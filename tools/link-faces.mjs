@@ -56,7 +56,7 @@ function landing(id) {
     title: 'King Down Daily: three new puzzles every day',
     prompt: 'Warm-up, Tactic and Crown. Can you solve all three?',
   } : SCENES[id];
-  const title = escape(scene.title), prompt = escape(scene.prompt);
+  const title = escape(scene.title), prompt = escape(scene.prompt + (daily ? '' : ' Chess with new pieces, free in your browser.'));
   const self = daily ? 'https://kingdown.dev/daily.html' : sceneURL(id);
   const image = new URL(shown(id), self).href;
   const alt = ALT[id];

@@ -45,7 +45,7 @@ it('gives every scene its own words and picture', () => {
 });
 
 it.each(TRY_PIECES)('%s shares its scene and a chat-sized capture outside the game install', async id => {
-  const page = html[TRY_PIECES.indexOf(id)], { title, prompt } = SCENES[id];
+  const page = html[TRY_PIECES.indexOf(id)], { title } = SCENES[id], prompt = SCENES[id].prompt + ' Chess with new pieces, free in your browser.';
   const path = 'ui/faces-pixel/' + id + '.jpg', picture = raw(path);
   const image = new URL(path, sceneURL(id)).href;
   expect(page).toContain('<html lang="en" data-piece="' + id + '">');
