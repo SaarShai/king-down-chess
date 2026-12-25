@@ -33,7 +33,7 @@ const node = <K extends keyof HTMLElementTagNameMap>(tag: K, css: string) => Obj
 export function matchBeam(screen: HTMLElement, host: BeamHost) {
   const element = node('div', 'play-beam'), track = node('div', 'beam-track'), stud = node('span', 'beam-stud'), words = node('p', 'beam-words');
   const when = node('strong', ''), what = node('span', ''), how = node('em', '');
-  how.textContent = 'Pull the gold ball left to look back.'; how.hidden = true;
+  how.textContent = 'Pull the gold ball to look back.'; how.hidden = true;
   words.append(when, what, how);
   track.append(stud); element.append(track, words);
   Object.assign(element, { tabIndex: 0 });

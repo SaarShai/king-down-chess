@@ -753,7 +753,8 @@ try {
     await puzzleOn(page, 0);
     await noHudOverlap(page, 24);
     await noFaults(page, '375x553 with Freeze');
-    assert.ok((await page.locator('.play-grid').boundingBox()).width >= 265, 'the power leaves a match-sized board');
+    assert.ok((await page.locator('.play-grid').boundingBox()).width >= 264, // 8 squares of 33 whole pixels in the Pixel look
+      'the power leaves a match-sized board');
     const power = await page.locator('.play-own .play-power-copy').boundingBox();
     assert.ok(power && power.width > 1, 'the power has its name beside the coin');
     await shot(page, 'daily-short-phone.png');
