@@ -24,7 +24,7 @@
     &[data-form=compact] .play-opponent-group > strong > .play-opponent-name { font-size: min(1.1rem, 18px); }
     &[data-form=compact] .play-opponent-group:has(> .play-power) > strong { left: calc(var(--t-name-x) + 48px); width: calc(var(--t-name-w) - 48px); }
     @media (max-width: 370px) { &[data-form=compact] .play-opponent-group:has(> .play-power) > strong > .play-opponent-name { font-size: min(1rem, 16px); } }
-    @media (max-width: 720px) and (orientation: landscape) { &[data-form=compact] .play-opponent-group > strong > .play-opponent-name { font-size: min(.9rem, 15px); } }
+    @media (max-width: 720px) and (orientation: landscape) { &[data-form=compact] .play-opponent-group > strong > .play-opponent-name { font-size: min(.9rem, 15px); @media (max-width: 600px) { font-size: min(.8rem, 12px); } } }
     @media (max-width: 575px) { &[data-form=tall] .play-opponent-group > strong > .play-opponent-name { font-size: min(1.2rem, 20px); } }
     /* Name, power, cards and crown stand free of each other on a phone. */
     @media (max-width: 420px) { & .play-opponent-group .play-power-copy small { font-size: min(.95rem, 15px); } &[data-form=tall] .play-opponent-group:has(> .play-power) > strong > .play-opponent-name { font-size: min(1.125rem, 18px); } }

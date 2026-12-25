@@ -40,7 +40,8 @@ const guidance = async page => (await page.locator('.play-narr-copy:visible').al
 const news = /^New: your King has Holy Light\.\s+A ring: nobody can capture that piece\.$/;
 const goal = /^Checkmate their king to win\.$/;
 const writes = page => page.evaluate(() => window.writes);
-const ready = page => page.waitForFunction(lines => document.body.dataset.page === 'game' && lines.includes(document.querySelector('.play-state')?.textContent), [text.ready, text.first, text.check]);
+// The match stays hidden until its board has loaded: on a busy machine that is seconds after the state is ready.
+const ready = page => page.waitForFunction(lines => document.body.dataset.page === 'game' && document.querySelector('.play-game')?.checkVisibility({ visibilityProperty: true }) && lines.includes(document.querySelector('.play-state')?.textContent), [text.ready, text.first, text.check]);
 try {
   {
     // A fresh device: With powers (in the New game panel, launch decision 26), a step, Undo, a step, End turn and the reply.

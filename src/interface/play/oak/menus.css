@@ -542,6 +542,8 @@
     .match-replay:not([data-watching]) { top: 8px !important; height: calc(100dvh - 16px) !important; }
     .match-replay::before { content: none; }
   }
+  /* In a low panel Watch the fall stands in the row of Moves and ends before it. */
+  @container review (height < 266px) { .match-replay .crown-watch { top: 14px; width: calc(100% - 158px); } }
   /* On a low phone the wood has 176 px: the words and the two rows of buttons all stand on the page. */
   @media (max-width: 575px) and (max-height: 759px) and (orientation: portrait) {
     .match-replay { padding-block: 8px 3px; }
