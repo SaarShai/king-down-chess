@@ -1863,7 +1863,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   controls.undo.classList.add('play-step-back');
   rewindAction(false);
   // A puzzle has the screen of a match: its goal lies where your scroll lies, and its steps stand where the rival's stands.
-  scroll = gauntletPrompt ? taskPaper(puzzleTask, replayPuzzleReply) : gauntletActive || matchMedia('(forced-colors: active)').matches ? undefined /* the words and Menu tell the moves */ : makeScroll();
+  scroll = gauntletPrompt ? taskPaper(puzzleTask, replayPuzzleReply) : gauntletActive || forcedColours() ? undefined /* the words and Menu tell the moves */ : makeScroll();
   const run = gauntletPrompt && document.querySelector<HTMLElement>('.kd-daily-hud, .kd-learn-hud');
   if (run) scroll!.foe.append(run);
   watchMatch(screen);
@@ -4125,6 +4125,8 @@ function nameSquares(pos: Position) {
     if (cell.getAttribute('aria-label') !== label) cell.setAttribute('aria-label', label);
   });
 }
+/** Forced colours hide the scrolls (oak/scroll.css), also when they start in the middle of a match. */
+const forcedColours = () => matchMedia('(forced-colors: active)').matches;
 function makeScroll() {
   return matchScroll(screen, {
     turns: scrollTurns,
@@ -4908,9 +4910,9 @@ function menuFor(state?: PeopleState) {
       selected = inspected = null;
       update(); names?.show();
     }) : undefined,
-    onHistory: game.history.length && (!scroll || gauntletPrompt) ? /* a match has its scroll */ () => closeMenu(openGameHistory) : undefined,
+    onHistory: game.history.length && (!scroll || gauntletPrompt || forcedColours()) ? /* a match has its scroll */ () => closeMenu(openGameHistory) : undefined,
     // Replay stands with the other exits, so the menu has equal rows.
-    onReplay: again.enabled && again.replay && (!scroll || gauntletPrompt) ? () => closeMenu(undoOrReplay) : undefined,
+    onReplay: again.enabled && again.replay && (!scroll || gauntletPrompt || forcedColours()) ? () => closeMenu(undoOrReplay) : undefined,
     onResign: () => closeMenu(openResign),
     // A puzzle (Learn or Daily) has no Resign: a resign would end in a normal result card with no retry.
     showResign: !ended && !gauntletPrompt && !screen.hasAttribute('data-confirming'),
