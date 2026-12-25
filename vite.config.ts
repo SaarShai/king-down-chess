@@ -63,7 +63,7 @@ export function offlineCacheFiles(bundle: OutputBundle, root: string, files: str
       if (onDemand.test(facade) || (install && dynamic && firstUse.test(facade))) return;
       if (install && file.type === 'asset' && (legacyStone(file) || file.originalFileNames?.some(path => path.includes('docs/2d-first-pieces/')
         || path.includes('src/render/effects/') || path.includes('src/render/painted/')))) return;
-      if (!emitted.has(name) || !/^assets\/(?:[\w-]+\/)*[\w-]+\.(?:js|css|wasm|bin|webp|png|svg|woff2)$/.test(name)) throw new Error(`Invalid offline graph file: ${name}`);
+      if (!emitted.has(name) || !/^assets\/(?:[\w-]+\/)*[\w-]+\.(?:js|css|wasm|webp|png|svg|woff2)$/.test(name)) throw new Error(`Invalid offline graph file: ${name}`);
       selected.add(name);
       if (file.type === 'chunk') {
         for (const next of file.imports) visit(next);

@@ -95,8 +95,10 @@ export function pixelSheet(): Plugin {
       if (build) packed = undefined;
       for (const name of ['atlas.webp', 'atlas.json']) this.addWatchFile(at(name));
       const { standing, rest } = await sheet();
-      // The name keeps it with the Pixel files of the offline worker (public/sw.js, STYLE_FILES).
-      const sheetUrl = build ? `import.meta.ROLLUP_FILE_URL_${this.emitFile({ type: 'asset', name: 'atlas.bin', source: rest })}` : JSON.stringify(url);
+      // The name keeps it with the Pixel files of the offline worker (public/sw.js, STYLE_FILES). It is no program: the ending is
+      // the one binary type for plain bytes that the release tools of each older version know. With a new type (.bin), an older
+      // version could not be published again: tools/deploy-keep-assets.mjs stops at a live file of an unknown type.
+      const sheetUrl = build ? `import.meta.ROLLUP_FILE_URL_${this.emitFile({ type: 'asset', name: 'atlas.wasm', source: rest })}` : JSON.stringify(url);
       return `export const standing = ${JSON.stringify(standing.toString('base64'))};\nexport const sheetUrl = ${sheetUrl};\n`;
     },
     configureServer(server) {

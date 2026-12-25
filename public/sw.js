@@ -131,7 +131,7 @@ const WIDE = 'interface/dusk.webp', PHONE = 'interface/dusk-phone.webp';
 const PAINTED_ART = ALLOWLIST.filter(file => /^ui\/(?:pieces|card-faces)\/[\w-]+\.webp$/.test(file));
 /** The lists of a style come one after another: with everything at once, the code of the Painted board took 3 s on a slow line. */
 const STYLE_FILES = {
-  'kingdown-keep-pixel': [ALLOWLIST.filter(file => /^(?:assets\/(?:PixelBoard|PixelFigures|atlas)[\w-]*\.(?:js|webp|bin)|ui\/pixel(?:-art)?\/[\w-]+\.webp)$/.test(file))],
+  'kingdown-keep-pixel': [ALLOWLIST.filter(file => /^(?:assets\/(?:PixelBoard|PixelFigures|atlas)[\w-]*\.(?:js|webp|wasm)|ui\/pixel(?:-art)?\/[\w-]+\.webp)$/.test(file))],
   'kingdown-keep-paper': [PAINTED_ART, PAINTED_CODE],
   'kingdown-keep-classic': [[...PAINTED_CODE, PAINTED_SKIN], PAINTED_ART],
   'kingdown-keep-wide': [[WIDE]],

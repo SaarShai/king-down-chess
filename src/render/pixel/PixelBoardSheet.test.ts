@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import atlas from './atlas.json';
 import { draw, drawings, inflate, type Frame } from './sheet-pack';
 import { unpackFrames } from './frames-unpack';
-import { packFrames, packPart, packSheet } from '../../../tools/lib/pixel-sheet';
+import { packFrames, packPart, packSheet, pixelSheet as sheetPlugin } from '../../../tools/lib/pixel-sheet';
 
 const at = (name: string) => new URL(name, import.meta.url).pathname.replace(/%20/g, ' ');
 const frames = atlas.frames as unknown as Record<string, Frame>;
@@ -114,3 +114,11 @@ it('packs any art: many colours, soft pixels, two outlines, a lone black drawing
 });
 
 it('gives the bytes back from the deflate', async () => { expect((await inflate(new Uint8Array(sheet.standing)))[0]).toBe(1); });
+
+it('has a file type that the release tools of an older version know, so that an undo can go out', async () => {
+  const plugin = sheetPlugin() as unknown as { configResolved(config: object): void; load(this: object, id: string): Promise<string> }, names: string[] = [];
+  plugin.configResolved({ command: 'build' });
+  await plugin.load.call({ addWatchFile() {}, emitFile: ({ name }: { name: string }) => { names.push(name); return 'sheet'; } }, '\0pixel-sheet');
+  // The types of tools/deploy-keep-assets.mjs in the public version of 24 December 2026 (b780f50dc). It stops at a live file of any other type.
+  expect(names).toHaveLength(1); expect(['js', 'mjs', 'css', 'json', 'svg', 'png', 'webp', 'woff2', 'wasm']).toContain(names[0].split('.').at(-1));
+}, 60_000);

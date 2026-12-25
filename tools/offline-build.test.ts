@@ -177,10 +177,10 @@ it('F7: the offline install does not fetch optional clip sheets', () => {
 
 it('installs the Pixel style, the first look, and leaves the painted stills of Paper for its choice', () => {
   const { bundle, files } = fixture();
-  const own = ['assets/PixelBoard.js', 'assets/PixelFigures.js', 'assets/atlas.bin'], still = 'ui/pixel/knight-w.webp', card = 'ui/pixel-art/card-burn.webp';
-  bundle['assets/PixelBoard.js'] = chunk('assets/PixelBoard.js', join(root, 'src/render/pixel/PixelBoard.ts'), [], [], [], ['assets/atlas.bin']);
+  const own = ['assets/PixelBoard.js', 'assets/PixelFigures.js', 'assets/atlas.wasm'], still = 'ui/pixel/knight-w.webp', card = 'ui/pixel-art/card-burn.webp';
+  bundle['assets/PixelBoard.js'] = chunk('assets/PixelBoard.js', join(root, 'src/render/pixel/PixelBoard.ts'), [], [], [], ['assets/atlas.wasm']);
   bundle['assets/PixelFigures.js'] = chunk('assets/PixelFigures.js', join(root, 'src/render/papercraft/PixelFigures.ts'), ['assets/PixelBoard.js']);
-  bundle['assets/atlas.bin'] = asset('assets/atlas.bin'); files.push(...own, still, card);
+  bundle['assets/atlas.wasm'] = asset('assets/atlas.wasm'); files.push(...own, still, card);
   (bundle['assets/main.js'] as OutputChunk).dynamicImports.push('assets/PixelBoard.js', 'assets/PixelFigures.js');
   const { allowlist, precache } = offlineCacheFiles(bundle, root, files);
   for (const file of [...own, still, card]) { expect(allowlist).toContain(file); expect(precache).toContain(file); }
