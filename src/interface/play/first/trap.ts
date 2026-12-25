@@ -2,6 +2,7 @@ import type { Move } from '../../board-api';
 import { targetOf } from '../turn';
 import { sqName } from '../../../rules/engine';
 import { mark } from '../insignia';
+import { fitPaper } from '../task';
 import { reducedMotion } from '../fx';
 import { stillRect } from '../board-cursor';
 import { followCrop } from './crop';
@@ -71,7 +72,7 @@ export function trapScene(screen: HTMLElement, move: Move, why: string, cost: bo
   whole.append(svg('path', { d: 'M18 5C7 -6 -2 4 2 14Q4 21 18 31Q32 21 34 14C39 4 29 -6 18 5Z' }));
   const { label, icon } = trapLabel(why, cost ? whole : undo, move);
   // In Trap the King the existing puzzle prompt already carries this sentence.
-  if (screen.dataset.seal !== 'trap') words.append(label);
+  if (screen.dataset.seal !== 'trap') { words.append(label); fitPaper(words.parentElement); }
   function project() {
     if (!from || !target || !paper.isConnected) return;
     const box = stillRect(paper);
@@ -134,7 +135,7 @@ export function trapScene(screen: HTMLElement, move: Move, why: string, cost: bo
     },
     remove() {
       detach?.();
-      resize.disconnect(); ray.remove(); label.remove(); delete screen.dataset.trap;
+      resize.disconnect(); ray.remove(); label.remove(); delete screen.dataset.trap; fitPaper(words.parentElement);
     },
   };
 }

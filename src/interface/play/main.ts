@@ -3957,7 +3957,7 @@ function readerModel(looking?: number): ReaderModel {
     const next = (draw === 'mine' || draw === 'theirs') && draft.canFinish && !notice ? ready : help || freeText() || (draft.canFinish ? ready : text.mustContinue);
     const short = !checks.length && draft.length === 1 ? stagedSlip(draft).title.replace(/\. Staged$/, '') : '';
     // The arrow on the board shows where the piece came from, so the words name only where it stands.
-    const move = checks.length ? 'Check.' : short.replace(/ [a-h][1-8] ?([→×↔]) ?(?=[a-h][1-8]$)/, (_, sign) => sign === '→' ? ' to ' : sign === '×' ? ' captures on ' : ' swaps with ') || stepLines().at(-1) || 'Move ready';
+    const move = checks.length ? 'Check.' : short.replace(/ [a-h][1-8] ?([→×↔]) ?(?=[a-h][1-8]$)/, (_, sign) => sign === '→' ? ' to ' : sign === '×' ? ' captures on ' : ' swaps with ') || (draft.chain && draft.captures.length ? `Beast captures on ${sqName(draft.captures.at(-1)!)}` : '') || stepLines().at(-1) || 'Move ready';
     const step = draft.steps.at(-1), waits = scroll && step ? moveWords(step.before, step.move) : '';
     const reason = step && !onlineActive && controlReason(game.context, step.before, step.move);
     Object.assign(m, { title: waits ? waits + (stateMarks(game.context, draft.position).check != null ? ', check' : '') : move,

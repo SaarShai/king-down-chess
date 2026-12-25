@@ -7,6 +7,7 @@ import { reducedMotion } from '../play/fx';
 import { targetOf } from '../play/turn';
 import { trapLabel, trapScene } from '../play/first/trap';
 import { mark } from '../play/insignia';
+import { fitPaper } from '../play/task';
 
 export interface TrapBoard {
   screen: HTMLElement;
@@ -46,10 +47,10 @@ export function hold({ screen }: Pick<TrapBoard, 'screen'>, why: string) {
   label.classList.remove('play-toast');
   (screen.querySelector('.task-words') ?? screen.querySelector('.play-reader')!).append(label);
   screen.dataset.trap = 'retry';
-  knock(screen.querySelector('.task-paper'));
+  const paper = label.closest('.task-paper'); fitPaper(paper); knock(paper);
   const clear = () => {
     if (scope.signal.aborted) return;
-    scope.abort(); leave(); label.remove(); delete screen.dataset.trap;
+    scope.abort(); leave(); label.remove(); delete screen.dataset.trap; fitPaper(paper);
   };
   const leave = onDrama('matchLeft', clear);
   onNextInput(clear, scope.signal);

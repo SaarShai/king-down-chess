@@ -96,8 +96,9 @@ function seal(on: Scene, screen: HTMLElement, goal: HTMLElement): void {
 let last = 0, now: Scene | undefined;
 onDrama('moveCommitted', ({ to }) => { last = to; });
 for (const gone of ['matchStart', 'matchLeft'] as const) onDrama(gone, () => { now?.end(); now = undefined; });
-/** The page writes its result in the same task as the event: this runs after it and before it is drawn. */
-onDrama('matchEnd', ({ result }) => { if (result === 'win' && !second() && pixel() && !still()) queueMicrotask(() => {
+/** The page writes its result in the same task as the event, and its paper then finds the size of its letters in a few microtasks (play/task.ts, fitPaper): this runs after them and before anything is drawn. */
+const written = async (): Promise<void> => { for (let i = 0; i < 16; i++) await 0; };
+onDrama('matchEnd', ({ result }) => { if (result === 'win' && !second() && pixel() && !still()) void written().then(() => {
   const screen = document.querySelector<HTMLElement>('.play-game[data-puzzle]');
   if (!screen) return;
   now?.end(); const on = now = scene();
