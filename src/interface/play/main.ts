@@ -39,6 +39,7 @@ import { boardPress } from './board-press';
 import { pointRule, type PointRule } from './point-rule';
 import { bindNameSquares, namesControl, pieceLabels } from './piece-names';
 import { showGuides, turnGuides, type Guides } from './turn-guides';
+import { showWarning, turnWarning, warnOn } from './warn';
 import { beastCount, lenderLine, lenderOf } from './turn-signs';
 import { reachMarks } from './attacks';
 import { boardGuide } from './board-guide';
@@ -3403,6 +3404,8 @@ function update() {
   }
   if (screen.dataset.finale === 'play' && reading === 'result') afterLayout(detail, fitResult);
   else fitResult();
+  // Before End turn: can the piece that you have just moved be captured? Only against the Bot: a friend gets no help that the other player lacks.
+  if (warnOn) showWarning(boardBox, controls.finish, screen.dataset.tray === 'seal' && screen.dataset.canFinish === 'true' && !onlineActive && !gauntletActive && !trySpotlight ? turnWarning(game.context, draft, player) : null);
   drawMarks();
 }
 /** End the commit seal: its marks and the brass plate go, and the plate shows its true state on the next frame. */

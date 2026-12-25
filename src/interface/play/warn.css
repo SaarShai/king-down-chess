@@ -1,0 +1,8 @@
+/* ?warn=1: End turn has two lines, its name and what can happen to the piece that you have just moved. The size of the button stays. */
+.turn-warn { font: 700 min(1rem, calc(var(--t-end-h, 60px) * .28))/1.1 var(--font-reading); white-space: nowrap; }
+.turn-warn[data-danger=true] { color: #7d0f06; }
+:root:not(#_#_#_#_#_) .play-game .play-turn-buttons > .kd-button[data-kind=main]:has(> .turn-warn) {
+  flex-direction: column; justify-content: center; gap: 1px; padding-block: 0 3px;
+  & [data-button-label] { font-size: min(1.25rem, calc(var(--t-end-h, 60px) * .35)); line-height: .95; &::after { content: none; } } /* on a wide screen the line takes the place of the key hint */
+}
+.turn-guides polygon.guide-danger { fill: #ff4a34; fill-opacity: 1; stroke: #2b0805; stroke-width: 2; }

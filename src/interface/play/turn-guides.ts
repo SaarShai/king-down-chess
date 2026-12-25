@@ -5,6 +5,7 @@ import type { MarkAction } from './marks';
 import { blocks, markBlock, type Grid } from './pixel-marks';
 import { targetOf } from './turn';
 import { bendSide, shotCurve } from './first/flight';
+import { warnings } from './warn';
 
 /** `pick`: a piece the armed card or power can use. `card`: an empty square it can go to; `special`: a piece it acts on. */
 type Cue = 'inspect' | 'attack' | 'actor' | 'move' | 'capture' | 'special' | 'pick' | 'card' | 'both';
@@ -121,7 +122,8 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
     return center;
   };
   const below = !pickNames && labels.length === 1 && host.closest?.('[data-seal=shot], [data-seal=chain]');
-  const key = [pickNames, !!below, grain, point(at(0)), point(at(63)), ...info.squares.entries(), ...info.routes, ...outcomes.map(o => Object.values(o).join()), ...labels.map(n => `${n.first}:${n.last}:${n.side}:${n.text}:${!!n.under}`)].join('|');
+  const warning = warnings.get(host);
+  const key = [warning?.at, warning?.from, pickNames, !!below, grain, point(at(0)), point(at(63)), ...info.squares.entries(), ...info.routes, ...outcomes.map(o => Object.values(o).join()), ...labels.map(n => `${n.first}:${n.last}:${n.side}:${n.text}:${!!n.under}`)].join('|');
   if (layer?.dataset.key === key) return;
   if (!layer) {
     layer = svg('svg', { class: 'turn-guides', 'aria-hidden': 'true', focusable: 'false' });
@@ -238,6 +240,27 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
       const mark = svg('g', { class: 'guide-outcome guide-bite', 'data-later': '' });
       mark.append(svg(grid ? 'rect' : 'circle', grid ? { x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r } : { cx: c.x, cy: c.y, r }));
       art.append(mark);
+    }
+  }
+  // A red corner on the piece that you can lose, and a small red arrowhead at each piece that can capture it.
+  const red = (points: Point[]) => {
+    if (!grid) { art.append(svg('polygon', { points: points.map(point).join(' '), class: 'guide-danger' })); return; }
+    // Filled with the blocks of the pixel board, row by row.
+    const rows: [Point, Point][] = [], ys = points.map(p => p.y);
+    for (let y = Math.min(...ys); y <= Math.max(...ys); y += grid.grain) {
+      const xs = points.flatMap((p, i) => { const q = points[(i + 1) % points.length], t = (y - p.y) / (q.y - p.y); return t >= 0 && t <= 1 ? [p.x + (q.x - p.x) * t] : []; });
+      if (xs.length) rows.push([{ x: Math.min(...xs), y }, { x: Math.max(...xs), y }]);
+    }
+    art.append(drawn(rows, 3, grid, 'guide-danger', '#2b0805'), drawn(rows, 1, grid, 'guide-danger', '#ff4a34'));
+  };
+  if (warning?.from.length) {
+    const quad = squareQuad(warning.at, at), foot = quad.indexOf([...quad].sort((p, q) => q.y - p.y || p.x - q.x)[0]);
+    const corner = between(at(warning.at), quad[foot], .86);
+    red([corner, between(corner, quad[(foot + 1) % 4], .3), between(corner, quad[(foot + 3) % 4], .3)]);
+    for (const from of warning.from) {
+      const a = at(from), b = at(warning.at), squares = Math.max(Math.abs((from & 7) - (warning.at & 7)), Math.abs((from >> 3) - (warning.at >> 3))) || 1;
+      const x = (b.x - a.x) / squares, y = (b.y - a.y) / squares, l = Math.hypot(x, y) || 1, side = { x: y / l * unit * .13, y: -x / l * unit * .13 };
+      red([{ x: a.x + x * .48, y: a.y + y * .48 }, { x: a.x + x * .27 + side.x, y: a.y + y * .27 + side.y }, { x: a.x + x * .27 - side.x, y: a.y + y * .27 - side.y }]);
     }
   }
   if (pickNames) {
