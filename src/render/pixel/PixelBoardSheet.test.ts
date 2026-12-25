@@ -88,6 +88,23 @@ it('never holds a match for a sheet that does not answer', async () => {
   expect((await opening).late).toBeInstanceOf(Promise);
 });
 
+it.each(['no inflate', 'no canvas'])('ends with an error when this browser cannot make any sheet (%s), so that the match can take other figures', async fault => {
+  answers = [true, true, true];
+  if (fault === 'no inflate') vi.stubGlobal('DecompressionStream', undefined);
+  else vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) });
+  const { pixelSheet } = await import('./PixelBoardSheet'); let end = '';
+  void pixelSheet().then(() => { end = 'sheet'; }, () => { end = 'error'; });
+  await pass(200); expect(end).toBe(''); // the real sheet has one more try, after 700 ms
+  await pass(1500); expect(end).toBe('error');
+});
+
+it('opens with the real sheet when only the first try of this browser failed', async () => {
+  answers = [true, true]; const inflater = DecompressionStream; vi.stubGlobal('DecompressionStream', undefined);
+  const { pixelSheet, loadPixelArt } = await import('./PixelBoardSheet'), opening = pixelSheet(); await pass(200);
+  vi.stubGlobal('DecompressionStream', inflater); await pass(700);
+  const { sheet: art, late } = await opening; expect(art).toBe(await loadPixelArt()); expect(late).toBeUndefined();
+});
+
 it('has a standing figure for every frame but the effects and the loose crowns', async () => {
   const { standing } = await import('./PixelBoardSheet');
   const without = Object.keys(frames).filter(key => !standing(key));

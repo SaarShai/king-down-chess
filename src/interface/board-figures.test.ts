@@ -39,6 +39,32 @@ it('starts Pixel directly on its flat board when the browser has no WebGL2 API',
   board.dispose();
 });
 
+// An old browser has no DecompressionStream, and a phone without free memory gives no canvas for the sheet.
+it('puts the figures of Paper on the stone board when this browser cannot make the Pixel figures', async () => {
+  vi.stubGlobal('WebGL2RenderingContext', class {});
+  const stone = renderer(), painted = renderer(); engines.stone.mockReturnValue(stone); engines.painted.mockReturnValue(painted);
+  engines.figures.mockRejectedValueOnce(new Error('no inflate'));
+  const board = mountBoard(host(), undefined, { engine: 'pixel' });
+  board.setPosition(startPosition());
+  await board.ready();
+  expect(stone.setPosition).toHaveBeenCalledOnce(); expect(engines.stone.mock.calls[0][2].figures).toBeUndefined(); expect(engines.flat).not.toHaveBeenCalled();
+  // The flat Pixel board needs the same sheet, so a lost context goes to Painted.
+  engines.stone.mock.calls[0][2].onArtError('webgl-context-lost');
+  await vi.waitFor(() => expect(painted.setPosition).toHaveBeenCalledOnce()); expect(engines.flat).not.toHaveBeenCalled();
+  board.dispose();
+});
+
+it('takes the Painted board when a browser without WebGL2 cannot make the Pixel figures', async () => {
+  vi.stubGlobal('WebGL2RenderingContext', undefined);
+  const flat = { ...renderer(), ready: async () => { throw new Error('no inflate'); } }, painted = renderer(), told = vi.fn();
+  engines.flat.mockReturnValue(flat); engines.painted.mockReturnValue(painted);
+  const board = mountBoard(host(), undefined, { engine: 'pixel', onEngineFallback: told });
+  board.setPosition(startPosition());
+  await board.ready();
+  expect(flat.dispose).toHaveBeenCalledOnce(); expect(painted.setPosition).toHaveBeenCalledOnce(); expect(told).toHaveBeenCalledOnce();
+  board.dispose();
+});
+
 // The app and a resumed online game also pass onArtError: a picture that fails there shows Try again. A lost context must not.
 it.each([['pixel', false], ['papercraft', false], ['pixel', true], ['papercraft', true]] as const)('uses the current figures after context loss, even if the table opened as %s (strict art: %s)', async (engine, strict) => {
   vi.stubGlobal('WebGL2RenderingContext', class {});

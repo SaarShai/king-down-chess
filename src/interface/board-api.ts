@@ -68,17 +68,22 @@ export function mountBoard(element: HTMLElement, onSquare: (square: number) => v
   const fallback = (error: unknown) => { element.replaceChildren(); delete element.dataset.engine; try { options.onEngineFallback?.(error); } catch { /* the page keeps the painted board */ } return painted(); };
   if (options.engine !== 'papercraft' && options.engine !== 'pixel') return deferBoard(painted, undefined, 'painted');
   let pixel = options.engine === 'pixel';
-  if (pixel && typeof globalThis.WebGL2RenderingContext !== 'function') return deferBoard(flatPixel, undefined, 'pixel');
+  // A browser that cannot unpack the Pixel figures (PixelBoardSheet.ts) still gets a board: Painted here, Paper's figures on the stone board.
+  if (pixel && typeof globalThis.WebGL2RenderingContext !== 'function') return deferBoard(flatPixel, fallback, 'pixel');
   return deferBoard(
-    lost => import('../render/papercraft/PapercraftView').then(async m => m.mountPapercraftBoard(element, onSquare, {
-      ...options, figures: pixel ? await m.pixelFactory() : undefined,
-      onFiguresChanged: isPixel => { pixel = isPixel; },
-      onArtError: url => {
-        // Every page falls back to the flat board. Try again would only open the same renderer on a device that lost it.
-        if (url === 'webgl-context-lost') lost(new Error('The WebGL context stays lost.'));
-        else options.onArtError?.(url);
-      },
-    })),
+    lost => import('../render/papercraft/PapercraftView').then(async m => {
+      const figures = pixel ? await m.pixelFactory().catch(() => undefined) : undefined;
+      pixel = !!figures;
+      return m.mountPapercraftBoard(element, onSquare, {
+        ...options, figures,
+        onFiguresChanged: isPixel => { pixel = isPixel; },
+        onArtError: url => {
+          // Every page falls back to the flat board. Try again would only open the same renderer on a device that lost it.
+          if (url === 'webgl-context-lost') lost(new Error('The WebGL context stays lost.'));
+          else options.onArtError?.(url);
+        },
+      });
+    }),
     error => pixel ? flatPixel() : fallback(error), 'papercraft', () => pixel ? 'pixel' : 'painted',
   );
 }
