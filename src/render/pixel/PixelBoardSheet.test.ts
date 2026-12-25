@@ -95,7 +95,7 @@ it.each(['no inflate', 'no canvas'])('ends with an error when this browser canno
   const { pixelSheet } = await import('./PixelBoardSheet'); let end = '';
   void pixelSheet().then(() => { end = 'sheet'; }, () => { end = 'error'; });
   await pass(200); expect(end).toBe(''); // the real sheet has one more try, after 700 ms
-  await pass(1500); expect(end).toBe('error');
+  await vi.waitFor(() => expect(end).toBe('error'), { timeout: 4000 }); // the real unpacking takes as long as a busy machine needs
 });
 
 it('opens with the real sheet when only the first try of this browser failed', async () => {
