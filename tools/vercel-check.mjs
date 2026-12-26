@@ -495,14 +495,19 @@ try {
     assert.equal(response.status, 503); assert.equal(response.headers.get('retry-after'), '5');
     assert.deepEqual(await response.json(), { code: 'UNAVAILABLE', message: 'Sign-in verification is temporarily unavailable. Retry.' });
   };
-  const malformed = await api('/api/games', { method: 'POST', headers: { ...signed, 'Content-Type': 'application/json' }, body: '{broken' });
-  await assertProviderRefusal(malformed);
+  // The token first, then the body with its limits, then the provider session: a body that cannot be read costs no provider call.
+  const assertInputRefusal = async (response, status, message) => { assert.equal(response.status, status); assert.deepEqual(await response.json(), { code: 'INVALID_INPUT', message }); };
+  const post = (headers, body) => api('/api/games', { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body });
+  const unsigned = await post({}, '{broken'); assert.equal(unsigned.status, 401); assert.equal((await unsigned.json()).code, 'UNAUTHENTICATED');
+  await assertInputRefusal(await post(signed, '{broken'), 400, 'Malformed JSON');
   const large = 'x'.repeat(32 * 1024);
   for (const headers of [{ 'Content-Length': String(Buffer.byteLength(large)) }, { 'Transfer-Encoding': 'chunked' }]) {
     const response = await raw('/api/games', { ...signed, 'Content-Type': 'application/json', ...headers }, [large.slice(0, 8192), large.slice(8192)]);
-    await assertProviderRefusal(response);
+    await assertInputRefusal(response, 413, 'Request body too large');
   }
-  assert.deepEqual(currentUserRequests, [[token, actor], [token, actor], [token, actor]], 'Every signed write checks the current provider session before reading its body');
+  assert.deepEqual(currentUserRequests, [], 'A body that cannot be read costs no provider call');
+  for (const body of ['{}', JSON.stringify({ kind: 'solo' })]) await assertProviderRefusal(await post(signed, body));
+  assert.deepEqual(currentUserRequests, [[token, actor], [token, actor]], 'Every signed write checks the current provider session before its work');
   assert.deepEqual((await gameRows()).rows, before, 'Provider-refused writes have no game effect');
   assert.deepEqual([...served].sort(), ['/api', '/api/', '/api/games', `/api/games/${game_id}`, '/api/me/games', '/api/me/profile', '/api/status', '/api/unknown'].map(path => `function ${path}`).sort(), 'Enabled/test served paths');
   console.log(`Same-switch compiled status/direct effects: ${JSON.stringify(effects)}`);
