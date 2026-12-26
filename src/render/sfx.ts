@@ -735,7 +735,7 @@ export const signature = {
   /** A figure unfolds as its new self. */
   promote: () => playFoley({ cue: 'promote-crown', fallback: FALLBACK.arrive, synthGain: .5, exact: true, gain: .7, pitch: TO_F }),
   /** A lost figure stands on the board again. */
-  arrive: () => playFoley({ cue: 'return-gold', fallback: FALLBACK.arrive, synthGain: .5, exact: true, gain: .7 }),
+  arrive: () => playFoley({ cue: 'return-gold', fallback: SOUNDS.move, synthGain: 1 / .7, exact: true, gain: .7 }), // without its file (the plugin board): the plain step, as loud as ever
   castle: () => playFoley({ cue: 'land-thump', fallback: FALLBACK.land }, { volume: FEEL_PORT.landThumpVolume * .5, pitch: 1.3 }),
   landThump: () => playFoley({ cue: 'land-thump', fallback: FALLBACK.land }, { volume: FEEL_PORT.landThumpVolume }),
   swapWhoosh: () => playFoley(boardFoley.swap),

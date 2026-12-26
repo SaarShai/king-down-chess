@@ -344,6 +344,24 @@ it('gives a draw against a friend its sound once', async () => {
   board.scope.receiveOnline(dark.state());
   await settle();
   expect(board.heard.filter(cue => cue === 'draw')).toHaveLength(1);
+  // Your own tap on Rematch is a new revision of the same finished match.
+  const over = dark.state().view!.revision;
+  await dark.rematch('offer');
+  await settle();
+  expect(dark.state().view!.revision).toBeGreaterThan(over);
+  expect(board.heard.filter(cue => cue === 'draw')).toHaveLength(1);
+}, 15_000);
+
+it('forgets the check of an earlier turn when your turn comes back', async () => {
+  const { light, dark } = await match(), board = boardFor(light.state());
+  light.subscribe(board.scope.receiveOnline);
+  await send(light, [['c1', 'd3']]);
+  Object.assign(board.scope, { checkShown: true });
+  await dark.refresh();
+  await send(dark, [['c8', 'd6']]);
+  await light.refresh();
+  await settle();
+  expect((board.scope as { checkShown?: boolean }).checkShown).toBe(false);
 }, 15_000);
 
 it.each([[true, 0], [false, 1]])('gives your own mate against a friend one horn (heard when it landed: %s)', async (checkShown, horns) => {

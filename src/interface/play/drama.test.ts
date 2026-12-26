@@ -92,7 +92,9 @@ it('keeps the chosen piece while a slow press rests on its target, and reads any
   expect([at.selected, at.aimed(square('d7')), at.aimed(square('h7'))]).toEqual([square('d5'), true, false]);
   move('d7');
   expect(at.draft.steps[0].move.captures).toEqual([square('d7')]);
+  at.checkShown = true;
   at.undo();
+  expect(at.checkShown, 'the check that you took back was not heard for the next one').toBe(false);
   at.selected = square('d5'); at.pressed = square('h7'); at.answerHold();
   expect([at.selected, at.inspected]).toEqual([null, square('h7')]);
 });

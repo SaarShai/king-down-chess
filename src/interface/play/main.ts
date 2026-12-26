@@ -941,6 +941,7 @@ function receiveOnline(state: PeopleState) {
   let playback: Promise<void> | undefined, liveRevision = false;
   if (changed) {
     shownRevision = state.view.revision; selected = inspected = null; shown = null; clearChoice(); skipBoard(); endResult?.();
+    if (wasWaiting && !thinking) checkShown = false; // your turn: no check of yours was heard in it yet
     replySteps = state.received?.steps ?? lastReplySteps(game, cpu());
     const h = game.history; let i = h.length; const side = h.at(-1)?.pos.turn; while (i > 0 && h[i - 1].pos.turn === side) i--;
     const chain = draft.previewMove;
@@ -977,7 +978,7 @@ function receiveOnline(state: PeopleState) {
     if (!playback) held(); else void playback.then(held);
   }
   // A draw against a friend, once: a rematch offer is a new revision of the same ended game. The board shows a last live move first.
-  else if (changed && previousRevision >= 0 && ended && !wasEnded && state.view.result?.winner === null) {
+  else if (changed && previousRevision >= 0 && ended && previousStatus === 'playing' && state.view.result?.winner === null) { // a rematch is news about the same draw
     const own = generation;
     void Promise.resolve(playback).then(() => { if (onlineActive && own === generation) cue('draw'); });
   }
@@ -1685,7 +1686,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   ended = !!finished; fault = null; thinking = arrangement || finished ? false : onlineActive ? !onlineState?.draft : game.pos.turn === cpu() && game.status === 'playing'; cursor = arrangement ? player ? 63 : 0 : firstSquare(game.pos.board, player);
   // Practice starts keyboard focus on its actor. Only a try link selects its piece.
   cursor = gauntletRun?.lead ?? gauntletRun?.sealCursor ?? cursor;
-  selected = trySpotlight?.square ?? gauntletRun?.lead ?? null; inspected = null; choice = []; promoting = []; reading = finished ? 'result' : 'normal'; last = ''; lastActions = []; playingAction = null; beat?.cancel(); casting?.cancel(); markFocus = undefined; nextMarksAt = 0; notice = ''; resultCause = finished ? resultLine() : '';
+  selected = trySpotlight?.square ?? gauntletRun?.lead ?? null; inspected = null; choice = []; promoting = []; reading = finished ? 'result' : 'normal'; last = ''; lastActions = []; playingAction = null; checkShown = false; beat?.cancel(); casting?.cancel(); markFocus = undefined; nextMarksAt = 0; notice = ''; resultCause = finished ? resultLine() : '';
   if (resumed || game.history.length) {
     // The last handed-over turn shows in the reading area and in the marks.
     const h = game.history, side = h.at(-1)?.pos.turn; let i = h.length;
@@ -2637,7 +2638,7 @@ function undo(focused = false) {
   const before = draft.position, chain = draft.previewMove;
   const move = chain ? { ...chain, from: chain.captures.at(-2) ?? chain.from } : draft.steps.at(-1)?.move;
   gameHelp?.close();
-  skipBoard(false); clearChoice(); draft.undo(); shown = null; resources.forEach(r => { r.hint = undefined; }); selected = draft.chain ? draft.previewMove!.from : null; inspected = null; notice = '';
+  skipBoard(false); clearChoice(); draft.undo(); checkShown = false; shown = null; resources.forEach(r => { r.hint = undefined; }); selected = draft.chain ? draft.previewMove!.from : null; inspected = null; notice = '';
   lastActions = [...draft.steps, ...(draft.previewMove ? [{ before: draft.now, move: draft.previewMove }] : [])];
   if (move) drama.undone(game.context, move, draft.position);
   showSavedEdit(() => {
