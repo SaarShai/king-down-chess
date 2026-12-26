@@ -3368,7 +3368,7 @@ function update() {
   if (confirming && !sent) focusAfterSend = !!document.activeElement?.closest('.play-grid, .play-turn');
   screen.toggleAttribute('data-confirming', !!confirming);
   // Your turn cannot go out now: Home stands where it stands while you wait for your friend.
-  screen.toggleAttribute('data-away', !!confirming && (net!.connection === 'offline' || net!.connection === 'down'));
+  screen.toggleAttribute('data-away', !!confirming && (net!.connection === 'offline' || net!.connection === 'down') && !net!.check?.canDiscard); // Stop checking has this place too
   screen.querySelector<HTMLElement>('.play-grid')!.inert = ended || !!fault || saveBlocked() || confirming;
   // The board and Send take no focus while the turn goes out. Give it back, but not from a sheet that opened.
   if (sent && !confirming) {
@@ -3410,7 +3410,7 @@ function update() {
   screen.dataset.canFinish = String(draft.canFinish && !choice.length && !thinking && !ended);
   screen.dataset.armed = draft.armed ?? ''; screen.dataset.fault = fault ?? '';
   // After the end the power and card row and the finish row are inert; the result card keeps its actions (reading decision 21).
-  screen.querySelectorAll<HTMLElement>('.play-own, .play-turn, .play-opp .play-power, .play-opp .play-rival-cards').forEach(part => part.toggleAttribute('inert', ended || saveBlocked() || confirming));
+  screen.querySelectorAll<HTMLElement>('.play-own, .play-turn, .play-opp .play-power, .play-opp .play-rival-cards').forEach(part => part.toggleAttribute('inert', ended || saveBlocked() || confirming && !(screen.hasAttribute('data-away') && part.classList.contains('play-turn'))));
   for (const res of resources) {
     const coin = res.card == null ? coinState(draft.position, res.side, game.context.rules, game.history, res.side === player && draft.armed === res.key) : null, left = coin?.left ?? null;
     const spent = res.card == null ? left === 0 : cardUsed(pos.used, res.side, res.card);
