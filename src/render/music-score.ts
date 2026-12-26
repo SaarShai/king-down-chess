@@ -38,7 +38,7 @@ export const scores: Record<Place, Score> = {
     ],
     answers: {
       file: 'answers', slot: 2.4, chords: 5,
-      // Fm 0, Eb 1, Db 2, C 3, Bbm 4
+      // Fm 0, Bb 1, Eb 2, Db 3, C7 4
       bars: [0, 1, 2, 4, 0, 3, 1, 4, 3, 2, 0, 1, 0, 2, 3, 4],
       events: { capture: { row: 0, lufs: -21.7, level: -19.5 }, loss: { row: 1, lufs: -23, level: -19.5 }, check: { row: 2, lufs: -23.6, level: -19.5 }, power: { row: 3, lufs: -22.6, level: -20 } },
     },

@@ -381,7 +381,29 @@ The production record is `lanes/sound-lead` of the owner's thousand run.
 
 ## Music for the board
 
-**First Take** is the source recording of the match music: "The Crown Holds", made on 1 December 2026 in Google Flow Music
+The match music since 26 December 2026 is a new piece, "A light orchestra at a gallop". AI wrote its notes for King Down on
+25 December 2026. It does not use the tune or the recording of First Take (below). A program puts it together from recorded single
+notes; no person played the piece. The recordings come from two libraries by Versilian Studios. Both licence files, read on
+25 December 2026, are CC0 1.0: commercial use is allowed and no credit is required.
+- [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE): strings, woodwinds, brass and timpani.
+- [Versilian Community Sample Library](https://github.com/sgossner/VCSL) (VCSL): harp, xylophone, glockenspiel and the small percussion.
+
+**The West Gate** holds no recording and no samples: our own code makes every sound.
+
+| File in `public/audio/music/` | Source | Use |
+| --- | --- | --- |
+| `gate.mp3` | The West Gate: own score and own synthesis, 92 BPM, 23 December 2026. No recording, no samples. | Original work |
+| `tune-calm.mp3` | "A light orchestra at a gallop", calm. Original notes, 105 BPM, on recorded instruments of VSCO 2 Community Edition and VCSL. | Original work and CC0 1.0 |
+| `tune-tense.mp3` | The same piece, tense. VSCO 2 Community Edition and VCSL. | Original work and CC0 1.0 |
+| `tune-battle.mp3` | The same piece, battle. VSCO 2 Community Edition and VCSL. | Original work and CC0 1.0 |
+| `tune-last.mp3` | The same piece, last stand. VSCO 2 Community Edition and VCSL. | Original work and CC0 1.0 |
+| `answers.mp3` | Twenty short answers to a capture, a loss, a check and a power in five chords, original phrases, 105 BPM. VSCO 2 Community Edition and VCSL. | Original work and CC0 1.0 |
+
+### The match music before 26 December 2026
+
+No file in the game holds this recording now.
+
+**First Take** was the source recording of the match music: "The Crown Holds", made on 1 December 2026 in Google Flow Music
 (then Producer.ai) at the owner's request. It is a generated recording; no person plays on it. How we know:
 - The master (`runs/ambience-music-options/banked/the-crown-holds-first-take.wav`, not in the repository) carries a signed origin record
   (C2PA) from Producer.ai that marks it as generated audio, plus the date 2026-12-01 and the name of the owner's account.
@@ -397,15 +419,5 @@ What Google publishes, read on 23 December 2026:
   [Generative AI Prohibited Use Policy](https://policies.google.com/terms/generative-ai/use-policy) apply. Do not present generated
   content as made by a person.
 
-So the four match files may be public in the game, also in a commercial one. Google states the right as a plan benefit, not as a
+So the four match files of that time could be public in the game, also in a commercial one. Google states the right as a plan benefit, not as a
 detailed licence: it does not say what happens to a song after the plan ends, and it promises no exclusive right to the tune.
-**The West Gate** and the answers hold no part of the recording and no samples: our own code makes every sound.
-
-| File in `public/audio/music/` | Source | Use |
-| --- | --- | --- |
-| `gate.mp3` | The West Gate: own score and own synthesis, 92 BPM, 23 December 2026. No recording, no samples. | Original work |
-| `tune-calm.mp3` | The tune and chords of First Take, bars 27–42, on own string models, 105 BPM. Holds no audio of the recording. | Google AI Ultra plan, commercial use rights |
-| `tune-tense.mp3` | As Calm, with a second own part. Holds no audio of the recording. | Google AI Ultra plan, commercial use rights |
-| `tune-battle.mp3` | The First Take recording itself, bars 27–42, with own strings under it. | Google AI Ultra plan, commercial use rights |
-| `tune-last.mp3` | The First Take recording itself, bars 27–42, with own strings and a higher own part. | Google AI Ultra plan, commercial use rights |
-| `answers.mp3` | Twenty short answers to a capture, a loss, a check and a power in five chords, original phrases on own string and mallet models, 105 BPM. | Original work |
