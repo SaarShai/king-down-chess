@@ -21,6 +21,13 @@ it('shows only near the limit, and never in a game without that draw', () => {
   expect(quietCount({ halfmove: 99 }, { ...rules, fiftyMove: false })).toBe('');
 });
 
+it('in a puzzle speaks only where the draw is the goal and the next quiet turn is that draw', () => {
+  expect(quietCount({ halfmove: 99 }, rules, 'Get a draw this turn.')).toBe('A turn without a capture or pawn move is a draw.');
+  expect(quietCount({ halfmove: 100 }, rules, 'Get a draw this turn.'), 'the staged turn does not give the answer away').toBe('');
+  expect(quietCount({ halfmove: 0 }, rules, 'Get a draw this turn.')).toBe('');
+  for (const halfmove of [97, 98, 99]) expect(quietCount({ halfmove }, rules, 'Force mate within two turns.')).toBe('');
+});
+
 it('reads the count of the live puzzle: a quiet action adds one, a capture hides the line', () => {
   const game = puzzleGame(setPuzzles(1)[1]);
   expect(quietCount(game.pos, game.context.rules)).toBe('99 actions without capture or pawn move. Draw at 100.');

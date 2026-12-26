@@ -21,7 +21,7 @@ import { countdownPrompt, judgeTurn, puzzleGame } from '../../puzzles/play';
 import type { TacticPuzzle } from '../../puzzles';
 import { copyText } from '../../clipboard';
 import { downloadBlob } from '../gauntlet/share';
-import { vignetteSource } from '../play/journey';
+import { goalPicture } from './goal-picture';
 import { ownerWords } from '../gauntlet/view-types';
 import { pulse, sound } from '../play/fx';
 import { renderPuzzleChronicle, renderPuzzleHud, renderPuzzleNext, renderPuzzleStart, sealName, type ShareReport } from './screens';
@@ -126,8 +126,8 @@ const previewState = (set: number, index: 0 | 1 | 2): DailyPuzzleState => ({
   ...firstState(), activeSetNumber: set, puzzleIndex: index, results: Array(index).fill('clean'),
 });
 
-/** The narrator line of a puzzle: its element and goal, in the owner's words. */
-export const puzzlePrompt = (p: TacticPuzzle): string => ownerWords(p.prompt);
+/** The narrator line of a puzzle: its element and goal, in the owner's words. A puzzle that saves the game is one turn, and it ends in a draw. */
+export const puzzlePrompt = (p: TacticPuzzle): string => p.goal === 'only-save' ? 'Get a draw this turn.' : ownerWords(p.prompt);
 
 export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new Date()): PuzzleRun {
   const search = new URL(location.href).search, preview = previewTarget(search);
@@ -233,7 +233,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
     // After the Bot's reply, a mate goal counts down: "Force mate within three turns." becomes "Now mate in 2.".
     const prompt = game ? countdownPrompt(puzzlePrompt(puzzle), puzzle.goal, remainingTurns) : puzzlePrompt(puzzle);
     const cardRule = game ? undefined : dailyCardRule(board);
-    await host.play({ game: board, prompt, cardRule, boss: { title: puzzle.title, tier: sealName(index), portrait: vignetteSource(puzzle, true) } });
+    await host.play({ game: board, prompt, cardRule, boss: { title: puzzle.title, tier: sealName(index), portrait: goalPicture(puzzle) } });
   }
 
   /** The Chronicle. `cheer`: the line of the last puzzle, when the run completes now. */

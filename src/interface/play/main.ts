@@ -1162,7 +1162,7 @@ const youPlay = () => `You play ${player ? 'Black' : 'White'}`;
 /** The count of a match or a puzzle shows in the narrator. */
 function quietLine() {
   if (ended || thinking || arrangement || choice.length || shown || draft.armed || selected != null || inspected != null) return;
-  const count = !draft.length && repeatLine(game) || quietCount(draft.position, game.context.rules);
+  const count = !draft.length && repeatLine(game) || quietCount(draft.position, game.context.rules, gauntletPrompt);
   return count ? el('p', 'play-quiet-count', count) : undefined;
 }
 let resumableGauntletRaw: string | null = null;

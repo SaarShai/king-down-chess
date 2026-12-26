@@ -6,8 +6,10 @@ export const QUIET_LIMIT = 100;
 /** The last ten actions, five for each side: time to act on the count, and no counter in an ordinary game. */
 export const QUIET_SHOWN_FROM = QUIET_LIMIT - 10;
 
-/** The count that can decide the game, only near its limit. */
-export function quietCount(pos: Pick<Position, 'halfmove'>, rules: Pick<Rules, 'fiftyMove'>): string {
+/** The count that can decide the game, only near its limit. A puzzle (`prompt`) speaks of it only where the draw is the
+ * goal and the next quiet turn is that draw: in every other one the count never changes which turn is right. */
+export function quietCount(pos: Pick<Position, 'halfmove'>, rules: Pick<Rules, 'fiftyMove'>, prompt?: string | null): string {
+  if (prompt) return rules.fiftyMove && pos.halfmove === QUIET_LIMIT - 1 && /\bdraw\b/i.test(prompt) ? 'A turn without a capture or pawn move is a draw.' : '';
   return rules.fiftyMove && pos.halfmove >= QUIET_SHOWN_FROM ? `${pos.halfmove} actions without capture or pawn move. Draw at ${QUIET_LIMIT}.` : '';
 }
 

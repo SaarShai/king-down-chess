@@ -10,6 +10,8 @@
 }
 /* The goal keeps its place from the first look to the solution: the picture and the first line never move, and the room below is for up to four lines. */
 .task-words { min-width: 0; flex: 1; align-self: start; display: flex; flex-direction: column; gap: 5px; margin-top: max(0px, var(--t-log-h) / 2 - 48px); }
+/* "Capture or push?" stands where the paper lies, as in a match: the paper waits until the choice is made. */
+.play-game[data-puzzle][data-state=choice] > .task-paper { visibility: hidden; }
 .task-goal { font: 700 min(2.05rem, 34px)/1.1 var(--font-reading); text-wrap: balance; }
 .task-paper[data-long] .task-goal { font-size: min(1.6rem, 27px); }
 .task-line { margin: 0; font: 500 min(1.1rem, 20px)/1.2 var(--font-reading); text-wrap: pretty; &:empty { display: none; } }
@@ -38,9 +40,9 @@
     &[data-seal] > .play-reader:not([data-floating=true]) .play-instruction:not(#_) { font-size: min(1.5rem, 24px); font-weight: 700; color: #ffe7a8; text-wrap: balance; }
     &[data-seal][data-thin] > .play-reader:not([data-floating=true]) :is(.play-headline, .play-instruction):not(#_) { font-size: min(1.1rem, 18px); line-height: 1.2; } /* below a card there is room for two lines */
 
-    /* A note about another piece lies on the lower part of the paper: the goal stays in view. */
-    &[data-words=note] > .play-reader:not([data-floating=true]) { top: calc(var(--t-log-y) + var(--t-log-h) + 2px); translate: 0 -100%; }
-    &[data-words=note] .task-line { visibility: hidden; } /* never cut through a line */
+    /* A note takes the whole place of the paper for its moment, so that no word is cut. The paper of an exercise stays, for the drawing lies on it. */
+    &[data-words=note] > .play-reader:not([data-floating=true]) { top: calc(var(--t-log-y) + var(--t-log-h) + 2px); translate: 0 -100%; min-height: max(var(--t-shut), calc(var(--t-log-h) + 4px)); }
+    &[data-words=note]:not(:has(> .first-chain)) > .task-paper { visibility: hidden; }
     /* An exercise: the drawing counts, so the paper only says what to do now, in the place of the goal. */
     &[data-words=note]:has(> .first-chain) {
       & > .play-reader:not([data-floating=true]) { top: calc(var(--t-log-y) + 12px); translate: none; min-height: 0; background: none; outline: 0; & .play-headline { position: absolute; clip-path: inset(50%); } & .play-detail :not(#_#_) { color: #33170e; } }

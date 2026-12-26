@@ -23,25 +23,24 @@ export function routePin(step: number) {
   return holder;
 }
 
-/** The chapter shelf shows only the seal's subject. In Daily the exact card and King stay unknown. */
-export function vignetteSource(puzzle: TacticPuzzle, daily: boolean): string {
+/** The subject of a lesson, which its task names too. A Daily puzzle has pictures of its own (daily-puzzles/goal-picture.ts). */
+export function vignetteSource(puzzle: TacticPuzzle): string {
   if (puzzle.category === 'card') {
-    const card = daily ? undefined : RELEASED_CARDS.find(c => c.id === puzzle.rules.hands?.[0]?.[0]);
+    const card = RELEASED_CARDS.find(c => c.id === puzzle.rules.hands?.[0]?.[0]);
     return cardPicture(card?.art);
   }
-  const king = !daily && puzzle.rules.kings?.[0]?.king;
+  const king = puzzle.rules.kings?.[0]?.king;
   const name = puzzle.category === 'king' ? 'king-' + (king || 'spirit').toLowerCase() : puzzle.category;
-  // Daily shows the figure of the side that the player moves, so two days with the same piece still look different.
-  return pieceArt(name + (daily && puzzle.fen.split(' ')[1] === 'b' ? '-b' : '-w'));
+  return pieceArt(name + '-w');
 }
 
-export function vignette(puzzle: TacticPuzzle, daily = false) {
+export function vignette(puzzle: TacticPuzzle, source = vignetteSource(puzzle)) {
   const img = document.createElement('img');
   img.className = 'way-piece';
   img.alt = '';
   img.draggable = false;
   img.loading = 'lazy';
-  img.src = vignetteSource(puzzle, daily);
+  img.src = source;
   if (puzzle.category === 'card') img.dataset.card = 'true';
   return img;
 }

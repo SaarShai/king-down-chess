@@ -233,7 +233,7 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
     stripOn(index);
     // After the Bot's reply, a mate goal counts down: "Mate in 2." becomes "Now mate in 1.".
     const prompt = game ? countdownPrompt(goalLine(puzzle), puzzle.goal, remainingTurns) : goalLine(puzzle);
-    await host.play({ game: board, prompt, boss: { title: puzzle.title, tier: `Puzzle ${index + 1}`, portrait: vignetteSource(puzzle, false) } }, replaceRoute);
+    await host.play({ game: board, prompt, boss: { title: puzzle.title, tier: `Puzzle ${index + 1}`, portrait: vignetteSource(puzzle) } }, replaceRoute);
     if (closed) return;
     if (wrong && line) {
       const field = host.trap?.();
@@ -262,7 +262,7 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
     const last = isComplete(state) && (!wasComplete || index === TOTAL - 1);
     const missing = host.practice && nextOpeningPuzzle(state, earned) !== null;
     const view = cheerView(index, last && !missing), goal = game.status === 'checkmate' ? 'Checkmate' : 'Solved';
-    told = { goal, line: view.line, picture: vignetteSource(CAMPAIGN[index].puzzle, false) };
+    told = { goal, line: view.line, picture: vignetteSource(CAMPAIGN[index].puzzle) };
     host.solved(`${goal}.`);
     strip?.update(index);
     const order = puzzleOrder(earned);
