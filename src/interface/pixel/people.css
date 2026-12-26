@@ -20,7 +20,7 @@
   /* The choice of a figure: each face on its plate, gold round the chosen one. */
   & .people-figures > .kd-button { background: var(--px-in-slot); border: 0 solid transparent; border-image: var(--px-slot); }
   & .people-figures > :focus-visible > .player-face { outline-color: var(--p-cream); }
-  @media (max-width: 359px) { & .people-figures > .kd-button { background: none; border-image: none; } }
+  @media (max-width: 359px) { & .people-figures > .kd-button { background: none; border-image-source: none; } }
   & .people-figures .people-picture { width: 88% !important; height: auto !important; margin: 0 !important; }
   & .people-figures > [aria-pressed=true] { outline: calc(2 * var(--u)) solid var(--p-gold); outline-offset: calc(-1 * var(--u)); }
 
