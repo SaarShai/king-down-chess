@@ -339,7 +339,8 @@ try {
     proof.push(row);
     const game = await link(A);
     const context = await guestContext(viewport), page = await context.newPage();
-    // During the claim the page can still ask for the guest's games with the old key; the server answers SEAT_CLAIMED.
+    // During the claim the page can still ask for the guest's games with the old key; the server answers SEAT_CLAIMED, or
+    // FORBIDDEN when the seat moves between its two reads (the key, then the game).
     const errors = trapErrors(page, [...CANCELLED, { pattern: /^Failed to load resource: the server responded with a status of 40[39]\b/, reason: 'Each refusal is checked against its route and error code at the end of the journey' }]);
     const conflicts = [];
     page.on('response', response => { if (response.status() >= 400) conflicts.push(response.json().then(body => `${response.request().method()} ${response.url().replace(origin, '')} ${response.status()} ${body.code}`, () => `${response.url()} ${response.status()} without JSON`)); });
@@ -565,7 +566,7 @@ try {
       assert.deepEqual(left, left.length ? [['GET /api/guest', 401, 'SEAT_INVALID']] : [], 'No other request failed');
     }
     row.conflicts = (await Promise.allSettled(conflicts)).map(answer => answer.value);
-    for (const conflict of row.conflicts) assert([`GET /api/guest 409 SEAT_CLAIMED`, `GET /api/games/${game.id} 409 SEAT_CLAIMED`].includes(conflict), `Only a question with the claimed key meets a conflict: ${conflict}`);
+    for (const conflict of row.conflicts) assert([`GET /api/guest 409 SEAT_CLAIMED`, `GET /api/games/${game.id} 409 SEAT_CLAIMED`, `GET /api/games/${game.id} 403 FORBIDDEN`].includes(conflict), `Only a question with the claimed key meets a conflict: ${conflict}`);
     await context.close();
     // Only network faults while the device is offline.
     // While offline: network faults only. WebKit names a sound file that cannot load (sfx.ts catches it and plays the synth).
