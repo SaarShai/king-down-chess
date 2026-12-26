@@ -141,6 +141,8 @@
     &:not(:has(> .play-reader > .play-detail[data-replaying])) {
       --wood: var(--t-top);
       & > .play-opp > *, & > .play-opp > .play-opponent-group > *, & .foe-scroll { visibility: hidden; }
+      /* After a match with a person Menu stays at its place: Report and Block stand only there. */
+      &[data-online] > .play-opp { z-index: 6; & > .play-menu-button { visibility: visible; } }
       & > .play-own > .own-bust { visibility: visible; opacity: 1; }
       &:has(> .play-own > .play-hand) > .play-own > .own-bust { top: calc(var(--ay) + var(--rod) - 2px - var(--t-bust-h)); }
       &[data-layout=wide][data-form=compact] > .play-own > .own-bust { visibility: hidden; } /* a phone on its side: the two scrolls fill the rail */
