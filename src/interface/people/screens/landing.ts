@@ -231,7 +231,7 @@ function titleOf(state: Landing): string {
 function lineOf(state: Landing): string {
   switch (state.kind) {
     case 'valid': return landingText.line;
-    case 'plain': return state.facts.length ? landingText.line : landingText.time + '. Sign in to see who invited you before you join.';
+    case 'plain': return state.facts.length ? landingText.line : landingText.line + ' Sign in to see who invites you.';
     case 'own': return landingText.ownLine;
     case 'ended': return landingText.endedLine;
     case 'limit': return landingText.limitLine;

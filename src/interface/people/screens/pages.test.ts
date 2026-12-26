@@ -750,6 +750,7 @@ it('The guest landing: Join as guest with the switch on and no account; as on ma
       expect(await plain.locator('.people-landing .kd-button[data-kind="main"]').allTextContents(), state).toEqual([state === 'landing-guest-signed-in' ? 'Join game' : 'Sign in to join']);
       expect(await plain.locator('.people-landing').getAttribute('data-guest'), state).toBeNull();
       expect(await plain.locator('.people-guest-line').count(), state).toBe(0);
+      if (state !== 'landing-guest-signed-in') expect(await plain.locator('.people-landing').textContent(), state).toContain('Chess with new pieces. Checkmate wins. Sign in to see who invites you.');
       if (state !== 'landing-guest-off') expect((await calls(plain)).includes('guestEnabled'), state).toBe(false);
     } finally { await plain.close(); }
   }
