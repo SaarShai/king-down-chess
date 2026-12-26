@@ -68,7 +68,11 @@ const model = ({ ended, length, canFinish }: { ended: unknown; length: number; c
 it('sounds the horn on a quick End turn only if the staged move has not sounded it', () => {
   expect(screen({ checkShown: true }).scope.cue).not.toHaveBeenCalled();
   const quick = screen().scope.cue;
-  expect(quick).toHaveBeenCalledExactlyOnceWith('check', expect.any(Object));
+  expect(quick).toHaveBeenCalledExactlyOnceWith('giveCheck', expect.any(Object));
+  const { scope } = screen({ start: false }), cue = scope.cue as ReturnType<typeof vi.fn>;
+  (scope.game as { pos: { turn: number } }).pos.turn = 0; // your own king
+  (scope.holdMate as (square: number, then: () => void) => void)(60, () => {});
+  expect(cue).toHaveBeenCalledExactlyOnceWith('check', expect.any(Object));
   expect(screen({ reduce: true }).scope.cue).not.toHaveBeenCalled();
 });
 

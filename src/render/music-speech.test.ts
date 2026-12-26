@@ -19,3 +19,20 @@ it('steps back under a word, comes back softly after it, and comes back at once 
   Object.assign(music, { band: undefined });
   music.dispose();
 });
+
+it('answers a check of either side: each has a horn of its own', async () => {
+  vi.resetModules();
+  const param = () => new Proxy({ value: 1 } as any, { get: (own, key) => key in own ? own[key] : () => {}, set: () => true });
+  const node = (): any => new Proxy({ connect: (to: unknown) => to } as any, { get: (own, key) => key in own ? own[key] : typeof key === 'string' && /^(gain|frequency|Q|playbackRate|threshold|knee|ratio|attack|release|pan|detune)$/.test(key) ? param() : () => {}, set: () => true });
+  const ctx: any = new Proxy({ currentTime: 5, sampleRate: 48_000, state: 'running', destination: {}, resume: async () => {}, createBuffer: () => ({ getChannelData: () => new Float32Array(1) }) } as any, { get: (own, key) => key in own ? own[key] : node });
+  vi.stubGlobal('AudioContext', function () { return ctx; });
+  vi.stubGlobal('fetch', async () => ({ ok: false, status: 404 }));
+  try {
+    const { playDaylightSound, setSound } = await import('./sfx'), fresh = (await import('./music')).Music;
+    const answer = vi.spyOn(fresh.prototype, 'answer').mockImplementation(() => {});
+    const music = new fresh(ctx);
+    setSound(true);
+    for (const horn of ['check', 'giveCheck'] as const) { answer.mockClear(); playDaylightSound(horn); expect(answer.mock.calls, horn).toEqual([['check']]); }
+    music.dispose();
+  } finally { vi.unstubAllGlobals(); }
+});

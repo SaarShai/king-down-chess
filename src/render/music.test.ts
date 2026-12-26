@@ -191,12 +191,12 @@ it('rests after 45 seconds, leaves all stems running, and yields to a match endi
 it('answers in the chord of the bar, and holds a slow answer back from the last beat', () => {
   const s = scores.match, { beat, bar, loop } = grid(s), set = s.answers!, size = Math.round((set.slot * 20 + .5) * s.rate);
   const chord = (at: ReturnType<typeof answerAt>, row: number) => (at.offset - s.guard) / set.slot - row * set.chords;
-  const third = answerAt(s, 'capture', 10, 10 + 3 * bar + .1, size); // bar 4 is E flat
+  const third = answerAt(s, 'capture', 10, 10 + 3 * bar + .1, size); // bar 4 is B flat minor
   expect(third.at).toBeCloseTo(10 + 3 * bar + beat);
-  expect(chord(third, 0)).toBeCloseTo(1);
+  expect(chord(third, 0)).toBeCloseTo(4);
   expect(answerAt(s, 'capture', 10, 10 + 2.5 * beat, size).at).toBeCloseTo(10 + 3 * beat);
   expect(answerAt(s, 'loss', 10, 10 + 2.5 * beat, size).at).toBeCloseTo(10 + 4 * beat);
-  expect(chord(answerAt(s, 'check', 10, 10 + loop + 9 * bar + .1, size), 2)).toBeCloseTo(3); // round the loop, bar 10 is C
+  expect(chord(answerAt(s, 'check', 10, 10 + loop + 9 * bar + .1, size), 2)).toBeCloseTo(2); // round the loop, bar 10 is D flat
 });
 
 it('answers once a bar, and a check takes the place of an answer that has not started', () => {

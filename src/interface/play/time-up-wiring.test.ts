@@ -25,7 +25,7 @@ function match(preset: SpeedPreset, fen = '7k/8/8/8/8/8/P7/K7 w - - 0 1') {
   const clock = new SoloClock({ ...newClock(preset)!, started: true }), draft = new DraftTurn(game);
   const known: Record<string, any> = {
     game, clock, draft, choice: [], promoting: [], runs: true, ended: false, thinking: false, liveGame: true, onlineActive: false, gauntletActive: false,
-    arrangement: undefined, wasLow: false, clockSavedAt: 0, clockNode: null, zeroStep: false, playingAction: null, player: 0, last: '', lastActions: [], text,
+    arrangement: undefined, wasLow: false, tockAt: -1, clockSavedAt: 0, clockNode: null, zeroStep: false, playingAction: null, player: 0, last: '', lastActions: [], text,
     atZero, clockFace, clockWords, performance, saveBlocked: () => false, bothPlayed: () => true, firstMatch: () => false, freeText: () => '',
     timeOut: vi.fn(() => { known.ended = true; }), reply: vi.fn(() => { known.thinking = true; }), showGameMessage: vi.fn(), showResult: vi.fn(), save: vi.fn(),
     cue: vi.fn(), pulse: vi.fn(), clearChoice() { known.choice = []; },
@@ -98,9 +98,24 @@ it('a move that ends the match shows its result, with no line over it', () => {
   const m = match('turn15', '7k/8/6K1/8/8/8/8/R7 w - - 0 1'); m.draft.stage(m.draft.at(sq('a1'), sq('a8'))[0]); m.wait(15_200);
   expect(m.game.status).toBe('checkmate'); expect(m.at.showResult).toHaveBeenCalledTimes(1); expect(m.at.showGameMessage).not.toHaveBeenCalled();
 });
-it('the last five seconds give one tick and one light touch in each turn', () => {
+it('the last five seconds knock once each, and zero rings once', () => {
+  const m = match('turn15'), heard = () => m.at.cue.mock.calls.map(([name]: [string]) => name);
+  m.wait(9_900); expect(heard()).toEqual([]);
+  m.wait(2_500); expect(heard()).toEqual(['tock', 'tock', 'tock']);
+  m.at.runs = false; m.wait(2_000); m.at.runs = true; // a dialog in the middle of a second
+  m.wait(2_500); expect(heard()).toEqual(['tock', 'tock', 'tock', 'tock', 'tock']);
+  m.wait(900); expect(heard().filter((name: string) => name === 'timeUp')).toHaveLength(1);
+});
+it('a match that is over rings no bell on Home, and the bell of a quick turn waits for the board', () => {
+  const m = match('turn15'), bells = () => m.at.cue.mock.calls.filter(([name]: [string]) => name === 'timeUp').length;
+  m.wait(14_950); now += 60; m.at.runs = false; m.frame(); expect(bells()).toBe(0);
+  m.at.runs = true; m.frame(); expect(bells()).toBe(1);
+  const over = match('fast'); over.at.liveGame = false; over.wait(200_000); // Home puts `ended` back while the clock of the lost match stands
+  expect(over.at.cue.mock.calls.map(([name]: [string]) => name)).not.toContain('timeUp');
+});
+it('the last five seconds give one light touch in each turn', () => {
   const m = match('turn15'); m.wait(9_900); expect(m.at.cue).not.toHaveBeenCalled(); m.wait(3_000);
-  expect(m.at.cue).toHaveBeenCalledTimes(1); expect(m.at.pulse.mock.calls).toEqual([['light']]);
+  expect(m.at.pulse.mock.calls).toEqual([['light']]);
 });
 it('the clock for the whole match keeps its rule: zero is a loss, also with a move on the board', () => {
   const m = match('fast'); m.draft.stage(m.draft.at(sq('a2'), sq('a3'))[0]); m.wait(180_900); expect(m.at.timeOut).not.toHaveBeenCalled();

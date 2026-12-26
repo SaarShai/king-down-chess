@@ -48,7 +48,7 @@ async function match({ hand, ...setup }: MatchSetup = { backRank: 'RBNMQKNR' }) 
 }
 
 function boardFor(previous: PeopleState, { mount = false, reduce = '', inApp = false } = {}) {
-  const plays: string[] = [], positions: string[] = [], falls: string[] = [], checks: string[] = [], casts: string[] = [], cancels: string[] = [], noop = () => {};
+  const plays: string[] = [], positions: string[] = [], falls: string[] = [], checks: string[] = [], casts: string[] = [], cancels: string[] = [], heard: string[] = [], noop = () => {};
   let shown = toFen(previous.position!), complete: (() => void) | undefined;
   let animation = 0, hold = false;
   // The real hold and deadline timers run on this clock; `tick` moves it.
@@ -89,7 +89,7 @@ function boardFor(previous: PeopleState, { mount = false, reduce = '', inApp = f
     findKing, stateMarks, drawCheckIn: (pos: Position) => checks.push(toFen(pos)), endResult: undefined, mateHold: undefined,
     setTimeout: (run: () => void, ms: number) => { timers.set(++ids, { run, at: clock + ms }); return ids; }, clearTimeout: (id: number) => timers.delete(id),
     AbortController, closeIn: () => ({ cancel: noop, finish: noop }), reducedMotion: () => false,
-    hitAgain: () => false, whereLine: () => '',
+    hitAgain: () => false, whereLine: () => '', player: previous.view!.seat, checkShown: false,
     refuse: (error: string) => { throw new Error(error); },
     cells: Array.from({ length: 64 }, (_, square) => {
       const classes = new Set<string>();
@@ -100,12 +100,12 @@ function boardFor(previous: PeopleState, { mount = false, reduce = '', inApp = f
       };
       return { square, getBoundingClientRect: () => ({}), classList };
     }), armedResource: noop, gameHelp: undefined, choice: [], refusalReason: noop, lockedLine: noop, stagedLine: noop,
-    cue: noop, freezeArmed: () => false, typeOf: () => 1, colorOf: () => previous.view!.seat,
+    cue: (name: string) => heard.push(name), freezeArmed: () => false, typeOf: () => 1, colorOf: () => previous.view!.seat,
     PLAIN_KINGS: [], learningEntry: () => ({ short: '' }), nameOf: () => 'Pawn', sqName, text: {}, coach: null,
   };
   runInNewContext(page, scope, { filename: filename.pathname });
   const hide = () => { document.hidden = true; listeners.forEach(run => run()); };
-  return { scope, plays, positions, falls, checks, casts, cancels, tick, hide, timers: () => timers.size + listeners.size, shown: () => shown, hold: () => { hold = true; }, complete: () => complete?.() };
+  return { scope, plays, positions, falls, checks, casts, cancels, heard, tick, hide, timers: () => timers.size + listeners.size, shown: () => shown, hold: () => { hold = true; }, complete: () => complete?.() };
 }
 
 async function send(client: PeopleController, moves: readonly (readonly [string, string])[], arm?: string) {
@@ -328,6 +328,52 @@ it('plays a live checkmate before the king falls and opens History at the final 
   expect(entry.falls).toEqual([]);
   expect(entry.shown()).toBe(final);
 });
+
+it('gives a draw against a friend its sound once', async () => {
+  const { light, dark } = await match(), board = boardFor(dark.state());
+  dark.subscribe(board.scope.receiveOnline);
+  await send(light, [['c1', 'd3']]);
+  await dark.refresh();
+  await send(dark, [['c8', 'd6']]);
+  await light.refresh();
+  expect(await light.offerDraw()).toBe(true);
+  await dark.refresh();
+  expect(await dark.answerDraw(true)).toBe(true);
+  await settle();
+  expect(dark.state().view).toMatchObject({ status: 'finished', result: { winner: null } });
+  board.scope.receiveOnline(dark.state());
+  await settle();
+  expect(board.heard.filter(cue => cue === 'draw')).toHaveLength(1);
+  // Your own tap on Rematch is a new revision of the same finished match.
+  const over = dark.state().view!.revision;
+  await dark.rematch('offer');
+  await settle();
+  expect(dark.state().view!.revision).toBeGreaterThan(over);
+  expect(board.heard.filter(cue => cue === 'draw')).toHaveLength(1);
+}, 15_000);
+
+it('forgets the check of an earlier turn when your turn comes back', async () => {
+  const { light, dark } = await match(), board = boardFor(light.state());
+  light.subscribe(board.scope.receiveOnline);
+  await send(light, [['c1', 'd3']]);
+  Object.assign(board.scope, { checkShown: true });
+  await dark.refresh();
+  await send(dark, [['c8', 'd6']]);
+  await light.refresh();
+  await settle();
+  expect((board.scope as { checkShown?: boolean }).checkShown).toBe(false);
+}, 15_000);
+
+it.each([[true, 0], [false, 1]])('gives your own mate against a friend one horn (heard when it landed: %s)', async (checkShown, horns) => {
+  const { light } = await match({ fen: '7k/p7/5KQ1/8/8/8/8/8 w - - 0 1', kings: 'none,none' });
+  const board = boardFor(light.state());
+  Object.assign(board.scope, { checkShown });
+  light.subscribe(board.scope.receiveOnline);
+  await send(light, [['g6', 'g7']]);
+  await settle();
+  expect(light.state().view?.result?.reason).toBe('checkmate');
+  expect(board.heard.filter(name => /check/i.test(name))).toEqual(Array(horns).fill('giveCheck'));
+}, 15_000);
 
 async function liveMate() {
   const { light, dark } = await match({ fen: '7k/p7/5KQ1/8/8/8/8/8 w - - 0 1', kings: 'none,none' });

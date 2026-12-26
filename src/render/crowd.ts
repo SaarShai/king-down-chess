@@ -28,7 +28,7 @@ let generation = 0, gap = 3, warming = false, hornEnds = 0;
 let afterMate: (() => void) | undefined;
 
 onAccent((seconds, cue) => {
-  if (cue === 'check-horn') hornEnds = performance.now() + seconds * 1000;
+  if (cue.startsWith('check-horn')) hornEnds = performance.now() + seconds * 1000;
   if (cue === 'mateImpact') afterMate?.();
 });
 const file = (voice: Voice, size: string) => `/audio/crowd/${voice}-${size}.mp3`;

@@ -21,7 +21,7 @@ it('starts the clock of Solo Speed Play only after both opening turns', () => {
   const started = (turns: readonly number[], turn: number) => {
     const start = vi.fn(), noop = () => {};
     runInNewContext(`${code}\nclockFrame();`, {
-      game: { pos: { turn }, history: turns.map(side => ({ pos: { turn: side } })) }, player: 0, performance, clockRuns: () => false, paintClock: noop, wasLow: false, clockNode: null,
+      game: { pos: { turn }, history: turns.map(side => ({ pos: { turn: side } })) }, player: 0, performance, clockRuns: () => false, paintClock: noop, wasLow: false, tockAt: -1, ended: false, liveGame: true, cue: noop, clockNode: null,
       clock: { started: false, start, setRunning: noop, tick: () => ({ low: false, crossed: [], leftMs: 1000, expired: false }) },
     });
     return start.mock.calls.length === 1;

@@ -386,12 +386,14 @@ export const FOLEY_SAMPLES = Object.fromEntries(([
   'archer-draw', 'archer-release', 'archer-hit', 'paladin-sacrifice', 'ogre-slam', 'beast-snarl', 'check-horn', 'king-topple',
   'promote-crown', 'defeat-toll', 'sword-draw', 'sword-whoosh', 'sword-cleave',
   'elem-flame', 'elem-frost', 'elem-mud', 'elem-stratus', 'elem-spirit', 'elem-shadow',
+  'check-horn-give', 'strike-bishop', 'strike-queen', 'return-gold', 'draw-crowns', 'clock-tock', 'time-up',
   'ui-tick', 'ui-press', 'ui-ting', 'ui-clink', 'ui-clink-b', 'ui-pass', 'ui-pass-b', 'ui-arrive', 'ui-rewind',
 ] as const).map(cue => [cue, `/audio/foley/${cue}.mp3`])) as Record<FoleyCue, string>;
 export type FoleyCue = 'move-piece-a' | 'move-piece-b' | 'card-slide' | 'capture-heavy-a' | 'capture-heavy-b' | 'shove-stone' | 'swap-whoosh'
   | 'chain-slash' | 'land-thump' | 'archer-draw' | 'archer-release' | 'archer-hit' | 'paladin-sacrifice' | 'ogre-slam'
   | 'beast-snarl' | 'check-horn' | 'king-topple' | 'promote-crown' | 'defeat-toll' | 'sword-draw' | 'sword-whoosh'
   | 'sword-cleave' | 'elem-flame' | 'elem-frost' | 'elem-mud' | 'elem-stratus' | 'elem-spirit' | 'elem-shadow'
+  | 'check-horn-give' | 'strike-bishop' | 'strike-queen' | 'return-gold' | 'draw-crowns' | 'clock-tock' | 'time-up'
   | 'ui-tick' | 'ui-press' | 'ui-ting' | 'ui-clink' | 'ui-clink-b' | 'ui-pass' | 'ui-pass-b' | 'ui-arrive' | 'ui-rewind';
 
 const foleyBuffers = new Map<FoleyCue, AudioBuffer>();
@@ -476,7 +478,7 @@ interface Foley {
   body?: number;
 }
 
-const QUIET_CUES = /^(ui-|card-slide|move-piece-|land-thump)/;
+const QUIET_CUES = /^(ui-|card-slide|move-piece-|land-thump|clock-tock)/;
 /**
  * Play a foley cue: the decoded file at once, else the fallback synth at once while the file loads. Each take has
  * a ±35 cent pitch variation unless the cue is exact.
@@ -491,7 +493,7 @@ function playFoley(f: Foley, { pitch = 1, volume = 1 }: { pitch?: number; volume
     const clear = buffer ? clearAfter(buffer, level) / rate : .3;
     for (const fn of louds) fn(clear, cue);
   }
-  if (/^(capture-heavy-|chain-slash|archer-hit|ogre-slam|sword-cleave|paladin-sacrifice|check-horn|elem-|king-topple|promote-crown)/.test(cue)) {
+  if (/^(capture-heavy-|chain-slash|archer-hit|ogre-slam|sword-cleave|paladin-sacrifice|check-horn|elem-|strike-|king-topple|promote-crown)/.test(cue)) {
     for (const fn of accents) fn(buffer ? buffer.duration / rate : .35, cue);
   }
   if (!buffer) {
@@ -652,7 +654,11 @@ const daylightSounds: Record<SoundName, DaylightSource> = {
   mark: { sample: ({ piece, king }) => piece === undefined ? undefined : selectionSample(piece, king) },
   knock: { sample: landingSample, foley: { cue: 'land-thump', fallback: FALLBACK.land, gain: FEEL_PORT.landThumpVolume } },
   impact: boardFoley.capture,
-  check: boardFoley.check,
+  check: boardFoley.check, // your own king stands in check
+  giveCheck: { cue: 'check-horn-give', fallback: SOUNDS.check, exact: true, gain: FEEL_PORT.check.volume },
+  draw: { cue: 'draw-crowns', fallback: FALLBACK.arrive, synthGain: .5, exact: true },
+  tock: { cue: 'clock-tock', fallback: FALLBACK.tick, synthGain: .5, exact: true },
+  timeUp: { cue: 'time-up', fallback: FALLBACK.ting, synthGain: .5, exact: true },
   tick: ui('ui-tick', FALLBACK.tick),
   press: ui('ui-press', FALLBACK.press),
   ting: ui('ui-ting', FALLBACK.ting, { exact: true, gain: .31, pitch: TO_F }),
@@ -719,12 +725,17 @@ export const signature = {
   jab: () => playFoley({ ...boardFoley.capture, body: .52 }, { volume: .82, pitch: 1.26 }),
   chime: () => playFoley({ cue: 'elem-spirit', fallback: FALLBACK.spirit, exact: true, body: .91 }, { volume: .71, pitch: 1.26 }),
   glass: () => playFoley({ cue: 'elem-frost', fallback: FALLBACK.frost, exact: true, body: .95 }, { volume: .65, pitch: .75 }),
+  // The Pixel figures: the Bishop has a dagger, and the Queen calls thorn vines.
+  dagger: () => playFoley({ cue: 'strike-bishop', fallback: FALLBACK.shotHit, body: .6 }),
+  vines: () => playFoley({ cue: 'strike-queen', fallback: FALLBACK.shotHit, body: .6 }),
   decree: () => playFoley({ ...boardFoley.capture, body: .5 }, { volume: 1, pitch: .77 }),
   ram: () => playFoley({ cue: 'ogre-slam', fallback: FALLBACK.ogre }, { volume: .97, pitch: .78 }),
   brace: () => playFoley(boardFoley.shove, { volume: .28, pitch: .86 }),
   paladinSacrifice: () => playFoley(daylightSounds.sacrifice as Foley),
   /** A figure unfolds as its new self. */
   promote: () => playFoley({ cue: 'promote-crown', fallback: FALLBACK.arrive, synthGain: .5, exact: true, gain: .7, pitch: TO_F }),
+  /** A lost figure stands on the board again. */
+  arrive: () => playFoley({ cue: 'return-gold', fallback: SOUNDS.move, synthGain: 1 / .7, exact: true, gain: .7 }), // without its file (the plugin board): the plain step, as loud as ever
   castle: () => playFoley({ cue: 'land-thump', fallback: FALLBACK.land }, { volume: FEEL_PORT.landThumpVolume * .5, pitch: 1.3 }),
   landThump: () => playFoley({ cue: 'land-thump', fallback: FALLBACK.land }, { volume: FEEL_PORT.landThumpVolume }),
   swapWhoosh: () => playFoley(boardFoley.swap),

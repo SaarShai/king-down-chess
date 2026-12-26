@@ -378,7 +378,7 @@ const boardNow = boardTime();
 const elapsedGame = () => playedMs + (enteredAt === undefined ? 0 : boardNow() - enteredAt);
 function stopGameTime() { playedMs = elapsedGame(); enteredAt = undefined; clock?.setRunning(false, performance.now()); }
 // Speed Play (solo-clock.ts): the player's clock of this solo game. It is null with Off, online, in a Gauntlet battle and in a puzzle.
-let clock: SoloClock | null = null, clockNode: HTMLElement | null = null, clockTimer = 0, clockSavedAt = 0, wasLow = false, timedOutGame = false;
+let clock: SoloClock | null = null, clockNode: HTMLElement | null = null, clockTimer = 0, clockSavedAt = 0, wasLow = false, tockAt = -1, timedOutGame = false;
 const clockState = (): SoloClockState | null => clock ? clock.state(performance.now()) : null;
 /** The pieces that wait in the open promotion sheet (`choice` holds every other open choice). */
 let promoting: Move[] = [];
@@ -954,6 +954,7 @@ function receiveOnline(state: PeopleState) {
   let playback: Promise<void> | undefined, liveRevision = false;
   if (changed) {
     shownRevision = state.view.revision; selected = inspected = null; shown = null; clearChoice(); skipBoard(); endResult?.();
+    if (wasWaiting && !thinking) checkShown = false; // your turn: no check of yours was heard in it yet
     replySteps = state.received?.steps ?? lastReplySteps(game, cpu());
     const h = game.history; let i = h.length; const side = h.at(-1)?.pos.turn; while (i > 0 && h[i - 1].pos.turn === side) i--;
     const chain = draft.previewMove;
@@ -986,8 +987,13 @@ function receiveOnline(state: PeopleState) {
     let hold: Effect | undefined;
     const deadline = armResult(() => { endResult = undefined; hold?.cancel(); boardReplay.cancel(); reading = 'result'; update(); playOnlineKingResult(); });
     const stop = endResult = () => { endResult = undefined; hold?.cancel(); deadline.stop(); };
-    const held = () => { if (endResult !== stop) return; const king = findKing(game.pos.board, game.pos.turn); if (king < 0) deadline.go(); else hold = holdMate(king, deadline.go); };
+    const held = () => { if (endResult !== stop) return; const king = findKing(game.pos.board, game.pos.turn); if (king < 0) deadline.go(); else hold = holdMate(king, deadline.go, false, game.pos.turn !== player && checkShown); };
     if (!playback) held(); else void playback.then(held);
+  }
+  // A draw against a friend, once: a rematch offer is a new revision of the same ended game. The board shows a last live move first.
+  else if (changed && previousRevision >= 0 && ended && previousStatus === 'playing' && state.view.result?.winner === null) { // a rematch is news about the same draw
+    const own = generation;
+    void Promise.resolve(playback).then(() => { if (onlineActive && own === generation) cue('draw'); });
   }
   if (changed && previousRevision >= 0 && wasWaiting && !thinking && !ended && !arrangement) passTurn(false);
   if (changed && previousRevision >= 0) announce(arrangementWaiting() ? arrangeText.wait : ended ? resultCause : state.draft ? `${replyText()} ${turnWords(text.ready)}` : state.sent ? 'Turn sent. Your opponent now plays.' : 'The game changes.');
@@ -1695,7 +1701,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   ended = !!finished; fault = null; thinking = arrangement || finished ? false : onlineActive ? !onlineState?.draft : game.pos.turn === cpu() && game.status === 'playing'; cursor = arrangement ? player ? 63 : 0 : firstSquare(game.pos.board, player);
   // Practice starts keyboard focus on its actor. Only a try link selects its piece.
   cursor = gauntletRun?.lead ?? gauntletRun?.sealCursor ?? cursor;
-  selected = trySpotlight?.square ?? gauntletRun?.lead ?? null; inspected = null; choice = []; promoting = []; reading = finished ? 'result' : 'normal'; last = ''; lastActions = []; playingAction = null; beat?.cancel(); casting?.cancel(); markFocus = undefined; nextMarksAt = 0; notice = ''; resultCause = finished ? resultLine() : '';
+  selected = trySpotlight?.square ?? gauntletRun?.lead ?? null; inspected = null; choice = []; promoting = []; reading = finished ? 'result' : 'normal'; last = ''; lastActions = []; playingAction = null; checkShown = false; beat?.cancel(); casting?.cancel(); markFocus = undefined; nextMarksAt = 0; notice = ''; resultCause = finished ? resultLine() : '';
   if (resumed || game.history.length) {
     // The last handed-over turn shows in the reading area and in the marks.
     const h = game.history, side = h.at(-1)?.pos.turn; let i = h.length;
@@ -1902,7 +1908,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   clockNode = clock ? buildClock() : null; screen.toggleAttribute('data-clock', !!clock);
   if (clockNode) {
     if (!clockTimer) clockTimer = window.setInterval(clockFrame, 100);
-    wasLow = clock!.tick(performance.now()).low; paintClock();
+    wasLow = clock!.tick(performance.now()).low; tockAt = -1; paintClock();
   }
   reader.append(controls.line, detail);
   resignDialog = confirmDialog({ title: text.resignTitle, get consequence() {
@@ -2647,7 +2653,7 @@ function undo(focused = false) {
   const before = draft.position, chain = draft.previewMove;
   const move = chain ? { ...chain, from: chain.captures.at(-2) ?? chain.from } : draft.steps.at(-1)?.move;
   gameHelp?.close();
-  skipBoard(false); clearChoice(); draft.undo(); shown = null; resources.forEach(r => { r.hint = undefined; }); selected = draft.chain ? draft.previewMove!.from : null; inspected = null; notice = '';
+  skipBoard(false); clearChoice(); draft.undo(); checkShown = false; shown = null; resources.forEach(r => { r.hint = undefined; }); selected = draft.chain ? draft.previewMove!.from : null; inspected = null; notice = '';
   lastActions = [...draft.steps, ...(draft.previewMove ? [{ before: draft.now, move: draft.previewMove }] : [])];
   if (move) drama.undone(game.context, move, draft.position);
   showSavedEdit(() => {
@@ -2961,7 +2967,12 @@ function clockFrame() {
   if (!clock.started && game.pos.turn === player && bothPlayed()) clock.start();
   clock.setRunning(clockRuns(), now);
   const tick = clock.tick(now);
-  if (tick.low && !wasLow) { cue('tick', { volume: .7 }); pulse(clock.eachTurn ? 'light' : 'warn'); }
+  if (tick.low && !wasLow) { if (tick.leftMs > 5000) cue('tick', { volume: .7 }); pulse(clock.eachTurn ? 'light' : 'warn'); }
+  // The last five seconds knock one by one, and zero has its own bell.
+  // `tockAt` keeps the second over a pause, so a dialog or a slow move does not knock again. The bell waits, as the quick turn does, until the board takes input.
+  const second = Math.max(0, Math.ceil(tick.leftMs / 1000));
+  if (second > 5) tockAt = -1;
+  else if (second !== tockAt && !ended && liveGame && (second ? clock.running : !clock.eachTurn || clockRuns())) { tockAt = second; cue(second ? 'tock' : 'timeUp', { volume: .6 }); }
   if (wasLow && !tick.low) clockNode?.querySelector('.play-clock-say')!.replaceChildren(); // the next turn says its marks again
   wasLow = tick.low;
   for (const mark of tick.crossed) if (clockNode) clockNode.querySelector('.play-clock-say')!.textContent = `${clockWords(mark)} left.`;
@@ -3059,7 +3070,7 @@ function cancelCheckPulse() { checkFrame?.cancel(); checkFrame = undefined; chec
 let checkShown = false;
 function finalCheckCue(pos: Position) {
   checkShown = true;
-  cue('check', { volume: .69 }); pulse('warn');
+  cue(pos.turn === player ? 'check' : 'giveCheck', { volume: .69 }); pulse('warn');
   // One Hop's portrait is the player's Queen. Mark the checked King on the board
   // before changing the sentence, without shaking the Queen or measuring her seat.
   if (gauntletRun?.fromResult) {
@@ -3092,7 +3103,7 @@ function drawCheckIn(pos: Position) {
  */
 function holdMate(square: number, then: () => void, tracking = false, heardCheck = false): Effect {
   const reduce = reducedMotion(), beat = reduce || tracking ? undefined : closeIn(cells[square].getBoundingClientRect());
-  if (!reduce && !heardCheck) cue('check', { volume: .37 });
+  if (!reduce && !heardCheck) cue(game.pos.turn === player ? 'check' : 'giveCheck', { volume: .37 });
   const end = () => { clearTimeout(timer); beat?.cancel(); if (mateHold === hold) mateHold = undefined; };
   const timer = setTimeout(() => hold.finish(), reduce ? 300 : tracking ? 600 : heardCheck ? 140 : 280);
   const hold: Effect = mateHold = { cancel: end, finish: () => { end(); then(); } };
@@ -3159,7 +3170,7 @@ function showResult(deadline = armResult()) {
     announce(given || game.history.at(-1)?.pos.turn === player ? spokenResult() : `${replyText()} ${spokenResult()}`);
     if (gauntletActive) gauntletRun?.ended(status === 'checkmate' ? won ? 'win' : 'loss' : 'draw');
   };
-  if (!fallen()) { deadline.stop(); cue('arrive'); pulse('light'); show(); return; }
+  if (!fallen()) { deadline.stop(); cue('draw'); pulse('light'); show(); return; }
   const square = standing >= 0 ? standing : kingSquare(game.history, game.pos.turn);
   const view = board, skip = button('Skip', { onPress: () => finish(true) });
   skip.classList.add('play-sequence-skip'); skip.setAttribute('aria-label', 'Skip result animation');
