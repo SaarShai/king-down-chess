@@ -10,6 +10,8 @@
   /* 48 and 96 px: a file of 96 dots gives each dot one or two whole pixels of a screen with double pixels. */
   & .people-picture-large, & .people-letter > .people-picture { width: calc(48 * var(--u)) !important; height: calc(48 * var(--u)) !important; padding: 0; margin-inline: 0 !important; }
   & .people-letter > .people-picture { margin-top: calc(-24 * var(--u)) !important; }
+  /* A phone on its side: the picture stands beside the name of the game and must not cover it. */
+  @media (max-height: 500px) { & .people-letter > .people-picture { width: calc(24 * var(--u)) !important; height: calc(24 * var(--u)) !important; } }
   /* The kings in the list of powers (guide.css). */
   & .fg-rail[data-section=power] [src*='/flame'] { --face: url('./people/face-flame.webp'); }
   & .fg-rail[data-section=power] [src*='/frost'] { --face: url('./people/face-frost.webp'); }
