@@ -356,7 +356,8 @@ async function friend(host: string, guest: string) {
    await expect(run('5-take-back', { action_number: String(action), ...await named(b), answer: "'Again.'" })).rejects.toThrow('taken back already');
   }
   expect(await handleOf(b)).toBe(took); expect((await accounts.notices(b)).notices).toHaveLength(4);
-  await run('3-keep', { report_number: String(four), reference: "'NCA-1'" });
+  await expect(run('3-keep', { report_number: String(four), ...await named(c), reference: "'NCA-1'" })).rejects.toThrow('about another name');
+  await run('3-keep', { report_number: String(four), ...await named(b), reference: "'NCA-1'" });
   expect(await rows('select nca_reference,hold_until>now()+interval \'364 days\' as kept from public.reports where id=$1', [four])).toEqual([{ nca_reference: 'NCA-1', kept: true }]);
   // The deletion by hand: the wrong name stops it, a kept report holds it back, the daily job does the rest.
   await expect(run('4-delete-account', { player: `'${d}'`, player_name: "'somebody'" })).rejects.toThrow('another name');
