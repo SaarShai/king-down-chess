@@ -27,6 +27,8 @@ describe('deferBoard', () => {
     expect(log).toEqual(['paper.setMotion:"fast"', 'paper.flip:true', 'paper.setPosition:"pos"', 'paper.select:12']);
     board.skip();
     expect(log.at(-1)).toBe('paper.skip');
+    board.skip(false); // Undo: the picture must know that the move is taken back
+    expect(log.at(-1)).toBe('paper.skip:false');
   });
 
   it('keeps the Coordinates setting for the board that loads and for the board that takes over', async () => {

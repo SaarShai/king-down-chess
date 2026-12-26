@@ -598,6 +598,25 @@ describe('papercraft board lifecycle (mounted, 10 match cycles)', () => {
     }
   });
 
+  it.each(['no skip', 'End turn', 'Undo'])('a blow that lands late is told once, also after a quick End turn, but not after Undo (%s)', async press => {
+    const plain = new GameRules(), pos = plain.fromFen('7k/8/8/3p4/4P3/8/8/K7 w - - 0 1'), told: number[] = [], meeting = { script: { hit: 90 }, contact: vi.fn() };
+    // Two living figures whose blow lands 90 ms after the contact; nothing else of them matters here.
+    const rest: any = new Proxy(() => rest, { get: (_, key) => key === 'then' ? undefined : key === Symbol.toPrimitive ? () => 0 : rest });
+    const own: any = { make: (settings: ConstructorParameters<typeof AnimatedPaperPiece>[0]) => new AnimatedPaperPiece(settings), still: () => undefined, meet: () => meeting, swing: () => undefined, linger: () => false,
+      powers: new Proxy({ begin: () => undefined, moment: () => undefined } as any, { get: (it, key) => it[key] ?? rest }) };
+    const { board } = mount(vi.fn(), { armourSounds: false, liveInput: true, sceneHooks: { onCaptureContact: (square: number) => { told.push(square); return true; } }, figures: () => new Proxy(own, { get: (_, key) => own[key] ?? rest }) } as never);
+    board.setMotion('normal', false); board.setPosition(pos, plain); await flush();
+    const move = plain.legalMoves(pos).find(m => m.captures.length === 1)!;
+    void board.play(move, plain.makeMove(pos, move)); await flush();
+    for (let ms = 0; ms < 5000 && !meeting.contact.mock.calls.length; ms += 10) await vi.advanceTimersByTimeAsync(10); // the contact
+    expect([meeting.contact.mock.calls.length, told]).toEqual([1, []]);
+    if (press !== 'no skip') board.skip!(press === 'End turn');
+    if (press === 'Undo') board.skip!(); // the play screen may end the picture twice in one press
+    await vi.advanceTimersByTimeAsync(400);
+    expect(told).toEqual(press === 'Undo' ? [] : [35]);
+    board.dispose();
+  });
+
   it('a press while a figure is on its way counts on the board that the move leaves behind', async () => {
     const listen = vi.spyOn(PaperPicker.prototype, 'listen');
     vi.spyOn(PaperPicker.prototype, 'pickClient').mockReturnValue({ square: 27, via: 'piece' }); // what stands there after the move

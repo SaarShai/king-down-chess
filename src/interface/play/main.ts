@@ -2163,9 +2163,9 @@ function versusCard(loaded: Promise<unknown>): Promise<void> {
 
 /** End any board playback; a computer reply that only waits for its playback ends with it. */
 function skipBoard(counts = true) {
-  beat?.cancel(); casting?.cancel(); rewind?.finish(); boardReplay.cancel(); endCardFlight(); cancelCheckPulse(); board?.skip();
   // A quick press ends the picture before the blow. The blow still counts, except at Undo: the figure speaks and the music answers.
-  const action = playingAction;
+  const action = playingAction; // read first: the end of a friend's turn (boardReplay) forgets it
+  beat?.cancel(); casting?.cancel(); rewind?.finish(); boardReplay.cancel(); endCardFlight(); cancelCheckPulse(); board?.skip(counts);
   if (counts && action && !action.again) for (const square of action.move.captures.slice(action.hits ?? 0)) drama.contact(action, square, false);
   playingAction = null; endReply?.();
 }
@@ -2349,7 +2349,7 @@ const preparePieceDrag: PreparePieceDrag = from => {
       if (to == null || !targets.includes(to) && !(first && to === source)) preview?.back(cells[from].getBoundingClientRect()); else preview?.land();
       if (first && to === source) { undo(); return; } // carried home: that is Undo
       if (first && to != null && targets.includes(to)) {
-        skipBoard(); draft.undo(); drama.undone(game.context, first, draft.position);
+        skipBoard(false); draft.undo(); drama.undone(game.context, first, draft.position);
         selected = inspected = source; board?.setPosition(draft.position, game.context);
       }
       if (to != null && targets.includes(to)) { dropping = true; try { tap(to, false); } finally { dropping = false; } return; }
@@ -2723,7 +2723,9 @@ function recordLine(before: Position, move: Move, computer: boolean) {
 const turnText = (start: number, computer: boolean) => game.history.slice(start).filter(h => !h.move.pass).map(h => recordLine(h.pos, h.move, computer)).join(' ');
 const turnActions = (start: number): MarkAction[] => game.history.slice(start).filter(h => !h.move.pass).map(h => ({ before: h.pos, move: h.move }));
 async function sendOnline(sealed: boolean) {
-  selected = inspected = null; casting?.cancel(); playingAction = null;
+  const checkWasInFlight = playingAction && game.context.inCheck(draft.position);
+  selected = inspected = null; skipBoard(); // as against the Bot: the figure still speaks for a blow that has not landed
+  if (checkWasInFlight && !checkShown && game.context.status(draft.position) === 'playing') finalCheckCue(draft.position); // the mate brings its own horn
   passTurn(true, sealed);
   await people?.controller?.send();
 }

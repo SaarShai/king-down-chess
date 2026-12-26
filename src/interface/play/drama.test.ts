@@ -172,6 +172,16 @@ it.each(['symbols', 'figures'])('updates the turn panel after a capture on the P
   land();
 });
 
+it('still tells that blow in a friend\'s live turn, which ends as soon as the board is touched, but not in a Replay', () => {
+  for (const [again, told] of [[false, 1], [true, 0]] as const) {
+    const { at, take } = match('4k3/8/8/8/3p4/1N6/8/4K3 w - - 0 9'), before = at.game.pos;
+    at.playingAction = { before, move: at.game.legal.find((m: Move) => m.captures.length), again };
+    at.boardReplay = { cancel() { at.playingAction = null; } }; // the end of a playback forgets its action (playReply)
+    take(); at.skipBoard();
+    expect(take().filter(line => line.startsWith('contact'))).toHaveLength(told);
+  }
+});
+
 it('speaks the checked King rule without ending the active Beast chain', () => {
   const announce = vi.fn();
   const { at, move } = match('2s5/KPk5/1N6/2N5/1P6/8/8/8 b - - 0 1', {
