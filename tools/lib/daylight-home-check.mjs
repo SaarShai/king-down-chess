@@ -78,9 +78,11 @@ export async function checkDaylightSetup(browser, origin) {
     await plate(page, 'own').click();
     for (const king of ['Frost', 'Flame', 'Stratus']) assert.match(await choice(page).locator(`[data-king="${king}"]`).first().innerText(), /not with cards/i, `${king} cannot play with cards`);
     for (const king of ['Mud', 'Spirit', 'Shadow']) assert.doesNotMatch(await choice(page).locator(`[data-king="${king}"]`).first().innerText(), /not with cards/i, `${king} can play with cards`);
-    // None is refused: a press chooses him, a line says that he plays without cards, and Cards goes off.
+    // A line names these three before a choice. None is refused: a press chooses him, the line stays, and Cards goes off.
+    const alone = /Frost, Flame and Sky play without cards\./;
+    assert.match(await choice(page).innerText(), alone, 'the page names the kings without cards before a choice');
     await choice(page).locator('[data-king="Frost"]').first().click();
-    assert.match(await choice(page).innerText(), /Frost King plays without cards/i, 'the page says what the choice of this king means');
+    assert.match(await choice(page).innerText(), alone, 'the line stays when such a king is chosen');
     await page.goBack(); await choice(page).waitFor({ state: 'hidden' });
     assert.equal(await page.evaluate(() => document.activeElement?.closest('.home-plate')?.dataset.seat), 'own', 'Back of the browser closes the page of a plate, and the focus returns to the plate');
     assert.equal(await states(home(page)), 'true,false', 'a king who cannot play with cards turns Cards off, and Powers stays on');
