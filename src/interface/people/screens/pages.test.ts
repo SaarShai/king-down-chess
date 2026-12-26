@@ -730,6 +730,8 @@ it('The guest landing: Join as guest with the switch on and no account; as on ma
     expect(await page.locator('.people-landing .kd-button[data-kind="main"]').allTextContents()).toEqual(['Join as guest']);
     expect(await page.locator('.people-landing .people-guest-line').textContent()).toBe('No account needed. Play in this browser.');
     expect(await page.locator('.people-landing').textContent()).not.toContain('Sign in to see who invited you');
+    expect(await page.locator('.people-landing').textContent()).toContain('Chess with new pieces. Checkmate wins.');
+    expect(await page.locator('.people-landing').textContent()).not.toContain('Sign in to see');
     expect(await page.locator('.people-landing [data-guest="sign-in"]').textContent()).toBe('Sign in instead');
     expect(await page.getByRole('button', { name: 'Join game' }).count()).toBe(0);
     await page.locator('[data-guest="play"]').click();

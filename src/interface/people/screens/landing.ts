@@ -197,7 +197,7 @@ export function landingPage(host: LandingHost, fragment: string) {
       case 'limit': actions.push(button(landingText.games, { kind: 'main', onPress: () => host.toPlay() })); break;
       case 'bad': actions.push(computer(), plain(landingText.back, () => host.toPlay())); break;
     }
-    const lineText = guest && state.kind === 'plain' && !state.facts.length ? landingText.time + '. Checkmate wins.' : lineOf(state);
+    const lineText = guest && state.kind === 'plain' && !state.facts.length ? landingText.line : lineOf(state);
     if (host.safety && host.me() && state.inviter && state.kind !== 'own' && state.kind !== 'bad') {
       const safety = node('div', 'people-safety');
       safety.append(...playerSafety(host.safety, { handle: state.inviter }, host.safety.changed));
