@@ -27,6 +27,7 @@ import { toFen } from '../../../rules/setup';
 import { DraftTurn } from '../../play/turn';
 import { draftPlan, restage, sameDraftTurn } from '../replica';
 import type { PersonHost, Player, Rules } from '../screens/person';
+import type { FigureHost } from '../screens/figure';
 import type { LandingHost } from '../screens/landing';
 import type { ReadyName } from '../screens/names';
 
@@ -528,7 +529,7 @@ export function onlineHost(options: HostOptions) {
     })().finally(() => { if (loading === reading) { loading = undefined; checkingInbox = false; } });
     return loading = reading;
   }
-  const host: PersonHost & LandingHost = {
+  const host: PersonHost & LandingHost & FigureHost = {
     get rules() { return options.rules(); }, setRules: options.setRules,
     me: () => session ? profile ?? { handle: null, icon: null } : null,
     ways: async () => {
@@ -571,6 +572,11 @@ export function onlineHost(options: HostOptions) {
       // The name sheet can open before the account has loaded. A player who has a name keeps it: a save would replace it.
       const me = profile && !profile.handle ? profile : (await api.settings()).me;
       profile = me.handle ? me : (await api.handle(name)).me;
+    },
+    saveFigure: async (icon: Icon) => {
+      const mark = epoch, me = (await api.handle({ icon })).me;
+      if (mark !== epoch) throw new ObsoleteAction(); // another account is signed in now
+      profile = me; options.changed();
     },
     playComputer: options.playBotBrain ?? options.playBot ?? options.home, storage: sessionStorage,
     recent: async () => {

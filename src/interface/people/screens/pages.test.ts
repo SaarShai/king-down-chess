@@ -605,6 +605,49 @@ it('the name and picture show only after the check ends', async () => {
   } finally { await page.close(); }
 });
 
+const chosen = (page: Page) => sheet(page).locator('.people-figures [aria-pressed="true"]').evaluateAll(all => all.map(one => one.getAttribute('aria-label')));
+it('Your picture: 17 figures and no words, one tap saves and closes, and the next opening shows the choice', async () => {
+  const page = await open('figure');
+  try {
+    await poll(() => title(page).textContent()).toBe('Your picture');
+    const tiles = sheet(page).locator('.people-figures > button');
+    expect(await tiles.count()).toBe(17);
+    expect((await sheet(page).locator('.people-sheet-body').innerText()).trim()).toBe('');
+    expect(await chosen(page)).toEqual(['Frost King']);
+    // Two quick taps are one choice.
+    await sheet(page).getByRole('button', { name: 'Ogre', exact: true }).evaluate((one: HTMLElement) => { one.click(); one.click(); });
+    await poll(() => sheet(page).count()).toBe(0);
+    expect((await calls(page)).filter(call => call.startsWith('saveFigure'))).toEqual(['saveFigure:ogre']);
+    await page.evaluate(() => { location.hash = ''; location.hash = 'figure'; });
+    await poll(() => sheet(page).count()).toBe(1);
+    expect(page.errors).toEqual([]);
+  } finally { await page.close(); }
+});
+it('Your picture: a failed save keeps the old figure, says so, and moves nothing. A tap on the chosen figure only closes', async () => {
+  const page = await open('figure');
+  try {
+    await poll(() => title(page).textContent()).toBe('Your picture');
+    await fail(page, 'saveFigure:queen', 'network');
+    const queen = sheet(page).getByRole('button', { name: 'Queen', exact: true }), before = await queen.boundingBox();
+    await queen.click();
+    await poll(() => sheet(page).locator('.people-status').textContent()).toBe('Your picture is not saved. Try again.');
+    expect(await chosen(page)).toEqual(['Frost King']);
+    expect(await queen.boundingBox()).toEqual(before);
+    await sheet(page).getByRole('button', { name: 'Frost King', exact: true }).click();
+    await poll(() => sheet(page).count()).toBe(0);
+    expect((await calls(page)).filter(call => call.startsWith('saveFigure'))).toEqual(['saveFigure:queen']);
+  } finally { await page.close(); }
+});
+it('Your picture on the smallest phone: each figure is a full touch target, nothing goes past the edge, and a player who never chose sees the figure of the name', async () => {
+  const page = await open('figure-new', '', { width: 320, height: 568 });
+  try {
+    await poll(() => title(page).textContent()).toBe('Your picture');
+    expect(await chosen(page)).toEqual(['Ogre']);
+    const boxes = await sheet(page).locator('.people-figures > button').evaluateAll(all => all.map(one => { const box = one.getBoundingClientRect(); return [box.width, box.height, box.left, box.right, box.bottom]; }));
+    for (const [width, height, left, right, bottom] of boxes) { expect(Math.min(width, height)).toBeGreaterThanOrEqual(44); expect(left).toBeGreaterThanOrEqual(0); expect(right).toBeLessThanOrEqual(320); expect(bottom).toBeLessThanOrEqual(568); }
+  } finally { await page.close(); }
+});
+
 it('the service landing retries its read', async () => {
   const page = await open('landing-service');
   try {

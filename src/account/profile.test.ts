@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync } from 'node:fs';
-import { handleProblem, newHandleProblem, ICONS } from './profile';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { figureOf, handleProblem, newHandleProblem, ICONS } from './profile';
 
 describe('online profile rules', () => {
   it('accepts plain handles: 3 to 20 characters, a letter first, a letter or a digit last', () => {
@@ -29,6 +29,29 @@ describe('online profile rules', () => {
     for (const [key, path] of Object.entries(ICONS)) {
       expect(key).toMatch(/^[a-z0-9-]{1,40}$/); // the database check on profiles.icon
       expect(existsSync(`public/${path}`), path).toBe(true);
+    }
+  });
+
+  it('gives each player a figure: the chosen one, else the one in the name, else one that the name always gives', () => {
+    expect(figureOf('frost', 'brave-ogre-42')).toBe('frost');
+    expect(figureOf(null, 'brave-ogre-42')).toBe('ogre');
+    expect(figureOf('no-such-figure', 'swift_archer')).toBe('archer');
+    expect(figureOf('constructor', 'toString-ann')).toBe(figureOf(null, 'toString-ann'));
+    expect(figureOf(null, null)).toBe('pawn');
+    expect(figureOf(null, 'Deleted player')).toBe('pawn');
+    const names = Array.from({ length: 400 }, (_, i) => `ann-${i}`), figures = names.map(name => figureOf(null, name));
+    expect(names.map(name => figureOf(undefined, name))).toEqual(figures);
+    expect(new Set(figures)).toEqual(new Set(Object.keys(ICONS)));
+  });
+
+  // Owner, 26 December 2026: "Pixel figures only". The sign-in service still sends us the address of a photo.
+  it('no page and no answer of the server reads the photo of a sign-in account', () => {
+    const files = readdirSync('src', { recursive: true }).map(String).filter(file => /\.(ts|js|html)$/.test(file) && !/\.test\.|fixtures/.test(file));
+    expect(files.length).toBeGreaterThan(400);
+    for (const file of files) {
+      const text = readFileSync(`src/${file}`, 'utf8');
+      expect(text, file).not.toMatch(/\.avatar\b|avatar_url|user_avatar|googleusercontent|fbsbx/);
+      for (const [, value] of text.matchAll(/\bavatar\??\s*:\s*([^,;}\n]+)/g)) expect(value.trim(), file).toMatch(/^(null|string \| null)$/);
     }
   });
 });

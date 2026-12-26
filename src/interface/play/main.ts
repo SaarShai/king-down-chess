@@ -149,7 +149,8 @@ import { closedGameLine, homeInvite, personGame, personTurn, personWords, setupW
 import { timeLeft, urgent } from '../people/words';
 import { runPoll } from '../../plugin/poll';
 import { waitingActions } from '../people/screens/waiting';
-import { guestText, landingText, leavingText, passingNote, personText, signInText } from '../people/screens/copy';
+import { figureText, guestText, landingText, leavingText, passingNote, personText, signInText } from '../people/screens/copy';
+import { chooseFigure } from '../people/screens/figure';
 import { challengeOffered, claimLine, guestRecovery, safetyShown, safetyTarget, closedKeepLines, closeKeepLine, keepLineShown, personCardPlates, type ClaimOutcome } from '../people/guest';
 import { sendPersonLink } from '../people/screens/person';
 import { pageBeacon } from '../../diagnostics/funnel';
@@ -4948,7 +4949,10 @@ function buildAccountSection() {
       if (keep.getAttribute('aria-busy') === 'true') return;
       setButtonState(keep, { busy: true }); void host.keepAccount().catch(() => { setButtonState(keep, {}); due.textContent = leavingText.failed; announce(leavingText.failed); });
     } });
-    section.append(profilePortrait(name, me.icon), el('p', '', name),
+    const face = button(figureText.change, { onPress: () => fromSettings(source => openPeopleLayer(onClose => chooseFigure(host.host, source, onClose))) });
+    face.classList.add('account-face'); face.setAttribute('aria-label', figureText.change); face.setAttribute('aria-haspopup', 'dialog');
+    face.replaceChildren(profilePortrait(name, me.icon));
+    section.append(face, el('p', '', name),
       ...(host.leaving ? [due, keep] : []),
       ...(friends.length ? [button(guestText.keepYours(friends), { kind: 'main', onPress: () => fromSettings(source => keepSeat(host, source)) })] : []),
       button('Sign out', { onPress: () => { void host.signOut().catch(() => announce('Sign-out cannot finish. Try again.')); } }),
