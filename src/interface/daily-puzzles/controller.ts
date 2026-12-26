@@ -126,8 +126,8 @@ const previewState = (set: number, index: 0 | 1 | 2): DailyPuzzleState => ({
   ...firstState(), activeSetNumber: set, puzzleIndex: index, results: Array(index).fill('clean'),
 });
 
-/** The narrator line of a puzzle: its element and goal, in the owner's words. */
-export const puzzlePrompt = (p: TacticPuzzle): string => ownerWords(p.prompt);
+/** The narrator line of a puzzle: its element and goal, in the owner's words. A puzzle that saves the game is one turn, and it ends in a draw. */
+export const puzzlePrompt = (p: TacticPuzzle): string => p.goal === 'only-save' ? 'Get a draw this turn.' : ownerWords(p.prompt);
 
 export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new Date()): PuzzleRun {
   const search = new URL(location.href).search, preview = previewTarget(search);

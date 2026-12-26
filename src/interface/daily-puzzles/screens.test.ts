@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { findModelNames as findNames } from '../../../tools/lib/model-names.mjs';
 import { firstState, recordMiss, recordSolve, setPuzzles, type DailyPuzzleState } from '../../puzzles/daily';
 import { DAILY_SETS } from '../../puzzles/daily-sets';
+import { judgeTurn, puzzleGame } from '../../puzzles/play';
 import { isPuzzleLink, puzzlePrompt } from './controller';
 import { puzzleChronicleView, puzzleStartView, sealName, sealNodes } from './screens';
 import { cardLink, drawDailyShareCard, dailyShareFilename } from './share';
@@ -65,6 +66,18 @@ describe('the screens', () => {
     expect(view.seals.map(seal => seal.result)).toEqual(['First try', 'Solved', 'First try']);
     expect(puzzleChronicleView(complete([9, 9, 9])).seals.map(seal => seal.result)).toEqual(['Solved', 'Solved', 'Solved']);
     expect(view.streak).toBe('1-day streak');
+  });
+  it('"Get a draw this turn": one turn, and its right answer ends the game in a draw', () => {
+    const saves = DAILY_SETS.flatMap((_, i) => setPuzzles(i + 1)).filter(p => p.goal === 'only-save');
+    expect(saves).toHaveLength(12);
+    for (const p of saves) {
+      const game = puzzleGame(p), solver = game.pos.turn;
+      expect(game.playLan(p.solutionLans), p.id).toBe(p.solutionLans.length);
+      expect(game.history.every(h => h.pos.turn === solver), p.id).toBe(true);
+      expect(['stalemate', 'drawMaterial', 'draw50'], p.id).toContain(game.status);
+      expect(judgeTurn(p, game).kind, p.id).toBe('solved');
+      expect(puzzlePrompt(p)).toBe('Get a draw this turn.');
+    }
   });
   it('every word a player sees: owner vocabulary, no parked word, no model name', () => {
     const texts = [...DAILY_SETS.flatMap((_, i) => setPuzzles(i + 1).flatMap(p => [puzzlePrompt(p), p.explanation])),
