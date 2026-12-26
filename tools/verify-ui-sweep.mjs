@@ -351,8 +351,7 @@ const poseOf = (page, square) => page.evaluate(square => { const p = globalThis.
 async function forcedPick(size) {
   const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch, serviceWorkers: 'block' });
   await context.addInitScript(save => {
-    if (!localStorage.getItem('kd-sweep-fixture')) { localStorage.setItem('kingdown.save', JSON.stringify(save)); localStorage.setItem('kingdown.solo-launch-seen', '1'); localStorage.setItem('kd-sweep-fixture', '1');
-      localStorage.setItem('kingdown.board-style', 'paper'); } // the lifted stone Rook is a figure of Paper; Pixel, the look of a new player, has no such file
+    if (!localStorage.getItem('kd-sweep-fixture')) { localStorage.setItem('kingdown.save', JSON.stringify(save)); localStorage.setItem('kingdown.solo-launch-seen', '1'); localStorage.setItem('kd-sweep-fixture', '1'); }
     sessionStorage.setItem('kingdown.title-seen', '1');
   }, DARK_ROOK_SAVE);
   let release; const held = new Promise(done => { release = done; });
@@ -360,7 +359,8 @@ async function forcedPick(size) {
   const page = await context.newPage(); page.setDefaultTimeout(20000);
   const errors = trapErrors(page);
   try {
-    await page.goto(new URL('next.html', env('PLAYABLE_URL')).href);
+    // The lifted stone Rook is a figure of Paper; Pixel, the look of the game, has no such file.
+    await page.goto(new URL('next.html?board=paper', env('PLAYABLE_URL')).href);
     await page.locator('.home-resume[data-saved="computer"]').click();
     await page.locator('.play-game').waitFor({ timeout: 120000 }); await ready(page);
     const fronts = await page.evaluate(squares => squares.map(s => String(globalThis.__kdPaperBoard.scene.getPiece(s)?.frameUrl ?? '')), DARK_ROOK_CASES.map(c => c.front));

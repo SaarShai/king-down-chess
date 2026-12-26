@@ -27,7 +27,6 @@
 .segment-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; border-bottom: 1px solid var(--divider); }
 .segment-name { flex: 1 0 max-content; min-width: 0; font-size: .9375rem; }
 .segment-row .kd-segments { flex: 0 1 auto; }
-.board-style-note:not(:empty) { font-size: 14px; padding-block: 4px; text-align: end; }
 .switch-setting.kd-switch { min-height: 48px; padding-block: 0; border-bottom: 1px solid var(--divider); font-size: .9375rem; }
 .switch-setting .kd-switch-copy strong { font-weight: 400; }
 

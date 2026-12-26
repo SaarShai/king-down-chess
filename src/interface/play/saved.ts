@@ -51,10 +51,11 @@ export const storedChoice = (key: string, values: readonly string[]): string => 
   try { const v = localStorage.getItem(key); return v && values.includes(v) ? v : values[0]; } catch { return values[0]; }
 };
 export const storeChoice = (key: string, value: string): void => { try { localStorage.setItem(key, value); } catch { /* private mode */ } };
-/** The board style of this device: 'pixel' (the pixel figures with the paper skin, the default since 24 December), 'paper' (the papercraft board and skin) or 'classic' (the painted board). A stored choice stays. next.html reads the same key before the first paint. */
+/** The board styles: 'pixel' (the pixel figures with the paper skin), 'paper' (the papercraft board and skin) and 'classic' (the painted board, also the safety net). */
 export const BOARD_STYLE_KEY = 'kingdown.board-style';
 export type BoardStyle = 'paper' | 'classic' | 'pixel';
-export const storedBoardStyle = (): BoardStyle => storedChoice(BOARD_STYLE_KEY, ['pixel', 'paper', 'classic']) as BoardStyle;
+/** Every device shows Pixel (owner, 26 December). An older choice of Paper or Painted stays stored, and nothing reads it. */
+export const storedBoardStyle = (): BoardStyle => 'pixel';
 export const storeBoardStyle = (style: BoardStyle): void => storeChoice(BOARD_STYLE_KEY, style);
 /** The stored game type of the next game (owner playtest section 2). A value of the earlier three types maps to the four: that "cards" had powers. */
 export const GAME_KEY = 'kingdown.game-type';

@@ -11,8 +11,8 @@ import { KINGS } from '../../rules/engine';
 vi.mock('../../platform', async importOriginal => ({ ...await importOriginal<typeof import('../../platform')>(), apiOrigin: 'https://kingdown.test' }));
 const source = (name: string) => readFileSync(`src/interface/${name}`, 'utf8');
 
-it('shows the board picker at Home and in the game, including the next-match notice for Painted', () => {
-  expect(SETTING_ORDER).toEqual(['board', 'pieces', 'coords', 'danger', 'sound', 'music', 'crowd', 'voices', 'vibration', 'motion', 'pause']);
+it('shows the same settings at Home and in the game, and no choice of a board style', () => {
+  expect(SETTING_ORDER).toEqual(['pieces', 'coords', 'danger', 'sound', 'music', 'crowd', 'voices', 'vibration', 'motion', 'pause']);
   // The Think pause switch (ai/pace.ts) is one more row of the same list, so both places show it.
   expect(source('play/menus.ts')).toContain('pause: switchSetting(text.thinkPause, s.thinkPause, s.setThinkPause)');
   expect(source('play/texts.ts')).toContain("thinkPause: 'Pause before bot moves'");
@@ -24,10 +24,8 @@ it('shows the board picker at Home and in the game, including the next-match not
   expect(menus).toContain("const QUICK: readonly Setting[] = ['sound', 'music', 'voices', 'danger', 'motion'];");
   expect(menus).toContain('rows.append(...controls(s, true, o.table ? false : undefined))');
   expect(menus).toContain("const settings = el('details', 'menu-preferences')");
-  expect(menus).toContain('board: styleSetting(s, inGame)');
-  expect(menus).not.toMatch(/name === 'board'.*row.hidden/);
-  expect(menus).toContain(" + ' starts next match.'");
-  expect(menus).toMatch(/value: 'paper'.*value: 'pixel'.*value: 'classic'/);
+  // The game has one look, Pixel (owner, 26 December): no menu offers or names another.
+  expect(menus + source('play/texts.ts')).not.toMatch(/styleSetting|Board style|Papercraft|'Painted'/);
   expect(menus).toContain("button(text.guide, { icon: 'learn', onPress: o.onGuide })");
   expect(menus).toContain('if (o.onHistory) exits.append(button(text.history, { onPress: o.onHistory }))');
   expect(menus).toContain("button('Piece names', { onPress: o.onNames })");
@@ -163,7 +161,7 @@ it('dev-gates power-user New Game customizers behind ?custom=1 and hides Vibrati
   expect(customSetupEnabled('?custom=0')).toBe(false);
   expect(customSetupEnabled('?custom=1')).toBe(true);
   expect(customSetupEnabled('?foo=bar&custom=1')).toBe(true);
-  // Pixel is the default (24 December); a stored Papercraft or Classic style stays. ?board=painted / ?board=classic and the Classic style turn Papercraft off; no WebGL2 draws Classic in its place.
+  // Pixel is the look (26 December: saved.ts gives no other). For our tests ?board=painted / ?board=classic and the Classic style turn Papercraft off; no WebGL2 draws Classic in its place.
   expect(shownBoardStyle('')).toBe('pixel');
   expect(shownBoardStyle('', undefined, false)).toBe('pixel');
   expect(shownBoardStyle('', 'paper', true)).toBe('paper');
@@ -173,7 +171,7 @@ it('dev-gates power-user New Game customizers behind ?custom=1 and hides Vibrati
   expect(shownBoardStyle('?board=classic', 'paper', true)).toBe('classic');
   expect(shownBoardStyle('?custom=1&board=paper')).toBe('paper');
   expect(shownBoardStyle('?board=paper', 'classic', true)).toBe('paper');
-  // Pixel: the stored style or ?board=pixel. Its board needs no WebGL2.
+  // Pixel: the style of the game or ?board=pixel. Its board needs no WebGL2.
   expect(shownBoardStyle('', 'pixel', false)).toBe('pixel');
   expect(shownBoardStyle('?board=pixel', 'paper', false)).toBe('pixel');
   expect(shownBoardStyle('?board=painted', 'pixel', true)).toBe('classic');
@@ -197,8 +195,7 @@ it('sets data-skin=paper before first paint in next.html and wires graceful WebG
   const html = readFileSync('next.html', 'utf8');
   expect(html).toContain("root.setAttribute('data-skin', 'paper')");
   expect(html).toContain("html[data-skin='paper'] { background: #071c22; }");
-  expect(html).toContain("localStorage.getItem('kingdown.board-style')");
-  expect(html).toContain("typeof WebGL2RenderingContext === 'function'");
+  expect(html).not.toContain('kingdown.board-style');
   expect(html).toContain("board !== 'painted' && board !== 'classic'");
   const boardApi = source('board-api.ts');
   expect(boardApi).toContain('onEngineFallback?: (error: unknown) => void');

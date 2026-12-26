@@ -197,7 +197,7 @@ const paperSkin: PaperSkinHandle = {
   get active() { return paperSkinHandle?.active ?? false; },
   dispose() { paperSkinHandle?.dispose(); paperSkinHandle = null; },
 };
-// The board style (Papercraft by default). next.html sets
+// The board style: Pixel, or the one that ?board= names for our tests. next.html sets
 // data-skin before the first paint with the same rule and hides the page (data-skin-pending) until the skin styles load.
 const PAPER_FAILED_KEY = 'kingdown.paper-failed';
 const paperFailed = () => { try { return sessionStorage.getItem(PAPER_FAILED_KEY) === '1'; } catch { return false; } };
@@ -4895,9 +4895,7 @@ function settings(): Settings {
     else writer.settings({ ...prefs(), skill: readSave().save?.skill ?? SKILLS[gauntletKeep?.level ?? level] }, () => snapshot(new DraftTurn(next.game), null, 0));
   };
   return {
-    pieceView, coords, sound, vibration, motion, thinkPause, boardStyle: styles.choice,
-    currentBoardStyle: () => boardStyle,
-    setBoardStyle: value => styles.choose(value === 'classic' || value === 'pixel' ? value : 'paper'),
+    pieceView, coords, sound, vibration, motion, thinkPause,
     music: arena.music, setMusic: arena.setMusic,
     crowd: arena.crowd, setCrowd: arena.setCrowd,
     voices: arena.voices, setVoices: arena.setVoices,

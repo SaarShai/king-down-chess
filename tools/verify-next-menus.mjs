@@ -83,6 +83,7 @@ async function signedIn(context, invites, redeem, polls = {}) {
 // `reopen` presses New game again while the Back is held: the panel waits, and the game route goes first.
 // The sheet of a match opens from the Friend door. With ?custom=1 New game opens it for a match against the Bot too.
 const CUSTOM = `${NEXT}?custom=1`;
+const PAPER = `${NEXT}?board=paper`; // the look that only an address shows: its valley and its stills are files of their own
 const openSetup = page => page.locator('.play-home').locator(CUSTOM_NEW_GAME).locator('visible=true').first();
 const friendDoor = page => page.locator('.play-home').getByRole('button', { name: 'Play a friend', exact: true });
 // Play starts the match that Home shows (DESIGN.md).
@@ -351,10 +352,8 @@ const cases = {
     check(await page.evaluate(() => document.activeElement?.matches('.play-home .home-learn')), `Back to Home moves the focus to Learn, the door to the Guide: ${await page.evaluate(() => document.activeElement?.className || document.activeElement?.tagName)}`);
   },
   async home_art(page, context, check) {
-    // The painted stills of Paper: Pixel is the default look since 24 December.
-    await context.addInitScript(() => { try { if (!localStorage.getItem('kingdown.board-style')) localStorage.setItem('kingdown.board-style', 'paper'); } catch {} });
     let blocked = 0; const films = [];
-    await context.route('**/ui/pieces/*.webp', r => { blocked++; return r.abort(); });
+    await context.route('**/ui/pixel/*.webp', r => { blocked++; return r.abort(); });
     page.on('request', r => { if (/\.mp4$/.test(new URL(r.url()).pathname)) films.push(r.url()); });
     await page.goto(NEXT); await page.waitForSelector('.play-home');
     // Intro loads the film on demand (DESIGN.md): it plays in its own layer over Home, whole, in the shape of the window.
@@ -502,8 +501,8 @@ const cases = {
       const tab = await (await browser.newContext({ viewport: { width: viewport[0], height: viewport[1] }, hasTouch: touch, reducedMotion: reduced ? 'reduce' : 'no-preference', serviceWorkers: 'block' })).newPage();
       let release; const held = new Promise(done => { release = done; }), asked = [], state = { fail: false };
       await tab.route(viewport[0] <= 640 ? '**/interface/dusk.webp' : '**/interface/dusk-phone.webp', async r => { asked.push(r); await held; return state.fail ? r.abort() : r.continue(); });
-      await tab.addInitScript(() => { localStorage.setItem('kingdown.solo-launch-seen', '1'); localStorage.setItem('kingdown.board-style', 'paper'); /* Pixel has no painted valley to load */ window.kdErrors = []; addEventListener('error', event => { if (event.message) window.kdErrors.push(event.message); }); });
-      await tab.goto(NEXT); await tab.waitForSelector('.title-valley[data-sky]', { state: 'attached' }); await tab.waitForTimeout(900);
+      await tab.addInitScript(() => { localStorage.setItem('kingdown.solo-launch-seen', '1'); window.kdErrors = []; addEventListener('error', event => { if (event.message) window.kdErrors.push(event.message); }); });
+      await tab.goto(PAPER); await tab.waitForSelector('.title-valley[data-sky]', { state: 'attached' }); await tab.waitForTimeout(900);
       return { tab, asked, state, release, resize: async (width, height) => { await tab.setViewportSize({ width, height }); await tab.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))); },
         kings: async label => { const seen = await kingHeads(tab); check(seen.every(head => head.inside && head.likeness >= LIKE), `${label}: both kings show: ${JSON.stringify(seen.map(head => head.likeness))}`);
           check(await tab.locator(QUICK).isVisible(), `${label}: Play stays`); },
@@ -1056,14 +1055,13 @@ const cases = {
     letGo(); check(await page.waitForFunction(() => document.body.dataset.page === 'join' && !document.querySelector('.people-loading, .play-home, .play-result')).then(() => true, () => false), 'the invite page opens after the load');
   },
   async rematch_art(page, context, check) {
-    await context.addInitScript(() => { try { if (!localStorage.getItem('kingdown.board-style')) localStorage.setItem('kingdown.board-style', 'paper'); } catch {} }); // Paper's stills fail here: Pixel is the default look
 
     // Rematch must request a king still that the first game does not use. A rematch keeps both kings and changes sides
     // (main.ts), so it needs the other still of each king. Two equal kings have both stills from the first game, and
     // then no request is sure: the Bot gets a king that is not the player's king.
     await context.addInitScript(() => localStorage.setItem('kingdown.setup', 'powers'));
     await returning(context);
-    await page.goto(NEXT); await showSetup(page); await turn(page, 'powers', true);
+    await page.goto(PAPER); await showSetup(page); await turn(page, 'powers', true);
     await pickKing(page, 'other', /Shadow/.test(await plate(page, 'own').innerText()) ? 'Frost' : 'Shadow');
     await play(page).click(); await ready(page);
     await resign(page);

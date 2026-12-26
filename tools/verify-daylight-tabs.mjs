@@ -24,9 +24,9 @@ const openGuide = async (page, section) => {
   await page.waitForURL('**/next.html#guide');
 };
 const guideSection = (book, name) => button(book.getByRole('toolbar', { name: 'Guide sections', exact: true }), name);
-const settingsOrder = ['board', 'pieces', 'coords', 'danger', 'sound', 'music', 'voices', 'vibration', 'motion', 'pause'];
+const settingsOrder = ['pieces', 'coords', 'danger', 'sound', 'music', 'voices', 'vibration', 'motion', 'pause'];
 // The menu of a match: five settings in sight, and the rest under More settings.
-const menuOrder = ['sound', 'music', 'voices', 'danger', 'motion', 'board', 'pieces', 'coords', 'vibration', 'pause'];
+const menuOrder = ['sound', 'music', 'voices', 'danger', 'motion', 'pieces', 'coords', 'vibration', 'pause'];
 const soloSave = JSON.stringify({ back: 'RNBQKBNR', fen: '', moves: ['e2-e4', 'e7-e5'], white: 'human', black: 'ai', rules: { kings: [null, null], hands: [[], []] }, pace: 'off' });
 // White plays a2-a3; Black then mates with Qd8-h4.
 const mateSave = JSON.stringify({ back: '', fen: 'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR w KQkq - 0 3', moves: [], white: 'human', black: 'ai', skill: 'club', pace: 'normal', sound: false, rules: { kings: [null, null], hands: [[], []] } });
@@ -240,7 +240,6 @@ for (const channel of ['webkit', 'chromium']) {
       await openSettings(page);
       await oneDialog(page, settings(page));
       assert.deepEqual(await settings(page).locator('[data-setting]').evaluateAll(rows => rows.map(row => row.dataset.setting)), settingsOrder);
-      assert.equal(await settings(page).locator('[data-setting="board"]').evaluate(row => row.hidden), false);
       assert.deepEqual(await settings(page).locator('.about-inline a').allTextContents(), ['Privacy', 'Terms', 'Support', 'Credits']);
       await capture(page, 'account-settings');
       if (phone) await page.keyboard.press('Escape'); else await page.mouse.click(2, 2);
@@ -331,7 +330,6 @@ for (const channel of ['webkit', 'chromium']) {
       const openMenu = async () => { await menuButton.click(); await oneDialog(page, menu(page)); };
       await openMenu();
       assert.deepEqual(await menu(page).locator('[data-setting]').evaluateAll(rows => rows.map(row => row.dataset.setting)), menuOrder);
-      assert.equal(await menu(page).locator('[data-setting="board"]').evaluate(row => row.hidden), false);
       await capture(page, 'game-menu');
       // A compact phone can reach Resign through vertical scrolling. Each control keeps a 44 px tap height.
       try {

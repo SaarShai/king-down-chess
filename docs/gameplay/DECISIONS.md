@@ -5,6 +5,18 @@
 **Try** permits a test, not a rule change. **Ship** adopts the stated rule, method or content choice.
 Neither is a release receipt. A merge does not tell us which build a player has.
 
+## KD-2026-12-26-PIXEL-ONLY
+
+**26 December 2026 · Saar · Ship.** “let's drop the paper graphics option from the build/version. we'll just have pixel art and focus on that from now on.”
+
+The game has one look, Pixel. Settings and the menu of a match have no “Board style” row, and no text for players names another look.
+A device that chose Paper or Painted before opens in Pixel. The old choice stays stored, and nothing reads it.
+If the Pixel files cannot load, the painted board still steps in, without a word. `?board=paper` and `?board=painted` stay for our tests.
+“Symbols” for the pieces stays: it is an aid for reading the board, not a look. The code of Paper leaves in a later version, because the Pixel page still uses parts of it.
+
+**Replaces:** the choice of Papercraft, Pixel or Painted in [KD-2026-12-23-PIXEL-BOARD](#kd-2026-12-23-pixel-board).
+[Branch and tests](https://github.com/SaarShai/king-down-chess/blob/thousand/join-8/src/interface/play/board-default.test.ts).
+
 ## KD-2026-12-25-LINEUP
 
 **25 December 2026 · Saar · Ship.** “let's call these "lineups" (the term "lineup") as the 'official' term for the first rank arrangement.”

@@ -16,10 +16,11 @@ it('shows Pixel to a player with no stored board style (owner, 24 December)', ()
   expect(storedBoardStyle()).toBe('pixel');
 });
 
-it('keeps a chosen Paper or Painted board', () => {
+it('shows Pixel to a player who chose Paper or Painted before, and leaves the old choice stored (owner, 26 December)', () => {
   for (const style of ['paper', 'classic', 'pixel'] as const) {
     localStorage.setItem(BOARD_STYLE_KEY, style);
-    expect(storedBoardStyle()).toBe(style);
+    expect(storedBoardStyle()).toBe('pixel');
+    expect(localStorage.getItem(BOARD_STYLE_KEY)).toBe(style);
   }
 });
 
@@ -36,15 +37,16 @@ function firstPaint(stored: string | null, search = '', webgl2 = true, failed = 
   const store = (value: string | null) => ({ getItem: () => value });
   new Function('document', 'localStorage', 'sessionStorage', 'location', 'WebGL2RenderingContext', 'setTimeout', script)(
     { documentElement: root, querySelector: () => null }, store(stored), store(failed ? '1' : null), { search }, webgl2 ? function WebGL2() {} : undefined, () => 0);
-  return attributes.get('data-skin') ?? 'painted';
+  return attributes.has('data-skin') ? attributes.get('data-board-style') : 'painted';
 }
 
-it('gives a new player the paper page of Pixel before the first paint, also without WebGL2', () => {
-  expect(firstPaint(null)).toBe('paper');
-  expect(firstPaint(null, '', false)).toBe('paper');
-  expect(firstPaint(null, '', true, true)).toBe('paper');
-  expect(firstPaint('classic')).toBe('painted');
-  expect(firstPaint('paper', '', false)).toBe('painted');
-  expect(firstPaint('paper', '', true, true)).toBe('painted');
-  expect(firstPaint(null, '?board=painted')).toBe('painted');
+it('gives every player the page of Pixel before the first paint, whatever is stored, also without WebGL2', () => {
+  for (const stored of [null, 'pixel', 'paper', 'classic']) {
+    expect(firstPaint(stored)).toBe('pixel');
+    expect(firstPaint(stored, '', false)).toBe('pixel');
+    expect(firstPaint(stored, '', true, true)).toBe('pixel');
+    expect(firstPaint(stored, '?board=painted')).toBe('painted');
+    expect(firstPaint(stored, '?board=classic')).toBe('painted');
+    expect(firstPaint(stored, '?board=paper')).toBe('paper');
+  }
 });

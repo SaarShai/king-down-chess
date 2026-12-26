@@ -68,29 +68,29 @@ function firstPicture(url: string, style: string | null = null, stored: Record<s
 }
 
 it('shows the sharp painting only when its file is complete', async () => {
-  const { files, root, gone } = firstPicture('/', 'paper');
+  const { files, root, gone } = firstPicture('/?board=paper');
   expect(files.map(file => file.src)).toEqual(['/interface/dusk-phone.webp']); expect(root.has('data-dusk')).toBe(false);
   files[0].onload({ type: 'load' }); await Promise.resolve();
   expect(root).toEqual(new Set(['data-kings', 'data-dusk'])); expect(gone).toHaveBeenCalledOnce();
   // A failed file starts the page all the same, on the blurred copy.
-  const lost = firstPicture('/', 'paper');
+  const lost = firstPicture('/?board=paper');
   lost.files[0].onerror({ type: 'error' }); await Promise.resolve();
   expect(lost.root.has('data-dusk')).toBe(false); expect(lost.gone).toHaveBeenCalledOnce();
   // A piece link shows its piece first: the painting follows and says itself when it is there.
-  const link = firstPicture('/?try=archer', 'paper');
+  const link = firstPicture('/?try=archer&board=paper');
   link.files[0].onload({ type: 'load' });
   expect(link.root.has('data-dusk')).toBe(false); expect(link.files[1].src).toBe('/interface/dusk-phone.webp');
   link.files[1].onload({ type: 'load' }); expect(link.root.has('data-dusk')).toBe(true);
 });
 
 it('waits for the drawn sky of the Pixel look, and never asks for the painting', async () => {
-  for (const [url, style] of [['/', null], ['/', 'pixel'], ['/?board=pixel', 'paper']] as const) {
+  for (const [url, style] of [['/', null], ['/', 'pixel'], ['/', 'paper'], ['/', 'classic'], ['/?board=pixel', 'paper']] as const) {
     const { files, root, gone, sky } = firstPicture(url, style);
     expect(files.map(file => file.src)).toEqual(['']); expect(root).toEqual(new Set(['data-look', 'data-kings', 'data-dusk']));
     sky('https://example.test/assets/title-abc.webp'); await Promise.resolve(); expect(gone).not.toHaveBeenCalled();
     sky('https://example.test/assets/versus-tall-abc.webp'); await Promise.resolve(); expect(gone).toHaveBeenCalledOnce();
   }
-  expect(firstPicture('/', 'paper').root.has('data-look')).toBe(false);
+  expect(firstPicture('/?board=paper').root.has('data-look')).toBe(false);
   const css = readFileSync('src/interface/pixel/opening.css', 'utf8').replace(/\/\*[\s\S]*?\*\/|@font-face \{[^}]*\}/g, '');
   // The rule for the size of the kings also asks for data-kings; no rule reaches another look.
   expect([...new Set(css.match(/:root[^\s{]*/g))].filter(root => !/^:root\[data-look=pixel\](\[data-kings\])?$/.test(root))).toEqual([]);

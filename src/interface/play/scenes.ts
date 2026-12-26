@@ -211,8 +211,6 @@ if (!scene) {
   sessionStorage.setItem('kingdown.title-seen', '1');
   localStorage.setItem('kingdown.solo-launch-seen', '1');
   if (scene.played) localStorage.setItem('kingdown.progress', JSON.stringify({ games: 1 }));
-  const look = new URLSearchParams(location.search).get('look'); // ?look=pixel shows the scene in that style
-  if (look) localStorage.setItem('kingdown.board-style', look);
   if (scene.save) localStorage.setItem('kingdown.save', JSON.stringify(scene.save));
   if (scene.games) localStorage.setItem('kingdown.auth', JSON.stringify(session));
   if (scene.online) { localStorage.setItem('kingdown.auth', JSON.stringify(session)); history.replaceState(null, '', `${location.search}#online=${GAME}`); }

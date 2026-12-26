@@ -2,7 +2,6 @@
 import { button, closeX, choiceGroup, switchRow } from '../ui/kit.js';
 import { apiOrigin, inApp } from '../../platform';
 import { text } from './texts';
-import { nextMatchOnly } from './board-style';
 import { strayHit } from './double-hit';
 import { onFrame, reducedMotion, Spring, type Effect } from './fx';
 
@@ -16,7 +15,7 @@ export const supportsVibration = (): boolean =>
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', content = '') => {
   const node = document.createElement(tag); node.className = className; node.textContent = content; return node;
 };
-export const SETTING_ORDER = ['board', 'pieces', 'coords', 'danger', 'sound', 'music', 'crowd', 'voices', 'vibration', 'motion', 'pause'] as const;
+export const SETTING_ORDER = ['pieces', 'coords', 'danger', 'sound', 'music', 'crowd', 'voices', 'vibration', 'motion', 'pause'] as const;
 export type Setting = typeof SETTING_ORDER[number];
 
 /**
@@ -44,49 +43,21 @@ export const aboutLinks = () => ['Privacy', 'Terms', 'Support', 'Credits'].map(n
 const changed = (node: HTMLElement, handle: (value: string) => void) => { node.addEventListener('kd-change', event => handle((event as CustomEvent).detail.value)); return node; };
 
 export interface Settings {
-  /** The choice for the next match and the style of the mounted board can differ for Painted. */
-  boardStyle: string;
   music: boolean; setMusic(on: boolean): void;
   crowd: boolean | undefined; setCrowd(on: boolean): void;
-  currentBoardStyle?(): string;
   voices: boolean; setVoices(on: boolean): void;
   /** Before End turn: red corners and a red line when you would lose a piece (warn.ts). Never against a person: undefined, and its menu has no such switch. */
   danger: boolean | undefined; setDanger(on: boolean): void;
   pieceView: string; coords: boolean; sound: boolean; vibration: boolean; motion: string;
   /** The think pause of Friendly and Focused (ai/pace.ts). Off by default. */
   thinkPause: boolean; setThinkPause(on: boolean): void;
-  setBoardStyle(value: string): void | Promise<boolean>; setPieceView(value: string): void; setCoords(on: boolean): void; setSound(on: boolean): void; setVibration(on: boolean): void; setMotion(value: string): void;
-}
-function styleSetting(s: Settings, inGame: boolean) {
-  const choices = [{ value: 'paper', label: text.papercraft }, { value: 'pixel', label: text.pixel }, { value: 'classic', label: text.painted }];
-  const row = segmented(text.boardStyle, choices, s.boardStyle, true);
-  const note = el('div', 'board-style-note');
-  note.setAttribute('role', 'status');
-  row.append(note);
-  let chosen = s.boardStyle, change = 0;
-  const sayWhen = () => {
-    note.textContent = inGame && nextMatchOnly(s.currentBoardStyle?.() ?? s.boardStyle, chosen)
-      ? choices.find(c => c.value === chosen)!.label + ' starts next match.' : '';
-  };
-  sayWhen();
-  return changed(row, async value => {
-    const request = ++change;
-    const ok = await s.setBoardStyle(value);
-    if (request !== change) return;
-    if (ok !== false) { chosen = value; sayWhen(); return; }
-    row.querySelectorAll<HTMLButtonElement>('[role=radio]').forEach((radio, i) => {
-      const active = choices[i].value === chosen;
-      radio.setAttribute('aria-checked', String(active)); radio.tabIndex = active ? 0 : -1;
-    });
-    note.textContent = 'That style could not load.';
-  });
+  setPieceView(value: string): void; setCoords(on: boolean): void; setSound(on: boolean): void; setVibration(on: boolean): void; setMotion(value: string): void;
 }
 const speeds = () => ['normal', 'fast', 'off'].map(value => ({ value, label: text[value as 'normal' | 'fast' | 'off'] }));
 /** The five switches that stand open in the menu of a match. The others wait under "More settings". */
 const QUICK: readonly Setting[] = ['sound', 'music', 'voices', 'danger', 'motion'];
 function controls(s: Settings, inGame = false, quick?: boolean): HTMLElement[] {
   const all: Record<Setting, HTMLElement> = {
-    board: styleSetting(s, inGame),
     pieces: changed(segmented(text.pieceView, [{ value: 'figures', label: text.figures }, { value: 'symbols', label: text.symbols }], s.pieceView, true), s.setPieceView),
     coords: switchSetting(text.coordinates, s.coords, s.setCoords),
     danger: switchSetting('Danger marks', !!s.danger, s.setDanger),
@@ -109,7 +80,7 @@ function controls(s: Settings, inGame = false, quick?: boolean): HTMLElement[] {
     if (!show(name) || quick === false && QUICK.includes(name)) continue;
     const row = all[name];
     if (name === 'vibration' && !supportsVibration()) row.hidden = true;
-    (name === 'board' || name === 'pieces' || name === 'coords' || name === 'danger' ? appearance : feel).append(row);
+    (name === 'pieces' || name === 'coords' || name === 'danger' ? appearance : feel).append(row);
   }
   return [appearance, feel];
 }

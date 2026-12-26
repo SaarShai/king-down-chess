@@ -37,13 +37,12 @@ const squares = page => page.evaluate(() => {
 });
 const check = (value, words) => { try { assert.ok(value, words); } catch (error) { faults.push(error); } };
 try {
-  // Pixel is the first look; Paper's result has the painted crest.
-  for (const look of mode === 'result' ? ['pixel', 'paper'] : ['']) for (const [width, height] of sizes) {
+  // Pixel is the look of the game (owner, 26 December).
+  for (const look of mode === 'result' ? ['pixel'] : ['']) for (const [width, height] of sizes) {
     if (mode === 'result' && height === 200) continue;
     const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: true, serviceWorkers: 'block' });
     const page = await context.newPage();
     await page.clock.install({ time: new Date('2026-10-26T12:00:00Z') });
-    if (look) await page.addInitScript(look => localStorage.setItem('kingdown.board-style', look), look);
     if (mode !== 'title') await page.addInitScript(mode => {
       sessionStorage.setItem('kingdown.title-seen', '1');
       const fen = mode === 'result' ? '7k/6pp/8/8/8/R7/8/6MK w - - 0 1' : 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1';
@@ -73,8 +72,6 @@ try {
         return result && getComputedStyle(result).opacity === '1';
       }, null, { timeout: 5000 });
       await page.evaluate(() => document.fonts.ready);
-      // Paper keeps its painted crest. In Pixel the crown of the beaten king falls on the scroll above the board.
-      if (look === 'paper') await card.locator('h3.crown-crest > img:not(.crown-victor)').evaluate(image => image.decode());
       const share = button(card, 'Share');
       await share.waitFor();
       assert.equal(await page.locator('.crown-ending').count(), 0, 'reduced motion skips the cinematic');
@@ -129,25 +126,6 @@ try {
       await share.click();
       await page.waitForFunction(() => window.resultBlob, null, { timeout: 5000 }); // the press waits until the picture is drawn (crown/preview.ts)
       assert.equal(await page.evaluate(() => window.resultLink), 'https://kingdown.dev/beast.html');
-      // In Pixel Share is a sign; Paper's button shows the picture of the file.
-      const matchesPrint = await share.evaluate(async button => {
-        const paint = document.createElement('canvas');
-        paint.width = 144; paint.height = 108;
-        const ctx = paint.getContext('2d', { willReadFrequently: true });
-        const img = button.querySelector('img, canvas');
-        if (!img?.checkVisibility()) return false;
-        ctx.drawImage(img, 0, 0, 144, 108);
-        const small = ctx.getImageData(0, 0, 144, 108).data;
-        const file = await createImageBitmap(window.resultBlob);
-        const [y, w, h] = file.height > file.width ? [300, 1000, 750] : [106, 640, 480];
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(file, 0, y, w, h, 0, 0, 144, 108);
-        file.close();
-        const crop = ctx.getImageData(0, 0, 144, 108).data;
-        const error = crop.reduce((sum, channel, i) => sum + Math.abs(channel - small[i]), 0) / crop.length;
-        return new Set(new Uint32Array(small.buffer)).size > 256 && error < 12;
-      });
-      if (look === 'paper') check(matchesPrint, `${look} ${width}×${height}: Share shows the kneeling king from the file`);
       assert.equal(await page.evaluate(() => window.resultShared), 'I brought down the Shadow King in 1 move. Can you end him in one? Chess with monsters.');
       assert.deepEqual(await page.evaluate(() => window.resultFile), ['king-down-win.jpg', await page.evaluate(() => window.resultBlob.size)]);
       assert.deepEqual(await page.evaluate(async () => {
