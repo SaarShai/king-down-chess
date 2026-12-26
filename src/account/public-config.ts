@@ -21,14 +21,6 @@ export function publicAccountConfig(env: Record<string, unknown>): { url: string
   return { url: url.origin, publishableKey };
 }
 
-/** Another player's page loads this picture, and players can change their own sign-in data. So only the sign-in services'
- *  picture servers count, by exact host: a rented server can have a name under the same domains. The local stack also
- *  takes same-origin files. */
-const PICTURE_SERVER = /^https:\/\/(?:lh[3-6]\.googleusercontent\.com|avatars[0-3]?\.githubusercontent\.com|platform-lookaside\.fbsbx\.com)\//;
-export function allowedAvatarUrl(value: unknown): value is string {
-  return typeof value === 'string' && (PICTURE_SERVER.test(value) || (LOCAL_ONLINE && /^\/(?![/\\])[^\s"'<>\\]+$/.test(value)));
-}
-
 /** The server's password allowlist controls which staging accounts can sign in. */
 export function stagingPasswordSignInEnabled(env: Record<string, unknown>): boolean {
   return env.VITE_KINGDOWN_STAGE === 'staging' && env.VITE_SUPABASE_URL === STAGING_URL;

@@ -92,6 +92,7 @@ body > .kd-sr { inset: 0 auto auto 0; }
   padding: 8px max(16px, var(--safe-right)) calc(12px + var(--safe-bottom)) max(16px, var(--safe-left));
 }
 .settings-account { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-block: 4px 12px; }
+.settings-account .account-face { padding: 0; min-width: 60px; min-height: 60px; display: grid; place-items: center; }
 .settings-account h3 { flex-basis: 100%; font-size: .9375rem; }
 .settings-account .kd-button { min-height: 44px; padding: 4px 10px; }
 :is(.settings-group, .menu-settings) .switch-setting { border-radius: 0; }

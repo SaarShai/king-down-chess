@@ -29,7 +29,7 @@
 <nav><a href="./">← King Down</a><a href="./privacy.html">Privacy</a><a href="./terms.html">Terms</a><a href="./delete-data.html">Delete your data</a><a href="./credits.html">Credits</a></nav>
 <main>
 <h1>Privacy policy</h1>
-<p class="meta">Last updated: 23 December 2026</p>
+<p class="meta">Last updated: 26 December 2026</p>
 <p>King Down is a chess game at <a href="https://kingdown.dev">kingdown.dev</a>, made by Wanderland London Ltd (company 15745882). Wanderland London Ltd is the data controller. This page says what data the game uses, why, and how you control it. Questions: <a href="mailto:hello@kingdown.dev">hello@kingdown.dev</a>.</p>
 
 <p>Solo games on the website run on your device. To play a person, sign in on kingdown.dev or use a friend link that offers guest play. The older online game at <a href="/play">/play</a> has sign-in, cloud saves, games against people and ratings. The King Down app in ChatGPT uses the same account. The Muse connector can use the account for games against the Bot when that connector is available.</p>
@@ -38,7 +38,7 @@
 
 <h2>Playing without an account</h2>
 <p>You can play solo without signing in. The game keeps your settings, saved games and progress only in your own browser (local storage), or on your device in the app. Your browser can also keep a copy of the game's files, so that the game opens without a network. Fault reports can go to us as described below.</p>
-<p id="guest-seats">If a friend link offers guest play, you can join without an account. The browser keeps a private seat key and sends it in the <code>X-Kingdown-Seat</code> header. The server stores its hash, a guest name, the account that sent the link, the game and its moves, and seat activity times. Your opponent sees the guest name. We use your connection address in server memory to limit guest requests in one-minute windows. The daily cleanup removes seats after 30 days without use when they have no active game. The game record can remain. If you claim the seat, your account takes its games, including finished games.</p>
+<p id="guest-seats">If a friend link offers guest play, you can join without an account. The browser keeps a private seat key and sends it in the <code>X-Kingdown-Seat</code> header. The server stores its hash, a guest name, the account that sent the link, the game and its moves, and seat activity times. Your opponent sees the guest name and a figure from the game. We use your connection address in server memory to limit guest requests in one-minute windows. The daily cleanup removes seats after 30 days without use when they have no active game. The game record can remain. If you claim the seat, your account takes its games, including finished games.</p>
 <p id="invite-counts">We may count how friend links are used. When counting is on, the server adds 1 to anonymous daily totals when a friend link is made, when a friend link is opened on the website, when a guest joins, when a guest makes a first move and when a guest keeps the games in an account. A total holds the day, the step, the word "friend" and the number. It holds no account number, name, IP address, game ID, move or seat key. We do not count page visits, solo games or puzzles this way. While counting is on and you open a friend link on the website, the browser sends a short message to <code>/api/f</code> at most once a day. The browser keeps a short list in local storage under <code>kingdown.funnel.v1</code>, so that it does not send the message twice. That list stays on your device. We set no date to delete the totals.</p>
 
 <h2>When you sign in</h2>
@@ -62,16 +62,16 @@
   <li>your handle, preset picture choice, ratings and rating history;</li>
   <li>the players you follow and block;</li>
   <li>the pieces you have unlocked on the website;</li>
-  <li>reports, the reported handle or picture choice, and records of action on a report;</li>
+  <li>reports, the reported handle or preset message, and records of action on a report;</li>
   <li>alerts about your games against other players (that it is your move), and notices about an action on a report or about an appeal;</li>
   <li>a request to delete your account, with its dates;</li>
   <li>the account and OAuth links that let your ChatGPT or Muse connection use your King Down account.</li>
 </ul>
-<p>On kingdown.dev, other players see your game name, the picture from your sign-in service (or your initial if there is none) and the games you play with them. At <a href="/play">/play</a>, other players see your handle, preset picture, rating and the games you play with them. They never see your email address. The ChatGPT app gives the chat short game summaries. In games against people, it keeps the board position and opponent details inside the app. We do not store your ChatGPT conversation.</p>
+<p>On kingdown.dev, other players see your game name, your picture and the games you play with them. Your picture is always a figure from the game. When you are signed in, you can choose another figure in Settings. At <a href="/play">/play</a>, other players see your handle, preset picture, rating and the games you play with them. They never see your email address. The ChatGPT app gives the chat short game summaries. In games against people, it keeps the board position and opponent details inside the app. We do not store your ChatGPT conversation.</p>
 
 <p>The game uses the time you last opened or played a game to update the board faster while both players are there, and to count how many players are online. The count shows no names. In Settings at <a href="/play">/play</a> and in the ChatGPT app, <strong>Who sees when you are online</strong> has three choices: Everyone, Friends only and Nobody. Friends only is the default: only a player who follows you and whom you follow gets your time. King Down has no way to follow a player yet, so Friends only shows your time to nobody for now. Everyone lets any opponent get it. Nobody hides it from all opponents. The game records these times with every setting: the default applies, and no setting stops it. We do not use these times for anything else.</p>
 
-<p>Under Account in Settings, the website can show your sign-in name and picture. The picture loads from your sign-in service's servers, so that service can see when it is shown. On kingdown.dev, a player who shares a game or an invitation with you can also see this picture. It loads from your sign-in service's servers also when they see it, so that service can see when it is shown. With an email code there is no picture. The ChatGPT app uses your chosen handle and preset picture.</p>
+<p>Under Account in Settings, the website can show your sign-in name to you. The game never shows the picture from your sign-in service, not to other players and not to you. The ChatGPT app uses your chosen handle and preset picture.</p>
 
 <h2>Why we use it</h2>
 <p>Only to run the game: to sign you in, keep your progress, match you with other players, show ratings, fix problems, and see whether friend links work. We show no ads, we do not sell or rent your data, and we use no third-party tracking or advertising tools.</p>

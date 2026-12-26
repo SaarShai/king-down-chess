@@ -366,6 +366,11 @@ async function friend(host: string, guest: string) {
   await runDeletions(new GameService(new PostgresMatchStore(runtime)));
   expect((await rows('select id from auth.users where id=any($1)', [[b, d]])).map(row => row.id)).toEqual([b]);
   expect((await rows("select banned_until>now()+interval '390 days' as closed from auth.users where id=$1", [b]))[0].closed).toBe(true); // a sign-in would cancel the kept deletion
+  // The same for the player who sent a kept report: the deletion waits for that report too.
+  const sender = await user('sender');
+  await admin.query("update public.reports set reporter_id=$1,hold_until=now()+interval '365 days' where id=$2", [sender, two]);
+  await run('4-delete-account', { player: `'${sender}'`, player_name: `'${await handleOf(sender)}'` });
+  expect((await rows("select banned_until>now()+interval '390 days' as closed from auth.users where id=$1", [sender]))[0].closed).toBe(true);
   expect((await games.view(a, game)).status).not.toBe('playing');
  }, 60_000);
 

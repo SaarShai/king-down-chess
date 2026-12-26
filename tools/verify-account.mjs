@@ -48,10 +48,10 @@ async function open({ query = '', stored = null, row = null, down = false, phone
     if (s) localStorage.setItem('kingdown.auth', JSON.stringify(s));
     if (v) localStorage.setItem('kingdown.auth-code-verifier', JSON.stringify('the-verifier'));
   }, [stored, verifier, title, saved]);
-  const server = { row, requests: [], errors: null, scripts: [], phone };
+  const server = { row, requests: [], errors: null, scripts: [], pictures: [], phone };
   // The check site has no API. The launch preview answers 404 there; a closed status is what a closed API gives.
   await ctx.route(url => url.pathname === '/api/status', r => r.fulfill({ json: { account_access: 'closed', valid_for_ms: 0 } }));
-  await ctx.route('https://lh3.googleusercontent.com/**', r => r.fulfill({ contentType: 'image/png', body: PNG }));
+  await ctx.route('https://lh3.googleusercontent.com/**', r => { server.pictures.push(r.request().url()); return r.fulfill({ contentType: 'image/png', body: PNG }); });
   await ctx.route(`${SUPABASE}/**`, async r => {
     const req = r.request(), url = new URL(req.url());
     server.requests.push({ method: req.method(), path: url.pathname, url, headers: req.headers(), body: req.postData(), t: Date.now() });
@@ -199,7 +199,8 @@ try {
     await settings(page);
     assert.match(await page.locator('#account-body').innerText(), /Ada Lovelace\s+Signed in with Google/);
     assert.deepEqual(await accountButtons(page), ['Sign out', 'Delete my account']);
-    assert.ok(await page.locator('#account-body img').evaluate(i => i.complete && i.naturalWidth > 0), 'the picture shows');
+    assert.equal(await page.locator('#account-body img').count(), 0, 'no sign-in picture shows');
+    assert.deepEqual(server.pictures, [], 'the page does not ask the sign-in service for a picture');
     if (phone) assert.deepEqual(await small(page), []);
     await closeMenu(page);
     const before = server.requests.filter(r => r.method === 'POST').length;
@@ -215,7 +216,7 @@ try {
     assert.deepEqual(server.errors, []);
     await close();
   }
-  ok('signed in: the account\'s newer settings and game come down on load; name, picture, Sign out, Delete; a move goes up alone, 2 s later');
+  ok('signed in: the account\'s newer settings and game come down on load; name, Sign out, Delete; a move goes up alone, 2 s later');
 
   // 5. Delete my account: a confirm that says what goes, the server call, signed out, play goes on.
   {

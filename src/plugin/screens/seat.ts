@@ -11,7 +11,7 @@ import { LETTERS, NAMES, PLAIN_KINGS, sqName } from '../../rules/engine';
 import type { KingChoice } from '../../rules/rules';
 import { seatChoicesNeeded, validateChoice, type Choice } from '../../match/setup';
 import type { View } from '../../match/protocol';
-import { ICONS } from '../../account/profile';
+import { figureOf, ICONS } from '../../account/profile';
 import { POWER_NAME } from '../../powers-ui';
 import type { Page } from '../../account-game/state';
 import { playerBlockButton, playerReportButton } from './board-actions';
@@ -102,7 +102,7 @@ function render() {
   text('seat-them-name', them); $('seat-them-name').title = them; text('seat-them-line', `${view.ready?.[other] ? 'Ready' : 'Choosing'}${ready && days !== null ? ` · ${days} ${days === 1 ? 'day' : 'days'} left` : ''}`);
   $<HTMLImageElement>('seat-them-picture').src = art(`ui/kings/${PLAIN_KINGS[other].toLowerCase()}${other ? '-b' : ''}.webp`);
   text('seat-me-name', memory.me?.handle ?? 'You'); $('seat-me-name').title = $('seat-me-name').textContent;
-  $<HTMLImageElement>('seat-me-picture').src = art(ICONS[memory.me?.icon ?? (view.seat === 0 ? 'spirit' : 'shadow')]);
+  $<HTMLImageElement>('seat-me-picture').src = art(ICONS[memory.me ? figureOf(memory.me.icon, memory.me.handle) : view.seat === 0 ? 'spirit' : 'shadow']);
   text('seat-me-line', choice.king ? `${kingDisplayName(choice.king.king)} · ${POWER_NAME[choice.king.power]}` : view.seat === 0 ? 'White · Spirit King' : 'Black · Shadow King');
   $('strip-me').classList.toggle('is-turn', !ready); $('seat-king').hidden = !needs.king; $('seat-shuffle').hidden = !needs.order;
   readySeal(motion, $('seat-me-picture').parentElement!, ready, readyAt.get(view.seat));

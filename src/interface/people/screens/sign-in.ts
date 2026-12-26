@@ -7,6 +7,7 @@ import { apiOrigin } from '../../../platform';
 import { button, setButtonState } from '../../ui/kit.js';
 import { text } from '../../play/texts';
 import { WAYS, recoveryText, signInText, type Way } from './copy';
+import type { Icon } from '../../../account/profile';
 import { freeName, readyName, saveName, type ReadyName } from './names';
 import { emailProblem } from './problems';
 import { node, picture, say, statusLine, type PeopleSheet } from './sheet';
@@ -26,6 +27,8 @@ export interface SignInHost {
   /** True when the name is free (`POST /api/me/handle` with `check`). */
   checkName(handle: string): Promise<boolean>;
   saveName(name: ReadyName): Promise<void>;
+  /** The signed-in player: a figure that they chose before the name stays. */
+  me?(): { icon: Icon | null } | null;
   /** The name and picture editor (S4, not in this stage). */
   changeName?(): void;
   playComputer(): void;
@@ -187,7 +190,7 @@ function codeStep(sheet: PeopleSheet, host: SignInHost, purpose: Purpose, done: 
 export function nameSheet(sheet: PeopleSheet, host: SignInHost, done: (name: ReadyName) => void) {
   const random = host.random ?? Math.random;
   let name = readyName(random);
-  const status = statusLine(), image = host.pictureFor?.(name.handle) ?? picture(name.icon, 'large'), label = node('strong', 'people-name', name.handle);
+  const status = statusLine(), figure = (next: ReadyName) => host.me?.()?.icon ?? next.icon, image = picture(figure(name), 'large'), label = node('strong', 'people-name', name.handle);
   const main: HTMLButtonElement = button(signInText.checkingName, { kind: 'main', onPress: async () => {
     if (main.getAttribute('aria-busy') === 'true') return;
     setButtonState(main, { busy: true }); say(status);
@@ -195,10 +198,10 @@ export function nameSheet(sheet: PeopleSheet, host: SignInHost, done: (name: Rea
     catch { if (!sheet.isOpen) return; show(); setButtonState(main, {}); say(status, signInText.nameFailed); return; }
     if (sheet.isOpen) done(name);
   } });
-  const show = () => { who.style.visibility = 'visible'; if (image instanceof HTMLImageElement) image.src = picture(name.icon).src; label.textContent = name.handle; setButtonState(main, { label: signInText.playAs(name.handle) }); };
+  const show = () => { who.style.visibility = 'visible'; image.src = picture(figure(name)).src; label.textContent = name.handle; setButtonState(main, { label: signInText.playAs(name.handle) }); };
   setButtonState(main, { busy: true });
   main.querySelector('.kd-reason')?.classList.add('kd-sr');
   const who = node('div', 'people-who'); who.append(image, label); who.style.visibility = 'hidden';
-  sheet.show({ title: signInText.nameTitle, body: [who, node('p', '', host.changeName ? signInText.nameLine : 'Other players see this name.'), status, main, ...(host.changeName ? [plain(signInText.change, () => host.changeName!())] : [])] });
+  sheet.show({ title: signInText.nameTitle, body: [who, node('p', '', signInText.nameLine), status, main, ...(host.changeName ? [plain(signInText.change, () => host.changeName!())] : [])] });
   void freeName(handle => host.checkName(handle), random, name).then(free => { if (!sheet.isOpen) return; name = free; show(); });
 }

@@ -19,8 +19,8 @@ afterEach(() => vi.unstubAllGlobals());
 const sequence = (...values: number[]) => () => values.shift() ?? 0;
 const taken = () => new OnlineError('HANDLE_TAKEN', 409, 'This handle is in use');
 
-it('says in the sign-in line what other players see: the game name and the sign-in picture, not the email', () => {
-  expect(signInText.line).toBe('Your game stays with your account. Other players see your game name and sign-in picture, if you have one.');
+it('says in the sign-in line what other players see: the game name and the figure, not the photo and not the email', () => {
+  expect(signInText.line).toBe('Your game stays with your account. Other players see your game name and picture, never your sign-in photo.');
   expect(signInText.private).toBe('Other players never see your email.');
 });
 it('states the random pieces before the host makes a link', () => {

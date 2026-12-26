@@ -14,7 +14,7 @@ export const signInText = {
   person: 'Sign in to play a friend',
   join: (inviter: string | null) => inviter ? `Sign in to join ${inviter}'s game` : "Sign in to join your friend's game",
   again: 'Sign in again',
-  line: 'Your game stays with your account. Other players see your game name and sign-in picture, if you have one.',
+  line: 'Your game stays with your account. Other players see your game name and picture, never your sign-in photo.',
   againLine: 'Sign in to open your game. An unsent turn stays on this device.',
   way: (way: Way) => way === 'apple' ? 'Sign in with Apple' : `Continue with ${WAY_NAMES[way]}`,
   opening: (way: Way) => `Opening ${WAY_NAMES[way]}…`,
@@ -40,6 +40,10 @@ export const signInText = {
   checkingName: 'Checking your name…',
   playAs: (name: string) => `Play as ${name}`, change: 'Change name or picture',
   nameFailed: 'Could not save your name. Check your connection and try again.',
+} as const;
+
+export const figureText = {
+  title: 'Your picture', change: 'Change your picture', failed: 'Not saved. Try again.',
 } as const;
 
 export const recoveryText = {

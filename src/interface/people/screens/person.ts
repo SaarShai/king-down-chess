@@ -3,27 +3,24 @@
  * the game choice, "Play again" with the last opponents, "Send a link" (the share list, or a copy on a computer) and
  * "Invite by name". A signed-out player signs in first (S1), and a player with no name takes the ready name (S3).
  */
-import { profilePortrait } from '../host/portrait';
 import type { GameOptions } from '../../play/new-game';
-import type { Icon } from '../../../account/profile';
 import { copyText } from '../../../clipboard';
 import { button, setButtonState } from '../../ui/kit.js';
 import { againLine, personText } from './copy';
 import { ObsoleteAction } from '../server';
 import { inviteProblem } from './problems';
+import { figureOf, type Icon } from '../../../account/profile';
 import { node, peopleSheet, picture, say, statusLine, type PeopleSheet } from './sheet';
 import { nameSheet, signInSheet, type SignInHost } from './sign-in';
 
 /** The game choice of Play (`src/interface/play/main.ts`). */
 export type Rules = 'pieces' | 'powers' | 'cards' | 'both';
-export interface Player { handle: string; icon: Icon | null; avatar?: string | null }
+export interface Player { handle: string; icon: Icon | null }
 /** A past opponent. `result` and `at` (ISO time of the last game) are null when the server does not give them. */
 export interface Recent extends Player { result: 'won' | 'lost' | 'drawn' | null; at: string | null }
 export interface PersonHost extends SignInHost {
   /** Off only when this surface cannot reach named invitations. The fixture keeps its full set. */
   named?: boolean;
-  /** Show profile portraits when available instead of piece icons. */
-  photo?: boolean;
   /** The signed-in player, or null when signed out. */
   me(): { handle: string | null; icon: Icon | null } | null;
   rules: Rules;
@@ -59,12 +56,12 @@ export function playPerson(host: PersonHost, source: HTMLElement | null = null):
   return sheet;
 }
 
-function playerRow(player: Player, line: string, onInvite: (control: HTMLButtonElement) => void, named = true, photo = named === false) {
+function playerRow(player: Player, line: string, onInvite: (control: HTMLButtonElement) => void, named = true) {
   const row = node('div', 'people-row'), copy = node('span', 'people-row-copy');
   copy.append(node('strong', '', player.handle)); if (line) copy.append(node('span', 'people-muted', line));
   const invite: HTMLButtonElement = button(named ? personText.invite : personText.link, { onPress: () => onInvite(invite) });
   invite.setAttribute('aria-label', `${named ? personText.invite : personText.link} to ${player.handle}`);
-  row.append(photo ? profilePortrait(player.handle, player.avatar ?? null) : picture(player.icon), copy, invite);
+  row.append(picture(figureOf(player.icon, player.handle)), copy, invite);
   return row;
 }
 
@@ -106,7 +103,7 @@ export function personSheet(sheet: PeopleSheet, host: PersonHost, start: Rules =
   void Promise.race([host.recent().catch(() => []), new Promise<Recent[]>(resolve => { timer = setTimeout(() => resolve([]), 1500); })]).then(list => {
     const rows = list.slice(0, PLAY_AGAIN_ROWS);
     if (rows.length) {
-      again.append(node('h3', '', personText.again), ...rows.map(player => playerRow(player, againLine(player.handle, player.result, player.at ? now() - Date.parse(player.at) : null), control => void invite(player.handle, control), host.named, host.photo ?? host.named === false)));
+      again.append(node('h3', '', personText.again), ...rows.map(player => playerRow(player, againLine(player.handle, player.result, player.at ? now() - Date.parse(player.at) : null), control => void invite(player.handle, control), host.named)));
       again.hidden = false;
     }
     sheet.show({ title: personText.title, body: [node('p', 'people-muted', personText.time), action, again] });
@@ -170,7 +167,7 @@ export function nameSearch(sheet: PeopleSheet, host: PersonHost, rules: Rules, b
   // `found` is true only while the rows are the search results of the text in the field.
   let known: Player[] = [], asked = 0, timer: ReturnType<typeof setTimeout> | undefined, found = false;
   const invite = inviter(sheet, host, status, () => rules);
-  const rows = (players: Player[]) => list.replaceChildren(...players.map(player => playerRow(player, '', control => void invite(player.handle, control), host.named, host.photo ?? host.named === false)));
+  const rows = (players: Player[]) => list.replaceChildren(...players.map(player => playerRow(player, '', control => void invite(player.handle, control), host.named)));
   input.addEventListener('input', () => {
     clearTimeout(timer); say(status); found = false;
     const text = input.value.trim().toLowerCase(), mark = ++asked;

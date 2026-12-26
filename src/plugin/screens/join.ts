@@ -26,7 +26,7 @@ export function joinScreen() {
 function render(value: JoinPreview) {
   $('join-help').textContent = 'Review this game before you join.';
   $('join-game-head').hidden = $('join-preview').hidden = $('join-foot').hidden = false;
-  $('join-preview').replaceChildren(row('Your opponent', portrait(value.creator.icon), [value.creator.handle ?? 'Your friend']));
+  $('join-preview').replaceChildren(row('Your opponent', portrait(value.creator), [value.creator.handle ?? 'Your friend']));
   if (value.options) $('join-preview').append(row('Features', 'fairy', [features(value.options, true), `You play ${value.colour === 'white' ? 'White' : 'Black'}.`]));
   else $('join-preview').append(row('Your colour', 'clock', [`You play ${value.colour === 'white' ? 'White' : 'Black'}.`]));
   $('join-confirm').hidden = false;

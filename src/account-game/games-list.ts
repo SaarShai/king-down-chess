@@ -1,6 +1,6 @@
 import { LEVEL_NAMES } from '../level-ui';
 import type { InboxEntry, View } from '../match/protocol';
-import { ICONS } from '../account/profile';
+import { figureOf, ICONS } from '../account/profile';
 import { art } from './art';
 import { policyLabel } from './rating-policy';
 import { features, icon } from './features';
@@ -23,7 +23,7 @@ export function gamesList(target: HTMLElement, entries: InboxEntry[], openGame: 
     const button = document.createElement('button'); button.type = 'button'; button.className = `menu-row has-lead${yours ? ' game-row' : ''}`; button.dataset.gameId = entry.game_id;
     const lead = document.createElement('span'); lead.className = waiting ? 'row-ico' : 'portrait';
     if (waiting) lead.innerHTML = icon('clock');
-    else { const image = document.createElement('img'); image.alt = ''; image.src = art(ICONS[entry.opponent?.icon ?? 'spirit']); lead.append(image); }
+    else { const image = document.createElement('img'); image.alt = ''; image.src = art(ICONS[entry.opponent?.computer ? 'spirit' : figureOf(entry.opponent?.icon, entry.opponent?.handle)]); lead.append(image); }
     const title = document.createElement('span'); title.className = 'row-title';
     title.textContent = waiting ? waitingLine(entry) : gameTitle(entry);
     const line = document.createElement('span'); line.className = 'line';

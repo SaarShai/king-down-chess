@@ -39,9 +39,24 @@
 }
 .people-row-copy { flex: 1; min-inline-size: 0; display: grid; overflow-wrap: anywhere; }
 .people-row .kd-button { flex: none; }
+/* The picture of a player is a square file. No look puts a frame, a ground or a round cut on it, and it is smooth at any size. */
+.player-face, .profile-portrait:has(> .player-face) {
+  border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; overflow: visible !important;
+  clip-path: none !important; filter: none !important; mix-blend-mode: normal !important;
+}
+.player-face { object-fit: contain !important; object-position: center !important; image-rendering: auto !important; }
 .people-picture { flex: none; border-radius: var(--radius-round); background: var(--art-ground); object-fit: cover; object-position: center 8%; border: var(--line-width) solid var(--divider); }
 .people-picture-small { inline-size: 44px; block-size: 44px; }
 .people-picture-large { inline-size: 88px; block-size: 88px; }
+/* The figures: six kings in the first row, then the pieces. The line below keeps its place before it has words. */
+.people-figures { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-1); }
+.people-figures > .kd-button { display: grid; place-items: center; inline-size: 100%; min-inline-size: 0; min-block-size: 0; aspect-ratio: 1; padding: 0; }
+.people-figures .people-picture { inline-size: 88%; block-size: auto; aspect-ratio: 1; }
+.people-figures > [aria-pressed='true'] { outline: 3px solid var(--brass, currentColor); outline-offset: -3px; }
+/* The keyboard's place shows on the picture, so it also shows on the chosen figure. */
+.people-figures > :focus-visible > .player-face { outline: 3px solid var(--focus-ring); outline-offset: -3px; }
+@media (max-width: 359px) { .people-figures { gap: 0; } }
+.people-figures + .people-status { min-block-size: 1.5em; }
 .people-who { display: grid; justify-items: center; gap: var(--space-2); }
 .people-name { font-size: 1.25rem; overflow-wrap: anywhere; text-align: center; }
 .people-field { display: grid; gap: var(--space-2); font-weight: var(--weight-strong); }

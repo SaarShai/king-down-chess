@@ -240,13 +240,10 @@ it('projects stored policies and keeps Ranked matching and accept separate in th
  } finally { await s.close(); }
 });
 
-it('supports named invitations, decline, friends lookup and social picture privacy in the fixture', async () => {
- const s = fixtureService(), alicePic = 'https://lh3.googleusercontent.com/a/alice', bobPic = 'https://avatars.githubusercontent.com/u/2';
+it('supports named invitations, decline, and friends lookup in the fixture', async () => {
+ const s = fixtureService();
  try {
   await s.handle('alice',{handle:'alice'}); await s.handle('bob',{handle:'bob'}); await s.handle('carol',{handle:'carol'});
-  s.seed('alice', { metadata: { avatar_url: alicePic, provider: 'google' } });
-  s.seed('bob', { metadata: { picture: bobPic, provider: 'github' } });
-  s.seed('carol', { metadata: { avatar_url: 'https://example.com/email-pic.png', provider: 'email' } });
   expect((await s.friends('alice', { handle: 'bob' })).friends[0]).not.toHaveProperty('avatar');
   await expect(s.friends('alice', { handle: 'nobody' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
   const named = await s.create('alice', { kind: 'friend', recipient_handle: 'bob', options: DEFAULT_OPTIONS });
@@ -260,7 +257,6 @@ it('supports named invitations, decline, friends lookup and social picture priva
   const emailNamed = await s.create('alice', { kind: 'friend', recipient_handle: 'carol', options: { ...DEFAULT_OPTIONS, fairy: false, arrangement: false, classic: true } });
   expect(emailNamed.invitation?.player?.avatar).toBeNull();
   const active = await s.join('carol', { invite_id: emailNamed.invite_id });
-  expect(active.opponent?.avatar).toBe(alicePic);
-  expect((await s.view('alice', active.game_id)).opponent?.avatar).toBeNull();
+  expect(active.opponent).toMatchObject({ handle: 'alice', avatar: null });
  } finally { await s.close(); }
 });

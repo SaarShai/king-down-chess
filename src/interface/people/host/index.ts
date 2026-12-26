@@ -1,5 +1,4 @@
 /** The new page's host on the existing account client and website client. */
-import { profilePortrait } from './portrait';
 import type { Client } from '../../../account/client';
 import { userOf, type User } from '../../../account/account';
 import { AUTH_KEY, CALLBACK_FIELDS, SIGN_IN_FLOW_KEY, sessionKey, type AccountSession } from '../../../account/session';
@@ -28,6 +27,7 @@ import { toFen } from '../../../rules/setup';
 import { DraftTurn } from '../../play/turn';
 import { draftPlan, restage, sameDraftTurn } from '../replica';
 import type { PersonHost, Player, Rules } from '../screens/person';
+import type { FigureHost } from '../screens/figure';
 import type { LandingHost } from '../screens/landing';
 import type { ReadyName } from '../screens/names';
 
@@ -95,7 +95,7 @@ export function onlineHost(options: HostOptions) {
   let guestPlay: { id: string; key: string; gate: AccountData } | undefined, guestEpoch = 0;
   let pendingClaim: ClaimOutcome | undefined, guestOpen: Promise<{ join: boolean; counts: boolean }> | undefined;
   let authPromise: Promise<Client> | undefined, session: AccountSession | null = null, user: User | null = null, writer: AccountData | undefined;
-  let profile: { handle: string | null; icon: Icon | null; deletion?: { run_after: string } | null } | null = null, toldLeaving = '', views: View[] = [], loading: Promise<void> | undefined;
+  let profile: { handle: string | null; icon: Icon | null; deletion?: { run_after: string } | null } | null = null, toldLeaving = '', figures = 0, figureSaved: Promise<unknown> = Promise.resolve(), views: View[] = [], loading: Promise<void> | undefined;
   let incomingInvites: InvitationRow[] = [], inviteUpdates: InvitationRow[] = [], cachedKnown: Player[] = [];
   let controller: ReturnType<typeof peopleController> | undefined, stop = () => {}, unsubscribe = () => {}, epoch = 0;
   // A read cannot recover a raw invite. Keep only this visit's open links and match the server's invitation ID.
@@ -115,16 +115,6 @@ export function onlineHost(options: HostOptions) {
     for (const close of [...safetyListeners]) close(nextUser);
   };
   const inviteSeenKey = (userId: string, inviteId: string) => `kingdown.invite-seen.${userId}.${inviteId}`;
-  const knownAvatar = (handle: string): string | null => {
-    for (const view of views) {
-      if (view.opponent?.handle === handle && !view.opponent.deleted && view.opponent.avatar) return view.opponent.avatar;
-      if (view.invitation?.player?.handle === handle && view.invitation.player.avatar) return view.invitation.player.avatar;
-    }
-    for (const row of [...incomingInvites, ...inviteUpdates]) {
-      if (row.player?.handle === handle && row.player.avatar) return row.player.avatar;
-    }
-    return null;
-  };
   const auth = () => authPromise ??= (options.auth ? options.auth() : import('../../../account/client').then(m => m.connect(AUTH_KEY, { manualCallback: true, apple: true }))).then(client => {
     client.onSession(current => {
       user = userOf(current?.user);
@@ -363,11 +353,12 @@ export function onlineHost(options: HostOptions) {
           return live && live.userId === current.userId && sessionKey(live) === sessionKey(current) && mark === epoch ? live : null;
         });
         const ready = accountData(current.userId, storage);
-        const settings = await api.settings();
+        const before = figures, settings = await api.settings();
         await ready.write(async () => {
           const live = await (await auth()).readSession();
           if (!live || live.userId !== current.userId || sessionKey(live) !== sessionKey(current) || mark !== epoch) throw new AccountDataClosed();
-          profile = settings.me; writer = ready;
+          // A figure that was saved while this answer was on its way is newer than the answer.
+          profile = before === figures || !profile ? settings.me : { ...settings.me, icon: profile.icon }; writer = ready;
         });
       } catch (error) { if (!(error instanceof AccountDataClosed || error instanceof ObsoleteAction)) throw error; }
     } else profile = null;
@@ -539,8 +530,7 @@ export function onlineHost(options: HostOptions) {
     })().finally(() => { if (loading === reading) { loading = undefined; checkingInbox = false; } });
     return loading = reading;
   }
-  const host: PersonHost & LandingHost = {
-    photo: true, pictureFor: name => profilePortrait(name, user?.avatar),
+  const host: PersonHost & LandingHost & FigureHost = {
     get rules() { return options.rules(); }, setRules: options.setRules,
     me: () => session ? profile ?? { handle: null, icon: null } : null,
     ways: async () => {
@@ -582,8 +572,20 @@ export function onlineHost(options: HostOptions) {
     saveName: async (name: ReadyName) => {
       // The name sheet can open before the account has loaded. A player who has a name keeps it: a save would replace it.
       const me = profile && !profile.handle ? profile : (await api.settings()).me;
-      profile = me.handle ? me : (await api.handle(name)).me;
+      // The reply holds the name and the figure only, and a figure that the player chose before the name stays.
+      profile = me.handle ? me : { ...me, ...(await api.handle({ handle: name.handle, ...(!me.icon && { icon: name.icon }) })).me };
     },
+    // One save after the other, so the last tap wins here and on the server.
+    saveFigure: (icon: Icon) => {
+      const mark = epoch, same = () => { if (mark !== epoch) throw new ObsoleteAction(); }; // else another account is signed in now
+      const save = figureSaved.then(async () => {
+        same(); const { me } = await api.handle({ icon }); same();
+        profile = { ...profile, ...me }; figures++; options.changed();
+      });
+      figureSaved = save.catch(() => {});
+      return save;
+    },
+    onAccountChange: (close: () => void) => { safetyListeners.add(close); return () => { safetyListeners.delete(close); }; },
     playComputer: options.playBotBrain ?? options.playBot ?? options.home, storage: sessionStorage,
     recent: async () => {
       const seen = new Set<string>(), list = [];
@@ -591,7 +593,7 @@ export function onlineHost(options: HostOptions) {
         // A guest's name is not an account handle: an invite to it would fail, so a guest gets no Play again row.
         if (row.opponent.computer || row.opponent.deleted || row.opponent.guest || !row.opponent.handle || seen.has(row.opponent.handle)) continue;
         seen.add(row.opponent.handle);
-        list.push({ handle: row.opponent.handle, icon: null, avatar: knownAvatar(row.opponent.handle), result: row.result, at: row.finished_at });
+        list.push({ handle: row.opponent.handle, icon: row.opponent.icon as Icon | null, result: row.result, at: row.finished_at });
         if (list.length >= 3) break;
       }
       return list;
@@ -599,21 +601,21 @@ export function onlineHost(options: HostOptions) {
     known: async () => {
       if (!session) return [];
       const page = await api.friends({ limit: 20 });
-      cachedKnown = page.friends.map(friend => ({ handle: friend.handle, icon: friend.icon, avatar: knownAvatar(friend.handle) }));
+      cachedKnown = page.friends.map(friend => ({ handle: friend.handle, icon: friend.icon }));
       return cachedKnown;
     },
     find: async text => {
       const clean = text.trim().toLowerCase();
       if (clean.length < 2) return [];
       if (!cachedKnown.length && session) {
-        try { cachedKnown = (await api.friends({ limit: 50 })).friends.map(friend => ({ handle: friend.handle, icon: friend.icon, avatar: knownAvatar(friend.handle) })); }
+        try { cachedKnown = (await api.friends({ limit: 50 })).friends.map(friend => ({ handle: friend.handle, icon: friend.icon })); }
         catch (error) { if (error instanceof ObsoleteAction) throw error; /* Exact handle search below still runs when handle format is valid. */ }
       }
-      const matches = cachedKnown.filter(player => player.handle.startsWith(clean)).map(player => ({ ...player, avatar: knownAvatar(player.handle) ?? player.avatar ?? null }));
+      const matches = cachedKnown.filter(player => player.handle.startsWith(clean));
       if (handleProblem(clean) !== null) return matches;
       try {
         const exact = await api.friends({ handle: clean });
-        for (const friend of exact.friends) if (!matches.some(m => m.handle === friend.handle)) matches.push({ handle: friend.handle, icon: friend.icon, avatar: knownAvatar(friend.handle) });
+        for (const friend of exact.friends) if (!matches.some(m => m.handle === friend.handle)) matches.push({ handle: friend.handle, icon: friend.icon });
         return matches;
       } catch (error) {
         if (error instanceof OnlineError && error.code === 'NOT_FOUND') return matches;

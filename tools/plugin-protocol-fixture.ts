@@ -19,8 +19,7 @@ const parse = <T>(schema: {safeParse(input:unknown):{success:boolean;data?:T}}, 
 const creation = (input:unknown):CreateOptions => { const parsed = parse<CreateOptions>(createSchema,input); return parsed.mode === 'ranked' ? { ...parsed, colour:'random', options:RANKED_OPTIONS } : parsed; };
 interface FixtureInvite { invite_id:string; token:string; code:string; created_by:string; recipient_id:string|null; recipient_actor:string|null; state:InvitationState; expires_at:string; created_at:number; used_by?:string }
 interface Game { rating_policy:RatingPolicy; id:string; creator:string; input:CreateOptions; match?:LocalMatch; engine?:string; players:(string|null)[]; choices:[Choice|null,Choice|null]; ready:[boolean,boolean]; drawn?:Draw; turns:[number,number]; revision:number; status:View['status']; result?:View['result']; commands:Map<string,string>; log:LoggedCommand[]; invite?:FixtureInvite; draw_offer:Seat|null; rematch_offer:Seat|null; rematch_game_id:string|null; created:number; updated:number; setup_deadline:string|null; deadline:string|null }
-export interface FixtureMetadata { avatar_url?: unknown; picture?: unknown; provider?: string }
-export interface FixtureSeed { notices?: AccountNotice[]; history?:HistoryEntry[]; games?:InboxEntry[]; invitations?:InvitationRow[]; record?:PlayerRecord; views?:Record<string,Partial<View>>; metadata?:FixtureMetadata; accepting_games?: boolean; challenge_from?: 'nobody' | 'follows' | 'signed-in' | 'everyone' }
+export interface FixtureSeed { notices?: AccountNotice[]; history?:HistoryEntry[]; games?:InboxEntry[]; invitations?:InvitationRow[]; record?:PlayerRecord; views?:Record<string,Partial<View>>; accepting_games?: boolean; challenge_from?: 'nobody' | 'follows' | 'signed-in' | 'everyone' }
 /** A seed may leave out `rating_policy` on a history row, as an old row does; `seed` reads it as legacy. */
 export type FixtureSeedInput = Omit<FixtureSeed,'history'> & { history?: (Omit<HistoryEntry,'rating_policy'> & Partial<Pick<HistoryEntry,'rating_policy'>>)[] };
 /** The match engine of the fixture's games. A compiled page check passes its built runtime, so each game carries the
@@ -29,19 +28,9 @@ export type FixtureEngine = { createMatch: typeof createMatch; loadMatch: typeof
 // The default reads the module bindings at each call, so a test can spy on them.
 export function fixtureService(engine: FixtureEngine = { createMatch: (...args) => createMatch(...args), loadMatch: (...args) => loadMatch(...args) }): Pick<PluginService,keyof PluginService> & { seedPosition(setup:MatchSetup,black:boolean):Promise<string>; seed(actor:string,data:FixtureSeedInput):void; deleteMatch(id:string):Promise<void>; close():Promise<void> } {
  // A start command ID names the game it made, joined or reused, with its input, as the database's start receipt does.
- const games = new Map<string,Game>(), starts = new Map<string,{game:string;input:string}>(), boards = new Map<string,{actor:string;game:string|null;selected:boolean}>(), profiles = new Map<string,{user_id:string;handle:string|null;icon:Icon|null}>(), settings = new Map<string,PlayerSettings>(), seeds = new Map<string,FixtureSeed>(), metadata = new Map<string,FixtureMetadata>();
+ const games = new Map<string,Game>(), starts = new Map<string,{game:string;input:string}>(), boards = new Map<string,{actor:string;game:string|null;selected:boolean}>(), profiles = new Map<string,{user_id:string;handle:string|null;icon:Icon|null}>(), settings = new Map<string,PlayerSettings>(), seeds = new Map<string,FixtureSeed>();
  const blocks = new Set<string>();
  const unblocked = (a:string,b:string) => !blocks.has(`${a}:${b}`) && !blocks.has(`${b}:${a}`);
- const text = (v: unknown): string | null => typeof v === 'string' && v.trim() ? v.trim() : null;
- function userAvatar(viewer: string, subject: string | null): string | null {
-  if (!viewer || !subject || viewer === subject || !unblocked(viewer, subject)) return null;
-  const linked = [...games.values()].some(g => (g.status === 'playing' || g.status === 'finished') && g.players.includes(viewer) && g.players.includes(subject));
-  if (!linked) return null;
-  const m = metadata.get(subject);
-  if (!m || m.provider === 'email') return null;
-  const url = text(m.avatar_url) ?? text(m.picture);
-  return url && /^https:\/\//.test(url) && url.length <= 2048 ? url : null;
- }
  function pairCount(a: string, b: string): number {
   return [...games.values()].filter(g => g.input.kind !== 'solo' && (g.status === 'setup' || g.status === 'playing') && g.players.includes(a) && g.players.includes(b)).length;
  }
@@ -68,7 +57,7 @@ export function fixtureService(engine: FixtureEngine = { createMatch: (...args) 
   const peerActor = g.invite.created_by === actor ? g.invite.recipient_actor : g.invite.created_by;
   const peer = peerActor ? await profile(peerActor) : null;
   const expired = (g.invite.state === 'open' || g.invite.state === 'cancelled') && g.invite.expires_at <= new Date().toISOString();
-  return { revision: g.revision, invite_id: g.invite.invite_id, game_id: g.id, direction: g.invite.created_by === actor ? 'outgoing' : 'incoming', recipient_id: g.invite.recipient_id, player: peer && peerActor ? { user_id: peer.user_id, handle: peer.handle, icon: peer.icon, avatar: userAvatar(actor, peerActor) } : null, options: g.input.options ?? null, expires_at: g.invite.expires_at, state: expired ? 'expired' : g.invite.state };
+  return { revision: g.revision, invite_id: g.invite.invite_id, game_id: g.id, direction: g.invite.created_by === actor ? 'outgoing' : 'incoming', recipient_id: g.invite.recipient_id, player: peer && peerActor ? { user_id: peer.user_id, handle: peer.handle, icon: peer.icon, avatar: null } : null, options: g.input.options ?? null, expires_at: g.invite.expires_at, state: expired ? 'expired' : g.invite.state };
  }
  let reports = 0;
  // Actor names select fixture users; public account IDs have the database UUID format.
@@ -125,7 +114,7 @@ export function fixtureService(engine: FixtureEngine = { createMatch: (...args) 
   return {...seeded, ...(game.input.kind === 'friend' && {invite_id:inviteMeta?.invite_id ?? null}), ...(inviteMeta && {invitation:inviteMeta}), rating_policy:game.rating_policy,game_id:id,engine_fingerprint:game.engine ?? null,revision:game.revision,created_at:new Date(game.created).toISOString(),abort_open:game.status === 'waiting' || game.status === 'setup' || playing && (game.turns.some(n=>!n) || canSwitch),seat,kind:game.input.kind,speed,days_per_move:speed === 'daily' ? TURN_DAYS : null,status:game.status,turn:snapshot?.turn ?? 0,
    action:playing ? snapshot!.turn === seat ? 'ready' : 'waiting' : game.status === 'setup' ? game.ready[seat] ? 'waiting' : 'ready' : game.status === 'waiting' ? 'waiting' : 'done',fen:snapshot?.fen ?? '',in_check:snapshot?.inCheck ?? false,legal:playing && snapshot!.turn === seat ? snapshot!.legal : [],
    last_commands:game.log.filter(c=>c.seq>(since ?? 0)).slice(since === undefined ? -10 : -50).map(c=>c.seat === other && (c.action.type === 'choose' && !allReady || c.action.type === 'say' && opponent && !unblocked(actor,opponent)) ? {...c,action:{type:'hidden'}} : c),
-   opponent:opponent || solo ? {handle:otherProfile?.handle ?? null,icon:otherProfile?.icon ?? null,avatar:opponent && !solo ? userAvatar(actor,opponent) : null,computer:solo,deleted:false,last_seen_ms:null,...(since === undefined && opponent && {rating:{rating:1500,provisional:true}})} : null,
+   opponent:opponent || solo ? {handle:otherProfile?.handle ?? null,icon:otherProfile?.icon ?? null,avatar:null,computer:solo,deleted:false,last_seen_ms:null,...(since === undefined && opponent && {rating:{rating:1500,provisional:true}})} : null,
    rematch_allowed:solo || !opponent || unblocked(actor,opponent),draw_offer:game.draw_offer,rematch_offer:game.rematch_offer,rematch_game_id:game.rematch_game_id,level:game.input.level ?? 'club',...(game.result && {result:game.result}),deadline_at:game.deadline,server_now:new Date().toISOString(),
    ...(game.drawn && {options:game.input.options,draw:game.drawn.army,deal:game.drawn.hand,choices:game.choices.map((c,s)=>s === seat || allReady ? c : null) as View['choices'],ready:[...game.ready] as [boolean,boolean],setup_deadline_at:game.setup_deadline}),
    ...(snapshot && {kings:snapshot.rules.kings,hands:snapshot.rules.hands,...(since === undefined && {rules:snapshot.rules,history:{initial_fen:JSON.parse(await game.match!.exportSave()).initialFen,actions:snapshot.history}})}),
@@ -271,7 +260,7 @@ export function fixtureService(engine: FixtureEngine = { createMatch: (...args) 
    if (g.invite!.recipient_actor && g.invite!.recipient_actor !== actor && hostActor !== actor) fail('INVITE_UNAVAILABLE',404,INVITE_NOTICES.unavailable);
    if (!unblocked(actor, hostActor)) fail('INVITE_UNAVAILABLE',404,INVITE_NOTICES.unavailable);
    const rec = g.invite!.recipient_actor ? (await profile(g.invite!.recipient_actor)).handle : null;
-   return {code:g.invite!.code,options:g.input.options ?? null,colour:g.players[0] === null ? 'white' : 'black',kind:g.input.kind,creator:{handle:creator.handle,icon:creator.icon,avatar:userAvatar(actor,hostActor)},expires_at:g.invite!.expires_at,recipient_id:g.invite!.recipient_id,recipient_handle:rec,invite_id:g.invite!.invite_id};
+   return {code:g.invite!.code,options:g.input.options ?? null,colour:g.players[0] === null ? 'white' : 'black',kind:g.input.kind,creator:{handle:creator.handle,icon:creator.icon,avatar:null},expires_at:g.invite!.expires_at,recipient_id:g.invite!.recipient_id,recipient_handle:rec,invite_id:g.invite!.invite_id};
   },
   async join(actor,code) {
    await requireHandle(actor); const g = await invitation(code,actor);
@@ -295,7 +284,7 @@ export function fixtureService(engine: FixtureEngine = { createMatch: (...args) 
   async openBoard(actor,id) { if (id) seatOf(load(id),actor); const board = randomUUID(); boards.set(board,{actor,game:id ?? null,selected:!!id}); return board; },
   async board(actor,id) {const row = boards.get(id); if (!row || row.actor !== actor) return fail('FORBIDDEN',403,'Board unavailable for this account'); if (!row.game && row.selected) fail('MATCH_REMOVED',404,'This game was deleted. Start, resume or join another game.'); return row.game;},
   async selectBoard(actor,id,gameId) {seatOf(load(gameId),actor); const row = boards.get(id); if (!row || row.actor !== actor) return fail('FORBIDDEN',403,'Board unavailable for this account'); row.game = gameId; row.selected = true;},
-  seed(actor,data) {if (data.metadata) metadata.set(actor, structuredClone(data.metadata)); if (data.history) historySeeded.set(actor,Date.now()); seeds.set(actor,structuredClone({...data, ...(data.games && {games:data.games.map(row=>({...row,rating_policy:row.rating_policy ?? 'legacy'}))}), ...(data.history && {history:data.history.map(row=>({...row,rating_policy:row.rating_policy ?? 'legacy'}))})} as FixtureSeed)); for (const [id,fields] of Object.entries(data.views ?? {})) {const game = games.get(id); if (game && fields.rating_policy) game.rating_policy = fields.rating_policy; if (game && fields.deadline_at !== undefined) game.deadline = fields.deadline_at;}},
+  seed(actor,data) {if (data.history) historySeeded.set(actor,Date.now()); seeds.set(actor,structuredClone({...data, ...(data.games && {games:data.games.map(row=>({...row,rating_policy:row.rating_policy ?? 'legacy'}))}), ...(data.history && {history:data.history.map(row=>({...row,rating_policy:row.rating_policy ?? 'legacy'}))})} as FixtureSeed)); for (const [id,fields] of Object.entries(data.views ?? {})) {const game = games.get(id); if (game && fields.rating_policy) game.rating_policy = fields.rating_policy; if (game && fields.deadline_at !== undefined) game.deadline = fields.deadline_at;}},
   async deleteMatch(id) {await games.get(id)?.match?.close(); games.delete(id); for (const row of boards.values()) if (row.game === id) row.game = null;},
   async close() {await Promise.all([...games.values()].map(g=>g.match?.close()));},
  };

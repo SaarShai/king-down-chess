@@ -11,6 +11,7 @@ import { INVITE_NOTICES } from '../../../match/invite-notices';
 import { OnlineError } from '../../../online/client';
 import { button } from '../../ui/kit.js';
 import { recoveryText, type Way } from './copy';
+import { chooseFigure, type FigureHost } from './figure';
 import { landingPage, type LandingHost } from './landing';
 import { nameSearch, personSheet, playPerson, type PersonHost, type Recent, type Rules } from './person';
 import { recoveryPanel, signInAgain } from './recovery';
@@ -52,7 +53,7 @@ const preview = (handle: string, icon: Icon): JoinPreview => ({ code: 'ABCDEF', 
 
 const live = node('p', 'demo-toast'); live.setAttribute('role', 'status'); live.hidden = true;
 function toast(text: string) { toasts.push(text); live.textContent = text; live.hidden = false; }
-const host: PersonHost & LandingHost = {
+const host: PersonHost & LandingHost & FigureHost = {
   me: () => me,
   get rules() { return rules; }, setRules: value => { rules = value; calls.push(`rules:${value}`); },
   ways: () => call<Way[]>('ways', () => (query.get('ways') ?? 'email,github,google,facebook').split(',') as Way[], 150),
@@ -63,6 +64,7 @@ const host: PersonHost & LandingHost = {
   verifyCode: (email, code) => call(`verifyCode:${code}`, () => { if (code !== '123456') throw Object.assign(new Error('bad code'), { status: 400 }); me = { handle: null, icon: null }; void email; }),
   checkName: handle => call(`checkName:${handle}`, () => !taken.has(handle), 100),
   saveName: name => call(`saveName:${name.handle}`, () => { me = { handle: name.handle, icon: name.icon }; }),
+  saveFigure: icon => call(`saveFigure:${icon}`, () => { me = { handle: me?.handle ?? null, icon }; }),
   changeName: () => toast('The name editor (S4) opens here. It is not in this stage.'),
   playComputer: () => { calls.push('playComputer'); toast('Play Bot opens here.'); },
   recent: () => call('recent', () => recent, 100),
@@ -103,6 +105,8 @@ const STATES: Record<string, () => void> = {
   'sign-in-down': () => { me = null; open(row => serviceDown(peopleSheet(row), host, () => toast('Try again.'))); },
   'code': () => { me = null; sessionStorage.setItem(EMAIL_STEP_KEY, JSON.stringify({ address: 'jo@example.com', at: now - 60_000 })); open(row => signInSheet(peopleSheet(row), host, { kind: 'person' }, () => toast('Signed in.'))); },
   'name': () => { me = { handle: null, icon: null }; open(row => nameSheet(peopleSheet(row), host, name => toast(`Saved ${name.handle}.`))); },
+  'figure': () => open(row => chooseFigure(host, row)),
+  'figure-new': () => { me = { handle: 'brave-ogre-42', icon: null }; open(row => chooseFigure(host, row)); },
   'again': () => open(row => signInAgain(host, () => toast(recoveryText.signedIn), row)),
   'landing-valid': () => landing(TOKEN),
   'landing-plain': () => { me = null; landing(TOKEN); },
