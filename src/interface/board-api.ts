@@ -31,7 +31,8 @@ export interface Board {
   /** Set speed and reduced motion. Null follows the system setting. Reduced motion keeps slides. */
   setMotion(speed: Pace, reducedMotion?: boolean | null): void;
   /** End current playback at once. Its play promise still resolves and shows the final position. */
-  skip(): void;
+  /** `counts` false: Undo takes the move back, and a blow that has not landed stays silent. */
+  skip(counts?: boolean): void;
   /** Pause or resume the Daylight scene clock. Board input stays live. */
   pause(): void;
   resume(): void;

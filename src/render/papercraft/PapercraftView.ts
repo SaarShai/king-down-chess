@@ -352,7 +352,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   const bankLoads = new Map<string, Promise<RuntimeBank[]>>();
 
   let rules = new GameRules(), position: Position | null = null, kings: [string, string] = ['spirit', 'shadow'];
-  let busy = false, skipped = false, generation = 0, disposed = false, symbols: ((piece: number) => RuntimeBank | undefined) | undefined;
+  let busy = false, skipped = false, undone = false, generation = 0, disposed = false, symbols: ((piece: number) => RuntimeBank | undefined) | undefined;
   let plain: PlainMarks | null = null, lit: Highlights = {};
   let selection: [number | null, number[], number[]] = [null, [], []], shownSelection = '';
   let hoveredSquare: number | null = null;
@@ -1302,7 +1302,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
             // One hit sound for each victim (captureContact): the screen's impact, the Beast's bite or the arrow's hit.
             const heard = () => { captureContact({ piece, ranged, combo: combo + i, square: victimSq, animated: fx(), hook: options.sceneHooks?.onCaptureContact, cues, sound }); foley.capture(); };
             if (meet?.script.silent) { options.sceneHooks?.onCaptureContact?.(victimSq, fx(), true); sound.contact(true, { combo: combo + i, pieceType: piece, kind: 'capture' }); } // nobody strikes: no hit
-            else if (meet?.script.hit) others.push(wait(meet.script.hit * factor()).then(() => { if (!live()) { if (skipped && !disposed && !page.hidden) heard(); return; } meet!.contact(impact(hit.hitStopMs, hit.thump, hit.dir) / factor()); heard(); })); // the blow lands later
+            else if (meet?.script.hit) others.push(wait(meet.script.hit * factor()).then(() => { if (!live()) { if (skipped && !undone && !disposed && !page.hidden) heard(); return; } meet!.contact(impact(hit.hitStopMs, hit.thump, hit.dir) / factor()); heard(); })); // the blow lands later
             else heard();
             cards.delete(victimSq); victim.piece.square = -1; dying.add(victim.piece);
             const gone = () => { if (dying.delete(victim.piece)) { scene.removePiece(victim.piece); victim.piece.dispose(); } };
@@ -1697,7 +1697,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       releasePose();
       pixels?.rest(true);
       const own = generation, before = position, start = performance.now();
-      busy = true; skipped = false;
+      busy = true; skipped = undone = false;
       // The page round the board can wait for the landing of a piece (interface/motion/match.ts).
       if (!placed && motionOn() && !('kind' in action) && !action.power && action.from !== action.to) element.dataset.walks = '';
       activeCaptures = 'kind' in action ? [] : action.shove ? [action.shove.from] : action.captures;
@@ -1770,7 +1770,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       syncFoley();
       if (motionOn()) pixels?.wake();
     },
-    skip() { finish(); },
+    skip(counts = true) { undone ||= !counts; finish(); }, // Undo: the blow that has not landed never sounds
     // The play screen's hold (the checkmate's 90 ms): the scene's ticks stop, then go on.
     pause() { scene.setPaused(true); },
     resume() { scene.setPaused(false); scene.requestRender(); },

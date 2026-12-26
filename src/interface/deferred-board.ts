@@ -124,7 +124,7 @@ export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Boa
     },
     clearEffect(square) { if (square == null) effects.clear(); else effects.delete(square); inner?.clearEffect(square); },
     setMotion(speed, reducedMotion) { motion = [speed, reducedMotion]; inner?.setMotion(speed, reducedMotion); },
-    skip() { inner?.skip(); },
+    skip(...counts) { inner?.skip(...counts); },
     pause() { paused = true; inner?.pause(); },
     resume() { paused = false; inner?.resume(); },
     setSymbols(next) { symbols = [next]; inner?.setSymbols(next); },

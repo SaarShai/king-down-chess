@@ -119,11 +119,24 @@ it('keeps the brass plate and its shade for the seal only: an End turn with no s
 it('an online Send clears the card beat and the landing that has not come yet: the seal has the moment', async () => {
   const { scope, finish } = screen({ online: true });
   const cast = vi.fn(), action = { before: {}, move: {} };
-  Object.assign(scope, { casting: { cancel: cast, finish: () => {} }, playingAction: action });
+  // What skipBoard does with the beat and the action; its own test is in drama.test.ts.
+  Object.assign(scope, { casting: { cancel: cast, finish: () => {} }, playingAction: action, skipBoard: () => { cast(); scope.playingAction = null; } });
   await finish();
   expect(cast).toHaveBeenCalledOnce();
   // The landing starts a beat only while its action plays (main.ts animate).
   expect(scope.playingAction).toBeNull();
+});
+
+it('an online Send tells the blow that has not landed, and its check horn, before the seal: as against the Bot', async () => {
+  // A mate has its own horn, when the server has taken the turn.
+  for (const [checks, shown, told, end] of [[true, false, ['skip', 'horn', 'seal']], [true, true, ['skip', 'seal']], [false, false, ['skip', 'seal']], [true, false, ['skip'], 'checkmate']] as const) {
+    const { scope, finish } = screen({ online: true, end }), order: string[] = [], game = scope.game as { context: { inCheck: () => boolean } };
+    game.context.inCheck = () => checks;
+    Object.assign(scope, { playingAction: { before: {}, move: {} }, checkShown: shown, skipBoard: () => { order.push('skip'); scope.playingAction = null; },
+      finalCheckCue: () => order.push('horn'), seal: () => { order.push('seal'); return { cancel() {}, finish() {} }; } });
+    await finish();
+    expect(order).toEqual(told);
+  }
 });
 
 it('Speed Play: End turn ends the clock turn once, after the commit; a spent clock ends the game instead', async () => {
