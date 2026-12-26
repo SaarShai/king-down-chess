@@ -38,7 +38,7 @@
 import { startBotMatch } from './lib/screen-names.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -315,13 +315,6 @@ function goalStays(first, now, when) {
   for (const side of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(first[side] - now[side]) <= 1, `the goal keeps its place ${when}: ${JSON.stringify(first)}, then ${JSON.stringify(now)}`);
 }
 
-/** The width and height in a PNG header. */
-function pngSize(path) {
-  const b = readFileSync(path);
-  assert.equal(b.toString('ascii', 1, 4), 'PNG', 'the share file is a PNG');
-  return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
-}
-
 try {
   // PLAYABLE_SOFTWARE_GL=1: Chromium draws WebGL with SwiftShader, as on the CI runner (the same flags as lib/checks.mjs).
   const softwareGl = MAIN === chromium && process.env.PLAYABLE_SOFTWARE_GL === '1' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [];
@@ -509,25 +502,25 @@ try {
     note('1280x800: the Chronicle shows the cheer of the last puzzle, no message stays under it, the focus is on Share result');
     completed = JSON.stringify(done);
     await shot(page, '05-chronicle-complete-1280.png');
-    const download = page.waitForEvent('download');
+    // The text with its link goes alone: the drawn sheet has the look of Paper (owner, 26 December).
+    let downloads = 0; page.on('download', () => downloads++);
     await page.getByRole('button', { name: 'Share result' }).click();
-    const file = await download;
-    const png = join(out, '06-share-card-1200x630.png');
-    await file.saveAs(png);
-    assert.deepEqual(pngSize(png), { width: 1200, height: 630 });
+    await page.waitForFunction(() => document.querySelector('.kd-daily-share-status')?.textContent.trim());
+    assert.equal(downloads, 0, 'the share saves no picture');
     if (engine(browser) === 'chromium') {
       const text = await page.evaluate(() => navigator.clipboard.readText());
       assert.equal(text.split('\n')[0], '⚔️ King Down Daily #1');
       assert.equal(text.split('\n')[1], 'All three solved, two on the first try ✅⭐⭐');
       assert.equal(text.split('\n')[2], '30 Nov 2026 · 1-day streak');
       assert.ok(!/today/i.test(text), 'the share text has no parked word');
-      note(`share: a 1200x630 PNG and the text "${text.split('\n').join(' / ')}"`);
-      assert.equal(await page.locator('.kd-daily-share-status').innerText(), 'Picture saved. Result copied.');
-      note('share with no share sheet: the status line says "Picture saved. Result copied."');
+      assert.match(text, /https:\/\/\S+/, 'the share text has its link');
+      note(`share: the text "${text.split('\n').join(' / ')}"`);
+      assert.equal(await page.locator('.kd-daily-share-status').innerText(), 'Result copied.');
+      note('share with no share sheet: the status line says "Result copied."');
     } else {
-      // WebKit gives a test page no clipboard permission: the copy and its words are checked in Chromium only.
-      assert.match(await page.locator('.kd-daily-share-status').innerText(), /^Picture saved\./);
-      console.log(`--  ${engine(browser)}: the clipboard text is not read (no clipboard permission); the PNG and "Picture saved." are checked`);
+      // WebKit gives a test page no clipboard permission: the words of the copy are checked in Chromium only.
+      assert.equal(await page.locator('.kd-daily-share-status').innerText(), 'Result copied.');
+      console.log(`--  ${engine(browser)}: the clipboard text is not read (no clipboard permission); "Result copied." is checked`);
     }
     // The same local date shows the Chronicle again. The next date opens set 2.
     await page.clock.setFixedTime(at(0.5));
@@ -705,7 +698,7 @@ try {
     note('320x568 at 150%: Start, Earlier sets and a resumed set keep their title and actions in view');
   }
 
-  // 6. WebKit at 390x844: the strip, the Chronicle and the share PNG.
+  // 6. WebKit at 390x844: the strip, the Chronicle and the share.
   let safari = null;
   try { safari = await webkit.launch(); } catch (error) { console.log(`--  WebKit is not installed here (${error.message.split('\n')[0]}): step 6 does not run`); }
   if (safari) {
@@ -724,19 +717,15 @@ try {
       await page.locator('.kd-daily-chronicle').waitFor();
       await noFaults(page, 'the Chronicle in WebKit', { fit: true });
       await shot(page, '10-chronicle-webkit-390.png');
-      const download = page.waitForEvent('download');
       await page.getByRole('button', { name: 'Share result' }).click();
-      const png = join(out, '11-share-card-webkit-1200x630.png');
-      await (await download).saveAs(png);
-      assert.deepEqual(pngSize(png), { width: 1200, height: 630 });
-      assert.ok(readFileSync(png).length > 50_000, 'the WebKit share PNG has the drawn card');
-      assert.match(await page.locator('.kd-daily-share-status').innerText(), /^Picture saved\./);
+      await page.waitForFunction(() => document.querySelector('.kd-daily-share-status')?.textContent.trim());
+      assert.equal(await page.locator('.kd-daily-share-status').innerText(), 'Result copied.');
       assert.equal(await page.evaluate(() => document.activeElement?.closest('.kd-daily-chronicle') != null), true, 'the focus stays on the Chronicle after the share');
       await assertSilent(page, 'step 6, WebKit share');
       await page.keyboard.press('Escape');
       await page.locator('.play-home').waitFor();
       assert.equal(await page.locator('[class*="kd-daily"]').count(), 0, 'Escape closes the Chronicle');
-      note('WebKit 390x844: puzzle 1 on the screen of the match, a 1200x630 share PNG, the status line, the focus back on the Chronicle, Escape to Home');
+      note('WebKit 390x844: puzzle 1 on the screen of the match, the status line of the share, the focus back on the Chronicle, Escape to Home');
       await context.close();
     } finally { await safari.close(); }
   }

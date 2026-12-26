@@ -20,14 +20,14 @@ import { finishLine } from '../../puzzles/finish-line';
 import { countdownPrompt, judgeTurn, puzzleGame } from '../../puzzles/play';
 import type { TacticPuzzle } from '../../puzzles';
 import { copyText } from '../../clipboard';
-import { downloadBlob } from '../gauntlet/share';
+import { downloadBlob, WORDS_ONLY } from '../gauntlet/share';
 import { goalPicture } from './goal-picture';
 import { ownerWords } from '../gauntlet/view-types';
 import { pulse, sound } from '../play/fx';
 import { renderPuzzleChronicle, renderPuzzleHud, renderPuzzleNext, renderPuzzleStart, sealName, type ShareReport } from './screens';
 import { watchDailyDate } from './day-change';
 import { renderEarlierSets } from './earlier';
-import { renderDailyShareCard, shareDailyResult } from './share';
+import { shareDailyResult } from './share';
 import type { GauntletView } from '../gauntlet/view-types';
 import { hold, spring, trapReply, type TrapBoard } from './spring';
 import { wrongReason } from './missed-mate';
@@ -243,7 +243,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
     on();
     // A board message (the cheer of puzzle 2) does not stay under the sheet: with reduced motion it has no timer.
     document.querySelectorAll('.play-toast').forEach(node => node.remove());
-    const result = state, card = renderDailyShareCard(result), current = dailyNumber(now());
+    const result = state, current = dailyNumber(now());
     function playAgain() {
       replay = true;
       state = firstState(result.activeSetNumber);
@@ -255,7 +255,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
       ...navigation(), next, unsaved: progress?.unsaved(result.activeSetNumber),
       onShare: async () => {
         const legs = { copied: false, saved: false };
-        const done = await shareDailyResult(result, card, defaultShareEnv(legs));
+        const done = await shareDailyResult(result, WORDS_ONLY, defaultShareEnv(legs));
         if (done === 'failed') throw new Error('share failed');
         return done === 'cancelled' ? undefined : { done, ...legs } satisfies ShareReport;
       },

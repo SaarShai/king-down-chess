@@ -144,6 +144,6 @@ export async function renderDailyShareCard(s: DailyPuzzleState, createCanvas?: (
   return { canvas, blob, text, filename };
 }
 
-/** Share the result: the share sheet with the picture, or a PNG download and a copy of the text. */
-export const shareDailyResult = (s: DailyPuzzleState, card: Promise<GauntletShareCard>, env?: Omit<GauntletShareEnv, 'card' | 'render'>): Promise<GauntletShareResult> =>
+/** Share the result: the share sheet, or a copy of the text. With a picture on the card it goes along, or downloads. */
+export const shareDailyResult = (s: DailyPuzzleState, card: GauntletShareCard | Promise<GauntletShareCard>, env?: Omit<GauntletShareEnv, 'card' | 'render'>): Promise<GauntletShareResult> =>
   sharePicture(dailyShareText(s), dailyShareFilename(s), card, env);

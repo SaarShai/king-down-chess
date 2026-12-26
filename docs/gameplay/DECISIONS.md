@@ -12,6 +12,7 @@ Neither is a release receipt. A merge does not tell us which build a player has.
 The game has one look, Pixel. Settings and the menu of a match have no “Board style” row, and no text for players names another look.
 A device that chose Paper or Painted before opens in Pixel. The old choice stays stored, and nothing reads it.
 If the Pixel files cannot load, the painted board still steps in, without a word. `?board=paper` and `?board=painted` stay for our tests.
+The Daily Puzzles and the Gauntlet share their text with its link, without the drawn sheet, until a Pixel picture exists. The picture of a match is drawn in Pixel and stays.
 “Symbols” for the pieces stays: it is an aid for reading the board, not a look. The code of Paper leaves in a later version, because the Pixel page still uses parts of it.
 
 **Replaces:** the choice of Papercraft, Pixel or Painted in [KD-2026-12-23-PIXEL-BOARD](#kd-2026-12-23-pixel-board).

@@ -12,9 +12,9 @@ const fx = vi.hoisted(() => ({ sound: vi.fn(), pulse: vi.fn(), hold: vi.fn() }))
 vi.mock('../play/fx', () => fx);
 // The held reason needs a real page: spring.ts draws it.
 vi.mock('./spring', async original => ({ ...await original<object>(), hold: fx.hold }));
-// The share card needs a real canvas: the browser check draws it.
-const share = vi.hoisted(() => ({ card: vi.fn(async (_state: unknown) => ({ canvas: null, blob: null, text: '', filename: '' })) }));
-vi.mock('./share', () => ({ renderDailyShareCard: share.card, shareDailyResult: async () => 'copied' }));
+// What the Chronicle hands to the share. The browser check reads the words.
+const share = vi.hoisted(() => ({ result: vi.fn(async (_state: unknown, _card: unknown) => 'copied') }));
+vi.mock('./share', () => ({ shareDailyResult: share.result }));
 
 const { SOLVED_PAUSE_MS, mountDailyPuzzles, previewSet, solvedView } = await import('./controller');
 const { ownerWords } = await import('../gauntlet/view-types');
@@ -648,7 +648,10 @@ describe('a Daily left open across local midnight', () => {
     const result = await crown(run, h.boards[0], 7);
     expect(result.textContent).toContain('7-day streak');
     expect(saved()).toMatchObject({ activeSetNumber: 7, streak: 7 });
-    expect(share.card).toHaveBeenLastCalledWith(expect.objectContaining({ activeSetNumber: 7, streak: 7 }));
+    buttonNamed('Share result')!.click(); await flush();
+    // The text with its link goes alone: no picture (owner, 26 December).
+    expect(share.result).toHaveBeenLastCalledWith(expect.objectContaining({ activeSetNumber: 7, streak: 7 }), expect.objectContaining({ blob: null }), expect.anything());
+    expect(result.querySelector('.kd-daily-share-status')!.textContent).toBe('Result copied.');
     run.leave();
   });
 
@@ -675,7 +678,8 @@ describe('a Daily left open across local midnight', () => {
     }
     const result = await crown(run, h.boards.at(-1)!, 1);
     expect(result.querySelectorAll('.kd-daily-big-seal-words').map(node => node.children[1].textContent)).toEqual([firstTry, firstTry, firstTry]);
-    expect(share.card).toHaveBeenLastCalledWith(stored);
+    buttonNamed('Share result')!.click(); await flush();
+    expect(share.result).toHaveBeenLastCalledWith(stored, expect.objectContaining({ blob: null }), expect.anything());
     expect(dailyHistory().read(1)).toEqual(stored);
     run.leave();
   });
