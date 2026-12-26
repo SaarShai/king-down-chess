@@ -3,21 +3,27 @@
 --   none        closes the report, nothing else
 --   hide        takes the player's name away for good; the player picks another
 --   suspension  stops sign-in for `days`; a page that is open works for one hour at most
+-- The new page does not show `facts` and `the_rule` to the player, only /play does. Send them by email too:
+-- Authentication, Users, look for "reported_id" of 1-list.sql. Never say who sent the report.
+-- A picture that must go: this file cannot take it away. It comes from the player's sign-in account.
 do $owner$ declare
   -- ------------------------------------------------------------------
   report_number bigint := 0;       -- "report" in 1-list.sql
+  player_name text := '';          -- "reported_name" in 1-list.sql, to be sure that it is the right report; '-' when there is none
   what text := '';                 -- none, hide or suspension
   days integer := null;            -- only for a suspension: 1 to 3650
   facts text := '';                -- what happened, in plain words. The player reads this
   the_rule text := '';             -- the rule of the terms that it breaks. The player reads this
   -- ------------------------------------------------------------------
-  player uuid; old_name text; ends timestamptz; words text; action_number bigint;
+  player uuid; real_name text; old_name text; ends timestamptz; words text; action_number bigint;
 begin
-  if what not in ('none', 'hide', 'suspension') then raise exception 'what is none, hide or suspension'; end if;
+  if what is null or what not in ('none', 'hide', 'suspension') then raise exception 'what is none, hide or suspension'; end if;
   if (what = 'suspension') <> (days is not null) or days not between 1 and 3650 then raise exception 'days belongs to a suspension: 1 to 3650'; end if;
   if what <> 'none' and (btrim(facts) = '' or btrim(the_rule) = '') then raise exception 'an action needs the facts and the rule'; end if;
   select reported_id into player from public.reports where id = report_number and status = 'open';
   if not found then raise exception 'no open report %', report_number; end if;
+  select handle into real_name from public.profiles where id = player;
+  if coalesce(real_name, '-') is distinct from lower(btrim(player_name)) then raise exception 'report % is about another name', report_number; end if;
   if what <> 'none' then
     if player is null then raise exception 'the reported account no longer exists'; end if;
     perform pg_advisory_xact_lock(hashtextextended('account:' || player, 0));
