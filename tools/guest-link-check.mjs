@@ -518,12 +518,12 @@ try {
     // A second device opens the used link: Play now, then the ended line with the Bot button.
     {
       const other = await guestContext(viewport), late = await other.newPage();
-      const lateErrors = trapErrors(late, [...CANCELLED, { pattern: /^Failed to load resource: the server responded with a status of 40[349]\b/, reason: 'Each refusal is checked against its route, status and error code below' }]);
+      const lateErrors = trapErrors(late, [...CANCELLED, { pattern: /^Failed to load resource: the server responded with a status of 40[1349]\b/, reason: 'Each refusal is checked against its route, status and error code below' }]);
       late.setDefaultTimeout(15_000 * STEP);
       const refusals = [];
       late.on('response', response => {
         if (response.status() >= 400) refusals.push(response.json().then(body => [
-          response.url() === `${origin}/api/guest/join` && response.request().method() === 'POST',
+          `${response.request().method()} ${response.url().replace(origin, '')}`,
           response.status(), body.code,
         ], () => ['Unexpected error without JSON']));
       });
@@ -531,12 +531,17 @@ try {
         await late.goto(url);
         const play = late.locator('.people-landing[data-guest="on"] [data-guest="play"]');
         await play.waitFor();
-        // After the first attempt this browser has a seat. Only the server can
-        // tell whether it belongs to this link. A failed lookup must not join.
-        assert.deepEqual(await Promise.all(refusals.splice(0)), recover ? [[true, 403, 'GUEST_OFF']] : []);
+        // After the first attempt this browser has a seat key that the server never took. The page asks for the games of
+        // this seat once, and the refusal drops the key. The landing asks whether the seat belongs to this link, unless
+        // the key has gone by then. A failed lookup must not join.
+        if (recover) for (let turn = 0; turn < 100 && !(await Promise.all(refusals)).some(([route]) => route === 'GET /api/guest'); turn++) await late.waitForTimeout(100 * STEP);
+        if (recover) await late.waitForTimeout(500);
+        const told = await Promise.all(refusals.splice(0)), lookups = told.filter(([route]) => route !== 'GET /api/guest');
+        assert.deepEqual(told.filter(([route]) => route === 'GET /api/guest'), recover ? [['GET /api/guest', 401, 'SEAT_INVALID']] : []);
+        assert.deepEqual(lookups, recover && lookups.length ? [['POST /api/guest/join', 403, 'GUEST_OFF']] : []);
         await play.click();
         await late.locator(`.people-landing[data-state="${state}"]`).waitFor();
-        assert.deepEqual(await Promise.all(refusals.splice(0)), [[true, state === 'bad' ? 404 : 409, 'INVITE_UNAVAILABLE']]);
+        assert.deepEqual(await Promise.all(refusals.splice(0)), [['POST /api/guest/join', state === 'bad' ? 404 : 409, 'INVITE_UNAVAILABLE']]);
         assert(await late.getByRole('button', { name: 'Play Bot', exact: true }).isVisible(), `The ${state} line has the Bot button`);
         await shot(late, `guest-${state}-${viewport.name}-${url === game.url ? 'used' : 'other'}`);
       };
