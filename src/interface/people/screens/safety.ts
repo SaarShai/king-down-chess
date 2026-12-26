@@ -25,7 +25,10 @@ export function reportPlayer(api: Pick<SafetyClient, 'report' | 'onAccountChange
   const sheet = safetySheet(api, source, onClose), status = statusLine(), form = node('form', 'people-form');
   const reason = node('select'), note = node('textarea');
   reason.required = true; reason.add(new Option('Choose a reason', ''));
-  for (const [value, label] of Object.entries(REPORT_REASONS)) reason.add(new Option(label, value));
+  for (const [value, label] of Object.entries(REPORT_REASONS)) {
+    reason.add(new Option(label, value));
+    if (value === 'child_safety_or_illegal') reason.add(new Option('Intimate picture without consent', 'intimate')); // the same category, with 48 hours to act
+  }
   note.maxLength = 1000; note.rows = 3;
   const field = (label: string, control: HTMLElement) => { const row = node('label', 'people-field'); row.append(node('span', '', label), control); return row; };
   const send = button('Send report', { kind: 'main', onPress: () => form.requestSubmit() });
@@ -34,7 +37,8 @@ export function reportPlayer(api: Pick<SafetyClient, 'report' | 'onAccountChange
     event.preventDefault(); if (!sheet.isOpen || send.getAttribute('aria-busy') === 'true') return;
     setButtonState(send, { busy: true }); say(status);
     try {
-      const receipt = await api.report({ ...target, target: reason.value === 'offensive_handle' ? 'handle' : 'player', category: reason.value as ReportCategory, ...(note.value.trim() && { note: note.value.trim() }) });
+      const intimate = reason.value === 'intimate';
+      const receipt = await api.report({ ...target, target: reason.value === 'offensive_handle' ? 'handle' : 'player', category: intimate ? 'child_safety_or_illegal' : reason.value as ReportCategory, ...(intimate && { intimate_image: true }), ...(note.value.trim() && { note: note.value.trim() }) });
       if (!sheet.isOpen) return;
       sheet.show({ title: 'Report sent', body: [node('p', '', `Reference ${receipt.id}. Keep this number if you contact Support.`), support(), button('Done', { kind: 'main', onPress: sheet.close })] });
     } catch { if (sheet.isOpen) { setButtonState(send, {}); say(status, 'The report has no reply. Try again. A second try can send a second report.'); } }

@@ -90,6 +90,16 @@ it('offers only Report player for a guest, and asks nothing about a block', asyn
     expect(await page.evaluate(() => (window as any).calls)).toEqual([['report', { game_id: 'game', target: 'player', category: 'harassment' }]]);
   } finally { await page.close(); }
 });
+it('an intimate picture has its own reason, which starts the 48 hours on the server', async () => {
+  const page = await open();
+  try {
+    await page.evaluate(() => { const w = window as any; w.calls.length = 0; w.safety.reportPlayer(w.api, { game_id: 'game' }, document.querySelector('#source')); });
+    expect((await page.locator('dialog option').allTextContents()).slice(-3)).toEqual(['Child safety or illegal content', 'Intimate picture without consent', 'Other']);
+    await page.locator('dialog select').selectOption('intimate'); await page.getByRole('button', { name: 'Send report' }).click();
+    await page.getByText('Reference 17').waitFor();
+    expect(await page.evaluate(() => (window as any).calls)).toEqual([['report', { game_id: 'game', target: 'player', category: 'child_safety_or_illegal', intimate_image: true }]]);
+  } finally { await page.close(); }
+});
 // The server answers "is this player blocked" (POST /api/blocks with no `blocked`); the control waits for that answer.
 const blockLabel = (page: import('playwright').Page) => page.evaluate(() => {
   const w = window as any, menu = document.createElement('div'); document.querySelector('#menu')?.remove(); menu.id = 'menu';
