@@ -60,7 +60,7 @@ A call that a tool refuses sets `isError`. Its text is one fixed sentence, and i
 | `INVALID_MOVE` | This move is not available. Choose another move. |
 | `WRONG_TURN` | It is not your turn. |
 | `MATCH_TERMINAL` | This game is over. |
-| `RATE_LIMITED` | Too many requests. Wait one minute, then try again. |
+| `RATE_LIMITED` | Too many requests. Wait one minute, then try again. If this comes again, the limit is for one day. |
 | `UNAVAILABLE` | The game server is busy. Try again. |
 | `NOT_FOUND` | There is no game with this ID. |
 | `FORBIDDEN` | You do not have a seat in this game. |
@@ -94,7 +94,7 @@ The server counts each counted call for the account before the game work starts,
 | `kingdown_create` | `kingdown_new_game` | 60 calls in 60 seconds |
 | `kingdown_computer` | `kingdown_move` | 120 calls in 60 seconds |
 
-A call over the limit gives code `RATE_LIMITED` and "Too many requests. Wait one minute, then try again."
+A call over the limit gives code `RATE_LIMITED` and "Too many requests. Wait one minute, then try again. If this comes again, the limit is for one day."
 
 ## Tools
 
