@@ -43,9 +43,9 @@
 .people-picture-small { inline-size: 44px; block-size: 44px; }
 .people-picture-large { inline-size: 88px; block-size: 88px; }
 /* The figures: six kings in the first row, then the pieces. The line below keeps its place before it has words. */
-.people-figures { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-2); }
+.people-figures { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-1); }
 .people-figures > .kd-button { display: grid; place-items: center; inline-size: 100%; min-inline-size: 0; min-block-size: 0; aspect-ratio: 1; padding: 0; }
-.people-figures .people-picture { inline-size: min(44px, 82%); block-size: auto; aspect-ratio: 1; }
+.people-figures .people-picture { inline-size: 88%; block-size: auto; aspect-ratio: 1; }
 .people-figures > [aria-pressed='true'] { outline: 3px solid var(--brass, currentColor); outline-offset: -3px; }
 .people-figures + .people-status { min-block-size: 1.5em; }
 .people-who { display: grid; justify-items: center; gap: var(--space-2); }
