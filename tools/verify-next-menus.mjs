@@ -203,11 +203,37 @@ async function openOnline(page, context, answer) {
   await page.waitForSelector('.play-game:has(.play-hand > .play-card:nth-child(4):last-child) .play-own .play-power');
 }
 const handTop = page => page.locator('.play-own').evaluate(n => Math.round(n.getBoundingClientRect().top));
-// The notice and each of its controls show whole: one line of notice, no scroll in the status, each control inside the viewport.
-// The status has room for one notice line only (83 px at 320x568 and 360x640): a second line needs a scroll.
-const noticeWhole = page => page.locator('.online-status').evaluate(status => status.scrollHeight <= status.clientHeight + 1
-  && [...status.querySelectorAll('.online-actions p')].every(p => p.getBoundingClientRect().height <= 19)
-  && [...status.querySelectorAll('.kd-button')].every(b => { const r = b.getBoundingClientRect(), s = status.getBoundingClientRect(); return r.top >= s.top - 1 && r.bottom <= Math.min(s.bottom, innerHeight) + 1; }));
+// The words of a notice stand on your scroll, beside your time; its controls stand at the foot, in the places of Undo and End turn.
+// Each word shows whole on the paper and off the time. Each control holds its words, takes a press, and covers nothing. Returns the faults.
+const noticeFaults = async page => {
+  await page.waitForTimeout(700); // the words and the controls slide to their places
+  return page.evaluate(() => {
+    const faults = [], reader = document.querySelector('.play-reader'), detail = reader?.querySelector(':scope > .play-detail');
+    if (!detail) return ['no reader'];
+    const seen = node => node.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && node.getClientRects().length > 0;
+    const inside = (a, b) => a.left >= b.left - 1 && a.right <= b.right + 1 && a.top >= b.top - 1 && a.bottom <= b.bottom + 1;
+    const meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+    const lines = node => { const range = document.createRange(); range.selectNodeContents(node); return [...range.getClientRects()].filter(r => r.width > 0); };
+    const paper = reader.getBoundingClientRect(), page = { left: 0, top: 0, right: innerWidth, bottom: innerHeight }, clock = [...detail.querySelectorAll('.turn-clock')].filter(seen).map(node => node.getBoundingClientRect());
+    const words = [...detail.querySelectorAll('*')].filter(node => !node.closest('.kd-button, .turn-clock') && seen(node) && [...node.childNodes].some(child => child.nodeType === 3 && child.data.trim()));
+    if (!words.length) faults.push('no words');
+    for (const node of words) for (const line of lines(node)) {
+      if (!inside(line, paper)) faults.push(`"${node.textContent.trim()}" leaves the paper`);
+      if (clock.some(time => meet(line, time))) faults.push(`"${node.textContent.trim()}" lies under the time`);
+    }
+    if (detail.scrollHeight > detail.clientHeight + 1) faults.push(`the words need a scroll (${detail.scrollHeight} in ${detail.clientHeight})`);
+    const controls = [...detail.querySelectorAll('.online-actions .kd-button')].filter(seen), rest = [document.querySelector('.play-board'), reader, ...[...document.querySelectorAll('.play-hand > .play-card, .play-own .play-power')].filter(seen)];
+    if (!controls.length) faults.push('no control');
+    for (const node of controls) {
+      const own = node.getBoundingClientRect(), name = node.textContent.trim(), hit = document.elementFromPoint((own.left + own.right) / 2, (own.top + own.bottom) / 2);
+      if (!inside(own, page)) faults.push(`${name} leaves the screen`);
+      if (lines(node).some(line => !inside(line, own))) faults.push(`${name} does not hold its words`);
+      if (!node.contains(hit)) faults.push(`${name} takes no press`);
+      if ([...rest, ...controls.filter(other => other !== node)].some(other => meet(own, other.getBoundingClientRect()))) faults.push(`${name} covers something`);
+    }
+    return [...new Set(faults)];
+  });
+};
 const cases = {
   async code_fault(page, context, check) {
     const pattern = /\/assets\/board-api-[\w-]+\.js$/;
@@ -825,7 +851,7 @@ const cases = {
     await decline.waitFor();
     check(await page.locator('.play-game[data-online-action="true"]').count() === 1, 'a draw offer sets the mark');
     const before = await handTop(page);
-    if (portrait) check(await noticeWhole(page), 'the draw offer and its controls show whole');
+    if (portrait) { const faults = await noticeFaults(page); check(!faults.length, `the draw offer and its controls show whole: ${faults.join(', ')}`); }
     await shot(page, 'draw-offer');
     await page.locator('.play-square[data-square="6"]').click();
     await page.locator('.play-reader .play-title', { hasText: 'Knight' }).waitFor();
@@ -865,14 +891,14 @@ const cases = {
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await page.locator('.online-status .kd-button', { hasText: 'Sign in again' }).waitFor({ state: 'attached' });
     if (await page.locator('dialog[open]').count()) { await page.keyboard.press('Escape'); await page.waitForSelector('dialog[open]', { state: 'detached' }); }
-    check(await noticeWhole(page), 'the sign-in notice and its control show whole');
+    { const faults = await noticeFaults(page); check(!faults.length, `the sign-in notice and its control show whole: ${faults.join(', ')}`); }
     await shot(page, 'notice-auth');
     // A saved send that this device cannot read: the turn needs a check, and Stop checking shows at once.
     const second = await context.newPage();
     await second.addInitScript(() => localStorage.setItem('kingdown.account-command.u-tester', 'not a receipt'));
     await openOnline(second, context, { view: onlineView() });
     await second.locator('.online-status .kd-button', { hasText: 'Stop checking' }).waitFor();
-    check(await noticeWhole(second), 'the check notice and its controls show whole');
+    { const faults = await noticeFaults(second); check(!faults.length, `the check notice and its controls show whole: ${faults.join(', ')}`); }
     await shot(second, 'notice-check');
     await second.close();
   },
