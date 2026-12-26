@@ -39,7 +39,7 @@ async function open(save, kept, marks = {}) {
 // The words under the board leave when the scroll says it all, so no words is an answer too.
 const guidance = async page => (await page.locator('.play-narr-copy:visible').allInnerTexts()).join('\n');
 // The first match with powers names the player's new power in place of the goal.
-const news = /^New: your King has Mercy\.\s+A pawn sign: only pawns can capture that piece\.$/;
+const news = /^New: your King has Mercy\.\s+He walks two squares\. Only pawns can capture pieces beside him\.$/;
 const goal = /^Checkmate their king to win\.(?:\n|$)/; // a second line can say how to begin
 const writes = page => page.evaluate(() => window.writes);
 // The match stays hidden until its board has loaded: on a busy machine that is seconds after the state is ready.
@@ -61,7 +61,7 @@ try {
     await driver.startGame(); await ready(page);
     assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.game-type')), 'powers', 'the last game type is stored');
     assert.deepEqual((await writes(page)).map(w => [w.moves, w.staged]), [[0, 0]], 'the new game writes a save with no move');
-    assert.match(await guidance(page), news, 'the first turn names the new power and where to read it');
+    assert.match(await guidance(page), news, 'the first turn names the new power and says what it does');
     await driver.movePawn();
     assert.doesNotMatch(await guidance(page), /New:|Mercy/, 'the staged move replaces the news');
     assert.deepEqual((await writes(page)).at(-1), { moves: 1, staged: 1, skill: 'beginner', pace: 'off', coords: true, sound: true }, 'a step writes the staged turn; reduced motion gives Off; sound is on by default');

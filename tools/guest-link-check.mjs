@@ -339,7 +339,10 @@ try {
     proof.push(row);
     const game = await link(A);
     const context = await guestContext(viewport), page = await context.newPage();
-    const errors = trapErrors(page, CANCELLED);
+    // During the claim the page can still ask for the guest's games with the old key; the server answers SEAT_CLAIMED.
+    const errors = trapErrors(page, [...CANCELLED, { pattern: /^Failed to load resource: the server responded with a status of 409\b/, reason: 'Each conflict is checked against its route and error code at the end of the journey' }]);
+    const conflicts = [];
+    page.on('response', response => { if (response.status() === 409) conflicts.push(response.json().then(body => `${response.request().method()} ${response.url().replace(origin, '')} ${body.code}`, () => 'A 409 without JSON')); });
     lastPage = page;
     page.setDefaultTimeout(15_000 * STEP);
     await page.goto(game.url);
@@ -557,8 +560,12 @@ try {
       await late.getByRole('button', { name: 'Play Bot', exact: true }).click();
       await late.waitForFunction(() => !location.hash.startsWith('#join='));
       await other.close(); assertNoErrors(lateErrors);
-      assert.equal(refusals.length, 0, 'No other request failed');
+      // Home asks for the games of the key that the last dead link left behind. No other request may fail.
+      const left = (await Promise.allSettled(refusals)).map(answer => answer.value);
+      assert.deepEqual(left, left.length ? [['GET /api/guest', 401, 'SEAT_INVALID']] : [], 'No other request failed');
     }
+    row.conflicts = (await Promise.allSettled(conflicts)).map(answer => answer.value);
+    for (const conflict of row.conflicts) assert([`GET /api/guest SEAT_CLAIMED`, `GET /api/games/${game.id} SEAT_CLAIMED`].includes(conflict), `Only a question with the claimed key meets a conflict: ${conflict}`);
     await context.close();
     // Only network faults while the device is offline.
     // While offline: network faults only. WebKit names a sound file that cannot load (sfx.ts catches it and plays the synth).
