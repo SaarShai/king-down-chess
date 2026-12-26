@@ -6,9 +6,12 @@
   & .profile-portrait:not(img) { background: none; border: 0; box-shadow: none; overflow: visible; }
   & .profile-portrait > img { inset: auto; left: 50%; top: 50%; translate: -50% -50%; width: calc(24 * var(--u)); height: calc(24 * var(--u)); object-fit: contain; }
   & .people-picture-small, & :is(.people-sheet, .setup-sheet) .people-row .people-picture { width: calc(24 * var(--u)) !important; height: calc(24 * var(--u)) !important; margin: calc(-1 * var(--u)) !important; }
-  & .people-picture-large, & .people-letter > .people-picture { width: calc(56 * var(--u)) !important; height: calc(56 * var(--u)) !important; padding: 0; margin-inline: 0 !important; }
-  & .people-letter > .people-picture { margin-top: calc(-28 * var(--u)) !important; }
-  @media (max-height: 660px) { & .people-letter > .people-picture { width: calc(42 * var(--u)) !important; height: calc(42 * var(--u)) !important; margin-top: calc(-21 * var(--u)) !important; } }
+  & .home-game-row > .profile-portrait { width: calc(24 * var(--u)); height: calc(24 * var(--u)); margin-block: calc(-1 * var(--u)); }
+  /* 48 and 96 px: a file of 96 dots gives each dot one or two whole pixels of a screen with double pixels. */
+  & .people-picture-large, & .people-letter > .people-picture { width: calc(48 * var(--u)) !important; height: calc(48 * var(--u)) !important; padding: 0; margin-inline: 0 !important; }
+  & .people-letter > .people-picture { margin-top: calc(-24 * var(--u)) !important; }
+  /* A phone on its side: the picture stands beside the name of the game and must not cover it. */
+  @media (max-height: 500px) { & .people-letter > .people-picture { width: calc(24 * var(--u)) !important; height: calc(24 * var(--u)) !important; } }
   /* The kings in the list of powers (guide.css). */
   & .fg-rail[data-section=power] [src*='/flame'] { --face: url('./people/face-flame.webp'); }
   & .fg-rail[data-section=power] [src*='/frost'] { --face: url('./people/face-frost.webp'); }

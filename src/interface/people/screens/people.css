@@ -47,7 +47,7 @@
 .player-face { object-fit: contain !important; object-position: center !important; image-rendering: auto !important; }
 .people-picture { flex: none; border-radius: var(--radius-round); background: var(--art-ground); object-fit: cover; object-position: center 8%; border: var(--line-width) solid var(--divider); }
 .people-picture-small { inline-size: 44px; block-size: 44px; }
-.people-picture-large { inline-size: 88px; block-size: 88px; }
+.people-picture-large { inline-size: 96px; block-size: 96px; }
 /* The figures: six kings in the first row, then the pieces. The line below keeps its place before it has words. */
 .people-figures { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-1); }
 .people-figures > .kd-button { display: grid; place-items: center; inline-size: 100%; min-inline-size: 0; min-block-size: 0; aspect-ratio: 1; padding: 0; }
@@ -86,7 +86,7 @@
 }
 /* A phone on the side: the main action stays in view; the rest scrolls in the sheet. */
 @media (max-height: 500px) {
-  .people-picture-large { inline-size: 56px; block-size: 56px; }
+  .people-picture-large { inline-size: 48px; block-size: 48px; }
   .people-landing { align-content: start; gap: var(--space-2); }
   .people-brand { font-size: 1.5rem; }
 }
