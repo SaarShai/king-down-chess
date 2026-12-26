@@ -23,7 +23,7 @@ export function routePin(step: number) {
   return holder;
 }
 
-/** The subject of a lesson, which its task names too. A Daily puzzle has pictures of its own (daily-puzzles/goal-picture.ts). */
+/** The subject of an exercise, which its task names too. A Daily puzzle has pictures of its own (daily-puzzles/goal-picture.ts). */
 export function vignetteSource(puzzle: TacticPuzzle): string {
   if (puzzle.category === 'card') {
     const card = RELEASED_CARDS.find(c => c.id === puzzle.rules.hands?.[0]?.[0]);
