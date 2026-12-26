@@ -5,7 +5,7 @@ const lines: Record<KingName, [string, string]> = {
   Shadow: ['shadow-poke-3', 'There is nothing in here. I looked.'],
   Frost: ['frost-tap-2', 'Shut the door. The cold gets out.'],
   Flame: ['flame-tap-2', 'Is something burning? Me.'],
-  Stratus: ['sky-poke-1', 'Somebody hold my foot!'],
+  Stratus: ['sky-tap-4', 'What’s it like… down there?'],
   Spirit: ['spirit-tap-1', 'Listening.'],
   Mud: ['earth-tap-2', 'Mmm… what’s the rush?'],
 };

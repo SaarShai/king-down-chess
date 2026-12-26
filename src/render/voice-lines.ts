@@ -14,25 +14,25 @@ export const VOICE_LINES: Readonly<Record<string, Readonly<Partial<Record<VoiceM
   'pawn': { tap: 3, poke: 2, move: 1, take: 1, fall: 2, pushed: 1, promote: 1, given: 1 },
   'archer': { tap: 2, poke: 2, move: 2, take: 4, fall: 1, pushed: 1 },
   'king-shadow': { tap: 4, poke: 3, move: 3, take: 3, check: 2, win: 1, lose: 1 },
-  'knight': { tap: 3, poke: 4, move: 2, take: 2, fall: 1, pushed: 1, back: 1 },
+  'knight': { tap: 3, poke: 3, move: 2, take: 2, fall: 1, pushed: 1, back: 1 },
   'queen': { tap: 2, poke: 3, take: 1, fall: 1, back: 1 },
-  'bishop': { tap: 4, poke: 2, move: 1, take: 3, fall: 1, back: 1, leap: 1 },
+  'bishop': { tap: 3, poke: 2, move: 1, take: 3, fall: 1, back: 1, leap: 1 },
   'rook': { tap: 3, poke: 2, move: 2, take: 2, fall: 1, pushed: 2, leap: 2, castle: 1 },
-  'paladin': { tap: 3, poke: 4, move: 2, take: 2, leave: 3, fall: 1, back: 1 },
+  'paladin': { tap: 3, poke: 3, move: 2, take: 2, leave: 3, fall: 1, back: 1 },
   'guard': { tap: 4, poke: 3, move: 2, fall: 1, win: 1, pushed: 1 },
   'maester': { tap: 3, poke: 2, move: 2, take: 4, fall: 1, 'swap-king': 2, 'swap-friend': 1, 'swap-guard': 1, 'swap-pawn': 1 },
   'beast': { tap: 3, poke: 2, move: 2, take: 2, again: 2 },
   'king-frost': { tap: 2, poke: 2, move: 1, take: 1, check: 2, power: 2, win: 1, lose: 1, swapped: 1 },
   'king-flame': { tap: 4, poke: 3, move: 1, take: 2, check: 2, power: 2, win: 1, lose: 1 },
-  'king-sky': { tap: 4, poke: 3, move: 1, take: 2, check: 2, power: 2, win: 1, lose: 1 },
+  'king-sky': { tap: 4, poke: 3, move: 1, take: 1, check: 2, power: 2, win: 1, lose: 1 },
   'king-earth': { tap: 4, poke: 3, move: 3, take: 2, check: 2, win: 1, lose: 1 },
-  'king-spirit': { tap: 4, poke: 3, move: 3, take: 2, check: 2, win: 1, lose: 1 },
+  'king-spirit': { tap: 3, poke: 3, move: 3, take: 2, check: 2, win: 1, lose: 1 },
 };
 /**
  * Clips that are clearly louder or softer than the others, in dB. The files are levelled by their energy; this is by loudness (ITU BS.1770).
  * A very short word cannot reach the loudness of a sentence, so it gets only a part of the difference.
  */
 export const TRIM: Readonly<Record<string, number>> = {
-  'guard-tap-2': 3.5, 'archer-take-2': 3.5, 'archer-take-3': 2, 'guard-move-2': 2.5, 'king-earth-take-2': 1.5, 'archer-poke-1': 1.8, 'rook-leap-1': 1.5,
-  'knight-take-1': -2.2, 'bishop-take-2': -2.8, 'rook-take-2': -2.8, 'knight-tap-1': -1.8, 'beast-take-1': -1.8, 'king-sky-poke-2': -2, 'king-sky-take-1': -2, 'king-sky-check-1': -1.8, 'beast-tap-1': -1.8,
+  'guard-tap-2': 3.5, 'archer-take-2': 3.5, 'guard-move-2': 2.5, 'king-earth-take-2': 1.5, 'archer-poke-1': 1.8, 'rook-leap-1': 1.5, 'guard-tap-3': 2, 'archer-take-3': 1.7, 'archer-move-2': 1.6,
+  'knight-take-1': -2.2, 'bishop-take-2': -2.8, 'knight-tap-1': -1.8, 'beast-take-1': -1.8, 'beast-tap-1': -1.8, 'king-spirit-tap-3': -1.6, 'king-spirit-poke-1': -1.8,
 };
