@@ -35,12 +35,13 @@ const { POP_MS } = await import('../src/render/marks.ts');
 const iconNames = { P:'pawn', N:'knight', B:'bishop', R:'rook', Q:'queen', K:'king', A:'archer', L:'paladin', G:'guard', M:'maester', S:'beast', O:'ogre' };
 const iconSources = Object.fromEntries(await Promise.all(Object.values(iconNames).map(async name => [name, await readFile(`public/ui/icons/${name}.svg`, 'utf8')])));
 import { assertNoErrors, env, launch, shot, STEP, trapErrors } from './lib/checks.mjs';
+import { nameTag } from './lib/name-tag.mjs';
 const base = env('PLAYABLE_URL');
 const part = process.env.KINGDOWN_PLUGIN_UI_PART || 'all';
 assert(['all', 'opening', 'board'].includes(part), 'Choose opening or board for the plugin UI check');
 // Code typing and code tiles are parked (docs/PARKED.md): the friend screen shows the invite link, which holds the code.
 const linkCode = async scope => (await scope.locator('#friend-link').textContent()).split('#')[1];
-const testHandle = `mvp_${randomUUID().replaceAll('-', '').slice(0,12)}`;
+const testHandle = `mvp_${nameTag(randomUUID(), 12)}`;
 const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 1000, height: 1000 }, hasTouch: true });
 page.setDefaultTimeout(30_000 * STEP);

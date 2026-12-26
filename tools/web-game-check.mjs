@@ -19,6 +19,7 @@ import { launch, shot, trapErrors, assertNoErrors, env } from './lib/checks.mjs'
 import { checkRecoveryConsumers, checkSharedMechanics } from './lib/shared-mechanics-check.mjs';
 import { checkErrorRecorder } from './lib/error-recorder-check.mjs';
 import { checkDaylightSetup } from './lib/daylight-home-check.mjs';
+import { nameTag } from './lib/name-tag.mjs';
 
 const unregister = register();
 const mechanics = process.argv[2] === 'mechanics';
@@ -103,7 +104,7 @@ try {
     assert.equal(response.status, 200);
     const { result, error } = await response.json(); assert(!error, `${name}: RPC error`); assert(!result.isError, `${name}: ${JSON.stringify(result)}`); return result;
   }
-  if (!mechanics && !recovery) for (const seat of [0, 1]) await tool(seat, 'kingdown_handle', { handle: `web${seat}-${actors[seat].slice(0, 8)}` });
+  if (!mechanics && !recovery) for (const seat of [0, 1]) await tool(seat, 'kingdown_handle', { handle: `web${seat}-${nameTag(actors[seat])}` });
   browser = await launch({ headless: true });
   if (!mechanics && !recovery && !desktop && !discovery && !stagingLogin && !signinSpeed) await checkErrorRecorder({ browser, origin, pool, root });
   const context = await browser.newContext({ viewport: { width: 1100, height: 1000 } });

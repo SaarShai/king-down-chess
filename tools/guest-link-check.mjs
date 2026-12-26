@@ -3,6 +3,7 @@
  * server answers the provider sign-in (a controlled WebKit page cannot use Playwright routes as its auth server).
  * No provider, production or other external request. Runs at 390x844 and 1280x800 on the browser in PLAYABLE_BROWSER. */
 import { LOOK_BACK } from './lib/screen-names.mjs';
+import { nameTag } from './lib/name-tag.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -283,9 +284,9 @@ try {
     return page.evaluate(() => [...document.querySelectorAll('button, a[href], [role="button"]')].filter(node => node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden')
       .map(node => `${node.tagName.toLowerCase()}:${(node.getAttribute('aria-label') || node.textContent || '').trim().replace(/\s+/g, ' ')}`));
   };
-  for (const i of actors.keys()) if (i % 2 === 0 || i === OFF_SENDER) await tool(i, 'kingdown_handle', { handle: `gl${i}-${actors[i].slice(0, 8)}` });
+  for (const i of actors.keys()) if (i % 2 === 0 || i === OFF_SENDER) await tool(i, 'kingdown_handle', { handle: `gl${i}-${nameTag(actors[i])}` });
   // Each keeper gets a handle too, or the claim answers HANDLE_NEEDED (a name sheet; not this check's path).
-  for (const i of actors.keys()) if (i % 2 === 1 && i !== OFF_SENDER) await tool(i, 'kingdown_handle', { handle: `gk${i}-${actors[i].slice(0, 8)}` });
+  for (const i of actors.keys()) if (i % 2 === 1 && i !== OFF_SENDER) await tool(i, 'kingdown_handle', { handle: `gk${i}-${nameTag(actors[i])}` });
   browser = await launch({ headless: true });
   await mkdir(env('PLAYABLE_OUT'), { recursive: true });
 
