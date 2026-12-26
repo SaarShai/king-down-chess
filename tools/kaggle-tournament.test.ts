@@ -4,9 +4,11 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { openStudyReceipts, sha256 } from './lib/study-receipts.mjs';
 import { repoUrl } from './lib/kaggle-receipts.mjs';
+
+vi.setConfig({ testTimeout: 60_000 }); // each case runs git and the launcher in child processes, each with its own limit; on a slow machine one case takes more than vitest's 5 s
 
 it('downloads Node 24 with the published checksum before it starts a Kaggle simulation', () => {
   const source = readFileSync(new URL('./kaggle-tournament.mjs', import.meta.url), 'utf8');
