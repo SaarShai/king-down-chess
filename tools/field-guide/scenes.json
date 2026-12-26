@@ -548,7 +548,7 @@
   },
   {
     "id": "piece/O",
-    "headline": "Steps or captures 1 square. Or pushes a piece 1 square and follows.",
+    "headline": "Steps or captures 1 square. Or pushes a piece next to it and follows.",
     "facts": [
       {
         "label": "Moves",
@@ -657,7 +657,7 @@
       }
     ],
     "contractDigest": "11de440b52bf332c9b25cb933a5668db1d7b7d02b0191508ba64cfd52dd178ce",
-    "copyDigest": "b2bff72c4a7c097398b714ea17de137d1346aa6d9f809ba29d68dd610fe04535"
+    "copyDigest": "9d35c924840d39f2bb2226cf6da51eb7c4cf5cdd21350613f17c841a3e97d279"
   },
   {
     "id": "power/HolyLight",
@@ -673,7 +673,7 @@
       },
       {
         "label": "Captures",
-        "text": "Your King can also capture a piece that only pawns defend."
+        "text": "Your King can capture pawns, and pieces that only pawns defend."
       }
     ],
     "watchOut": "A piece diagonal to your King gets no shelter. It can still be captured.",
@@ -765,7 +765,7 @@
       }
     ],
     "contractDigest": "412cfc395b8a0c1a6fee55fe9c08006a1da21e440a754daed9d4fda443700d4d",
-    "copyDigest": "5ec0c650b3d9648c2ca16095eaf82e71cd66c305da906d4940fb2f63a1a5d284"
+    "copyDigest": "c254e6bca974f67f79df98b42cff4e762c19b7f231ac8d510f8cc0e5634f7272"
   },
   {
     "id": "power/Mercy",

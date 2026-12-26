@@ -119,7 +119,7 @@ export function personTurn(state: Pick<PeopleState, 'phase' | 'connection'> & Pa
     if (action === 'rematch') return 'Sending your rematch decision…';
     return 'Sending your choice…';
   }
-  if (state.connection === 'auth') return state.phase === 'their-move' || state.phase === 'waiting' ? 'Sign in to go on.' : 'Sign in to send your turn.';
+  if (state.connection === 'auth') return state.phase === 'staged' || state.phase === 'sending' || state.phase === 'checking' ? 'Sign in to send your turn.' : 'Sign in to go on.';
   // Nothing of yours waits in the other player's turn, and a turn that is on its way may have arrived.
   if (state.connection === 'offline') return state.phase === 'sending' || state.phase === 'checking' ? 'Offline. Your turn is not confirmed yet.'
     : state.phase === 'staged' ? 'Offline. Your turn waits, not sent yet.' : 'You are offline.';

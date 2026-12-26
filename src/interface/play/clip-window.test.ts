@@ -13,4 +13,6 @@ it('plays a film only when its words are true for the side of the piece', () => 
   expect(filmFits({ kind: 'power', id: 'Mercy' }, true, ['Mercy'])).toBe(true);
   expect(filmFits({ kind: 'power', id: 'Mercy' }, false, [undefined, 'Mercy'])).toBe(false);
   expect(filmFits({ kind: 'card', id: 'Freeze' }, false)).toBe(true);
+  expect(filmFits({ kind: 'card', id: 'March' }, true, ['Mercy', undefined])).toBe(true);
+  expect(filmFits({ kind: 'card', id: 'March' }, true, ['March', undefined])).toBe(false);
 });

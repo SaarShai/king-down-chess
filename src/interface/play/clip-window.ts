@@ -7,9 +7,11 @@ import type { LearnSubject } from './learning';
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', content = '') => { const node = document.createElement(tag); node.className = className; node.textContent = content; return node; };
 
 /** A film speaks about the reader's own side ("your pieces", "your King"). A power or a Maester of the enemy, and a pawn
- *  in a match where March or Darkness changes pawns, open the page of the Guide: it names the side and has the right rule. */
+ *  in a match where March or Darkness changes pawns, open the page of the Guide: it names the side and has the right rule.
+ *  So does the card March beside a King who has March: the Guide says that the card adds nothing. */
 export const filmFits = (subject: LearnSubject, own: boolean, powers: readonly (string | undefined)[] = []): boolean =>
-  subject.kind === 'piece' ? subject.type === P ? !powers.includes('March') && !powers.includes('Darkness') : own || subject.type !== M : own || subject.kind === 'card';
+  subject.kind === 'piece' ? subject.type === P ? !powers.includes('March') && !powers.includes('Darkness') : own || subject.type !== M
+    : subject.kind === 'card' ? subject.id !== 'March' || !powers.includes('March') : own;
 
 /** Null without a clip, or when its code does not load: then the page of the Guide opens instead. */
 export async function clipWindow(o: { entry: { id: string; name: string }; line: string; still(): boolean; here(): boolean; onClose(): void; onGuide(): void }): Promise<HTMLDialogElement | null> {

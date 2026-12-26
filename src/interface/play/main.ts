@@ -5168,7 +5168,7 @@ function pieceTopic(code: number): LearnSubject {
 async function openClip(subject: LearnSubject, source: HTMLElement, side: Color, square?: number) {
   const page = screen, here = () => page === screen && page.isConnected && !document.querySelector('dialog[open]');
   if (!here()) return;
-  const guide = () => openGameGuide(source, subject, square), entry = learningEntry(subject, game.context, undefined, player);
+  const guide = () => openGameGuide(source, subject, square, side), entry = learningEntry(subject, game.context, undefined, side);
   const id = subject.kind === 'piece' ? 'piece/' + LETTERS[subject.type] : `${subject.kind}/${subject.id}`;
   const dialog = boardStyle !== 'pixel' || !filmFits(subject, side === player, game.context.rules.kings.map(king => king?.power)) ? null : await clipWindow({ entry: { id, name: entry.name }, line: entry.short, still: reducedMotion, here, onClose: closeGameDialog, onGuide: () => closeMenu(guide) });
   if (!here()) return;
@@ -5187,7 +5187,8 @@ function openPuzzleGuide(type: number, source: HTMLElement) {
   show('New pieces', 'piece/' + LETTERS[type], true);
   showGameDialog(dialog, undefined, source);
 }
-function openGameGuide(source?: HTMLElement, requested?: LearnSubject, heldSquare?: number) {
+/** `heldSide`: whose piece, power or card was pressed. Without it the side comes from the selected piece. */
+function openGameGuide(source?: HTMLElement, requested?: LearnSubject, heldSquare?: number, heldSide?: Color) {
   if (document.querySelector('dialog[open]')) return;
   if (scroll?.looking) scroll.close(false); // the match comes back first, as it does before Menu
   const dialog = el('dialog', 'kd-dialog guide-dialog');
@@ -5261,7 +5262,7 @@ function openGameGuide(source?: HTMLElement, requested?: LearnSubject, heldSquar
   // The toolbar follows the selected piece. The menu always opens the whole book.
   const square = heldSquare ?? inspected ?? selected;
   const code = source && square != null ? draft.position.board[square] : 0;
-  let side = code ? colorOf(code) : shown?.side ?? player;
+  let side = heldSide ?? (code ? colorOf(code) : shown?.side ?? player);
   const king = code && typeOf(code) === K ? game.context.rules.kings[side] : null;
   const subject = requested ?? (source && ((shown ?? armedResource())?.subject ?? (king ? { kind: 'power', id: king.power } as const
     : code ? { kind: 'piece', type: typeOf(code) } as const : undefined)));
