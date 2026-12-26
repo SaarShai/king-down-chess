@@ -17,7 +17,7 @@ export const cardName = (card: CardName): string => RELEASED_CARDS.find(entry =>
 /** A free card and a copy name their cost. A card that uses the turn says nothing. */
 export const cardCost = (card: CardName, r: Rules = DEFAULT_RULES): string =>
   card === 'MirrorB' || card === 'Mirror' ? 'Same cost as the copied card'
-  : r.markFree && ['Freeze', 'IceWall', 'Firewall', 'Rescue'].includes(card) || card === 'GrowthB' ? 'Free, then move' : '';
+  : r.markFree && ['Freeze', 'IceWall', 'Firewall', 'Rescue'].includes(card) || card === 'GrowthB' ? 'Free' : '';
 
 /**
  * One line per power, as a player reads it, under the rules in force (the balance-lab readings of
@@ -33,10 +33,10 @@ export function powerText(power: PowerName, r: Rules = DEFAULT_RULES, web = fals
   const turns = r.markTurns > 1 ? `its next ${r.markTurns} turns` : 'its next turn';
   switch (power) {
     case 'Freeze': return r.markFree
-      ? `freeze an enemy piece (not the king), then make your move${r.freezeQuiet ? ', which cannot capture' : ''}: the frozen piece cannot move on ${turns}`
+      ? `freeze an enemy piece (not the king); the frozen piece cannot move on ${turns}; you can still move${r.freezeQuiet ? ', but not capture' : ''}`
       : `as your move, freeze an enemy piece (not the king): it cannot move on ${turns}`;
     case 'IceWall': return r.markFree
-      ? `protect one of your pieces (not the king), then make your move: the piece cannot be captured on the next ${r.markTurns > 1 ? `${r.markTurns} turns` : 'turn'}`
+      ? `protect one of your pieces (not the king); the piece cannot be captured on the next ${r.markTurns > 1 ? `${r.markTurns} turns` : 'turn'}; you can still move`
       : `as your move, protect one of your pieces (not the king): it cannot be captured on the next ${r.markTurns > 1 ? `${r.markTurns} turns` : 'turn'}`;
     case 'Strike': {
       const who = r.strikePawns ? 'any of your pieces except the king' : 'any of your pieces except a pawn or the king';
@@ -86,7 +86,7 @@ export function powerText(power: PowerName, r: Rules = DEFAULT_RULES, web = fals
 export function cardText(card: CardName, r: Rules = DEFAULT_RULES): string {
   if (card === 'March') return 'choose a pawn that is off its start rank. Move it two squares forward. Both squares must be empty';
   if (card in USES_RULE) return powerText(card as PowerName, r);
-  const then = (t: string): string => (r.markFree ? `${t}; then make your move` : `as your move, ${t}`);
+  const then = (t: string): string => (r.markFree ? `${t}; you can still move` : `as your move, ${t}`);
   switch (card) {
     case 'Mimic': return 'move your piece to an empty square as another type you own moves. No pawns or kings';
     case 'Vault': return 'a rook, bishop or queen passes over one piece on its line';

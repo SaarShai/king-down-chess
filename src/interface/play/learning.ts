@@ -22,9 +22,9 @@ export function effectRule(subject: Exclude<LearnSubject, { kind: 'piece' }>, co
   if (subject.kind === 'card' && subject.id === 'March') return cardLine(subject.id);
   const line = subject.kind === 'power' ? powerText(subject.id, context.rules) : cardText(subject.id, context.rules);
   const copy = isFreeMark(subject.id, context) ? line
-    .replace(', then make your move, which cannot capture: the', '. If you move a piece, it cannot capture. The')
-    .replace(', then make your move: the', '. The')
-    .replace('; then make your move', '') : line;
+    .replace('; you can still move, but not capture', '. If you move a piece, it cannot capture')
+    .replace('; you can still move', '')
+    .replace('; the', '. The') : line;
   return complete(captureWords(copy));
 }
 export function learningEntry(subject: LearnSubject, context: GameRules, pos?: Position, side: Color = 0, cardIndex?: number) {

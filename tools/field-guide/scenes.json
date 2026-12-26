@@ -548,7 +548,7 @@
   },
   {
     "id": "piece/O",
-    "headline": "Pushes a piece next to it 1 square away, then steps into its place.",
+    "headline": "Steps or captures 1 square. Or pushes a piece next to it and follows.",
     "facts": [
       {
         "label": "Moves",
@@ -657,7 +657,7 @@
       }
     ],
     "contractDigest": "11de440b52bf332c9b25cb933a5668db1d7b7d02b0191508ba64cfd52dd178ce",
-    "copyDigest": "c49fed62b21e986e8881e2b6171b722992fd2e8db72adbc5cb611152cbeba6de"
+    "copyDigest": "9d35c924840d39f2bb2226cf6da51eb7c4cf5cdd21350613f17c841a3e97d279"
   },
   {
     "id": "power/HolyLight",
@@ -673,7 +673,7 @@
       },
       {
         "label": "Captures",
-        "text": "Your King captures as usual, pawns too."
+        "text": "Your King can capture pawns, and pieces that only pawns defend."
       }
     ],
     "watchOut": "A piece diagonal to your King gets no shelter. It can still be captured.",
@@ -765,7 +765,7 @@
       }
     ],
     "contractDigest": "412cfc395b8a0c1a6fee55fe9c08006a1da21e440a754daed9d4fda443700d4d",
-    "copyDigest": "acad859d96d237d7d58aa3852c73aeb892419b40a90221101d3d5aef0923a182"
+    "copyDigest": "c254e6bca974f67f79df98b42cff4e762c19b7f231ac8d510f8cc0e5634f7272"
   },
   {
     "id": "power/Mercy",
@@ -1434,7 +1434,7 @@
   },
   {
     "id": "power/IceWall",
-    "headline": "Shield one of your pieces, then make your move. It cannot be captured next turn.",
+    "headline": "One of your pieces cannot be captured next turn. You can still move.",
     "facts": [
       {
         "label": "Free",
@@ -1547,7 +1547,7 @@
       }
     ],
     "contractDigest": "35c71fb70f5c4cd1f5cc22c29292c08ad0ff83eb77eed8f1f142b61b13d9826b",
-    "copyDigest": "ff68dc13034d7e9d928a1f5163c80853cf7d86454f0c450d75c097e67c87eecc"
+    "copyDigest": "08a090427e924d0e4ff4022d134eab17087aa4bd73dbfb9a671460e428df7ae9"
   },
   {
     "id": "power/March",

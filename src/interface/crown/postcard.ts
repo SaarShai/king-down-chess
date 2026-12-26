@@ -126,7 +126,7 @@ function brokenCrown(g: Paint, gold: Art, x: number, y: number) {
 
 const endings: Partial<Record<Picture['ending'], string>> = {
   checkmate: 'Checkmate', resign: 'Resignation', timeout: 'Time ran out', stalemate: 'Stalemate',
-  draw50: 'No progress', drawRepetition: 'Repetition', drawMaterial: 'Too few pieces', agreement: 'By agreement',
+  draw50: 'No progress', drawRepetition: 'Repetition', drawMaterial: 'No mate possible', agreement: 'By agreement',
 };
 
 /** How the match ended, on the picture. A king who gives up says so, like the words that go with the picture. */

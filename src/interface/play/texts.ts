@@ -35,7 +35,7 @@ export const pieces: Record<number, { name: string; short: string; full: string 
   [G]: piece(G, 'Guard', 'Step one square, never capture. Only a king can capture it.'),
   [M]: piece(M, 'Maester', 'Step, capture or swap with a friend.'),
   [O]: piece(O, 'Ogre', 'Step or capture one square. Or push a piece (no king) into empty space and follow.'),
-  [L]: piece(L, 'Paladin', 'Moves like a Queen and jumps friends. No check. Dies if it captures a non-pawn.'),
+  [L]: piece(L, 'Paladin', 'Moves like a Queen, jumps its own pieces. No check. Dies if it captures a non-pawn.'),
 };
 /** Short lines of the powers and cards, by engine ID. The Vault card shows as "Hop" (cardName). */
 export const powerLines: Partial<Record<CardName, string>> = {
@@ -63,7 +63,7 @@ export function rematchLine(rematch: Rematch, seat: Color): string {
 export const text = {
   guide: 'Guide', signIn: 'Sign in', settings: 'Settings', settingsLabel: 'Settings',
   openingGoal: 'Checkmate their king to win.', goalHelp: 'Attack their king so no move can save it.',
-  newArmy: 'New lineup, same for both sides. Tap a piece to see its moves.',
+  newArmy: 'Same lineup for both sides. Tap a piece to see its moves.',
   homeLabel: 'Home', backTo: (place: string) => `Back to ${place}`, kings: 'Kings', cards: 'Cards', rules: 'Rules',
   yourCards: 'Your cards', cardsLeft: (n: number) => `${n} ${n === 1 ? 'card' : 'cards'} left`, unlimited: 'Unlimited', yourGames: 'Your games', showAllGames: 'Show all games',
   rematchHint: 'Select Rematch to play at the same level.', casual: 'Friendly', clever: 'Focused', club: 'Fierce', computerFailed: 'Bot cannot play. Open Menu and select Home.', title: 'King Down', intro: 'Chess with new pieces. Checkmate wins.', army: 'This game’s lineup', level: 'Bot level', playBot: 'Play against the Bot', pieces: 'Pieces', computer: 'Bot', you: 'You', menu: 'Menu', undo: 'Undo', replay: 'Replay', finish: 'End turn', send: 'Send turn', close: 'Close',
@@ -78,7 +78,7 @@ export const text = {
   kept: 'A game from the earlier version cannot open here yet. It is kept.', cannotSave: 'This device cannot save the game.',
   otherTab: 'Your saved game changed in another tab. Load the newer game to continue.',
   keptFull: 'This game cannot open here. Another kept game uses the copy space. Both games stay saved.',
-  armed: 'Choose a target.', spent: 'You have already used this.', alwaysOn: 'Always on. It needs no tap.', left: 'left', noTarget: 'No legal target now.', notYet: 'You cannot use it at this step.', again: 'Move it again, or select End turn.', another: 'Move another piece, or select End turn.', after: 'Now make your move.', effects: 'Effects', history: 'Move history', noHistory: 'No action yet.', stagedTurn: 'This turn', 
+  armed: 'Choose a target.', spent: 'You have already used this.', alwaysOn: 'Always on. It needs no tap.', left: 'left', noTarget: 'No legal target now.', notYet: 'You cannot use it at this step.', again: 'Move it again, or select End turn.', noneLeft: 'No second move. Select End turn.', another: 'Move another piece, or select End turn.', after: 'Now make your move.', effects: 'Effects', history: 'Move history', noHistory: 'No action yet.', stagedTurn: 'This turn', 
 };
 
 export const guideTabLabels = [text.pieces, text.kings, text.cards, text.rules] as const;
@@ -383,7 +383,7 @@ const actionCue: Partial<Record<CardName, string>> = {
   Leap: 'Choose a Rook, Bishop or Queen to jump.',
   Salvation: 'Choose where a lost piece returns.',
   MirrorB: 'Copy a card. Keep the original.',
-  Firewall: 'Tap your King. Then make your move.',
+  Firewall: 'Tap your King.',
   EarthQuake: 'Push pieces away from the target.',
   Burn: 'Tap your piece that will capture.',
   FireStarter: 'Choose a piece to attack the enemy’s first row.',

@@ -190,7 +190,7 @@ it('A refused link: the line of the limit, and the line of a lost connection', a
   try {
     await fail(page, 'createLink:pieces', { code: 'OPEN_INVITE_LIMIT', status: 409 });
     await press(page, 'Get invite link');
-    await poll(() => sheet(page).getByRole('status').textContent()).toBe('You have 2 open links. Cancel one in Your games first.');
+    await poll(() => sheet(page).getByRole('status').textContent()).toBe('You have 2 open links. Cancel one from Home first.');
     await fail(page, 'createLink:pieces', 'network');
     await press(page, 'Get invite link');
     await poll(() => sheet(page).getByRole('status').textContent()).toBe('The game service does not answer. Your games are safe. Try again in a few minutes.');
@@ -693,7 +693,7 @@ it.each([['HANDLE_NEEDED', 409, 'You play as'], ['UNAUTHENTICATED', 401, "Sign i
     await fail(page, 'join', { code, status });
     await page.getByRole('button', { name: 'Join game' }).click();
     if (heading) await poll(() => title(page).textContent()).toBe(heading);
-    else await poll(() => page.locator('.people-status').textContent()).toBe('Too many tries. Wait a minute and try again.');
+    else await poll(() => page.locator('.people-status').textContent()).toBe('Too many tries. Try again later.');
   } finally { await page.close(); }
 });
 
@@ -800,7 +800,7 @@ it('Sign in again sends the kept turn; the sign-in sheet says why the last sign-
   const again = await open('again');
   try {
     await poll(() => title(again).textContent()).toBe('Sign in again');
-    await sheet(again).getByText('Your sign-in has ended. Your turn stays on this device. Sign in to send it.').waitFor();
+    await sheet(again).getByText('Sign in to open your game. An unsent turn stays on this device.').waitFor();
     await press(again, 'Continue with Google');
     await poll(() => toasts(again)).toEqual(['Signed in. Turn sent.']);
     expect(await sheet(again).count()).toBe(0);

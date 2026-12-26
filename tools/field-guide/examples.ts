@@ -28,7 +28,7 @@ const card = (key: string, headline: string, detail: string, watchOut: string, o
 export const examples = [
   piece('P', 'Move one square forward. Capture one square diagonally forward.',
     'From its starting rank a pawn can move two squares on a clear path. On the last rank choose a Queen, Rook, Bishop or Knight.',
-    'A pawn cannot capture straight ahead.', 'b2', 'd3',
+    'A pawn captures straight ahead only with Darkness.', 'b2', 'd3',
     '7k/8/8/8/4p3/3P4/8/K7', 'd3xe4', 'The pawn captures on e4.',
     '7k/8/8/8/3p4/3P4/8/K7', 'd4'),
   piece('N', 'Jump two squares in one direction and one across. Pieces in between do not block you.',
@@ -53,7 +53,7 @@ export const examples = [
     '7k/8/8/2Q5/3P4/8/5n2/K7', 'd4'),
   piece('K', 'Move one square in any direction. Your King must land on a safe square.',
     'Only a King can capture a Guard. When your King is in check, your move must remove the threat.',
-    'A defended piece is unsafe to capture.', 'b2', 'c3',
+    'After a capture, the King must be safe.', 'b2', 'c3',
     '7k/8/8/8/3p4/2K5/8/8', 'Kc3xd4', 'The King captures the undefended pawn.',
     '7k/8/3r4/8/3p4/2K5/8/8', 'd4'),
 
