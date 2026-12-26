@@ -88,7 +88,10 @@ function opens(save: Save, game: Game): boolean {
   const r = game.rules;
   if (!Array.isArray(r.kings) || r.kings.length !== 2 || !r.kings.every(knownKing)) return false;
   if (!Array.isArray(r.hands) || r.hands.length !== 2 || !r.hands.every(hand => Array.isArray(hand) && hand.every(card => CARDS.has(card)))) return false;
-  return canon(r) === canon(new GameRules({ ...rulesOf(gameType(r), r.kings, r.hands), beastChainMax: r.beastChainMax }).rules);
+  const type = gameType(r);
+  // The version of 27 December 2026 has one Ice Wall a match, not two. A match that began there goes on with its one wall.
+  const oneWall = type !== 'pieces' && r.iceWallUses === 1 && { iceWallUses: 1 };
+  return canon(r) === canon(new GameRules({ ...rulesOf(type, r.kings, r.hands), ...oneWall, beastChainMax: r.beastChainMax }).rules);
 }
 
 /** Take the staged plies off the replayed game and stage them again, so Undo and End turn work after a reload. */

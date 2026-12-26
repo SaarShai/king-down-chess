@@ -155,6 +155,24 @@ describe('decisions 2 and 3: staged steps and resume', () => {
       resume!.game.play(move); expect(resume!.game.history).toHaveLength(2);
     }
   });
+  it('goes on with a match of the later version under its own rules: one Ice Wall, and no other rule of its own', () => {
+    const kings: Rules['kings'] = [{ king: 'Frost', power: 'IceWall' }, null], fen = '7k/7p/8/8/8/8/P6P/K7 w - - 0 1';
+    const walls = (iceWallUses: number) => {
+      const draft = draftOf(fen, { ...powers(kings), iceWallUses });
+      draft.arm('ward'); draft.stage(draft.at(parseSq('h2'), parseSq('h2'))[0]); step(draft, 'a2', 'a3'); draft.commit();
+      const { w } = started(new DraftTurn(draft.game));
+      const { kind, save, resume } = readStored(); if (kind !== 'resume') return kind;
+      const game = resume!.game; game.playLan(['h7-h6']); w.load(save);
+      expect(w.game(snapshot(new DraftTurn(game)), prefs)).toBe(true);
+      expect(saved().rules?.iceWallUses).toBe(iceWallUses);
+      return game.legal.filter(m => m.power === 'ward').length;
+    };
+    expect([walls(2), walls(1), walls(3)]).toEqual([2, 0, 'kept']);
+    const hand: CardName[] = ['Freeze', 'IceWall', 'Strike', 'Haste'];
+    for (const [rules, kind] of [[{ ...powers([null, null], [hand, hand]), iceWallUses: 1 }, 'resume'], [{ ...PIECES, iceWallUses: 1 }, 'kept']] as const) {
+      store.set(SAVE_KEY, JSON.stringify(handedOver(rules))); expect(readStored().kind).toBe(kind);
+    }
+  });
   it('a reload while the bot thinks resumes with the bot to move', () => {
     store.set(SAVE_KEY, JSON.stringify(handedOver()));
     const { kind, resume } = readStored();
