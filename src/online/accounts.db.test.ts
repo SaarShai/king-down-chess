@@ -325,13 +325,16 @@ async function friend(host: string, guest: string) {
   const report = async (who: string, category = 'harassment') => (await safety.report(a, { target: 'player', user_id: who, category })).id;
   const [one, two, three, four] = [await report(b), await report(c), await report(b), await report(b, 'child_safety_or_illegal')], ours = (list: { [key: string]: unknown }[], key: string) => list.map(row => Number(row[key])).filter(n => [one, two, three, four].includes(n));
   expect(ours((await run('1-list')).rows, 'report')).toEqual(ours(await owner.queue(), 'id')); expect(ours((await run('1-list')).rows, 'report')[0]).toBe(four);
-  for (const name of ['2-act', '3-keep', '4-delete-account']) await expect(run(name), name).rejects.toThrow();
+  for (const name of ['2-act', '3-keep', '4-delete-account', '5-take-back']) await expect(run(name), name).rejects.toThrow();
   const words = { facts: "'You sent the same words again and again.'", the_rule: "'Terms: no harassment.'" };
-  await expect(run('2-act', { report_number: String(one), what: "'suspension'", ...words })).rejects.toThrow('days belongs to a suspension');
+  const named = async (who: string) => ({ player_name: `'${await handleOf(who) ?? '-'}'` });
+  await expect(run('2-act', { report_number: String(one), ...await named(b), what: "'suspension'", ...words })).rejects.toThrow('days belongs to a suspension');
+  await expect(run('2-act', { report_number: String(one), ...await named(c), what: "'none'" })).rejects.toThrow('about another name');
+  await expect(run('2-act', { report_number: String(one), ...await named(b), what: 'null' })).rejects.toThrow('what is none');
   // The same report handled by the tool for one player and by the file for the other: the rows are the same.
   for (const [action, days] of [['suspension', 7], ['hide', undefined]] as const) {
    const mine = action === 'suspension' ? one : three, theirs = action === 'suspension' ? two : await report(c);
-   await run('2-act', { report_number: String(mine), what: `'${action}'`, ...(days && { days: String(days) }), ...words });
+   await run('2-act', { report_number: String(mine), ...await named(b), what: `'${action}'`, ...(days && { days: String(days) }), ...words });
    await owner.act(theirs, { action, ...(days && { days }), facts: 'You sent the same words again and again.', rule: 'Terms: no harassment.' });
    const left = async (who: string, id: number) => rows(`select m.action,m.statement,m.by,m.appeal_status,m.handle is not null as took,round(extract(epoch from m.ends_at-m.created_at)/86400) as days,r.status,r.outcome,r.reviewed_at is not null as reviewed,
      u.banned_until is not null as banned,p.handle,(select h.reason from public.reserved_handles h where h.handle=m.handle) as reserved,n.payload->>'statement'=m.statement as told,(n.payload->>'action_id')::bigint=m.id as named
@@ -342,14 +345,27 @@ async function friend(host: string, guest: string) {
   }
   expect((await accounts.notices(b)).notices).toHaveLength(2); // the player can read both
   await expect(run('2-act', { report_number: String(one), what: "'none'" })).rejects.toThrow('no open report');
-  await run('3-keep', { report_number: String(four), reference: "'NCA-1'" });
+  // Taking both back: the file for one player, the tool for the other.
+  const acts = async (who: string) => (await rows('select id::int from public.mod_actions where user_id=$1 order by id', [who])).map(row => row.id as number), took = (await rows('select handle from public.mod_actions where user_id=$1 and handle is not null', [b]))[0].handle;
+  for (const [i, action] of (await acts(b)).entries()) {
+   await expect(run('5-take-back', { action_number: String(action), player_name: "'somebody'", answer: "'You were right.'" })).rejects.toThrow('about another name');
+   await run('5-take-back', { action_number: String(action), ...await named(b), answer: "'You were right.'" }); await owner.appeal((await acts(c))[i], { status: 'reversed', note: 'You were right.' });
+   const left = async (who: string, id: number) => rows(`select m.appeal_status,m.appeal_note,m.ends_at<=now() as ended,u.banned_until,p.handle=m.handle as back,(select count(*)::int from public.reserved_handles h where h.handle=m.handle) as reserved,n.payload->>'note' as told
+     from public.mod_actions m join auth.users u on u.id=m.user_id join public.profiles p on p.id=u.id join public.notifications n on n.user_id=u.id and n.kind='appeal' and (n.payload->>'action_id')::bigint=m.id where m.id=$2 and u.id=$1`, [who, id]);
+   const done = await left(b, action); expect(done).toHaveLength(1); expect(done).toEqual(await left(c, (await acts(c))[i])); expect(done[0]).toMatchObject({ appeal_status: 'reversed', ended: true, banned_until: null, told: 'You were right.' });
+   await expect(run('5-take-back', { action_number: String(action), ...await named(b), answer: "'Again.'" })).rejects.toThrow('taken back already');
+  }
+  expect(await handleOf(b)).toBe(took); expect((await accounts.notices(b)).notices).toHaveLength(4);
+  await expect(run('3-keep', { report_number: String(four), ...await named(c), reference: "'NCA-1'" })).rejects.toThrow('about another name');
+  await run('3-keep', { report_number: String(four), ...await named(b), reference: "'NCA-1'" });
   expect(await rows('select nca_reference,hold_until>now()+interval \'364 days\' as kept from public.reports where id=$1', [four])).toEqual([{ nca_reference: 'NCA-1', kept: true }]);
   // The deletion by hand: the wrong name stops it, a kept report holds it back, the daily job does the rest.
   await expect(run('4-delete-account', { player: `'${d}'`, player_name: "'somebody'" })).rejects.toThrow('another name');
   const game = await friend(d, a);
-  await run('4-delete-account', { player: `'${d}'`, player_name: `'${await handleOf(d)}'` }); await run('4-delete-account', { player: `'${b}'`, player_name: "'-'" });
+  await run('4-delete-account', { player: `'${d}'`, player_name: `'${await handleOf(d)}'` }); await run('4-delete-account', { player: `'${b}'`, player_name: `'${took}'` });
   await runDeletions(new GameService(new PostgresMatchStore(runtime)));
   expect((await rows('select id from auth.users where id=any($1)', [[b, d]])).map(row => row.id)).toEqual([b]);
+  expect((await rows("select banned_until>now()+interval '390 days' as closed from auth.users where id=$1", [b]))[0].closed).toBe(true); // a sign-in would cancel the kept deletion
   expect((await games.view(a, game)).status).not.toBe('playing');
  }, 60_000);
 

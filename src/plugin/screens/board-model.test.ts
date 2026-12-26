@@ -484,6 +484,7 @@ test('Report player shows for a human opponent only and sends the game id', () =
   for (const hidden of [view({ kind: 'solo', opponent: human }), view({ opponent: null }), view({ opponent: { ...human, computer: true } }), view({ opponent: { ...human, deleted: true } })]) expect(humanOpponent(hidden)).toBe(false);
   expect(Object.keys(REPORT_REASONS).sort()).toEqual([...REPORT_CATEGORIES].sort());
   expect(reportArgs(view(), 'offensive_handle', '  ')).toEqual({ game_id: 'game', target: 'handle', category: 'offensive_handle' });
+  expect(reportArgs(view(), 'intimate', '')).toEqual({ game_id: 'game', target: 'player', category: 'child_safety_or_illegal', intimate_image: true });
   expect(reportArgs(view(), 'harassment', ' Rude words \n')).toEqual({ game_id: 'game', target: 'player', category: 'harassment', note: 'Rude words' });
   expect(reportReply({ content: [{ type: 'text', text: '' }], _meta: { id: 42, created_at: '2026-11-08T00:00:00Z' } })).toBe('Report sent. Reference 42.');
   expect(reportReply({ content: [{ type: 'text', text: '' }] })).toBe('Report sent.');
