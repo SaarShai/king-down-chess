@@ -27,6 +27,7 @@ const { DEFAULT_OPTIONS, RANKED_OPTIONS } = await import('../src/match/setup.ts'
 // The widget build reads the stage; the staging build offers Ranked (ticket 67).
 const rankedStage = process.env.VITE_KINGDOWN_STAGE === 'staging';
 const { policyLabel } = await import('../src/account-game/rating-policy.ts');
+const { figureOf, ICONS } = await import('../src/account/profile.ts');
 const { applyLan, cardCoins, replayHistory, replayLans } = await import('../src/plugin/screens/board-model.ts');
 const { threatsIn, shortMove } = await import('../src/move-text.ts');
 const { GameRules } = await import('../src/game-rules.ts');
@@ -570,8 +571,10 @@ try {
     const reads=await page.evaluate(()=>window.harnessCalls.filter(c=>c.name==='kingdown_profile').length); await remountFrame();
     await page.waitForFunction(n=>window.harnessCalls.filter(c=>c.name==='kingdown_profile').length>n,reads); await frame.locator('#profile-open button').first().waitFor();
     assert.equal(await page.evaluate(()=>window.harnessWidgetState.privateContent.screen),'profile');
-    // The Collection showed every piece, king and card; it is parked (docs/PARKED.md), so only the profile's own art loads here.
-    for(const basename of ['spirit']) assert([...seenImages].some(src=>src.includes('/'+basename+'-')&&src.endsWith('.webp')),`${basename}.webp loads on the page`);
+    // The Collection showed every piece, king and card; it is parked (docs/PARKED.md), so only the profile's own art loads here:
+    // the figure that the player chose, else the one that the name gives (owner, 26 December: every picture is a figure of the game).
+    const figure=ICONS[figureOf(data.icon,data.handle)].split('/').at(-1).replace('.webp',''), shown=await frame.locator('#profile-picture').evaluate(img=>img.src);
+    assert(shown.includes(`/${figure}-`)&&shown.endsWith('.webp')&&seenImages.has(shown),`${figure}.webp, the figure of ${data.handle}, loads on the page: ${shown}`);
     assert.deepEqual(faults,[],'No page response is 4xx'); page.off('response',responseFault);
     for(const game_id of openIds) await profileTool('kingdown_abort',{game_id});
     await openPlay(); console.log(`Profile: two open games, ${mode==='fixture'?'23 rows in two pages, no badges shown, provisional change':'three real PostgreSQL results and private handles'}, no Collection row, remounts and three viewport sizes. Look: ${look}`);
