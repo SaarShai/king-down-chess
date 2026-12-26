@@ -9,7 +9,7 @@ import { openingAtPlay, rememberPlay, storageBlocked } from './visit';
 import { GAME_KEY, SaveWriter, beforeNewGame, readStored, snapshot } from '../saved';
 import { saveSeals, sealsEarned } from '../seals';
 import { isBattle, playOpens } from './path';
-import { battleGame } from './battle';
+import { battleAt, battleGame } from './battle';
 import { FIRST_DEAL } from '../../../first-deal';
 import { DraftTurn } from '../turn';
 
@@ -125,6 +125,26 @@ it('keeps the first army until the player has made a turn in a full match', asyn
   // A browser that keeps nothing: the visit remembers the turn. The first army never comes twice.
   vi.stubGlobal('localStorage', { getItem() { throw new Error('SecurityError'); }, setItem() { throw new Error('SecurityError'); } });
   expect([readStored().kind, says(), says(0, true)]).toEqual(['blocked', 'true,true', 'false,true']);
+});
+
+it('gives the first army after a battle that was left halfway', async () => {
+  const file = new URL('../main.ts', import.meta.url), source = readFileSync(file, 'utf8');
+  const code = transformSync(file.pathname, parseSync(file.pathname, source).program.body
+    .filter(node => node.type === 'FunctionDeclaration' && ['taughtNext', 'taughtArmy', 'newPlayer', 'firstMatch'].includes(node.id?.name ?? '')).map(node => source.slice(node.start, node.end)).join('\n')).code;
+  const says = () => { const saved = readStored(); return runInNewContext(`${code}\ntaughtNext(saved, resume)`, {
+    saved, resume: saved.resume ?? null, battleAt, isBattle, GAME_KEY, localStorage, matchPlayed: false, people: undefined, loadProgress: () => ({ games: 0 }),
+  }); };
+  const prefs = { skill: 'casual', coords: false, sound: true, vibration: true, pace: 'normal' } as const;
+  await device()();
+  const writer = new SaveWriter(() => {});
+  const keep = (game: Game, turns = 0) => { while (turns--) game.play(game.legal[0]); beforeNewGame(writer); writer.game(snapshot(new DraftTurn(game), null, 0), prefs, true); };
+  // Home, then New match: the battle waits behind Continue, and the next match is still the first full one.
+  keep(battleGame()); expect([readStored().kind, says()]).toEqual(['resume', true]);
+  keep(battleGame(), 2); expect([readStored().kind, says()]).toEqual(['resume', true]);
+  // A full match that waits after the first own turn has stored its type: the next one draws.
+  localStorage.setItem(GAME_KEY, 'pieces');
+  keep(new Game(FIRST_DEAL), 2); expect([readStored().kind, says()]).toEqual(['resume', false]);
+  keep(battleGame(), 2); expect(says()).toBe(false);
 });
 
 // Keep last: the mark of a blocked visit stays in the module.

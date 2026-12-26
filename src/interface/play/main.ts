@@ -1208,6 +1208,8 @@ let matchPlayed = false, fought = false;
 function newPlayer(saved: ReturnType<typeof readStored>['kind']) { return (saved === 'none' || saved === 'empty') && !loadProgress().games && firstMatch(); }
 /** The first full match deals the army that Home teaches, also after the battle and after a full match that was left before a turn. */
 function taughtArmy(stored: ReturnType<typeof readStored>) { return newPlayer(stored.kind) || firstMatch() && (stored.kind === 'empty' || stored.kind === 'blocked' || isBattle(stored.save)); }
+/** On Home: a full match that waits keeps the way of a player who is not new. A battle that waits does not. */
+function taughtNext(stored: ReturnType<typeof readStored>, resume: { game: Game } | null) { return (!resume || !!battleAt(resume.game)) && taughtArmy(stored); }
 /**
  * The way of a new player is still open: the exercises, then the battle.
  * A setting changed before the first Play writes a save with game time 0. A match that has started has its time.
@@ -1241,7 +1243,7 @@ function home(newArmy = false) {
   const saved = readStored(), memory = inMemory();
   const resume = memory ? { game, draft, level: ownLevel(), player } : saved.resume ? { ...saved.resume, level: levelOf(saved.save!.skill) } : null;
   if (resume && enteringHome) level = resume.level; // the level of the next game starts at the saved game's level; it is written only when a new game starts. A refresh keeps the level that the player has just chosen
-  next = firstArmy(newArmy ? createDraft(accepted()) : changeDraft(next, accepted()), !resume && taughtArmy(saved));
+  next = firstArmy(newArmy ? createDraft(accepted()) : changeDraft(next, accepted()), taughtNext(saved, resume));
   const copy = saved.kind === 'kept' ? keepCopy(saved.raw) : null;
   const status = memory ? `${text.cannotSave} Keep this tab open.`
     : saved.kind === 'blocked' || copy === 'failed' ? text.cannotSave : copy === 'full' ? text.keptFull : copy === 'copied' || copy === 'already' ? text.kept : '';
