@@ -13,6 +13,17 @@ export const ICONS = {
   queen: 'ui/pieces/queen-w.webp', rook: 'ui/pieces/rook-w.webp',
 } as const;
 export type Icon = keyof typeof ICONS;
+/** The figure that stands for a player on every page: the chosen one, else the one in the name ("brave-ogre-42" is the Ogre),
+ * else one that the name always gives. So nobody is without a figure, and no page needs a photo. A line that is no name
+ * ("Deleted player") is the Pawn. */
+export function figureOf(icon: string | null | undefined, name: string | null | undefined): Icon {
+  const known = (key: string | null | undefined): key is Icon => !!key && Object.hasOwn(ICONS, key);
+  if (known(icon)) return icon;
+  if (!name || /\s/.test(name)) return 'pawn';
+  const word = name.split(/[-_]/).find(known); if (word) return word;
+  const keys = Object.keys(ICONS) as Icon[];
+  return keys[[...name].reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)!) % 9973, 7) % keys.length];
+}
 
 /** Who can challenge me; who sees that I am online (part 01, section 5.6). Defaults: signed-in, mutual. */
 export const CHALLENGE_FROM = ['nobody', 'follows', 'signed-in', 'everyone'] as const;

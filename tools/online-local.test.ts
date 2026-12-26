@@ -4,8 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Pool } from 'pg';
 import viteConfig from '../vite.config';
-import { publicAccountConfig, allowedAvatarUrl } from '../src/account/public-config';
-import { userOf } from '../src/account/account';
+import { publicAccountConfig } from '../src/account/public-config';
 import { createCurrentUserCheck } from '../src/api/current-user';
 import { sessionVerifier } from '../src/api/http';
 import { websiteConfig } from '../src/plugin/consent-config';
@@ -60,8 +59,6 @@ describe('local online stack safety guards and seed fixture', () => {
     expect(() => websiteConfig({ SUPABASE_URL: localUrl, SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_x' })).toThrow(/HTTPS/i);
     expect(() => sessionVerifier(localUrl)).toThrow(/HTTPS/i);
     expect(() => createCurrentUserCheck({ supabaseUrl: localUrl, publishableKey: 'sb_publishable_x' })).toThrow(/HTTPS/i);
-    expect(allowedAvatarUrl('/interface/computer-king-1-96.webp')).toBe(false);
-    expect(userOf({ app_metadata: { provider: 'google' }, user_metadata: { avatar_url: '/interface/computer-king-1-96.webp' } })?.avatar).toBeNull();
 
     expect(websiteConfig({ SUPABASE_URL: localUrl, SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_x' }, { localLoopback: true }).supabaseUrl).toBe(localUrl);
     expect(() => websiteConfig({ SUPABASE_URL: 'http://example.com', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_x' }, { localLoopback: true })).toThrow(/HTTPS/i);
@@ -81,17 +78,6 @@ describe('local online stack safety guards and seed fixture', () => {
     const app = await configurePlugin(env, { localDev: false, chatgpt: false, muse: false });
     expect(app.localOnline).toBe(false);
     await expect(configurePlugin({ ...env, SUPABASE_URL: VALID_ENV.authOrigin }, { localDev: false, chatgpt: false, muse: false })).rejects.toThrow('Production requires its Supabase project');
-  });
-
-  it('allows same-origin pictures in local mode and rejects cross-site relative forms', async () => {
-    vi.stubGlobal('__KINGDOWN_LOCAL_ONLINE__', true);
-    vi.resetModules();
-    const { allowedAvatarUrl: localAvatar } = await import('../src/account/public-config');
-    expect(localAvatar('/interface/computer-king-1-96.webp')).toBe(true);
-    expect(localAvatar('https://lh3.googleusercontent.com/a/p=s96-c')).toBe(true);
-    for (const value of ['https://example.test/avatar.png', '/\\evil.example/a.png', '//evil.example/a.png', '/a\\b.png', '/a b.png', '/"a.png', "/'a.png", '/<a>.png', 'http://evil.example/a.png', null]) {
-      expect(localAvatar(value), String(value)).toBe(false);
-    }
   });
 });
 

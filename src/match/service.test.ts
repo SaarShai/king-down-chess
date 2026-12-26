@@ -188,16 +188,16 @@ describe('game service failure boundaries', () => {
   await writer.command(actor,id,{command_id:'last',expected_revision:998,action:{type:'computer'}});
   expect(save.mock.calls[0][2]).toMatchObject({status:'finished',result:'draw',end_reason:'history'});
  });
- // A page of an older version loads each picture that it gets, so an address on another server must not leave this one.
- it.each([['https://avatars.githubusercontent.com/u/99', 'https://avatars.githubusercontent.com/u/99'], ['https://tracker.example/p.png', null]])('projects opponent and invitation avatars only from the privacy-checked helper and a known picture server: %s', async (pic, shown) => {
+ // An older page loads each picture address that it gets, so the field stays in the answer and is always null.
+ it('asks the database for no sign-in photo and sends none, whatever a row holds', async () => {
+  const pic = 'https://avatars.githubusercontent.com/u/99', shown = null;
   const peer = '33333333-3333-4333-8333-333333333333';
   const queries: { sql: string; params: unknown[] }[] = [];
   const pool = { query: vi.fn(async (sql: string, params: unknown[]) => {
    queries.push({ sql, params });
    if (sql.includes('from public.game_players me')) return { rows: [{ game_id: id, rating_policy: 'casual', kind: 'friend', speed: 'daily', status: 'playing', seat: 0, action: 'ready', turn: 0, revision: 1, deadline_at: null, updated_at: new Date(0), options: DEFAULT_OPTIONS, level: 'club', created_at: new Date(0), move: 1, invite_id: null, open_until: null, op_user: peer, op_computer: false, op_seen: null, op_handle: 'dana', op_icon: 'frost', op_avatar: pic }] };
    if (sql.includes('from public.game_invites i join public.games')) return { rows: [{ invite_id: 'a'.repeat(64), game_id: id, revision: 0, recipient_id: peer, direction: 'outgoing', state: 'open', expires_at: new Date(1000), options: DEFAULT_OPTIONS, user_id: peer, player_id: peer, handle: 'dana', icon: 'frost', avatar: pic, cursor_at: '2026-11-14T00:00:00.000000Z' }] };
-   if (sql.includes('then kingdown_jobs.user_avatar($1,$2) end as avatar')) return { rows: [{ unblocked: true, presets: true, online: false, avatar: pic }] };
-   if (sql.includes('then kingdown_jobs.user_avatar($1::uuid,$2::uuid) end as url')) return { rows: [{ url: pic }] };
+   if (sql.includes(' as unblocked,')) return { rows: [{ unblocked: true, presets: true, online: false, avatar: pic }] };
    if (sql.includes('expires_at<=statement_timestamp() as expired')) return { rows: [{ expired: false }] };
    if (sql.includes('from public.game_invites where token_hash=$1')) return { rows: [{ token_hash: 'b'.repeat(64), game_id: id, seat: 0, created_by: peer, recipient_id: actor, state: 'open', expires_at: new Date(Date.now() + 60_000) }] };
    if (sql.includes('select exists(select from public.profiles')) return { rows: [{ allowed: true }] };
@@ -219,12 +219,11 @@ describe('game service failure boundaries', () => {
   expect(view.opponent?.avatar).toBe(shown); expect(view.invitation?.player).toMatchObject({ handle: 'dana', avatar: shown });
   store.load = vi.fn().mockResolvedValue({ ...friendGame, status: 'waiting' }) as never;
   expect((await views.preview(actor, { invite_id: 'b'.repeat(64) })).creator.avatar).toBe(shown);
-  expect(queries.find(q => q.sql.includes('user_avatar($1,op.user_id)'))?.params).toEqual([actor]);
   // Friends lookup and open lobby keep no picture query or avatar field.
   const friends = await store.friends(actor), lobby = await store.lobby(actor);
   expect(friends.friends[0]).not.toHaveProperty('avatar');
   expect(lobby[0].creator).not.toHaveProperty('avatar');
-  expect(queries.filter(q => q.sql.includes('from public.profiles p where') || q.sql.includes('from public.games g')).every(q => !q.sql.includes('user_avatar'))).toBe(true);
+  expect(queries.filter(q => /avatar|raw_user_meta_data/.test(q.sql))).toEqual([]);
  });
  it('enforces the SQL privacy, metadata and email sign-in rules in migration 0025', () => {
   const sql = readFileSync('supabase/migrations/0025_opponent_avatar.sql', 'utf8');

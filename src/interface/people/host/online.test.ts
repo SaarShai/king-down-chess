@@ -402,7 +402,7 @@ it.each(['pieces','powers','cards','both'] as const)('both players ready and pla
     const draft=alice.state().draft!; alice.stage(draft.at(12,28)[0]); expect(await alice.send()).toBe(true); await bob.refresh();
     expect(bob.state().phase).toBe('your-move');
     const row=personGame(await service.view('bob',view.game_id));
-    expect(row).toMatchObject({name:'alice',mine:true,state:'playing',avatar:null}); expect(row.preview!.last!.move.to).toBe(28); expect(row.preview!.player).toBe(1);
+    expect(row).toMatchObject({name:'alice',mine:true,state:'playing',icon:null}); expect(row.preview!.last!.move.to).toBe(28); expect(row.preview!.player).toBe(1);
   } finally { await service.close(); }
 });
 
@@ -539,7 +539,7 @@ describe('the account does not load after a correct email code', () => {
   });
 });
 
-it('propagates social avatars to home rows while hiding email and deleted photos, and connects named invites on onlineHost', async () => {
+it('gives Home the figure of each player and never a photo, also from a server that still sends one, and connects named invites on onlineHost', async () => {
   vi.stubGlobal('location', new URL('https://kingdown.test/next.html'));
   vi.stubGlobal('history', { state: {}, replaceState: vi.fn() });
   vi.stubGlobal('sessionStorage', memoryStorage());
@@ -550,10 +550,13 @@ it('propagates social avatars to home rows while hiding email and deleted photos
     await service.handle('alice', { handle: 'alice' });
     await service.handle('bob', { handle: 'bob' });
     await service.handle('carol', { handle: 'carol' });
-    service.seed('alice', { metadata: { provider: 'google', avatar_url: 'https://img.example/alice.png' } });
-    service.seed('bob', { metadata: { provider: 'github', picture: 'https://img.example/bob.png' } });
-    service.seed('carol', { metadata: { provider: 'email', avatar_url: 'https://img.example/hidden.png' } });
-    const server = fakeServer(service);
+    await service.handle('bob', { icon: 'ogre' });
+    // An older server sends the address of a sign-in photo with every player.
+    const server = fakeServer(service), photo = 'https://img.example/photo.png';
+    const older: typeof fetch = async (...request) => {
+      const answer = await server.fetch(...request);
+      return new Response((await answer.text()).replaceAll('"avatar":null', `"avatar":"${photo}"`), { status: answer.status, headers: answer.headers });
+    };
 
     // Seed one finished game between alice and bob so bob is a recent/known opponent.
     const past = await service.create('alice', { kind: 'friend', options: onlineOptions('pieces') });
@@ -572,7 +575,7 @@ it('propagates social avatars to home rows while hiding email and deleted photos
         providers: async () => [],
       }) as never;
       const instance = onlineHost({
-        auth, storage, fetch: server.fetch,
+        auth, storage, fetch: older,
         rules: () => 'pieces', setRules() {},
         changed: () => { changes++; }, open: id => opened.push(id), home() {}, toast: line => toasts.push(line),
       });
@@ -584,23 +587,22 @@ it('propagates social avatars to home rows while hiding email and deleted photos
     await bob.host.init(); await bob.host.refresh();
     await carol.host.init(); await carol.host.refresh();
 
-    // Named invites & photos are enabled on the new page's host.
+    // Named invites are enabled on the new page's host.
     expect(alice.host.host.named).not.toBe(false);
-    expect(alice.host.host.photo).toBe(true);
-    expect(await alice.host.host.known()).toEqual([{ handle: 'bob', icon: null, avatar: 'https://img.example/bob.png' }]);
-    expect(await alice.host.host.recent()).toMatchObject([{ handle: 'bob', avatar: 'https://img.example/bob.png', result: 'lost' }]);
-    expect(await alice.host.host.find('bo')).toEqual([{ handle: 'bob', icon: null, avatar: 'https://img.example/bob.png' }]);
-    expect(await alice.host.host.find('carol')).toEqual([{ handle: 'carol', icon: null, avatar: null }]);
+    expect(await alice.host.host.known()).toEqual([{ handle: 'bob', icon: 'ogre' }]);
+    expect(await alice.host.host.recent()).toMatchObject([{ handle: 'bob', icon: 'ogre', result: 'lost' }]);
+    expect(await alice.host.host.find('bo')).toEqual([{ handle: 'bob', icon: 'ogre' }]);
+    expect(await alice.host.host.find('carol')).toEqual([{ handle: 'carol', icon: null }]);
 
-    // Sender sends named invite -> local view becomes "Invite sent" with recipient photo.
+    // Sender sends named invite -> local view becomes "Invite sent" with the figure of the recipient.
     await alice.host.host.invite('bob', 'pieces');
     const sentRow = personGame(alice.host.views.find(v => v.status === 'waiting')!);
-    expect(sentRow).toMatchObject({ name: 'bob', avatar: 'https://img.example/bob.png', state: 'waiting', status: 'Invite sent' });
+    expect(sentRow).toMatchObject({ name: 'bob', icon: 'ogre', state: 'waiting', status: 'Invite sent' });
 
-    // Receiver refreshes -> sees incoming invite with inviter photo -> declines -> sender sees declined update -> dismisses.
+    // Receiver refreshes -> sees incoming invite -> declines -> sender sees declined update -> dismisses.
     await bob.host.refresh();
     expect(bob.host.incomingInvites).toHaveLength(1);
-    expect(homeInvite(bob.host.incomingInvites[0])).toMatchObject({ kind: 'incoming', name: 'alice', avatar: 'https://img.example/alice.png' });
+    expect(homeInvite(bob.host.incomingInvites[0])).toMatchObject({ kind: 'incoming', name: 'alice', icon: null });
     await bob.host.declineInvite(bob.host.incomingInvites[0]);
     expect(bob.host.incomingInvites).toEqual([]);
     expect(bob.toasts).toContain('Invite declined.');
@@ -613,7 +615,7 @@ it('propagates social avatars to home rows while hiding email and deleted photos
     await alice.host.refresh();
     expect(alice.host.inviteUpdates).toEqual([]);
 
-    // Sender sends second named invite -> receiver accepts -> game opens with inviter's photo.
+    // Sender sends second named invite -> receiver accepts -> game opens.
     await alice.host.host.invite('bob', 'powers');
     await bob.host.refresh();
     const acceptedId = bob.host.incomingInvites[0].game_id;
@@ -621,16 +623,19 @@ it('propagates social avatars to home rows while hiding email and deleted photos
     expect(bob.opened).toEqual([acceptedId]);
     expect(bob.host.incomingInvites).toEqual([]);
     const bobView = bob.host.views.find(v => v.game_id === acceptedId)!;
-    expect(personGame(bobView)).toMatchObject({ name: 'alice', avatar: 'https://img.example/alice.png', state: 'setup' });
+    expect(personGame(bobView)).toMatchObject({ name: 'alice', icon: null, state: 'setup' });
 
-    // Email-signed-in inviter keeps avatar = null in both invitation and game rows.
     await carol.host.host.invite('bob', 'pieces');
     await bob.host.refresh();
-    expect(homeInvite(bob.host.incomingInvites[0])).toMatchObject({ kind: 'incoming', name: 'carol', avatar: null });
+    expect(homeInvite(bob.host.incomingInvites[0])).toMatchObject({ kind: 'incoming', name: 'carol', icon: null });
     await bob.host.acceptInvite(bob.host.incomingInvites[0]);
     const carolView = bob.host.views.find(v => v.opponent?.handle === 'carol')!;
-    expect(personGame(carolView)).toMatchObject({ name: 'carol', avatar: null });
-    expect(personGame({ ...carolView, opponent: { ...carolView.opponent!, deleted: true } })).toMatchObject({ name: 'Deleted player', avatar: null });
+    expect(personGame(carolView)).toMatchObject({ name: 'carol', icon: null });
+    expect(personGame({ ...carolView, opponent: { ...carolView.opponent!, deleted: true } })).toMatchObject({ name: 'Deleted player', icon: null });
+    // The older server did send photos; no list that a page draws from keeps one.
+    expect(JSON.stringify(alice.host.views)).toContain(photo);
+    const drawn = [...alice.host.views.map(personGame), ...bob.host.views.map(personGame)].map(({ view: _view, ...row }) => row);
+    expect(JSON.stringify([drawn, await alice.host.host.known(), await alice.host.host.recent(), await alice.host.host.find('bo')])).not.toContain(photo);
   } finally { await service.close(); }
 });
 it.each(['pieces', 'powers', 'cards', 'both'] as const)('both invite paths carry the selected options to the recipient: %s', async rules => {

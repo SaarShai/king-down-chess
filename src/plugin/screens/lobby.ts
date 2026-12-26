@@ -47,7 +47,7 @@ async function readLobby() {
     const games = lobby.games.filter(game => currentSetup().mode === 'ranked' ? game.rating_policy === 'ranked-v1' : game.rating_policy !== 'ranked-v1');
     $('lobby-list').replaceChildren(...games.map(game => {
       const minutes = Math.max(0, Math.floor((Date.parse(lobby.server_now) - Date.parse(game.created_at)) / 60000));
-      const entry = row(game.creator.handle, portrait(game.creator.icon), [policyLabel(game.rating_policy), '·', features(game.options), minutes === 0 ? '· just opened' : `· open ${minutes} min`], 'button'); entry.classList.add('game-row');
+      const entry = row(game.creator.handle, portrait(game.creator), [policyLabel(game.rating_policy), '·', features(game.options), minutes === 0 ? '· just opened' : `· open ${minutes} min`], 'button'); entry.classList.add('game-row');
       const accept = document.createElement('span'); accept.className = 'accept'; accept.textContent = 'Accept';
       entry.onclick = () => void acceptGame(game.game_id, game.rating_policy);
       entry.append(accept); return entry;

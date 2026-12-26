@@ -105,7 +105,7 @@ export interface PlayData {
   onGauntlet(source: HTMLButtonElement): void;
   onSettings(source: HTMLButtonElement): void;
   /** `canSignIn`: the player is signed out, and this build has sign-in. */
-  account?: { signedIn: boolean; canSignIn?: boolean; name?: string; avatar?: string | null };
+  account?: { signedIn: boolean; canSignIn?: boolean; name?: string; icon?: string | null };
   onSignIn?(source: HTMLButtonElement): void;
   previews: Map<string, string>;
 }
@@ -360,7 +360,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   settingsBtn.classList.add('home-top-btn', 'home-settings-btn');
   settingsBtn.setAttribute('aria-label', text.settingsLabel);
   settingsBtn.setAttribute('aria-haspopup', 'dialog');
-  settingsBtn.replaceChildren(d.account?.signedIn ? profilePortrait(d.account.name ?? 'Player', d.account.avatar ?? null) : mark('settings'));
+  settingsBtn.replaceChildren(d.account?.signedIn ? profilePortrait(d.account.name ?? 'Player', d.account.icon ?? null) : mark('settings'));
   if (d.account?.signedIn) settingsBtn.append(mark('settings'));
   const signIn = button(text.signIn, { onPress: () => d.onSignIn?.(signIn) });
   signIn.classList.add('home-signin'); signIn.setAttribute('aria-haspopup', 'dialog');
@@ -378,7 +378,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     if (game.offer) row.dataset.offer = game.offer;
     const left = game.state === 'playing' ? deadlineLine(game.deadline) : '';
     const name = el('strong', '', game.name); name.title = game.name;
-    row.append(profilePortrait(game.name, game.avatar), name, statusParts(el('span'), [game.status, left]), icon('next'));
+    row.append(profilePortrait(game.name, game.icon), name, statusParts(el('span'), [game.status, left]), icon('next'));
     row.addEventListener('click', () => d.onPersonGame(game.id));
     rows.push({ ...game, row });
   }
@@ -397,7 +397,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     if (invite.kind === 'incoming' && d.onInvitePlayer) {
       const player: HTMLButtonElement = button('Report or block', { icon: 'more', iconOnly: true, onPress: () => d.onInvitePlayer!(invite.id, player) }); actions.append(player);
     }
-    row.append(profilePortrait(invite.name, invite.avatar), copy, actions);
+    row.append(profilePortrait(invite.name, invite.icon), copy, actions);
     rows.push({ mine: invite.kind === 'incoming', deadline: null, state: invite.kind === 'incoming' ? 'setup' : 'finished', invite: true, row });
   }
   const hasGame = !!(strip || d.resume || primary);
@@ -412,7 +412,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   const gameCard = (game: PersonGame | undefined, wide: boolean) => {
     const local = game ? null : d.resume!, preview = local ? savedPreview(local.draft, local.player) : game!.preview!;
     const side: Color = local?.player ? 0 : 1, name = local ? kingLabel(local.draft.game.rules.kings[side]?.king, side) : game!.name;
-    const face = local ? el('img', 'profile-portrait') : profilePortrait(name, game!.avatar);
+    const face = local ? el('img', 'profile-portrait') : profilePortrait(name, game!.icon);
     if (face instanceof HTMLImageElement && local) {
       const king = local.draft.game.rules.kings[side]?.king ?? PLAIN_KINGS[side];
       face.classList.add('home-king-face'); face.src = pieceArt(`king-${king.toLowerCase()}-${side ? 'b' : 'w'}`); face.alt = '';

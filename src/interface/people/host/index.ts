@@ -1,5 +1,4 @@
 /** The new page's host on the existing account client and website client. */
-import { profilePortrait } from './portrait';
 import type { Client } from '../../../account/client';
 import { userOf, type User } from '../../../account/account';
 import { AUTH_KEY, CALLBACK_FIELDS, SIGN_IN_FLOW_KEY, sessionKey, type AccountSession } from '../../../account/session';
@@ -115,16 +114,6 @@ export function onlineHost(options: HostOptions) {
     for (const close of [...safetyListeners]) close(nextUser);
   };
   const inviteSeenKey = (userId: string, inviteId: string) => `kingdown.invite-seen.${userId}.${inviteId}`;
-  const knownAvatar = (handle: string): string | null => {
-    for (const view of views) {
-      if (view.opponent?.handle === handle && !view.opponent.deleted && view.opponent.avatar) return view.opponent.avatar;
-      if (view.invitation?.player?.handle === handle && view.invitation.player.avatar) return view.invitation.player.avatar;
-    }
-    for (const row of [...incomingInvites, ...inviteUpdates]) {
-      if (row.player?.handle === handle && row.player.avatar) return row.player.avatar;
-    }
-    return null;
-  };
   const auth = () => authPromise ??= (options.auth ? options.auth() : import('../../../account/client').then(m => m.connect(AUTH_KEY, { manualCallback: true, apple: true }))).then(client => {
     client.onSession(current => {
       user = userOf(current?.user);
@@ -540,7 +529,6 @@ export function onlineHost(options: HostOptions) {
     return loading = reading;
   }
   const host: PersonHost & LandingHost = {
-    photo: true, pictureFor: name => profilePortrait(name, user?.avatar),
     get rules() { return options.rules(); }, setRules: options.setRules,
     me: () => session ? profile ?? { handle: null, icon: null } : null,
     ways: async () => {
@@ -591,7 +579,7 @@ export function onlineHost(options: HostOptions) {
         // A guest's name is not an account handle: an invite to it would fail, so a guest gets no Play again row.
         if (row.opponent.computer || row.opponent.deleted || row.opponent.guest || !row.opponent.handle || seen.has(row.opponent.handle)) continue;
         seen.add(row.opponent.handle);
-        list.push({ handle: row.opponent.handle, icon: null, avatar: knownAvatar(row.opponent.handle), result: row.result, at: row.finished_at });
+        list.push({ handle: row.opponent.handle, icon: row.opponent.icon as Icon | null, result: row.result, at: row.finished_at });
         if (list.length >= 3) break;
       }
       return list;
@@ -599,21 +587,21 @@ export function onlineHost(options: HostOptions) {
     known: async () => {
       if (!session) return [];
       const page = await api.friends({ limit: 20 });
-      cachedKnown = page.friends.map(friend => ({ handle: friend.handle, icon: friend.icon, avatar: knownAvatar(friend.handle) }));
+      cachedKnown = page.friends.map(friend => ({ handle: friend.handle, icon: friend.icon }));
       return cachedKnown;
     },
     find: async text => {
       const clean = text.trim().toLowerCase();
       if (clean.length < 2) return [];
       if (!cachedKnown.length && session) {
-        try { cachedKnown = (await api.friends({ limit: 50 })).friends.map(friend => ({ handle: friend.handle, icon: friend.icon, avatar: knownAvatar(friend.handle) })); }
+        try { cachedKnown = (await api.friends({ limit: 50 })).friends.map(friend => ({ handle: friend.handle, icon: friend.icon })); }
         catch (error) { if (error instanceof ObsoleteAction) throw error; /* Exact handle search below still runs when handle format is valid. */ }
       }
-      const matches = cachedKnown.filter(player => player.handle.startsWith(clean)).map(player => ({ ...player, avatar: knownAvatar(player.handle) ?? player.avatar ?? null }));
+      const matches = cachedKnown.filter(player => player.handle.startsWith(clean));
       if (handleProblem(clean) !== null) return matches;
       try {
         const exact = await api.friends({ handle: clean });
-        for (const friend of exact.friends) if (!matches.some(m => m.handle === friend.handle)) matches.push({ handle: friend.handle, icon: friend.icon, avatar: knownAvatar(friend.handle) });
+        for (const friend of exact.friends) if (!matches.some(m => m.handle === friend.handle)) matches.push({ handle: friend.handle, icon: friend.icon });
         return matches;
       } catch (error) {
         if (error instanceof OnlineError && error.code === 'NOT_FOUND') return matches;

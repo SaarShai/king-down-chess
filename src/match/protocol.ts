@@ -83,6 +83,7 @@ export interface LoggedCommand { seq: number; seat: Seat | null; action: LoggedA
 /** `deleted`: the account was deleted; show "Deleted player". `last_seen_ms`: time since the seat's last command,
  * null unless the opponent's "who sees that I am online" setting lets you see it (and no block). The setting does not
  * hide the time of each move in a shared game (`last_commands[].at`, `deadline_at`): the safety page says so. */
+/** An older page reads `avatar`. It is always null: no sign-in picture reaches another player (owner, 26 December 2026). */
 export interface Opponent { handle: string | null; icon: Icon | null; avatar?: string | null; rating?: { rating: number; provisional: boolean }; computer: boolean; deleted: boolean; last_seen_ms: number | null;
   /** A guest seat with no account; `handle` is its server-made name. */ guest?: true }
 

@@ -137,7 +137,7 @@ import { afterSheets, SHEETS, STAYS } from './link-hold';
 import { createTryPieceDraft, isTryScene, signatureDone, tryDraftFromSearch, tryGame, type TryPieceDraft, type TrySpotlight } from './try-piece';
 import { createCoachHost, whatIfLine, type CoachHost } from './what-if';
 import type { CostlyTurn } from './turning-point';
-import { allowedAvatarUrl } from '../../account/public-config';
+import { figureOf } from '../../account/profile';
 import { AUTH_KEY, SEAT_STORE, SIGN_IN_FLOW_KEY, hasSignInCallback } from '../../account/session';
 import { computerPortrait, profilePortrait } from '../people/host/portrait';
 import type { OnlineHost } from '../people/host/index';
@@ -1283,7 +1283,7 @@ function home(newArmy = false) {
     onDaily: () => shell.go({ place: 'play', practice: 'daily' }),
     onGauntlet: () => location.assign('?gauntlet=1'),
     onSettings: openSettings, onSignIn: accountSignIn,
-    account: { signedIn: !!people?.signedIn, canSignIn: canSignIn(), name: me?.handle ?? people?.user?.name, avatar: people?.user?.avatar },
+    account: { signedIn: !!people?.signedIn, canSignIn: canSignIn(), name: me?.handle ?? people?.user?.name, icon: me?.icon },
   }, art, homeView);
   if (hadInviteLinkStatus) play.element.querySelector('.home-start')!.prepend(inviteLinkStatus);
   if (!play.element.isConnected) {
@@ -1735,11 +1735,10 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   screen.dataset.hand = 'hand'; screen.dataset.coords = String(coords);
   // Opponent strip: name and level, the opponent's power with its uses, Menu.
   const oppName = onlineActive ? onlineState?.opponent?.deleted ? 'Deleted player' : onlineState?.opponent?.handle ?? 'A player' : gauntletPrompt ? kingLabel(game.rules.kings[cpu()]?.king, cpu()) : gauntletBoss?.title ?? rivalName();
-  const oppAvatar = onlineActive && onlineState?.opponent && !onlineState.opponent.computer && !onlineState.opponent.deleted ? onlineState.opponent.avatar ?? null : null;
   const opponent = el('div', 'play-opp'), who = el('strong');
   who.append(el('span', 'play-opponent-name', oppName));
   who.append(el('small', 'opponent-clock', onlineActive || screen.dataset.puzzle === 'daily' ? '' : gauntletBoss?.tier ?? text[gameLevel]));
-  const face = onlineActive ? profilePortrait(oppName, oppAvatar) : el('img', 'profile-portrait');
+  const face = onlineActive ? profilePortrait(oppName, onlineState?.opponent?.icon) : el('img', 'profile-portrait');
   if (face instanceof HTMLImageElement) decorativeImage(face, botArt(gauntletBoss?.portrait ?? computerPortrait(gameLevel)));
   const opponentGroup = el('div', 'play-opponent-group');
   const opponentRing = el('span', 'play-seat-ring'); opponentRing.append(face);
@@ -3327,14 +3326,11 @@ function update() {
     const state = people?.controller?.state() ?? onlineState;
     thinking = !state.draft || state.phase === 'sending' || state.phase === 'checking'; ended = state.phase === 'over';
     const oppName = state.opponent?.deleted ? 'Deleted player' : state.opponent?.handle ?? 'A player';
-    const oppAvatar = state.opponent && !state.opponent.computer && !state.opponent.deleted ? state.opponent.avatar ?? null : null;
     const opp = screen.querySelector<HTMLElement>('.play-opp'), who = opp?.querySelector<HTMLElement>('.play-opponent-group > strong');
     const nameChanged = !!who && (who.firstChild?.textContent ?? '') !== oppName;
     if (who && nameChanged) who.querySelector('.play-opponent-name')!.textContent = oppName;
     const face = opp?.querySelector<HTMLElement>('.profile-portrait');
-    const nextSrc = allowedAvatarUrl(oppAvatar) ? oppAvatar : null;
-    const currentSrc = face?.dataset.avatar ?? null;
-    if (face && (currentSrc !== nextSrc || nameChanged)) face.replaceWith(profilePortrait(oppName, oppAvatar));
+    if (face && face.dataset.figure !== figureOf(state.opponent?.icon, oppName)) face.replaceWith(profilePortrait(oppName, state.opponent?.icon));
     paintOnlineClock(state);
   }
   if (arrangement && !ended) { updateArrangement(); return; }
@@ -4952,7 +4948,7 @@ function buildAccountSection() {
       if (keep.getAttribute('aria-busy') === 'true') return;
       setButtonState(keep, { busy: true }); void host.keepAccount().catch(() => { setButtonState(keep, {}); due.textContent = leavingText.failed; announce(leavingText.failed); });
     } });
-    section.append(profilePortrait(name, host.user?.avatar), el('p', '', name),
+    section.append(profilePortrait(name, me.icon), el('p', '', name),
       ...(host.leaving ? [due, keep] : []),
       ...(friends.length ? [button(guestText.keepYours(friends), { kind: 'main', onPress: () => fromSettings(source => keepSeat(host, source)) })] : []),
       button('Sign out', { onPress: () => { void host.signOut().catch(() => announce('Sign-out cannot finish. Try again.')); } }),

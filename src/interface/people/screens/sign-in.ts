@@ -187,7 +187,7 @@ function codeStep(sheet: PeopleSheet, host: SignInHost, purpose: Purpose, done: 
 export function nameSheet(sheet: PeopleSheet, host: SignInHost, done: (name: ReadyName) => void) {
   const random = host.random ?? Math.random;
   let name = readyName(random);
-  const status = statusLine(), image = host.pictureFor?.(name.handle) ?? picture(name.icon, 'large'), label = node('strong', 'people-name', name.handle);
+  const status = statusLine(), image = picture(name.icon, 'large'), label = node('strong', 'people-name', name.handle);
   const main: HTMLButtonElement = button(signInText.checkingName, { kind: 'main', onPress: async () => {
     if (main.getAttribute('aria-busy') === 'true') return;
     setButtonState(main, { busy: true }); say(status);
@@ -195,7 +195,7 @@ export function nameSheet(sheet: PeopleSheet, host: SignInHost, done: (name: Rea
     catch { if (!sheet.isOpen) return; show(); setButtonState(main, {}); say(status, signInText.nameFailed); return; }
     if (sheet.isOpen) done(name);
   } });
-  const show = () => { who.style.visibility = 'visible'; if (image instanceof HTMLImageElement) image.src = picture(name.icon).src; label.textContent = name.handle; setButtonState(main, { label: signInText.playAs(name.handle) }); };
+  const show = () => { who.style.visibility = 'visible'; image.src = picture(name.icon).src; label.textContent = name.handle; setButtonState(main, { label: signInText.playAs(name.handle) }); };
   setButtonState(main, { busy: true });
   main.querySelector('.kd-reason')?.classList.add('kd-sr');
   const who = node('div', 'people-who'); who.append(image, label); who.style.visibility = 'hidden';

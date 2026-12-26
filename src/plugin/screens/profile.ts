@@ -3,7 +3,7 @@ import { formatDate, gameDetail, waitingLine } from '../../account-game/games-li
 import { call, client, navigate, queue } from '../../account-game/runtime';
 import { art, symbols } from '../../account-game/art';
 import { WHY } from '../ending';
-import { ICONS, type Icon, type AccountNotice, type AccountNotices } from '../../account/profile';
+import { figureOf, ICONS, type Icon, type AccountNotice, type AccountNotices } from '../../account/profile';
 import type { HistoryEntry, InboxEntry, PlayerRecord } from '../../match/protocol';
 import { DEFAULT_OPTIONS } from '../../match/setup';
 import { rankedOffered } from './setup-model';
@@ -42,7 +42,7 @@ async function readProfile(cursor?: string) {
     const profile = result._meta as Profile, { record } = profile;
     $('page-title').textContent = profile.handle ?? 'Profile'; $('page-title').title = profile.handle ?? 'Profile';
     $('profile-name').hidden = profile.handle !== null;
-    $<HTMLImageElement>('profile-picture').src = art(ICONS[profile.icon ?? 'spirit']);
+    $<HTMLImageElement>('profile-picture').src = art(ICONS[figureOf(profile.icon, profile.handle)]);
     $('profile-rating').querySelector('b')!.textContent = String(Math.round(record.rating.rating));
     $('profile-rating').querySelector<HTMLElement>('.q')!.hidden = !record.rating.provisional;
     $('profile-rating-help').textContent = `Rating · ${record.rating.provisional ? 'provisional. ' : ''}${rankedOffered() ? 'Ranked and legacy results' : 'Rated game results'}; no reset.`;

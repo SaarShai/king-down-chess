@@ -1,4 +1,5 @@
 import type { InboxEntry, InvitationRow, Seat, View } from '../../../match/protocol';
+import type { Icon } from '../../../account/profile';
 import { levelName, levelOf } from '../../play/saved';
 import { DraftTurn } from '../../play/turn';
 import { savedPreview, type SavedPreview } from '../../play/mini-board';
@@ -7,7 +8,7 @@ import { rulesWords, timeWords } from '../words';
 import type { PeopleState } from '../controller';
 
 export interface PersonGame {
-  id: string; name: string; avatar: string | null; mine: boolean; deadline: string | null;
+  id: string; name: string; icon: Icon | null; mine: boolean; deadline: string | null;
   state: 'playing' | 'finished' | 'waiting' | 'setup'; status: string; preview: SavedPreview | null;
   /** The opponent's open offer. */
   offer?: 'draw' | 'rematch';
@@ -15,7 +16,7 @@ export interface PersonGame {
   view: View;
 }
 export interface HomeInvite {
-  id: string; name: string; avatar: string | null; line: string;
+  id: string; name: string; icon: Icon | null; line: string;
   kind: 'incoming' | 'declined' | 'expired';
 }
 export function closedGameLine(view: Pick<View, 'invitation' | 'seat' | 'opponent' | 'last_commands'>) {
@@ -54,7 +55,7 @@ export function personGame(view: View): PersonGame {
   const game = replicaOf(view) ?? positionOf(view), opponent = view.opponent;
   const invited = view.status === 'waiting' && view.invitation?.direction === 'outgoing' ? view.invitation.player : null;
   const name = opponent?.deleted ? 'Deleted player' : opponent?.handle ?? invited?.handle ?? (view.status === 'waiting' ? 'Invite link' : 'A player');
-  const avatar = opponent && !opponent.computer && !opponent.deleted ? opponent.avatar ?? null : invited?.avatar ?? null;
+  const icon = opponent && !opponent.computer && !opponent.deleted ? opponent.icon : invited?.icon ?? null;
   const { late, claim, mine } = turnState(view);
   const state = view.status === 'aborted' ? 'finished' : view.status;
   const theirs = (seat: View['draw_offer'] | undefined) => seat != null && seat !== view.seat;
@@ -68,15 +69,15 @@ export function personGame(view: View): PersonGame {
     : state === 'finished' ? view.result?.winner == null ? 'Draw' : view.result.winner === view.seat ? 'You win' : 'You lose'
     : claim ? `Time is up. ${view.abort_open ? 'End the game' : 'Claim the win'}`
     : (mine ? 'Your turn' : late && view.action === 'ready' ? 'Time is up' : 'Their turn') + (offer === 'draw' ? '. Draw offered' : '');
-  return { ...(offer && { offer }), id: view.game_id, name, avatar, mine, deadline: view.deadline_at, state, status, preview: game ? savedPreview(new DraftTurn(game), view.seat) : null, view };
+  return { ...(offer && { offer }), id: view.game_id, name, icon, mine, deadline: view.deadline_at, state, status, preview: game ? savedPreview(new DraftTurn(game), view.seat) : null, view };
 }
 export function homeInvite(invitation: InvitationRow, now = Date.now()): HomeInvite {
-  const name = invitation.player?.handle ?? 'A player', avatar = invitation.player?.avatar ?? null;
+  const name = invitation.player?.handle ?? 'A player', icon = invitation.player?.icon ?? null;
   if (invitation.direction === 'incoming') {
     const left = timeWords(Date.parse(invitation.expires_at) - now, true);
-    return { id: invitation.invite_id, name, avatar, line: ['Invite', rulesWords(invitation.options), `Expires in ${left}`].filter(Boolean).join(' · '), kind: 'incoming' };
+    return { id: invitation.invite_id, name, icon, line: ['Invite', rulesWords(invitation.options), `Expires in ${left}`].filter(Boolean).join(' · '), kind: 'incoming' };
   }
-  return { id: invitation.invite_id, name, avatar, line: invitation.state === 'declined' ? 'Invite declined' : 'Invite expired', kind: invitation.state === 'declined' ? 'declined' : 'expired' };
+  return { id: invitation.invite_id, name, icon, line: invitation.state === 'declined' ? 'Invite declined' : 'Invite expired', kind: invitation.state === 'declined' ? 'declined' : 'expired' };
 }
 type Ordered = Pick<PersonGame, 'mine' | 'deadline' | 'state'> & { invite?: boolean };
 // A joined game may need this player to finish setup. Keep it above past invitation updates.

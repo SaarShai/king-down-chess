@@ -3,12 +3,11 @@
  * answer of the server; each state has one main action. Join signs in first (S1) and takes the ready name (S3) when
  * the player has none, then joins.
  */
-import type { Icon } from '../../../account/profile';
+import { figureOf, type Icon } from '../../../account/profile';
 import type { JoinPreview } from '../../../match/protocol';
 import type { Options } from '../../../match/setup';
 import { rulesWords } from '../words';
 import { INVITE_NOTICES } from '../../../match/invite-notices';
-import { profilePortrait } from '../host/portrait';
 import { copyText } from '../../../clipboard';
 import { button, setButtonState } from '../../ui/kit.js';
 import { guestText, landingText, personText } from './copy';
@@ -21,7 +20,7 @@ import { nameSheet, plain, signInSheet, type SignInHost } from './sign-in';
 import { playerSafety, type SafetyClient } from './safety';
 
 export type LandingKind = 'valid' | 'plain' | 'own' | 'ended' | 'limit' | 'bad';
-export interface Landing { kind: LandingKind; inviter: string | null; icon: Icon | null; avatar?: string | null; facts: string[]; count?: number }
+export interface Landing { kind: LandingKind; inviter: string | null; icon: Icon | null; facts: string[]; count?: number }
 
 export { rulesWords };
 const factsOf = (preview: JoinPreview) => [rulesWords(preview.options), landingText.time, landingText.side(preview.colour === 'white')];
@@ -34,18 +33,17 @@ const factsOf = (preview: JoinPreview) => [rulesWords(preview.options), landingT
  * - `INVITE_UNAVAILABLE` with the text "not available" (a block, an invite for another player), or a bad key: "bad".
  */
 export function landingState(key: InviteKey | undefined, me: string | null, answer: JoinPreview | Fault | undefined, known: JoinPreview | undefined = undefined): Landing {
-  const inviter = known?.creator.handle ?? null, icon = known?.creator.icon ?? null, avatar = known?.creator.avatar ?? undefined;
-  const withAvatar = (url: string | null | undefined) => (url ? { avatar: url } : {});
+  const inviter = known?.creator.handle ?? null, icon = known?.creator.icon ?? null;
   if (!key) return { kind: 'bad', inviter: null, icon: null, facts: [] };
   if (!answer) return { kind: 'plain', inviter: null, icon: null, facts: [] };
   if ('code' in answer && 'creator' in answer) {
     const kind = me !== null && answer.creator.handle === me ? 'own' : 'valid';
-    return { kind, inviter: answer.creator.handle, icon: answer.creator.icon, ...withAvatar(answer.creator.avatar), facts: kind === 'valid' ? factsOf(answer) : [] };
+    return { kind, inviter: answer.creator.handle, icon: answer.creator.icon, facts: kind === 'valid' ? factsOf(answer) : [] };
   }
   const fault = answer as Fault;
-  if (fault.kind === 'auth') return { kind: 'plain', inviter, icon, ...withAvatar(avatar), facts: known ? factsOf(known) : [] };
-  if (fault.code === 'FRIEND_GAME_LIMIT') return { kind: 'limit', inviter, icon, ...withAvatar(avatar), facts: [], count: limitCount(fault) };
-  if (fault.code === 'INVITE_UNAVAILABLE' && fault.message !== INVITE_NOTICES.unavailable) return { kind: 'ended', inviter, icon, ...withAvatar(avatar), facts: [] };
+  if (fault.kind === 'auth') return { kind: 'plain', inviter, icon, facts: known ? factsOf(known) : [] };
+  if (fault.code === 'FRIEND_GAME_LIMIT') return { kind: 'limit', inviter, icon, facts: [], count: limitCount(fault) };
+  if (fault.code === 'INVITE_UNAVAILABLE' && fault.message !== INVITE_NOTICES.unavailable) return { kind: 'ended', inviter, icon, facts: [] };
   return { kind: 'bad', inviter, icon, facts: [] };
 }
 
@@ -204,8 +202,7 @@ export function landingPage(host: LandingHost, fragment: string) {
       actions.push(safety);
     }
     const letter = node('section', 'people-letter');
-    const seal = state.inviter && (host.photo ?? host.named === false)
-      ? profilePortrait(state.inviter, state.avatar ?? null) : picture(state.icon, 'large');
+    const seal = picture(figureOf(state.icon, state.inviter), 'large');
     letter.append(seal, title,
       ...(lineText ? [node('p', '', lineText)] : []), ...(state.facts.length ? [facts] : []), status, ...actions);
     element.replaceChildren(node('h1', 'people-brand', landingText.brand), letter);
