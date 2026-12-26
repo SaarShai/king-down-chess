@@ -32,7 +32,17 @@
   & .kd-daily-start .way-piece:is([src$='/paladin-w.webp'], [src$='/paladin-b.webp']) { --cw: 66; --ch: 64; }
   & .kd-daily-start .way-piece:is([src$='/guard-w.webp'], [src$='/guard-b.webp']) { --cw: 48; --ch: 60; }
   & .kd-daily-start .way-piece:is([src$='/maester-w.webp'], [src$='/maester-b.webp']) { --cw: 40; --ch: 52; }
+  & .kd-daily-start .way-piece:is([src$='/pawn-w.webp'], [src$='/pawn-b.webp']) { --cw: 52; --ch: 50; }
   & .kd-daily-start .way-piece:is([src$='/king-spirit-w.webp'], [src$='/king-spirit-b.webp']) { --cw: 47; --ch: 66; }
+  & .kd-daily-start .way-piece:is([src$='/queen-w.webp'], [src$='/queen-b.webp']) { --cw: 44; --ch: 66; }
+  & .kd-daily-start .way-piece:is([src$='/rook-w.webp'], [src$='/rook-b.webp']) { --cw: 58; --ch: 64; }
+  & .kd-daily-start .way-piece:is([src$='/bishop-w.webp'], [src$='/bishop-b.webp']) { --cw: 40; --ch: 65; }
+  & .kd-daily-start .way-piece:is([src$='/knight-w.webp'], [src$='/knight-b.webp']) { --cw: 49; --ch: 66; }
+  & .kd-daily-start .way-piece:is([src$='/king-shadow-w.webp'], [src$='/king-shadow-b.webp']) { --cw: 49; --ch: 66; }
+  & .kd-daily-start .way-piece:is([src$='/king-flame-w.webp'], [src$='/king-flame-b.webp']) { --cw: 45; --ch: 66; }
+  & .kd-daily-start .way-piece:is([src$='/king-frost-w.webp'], [src$='/king-frost-b.webp']) { --cw: 40; --ch: 66; }
+  & .kd-daily-start .way-piece:is([src$='/king-mud-w.webp'], [src$='/king-mud-b.webp']) { --cw: 51; --ch: 66; }
+  & .kd-daily-start .way-piece:is([src$='/king-stratus-w.webp'], [src$='/king-stratus-b.webp']) { --cw: 42; --ch: 66; }
   & .kd-daily-start .way-piece[data-card] { content: url('./daily/card.webp'); --cw: 42; --ch: 56; }
   /* A phone on its side has 20 rows for the picture: a whole small crown. */
   @media (max-height: 479px) { & .kd-daily-start .way-piece[data-card] { content: url('./parts/crown-small.webp'); --cw: 35; --ch: 21; } }

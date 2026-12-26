@@ -4,6 +4,7 @@
  */
 import './daily-puzzles.css';
 import { puzzleSheet, vignette } from '../play/journey';
+import { sealPictures } from './goal-picture';
 import { cardArt } from '../play/piece-art';
 import { button, closeX, setButtonState } from '../ui/kit.js';
 import { text } from '../play/texts';
@@ -11,13 +12,8 @@ import { setFinished } from '../motion/wins';
 import { SHARE_DONE } from '../gauntlet/chronicle';
 import { el, trapTab, viewId, type BattleStatus, type GauntletView, type ShareOutcome } from '../gauntlet/view-types';
 import { SEAL_NUMERALS, SEAL_TITLES, isComplete, setDateLabel, setDayLabel, streakLabel, type DailyPuzzleState } from '../../puzzles/daily';
-import type { PuzzleCategory, TacticPuzzle } from '../../puzzles';
+import type { TacticPuzzle } from '../../puzzles';
 
-/** The element of each puzzle, as the Start folio names it: no square, no move. */
-const ELEMENT: Readonly<Record<PuzzleCategory, string>> = {
-  archer: 'Archer', beast: 'Beast', ogre: 'Ogre', paladin: 'Paladin', guard: 'Guard', maester: 'Maester', card: 'Card', king: 'King power',
-};
-export const elementOf = (p: TacticPuzzle): string => ELEMENT[p.category];
 /** "Seal I · Warm-up". */
 export const sealName = (index: number): string => `Seal ${SEAL_NUMERALS[index]} · ${SEAL_TITLES[index]}`;
 
@@ -119,7 +115,7 @@ function links(foot: HTMLElement, primary: HTMLButtonElement, close: HTMLButtonE
 // ---------------------------------------------------------------- the Start folio
 
 export interface PuzzleStartModel { state: DailyPuzzleState; puzzles: readonly TacticPuzzle[] }
-export interface PuzzleStartView { heading: string; action: string; day: string; stops: { seal: string; element: string; name: string; status: BattleStatus }[] }
+export interface PuzzleStartView { heading: string; action: string; day: string; stops: { seal: string; name: string; status: BattleStatus }[] }
 
 export function puzzleStartView({ state, puzzles }: PuzzleStartModel): PuzzleStartView {
   const begun = state.puzzleIndex > 0 || state.missed;
@@ -128,7 +124,7 @@ export function puzzleStartView({ state, puzzles }: PuzzleStartModel): PuzzleSta
     heading: 'Daily Puzzles',
     day: setDayLabel(state.activeSetNumber),
     action: begun ? `Continue · Puzzle ${state.puzzleIndex + 1}` : 'Start',
-    stops: puzzles.map((p, i) => ({ seal: sealName(i), element: elementOf(p), name: p.title, status: nodes[i].status })),
+    stops: puzzles.map((p, i) => ({ seal: sealName(i), name: p.title, status: nodes[i].status })),
   };
 }
 
@@ -148,7 +144,7 @@ export function renderPuzzleStart(model: PuzzleStartModel, actions: DailyLinks &
     head.append(title, el('span', 'kd-daily-day', actions.earlier ? setDateLabel(next.state.activeSetNumber) : view.day), close);
     const trail = el('ol', `kd-gauntlet-trail kd-daily-trail ${actions.onPick ? 'kd-daily-trail-preview' : 'kd-daily-trail-progress'}`);
     trail.setAttribute('aria-label', 'The three puzzles');
-    const picks: HTMLButtonElement[] = [];
+    const picks: HTMLButtonElement[] = [], pictures = sealPictures(next.puzzles);
     view.stops.forEach((stop, i) => {
       const item = el('li', 'kd-gauntlet-trail-stop');
       item.dataset.status = stop.status;
@@ -157,7 +153,7 @@ export function renderPuzzleStart(model: PuzzleStartModel, actions: DailyLinks &
       seal.setAttribute('aria-hidden', 'true');
       seal.append(el('span', 'kd-gauntlet-seal-mark', SEAL_NUMERALS[i]));
       const tier = el('b', 'kd-gauntlet-trail-tier', SEAL_TITLES[i]);
-      const piece = vignette(next.puzzles[i], true);
+      const piece = vignette(next.puzzles[i], pictures[i]);
       // The hand thumbnail is only 63 px tall. This larger painting still loads lazily.
       if (next.puzzles[i].category === 'card') {
         const small = piece.src;
@@ -167,14 +163,14 @@ export function renderPuzzleStart(model: PuzzleStartModel, actions: DailyLinks &
       if (actions.onPick) {
         const pick = el('button', 'kd-daily-trail-pick');
         pick.type = 'button';
-        pick.setAttribute('aria-label', `Open ${stop.seal}: ${stop.element}, ${stop.name}`);
+        pick.setAttribute('aria-label', `Open ${stop.seal}: ${stop.name}`);
         pick.addEventListener('click', () => actions.onPick!(i as 0 | 1 | 2));
         pick.append(seal, piece, tier);
         item.append(pick);
         picks.push(pick);
       } else {
         if (stop.status === 'current') item.setAttribute('aria-current', 'step');
-        item.setAttribute('aria-label', sealNodes(next.state)[i].label + ', ' + stop.element + ', ' + stop.name);
+        item.setAttribute('aria-label', sealNodes(next.state)[i].label + ', ' + stop.name);
         item.append(seal, piece, tier);
       }
       trail.append(item);

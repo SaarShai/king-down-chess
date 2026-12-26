@@ -21,7 +21,7 @@ import { countdownPrompt, judgeTurn, puzzleGame } from '../../puzzles/play';
 import type { TacticPuzzle } from '../../puzzles';
 import { copyText } from '../../clipboard';
 import { downloadBlob } from '../gauntlet/share';
-import { vignetteSource } from '../play/journey';
+import { goalPicture } from './goal-picture';
 import { ownerWords } from '../gauntlet/view-types';
 import { pulse, sound } from '../play/fx';
 import { renderPuzzleChronicle, renderPuzzleHud, renderPuzzleNext, renderPuzzleStart, sealName, type ShareReport } from './screens';
@@ -233,7 +233,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
     // After the Bot's reply, a mate goal counts down: "Force mate within three turns." becomes "Now mate in 2.".
     const prompt = game ? countdownPrompt(puzzlePrompt(puzzle), puzzle.goal, remainingTurns) : puzzlePrompt(puzzle);
     const cardRule = game ? undefined : dailyCardRule(board);
-    await host.play({ game: board, prompt, cardRule, boss: { title: puzzle.title, tier: sealName(index), portrait: vignetteSource(puzzle, true) } });
+    await host.play({ game: board, prompt, cardRule, boss: { title: puzzle.title, tier: sealName(index), portrait: goalPicture(puzzle) } });
   }
 
   /** The Chronicle. `cheer`: the line of the last puzzle, when the run completes now. */
