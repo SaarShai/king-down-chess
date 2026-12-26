@@ -59,13 +59,13 @@ it('binds deletion to the confirmed account, cleans only its drafts, then signs 
   expect(storage.getItem('kingdown.account-command.alice')).toContain('new-command');
 });
 /** A page of a player who is signed in. `reply` answers the calls about the account. */
-async function leavingPage(reply: (method: string, path: string) => Response, extra: Record<string, unknown> = {}) {
+async function leavingPage(reply: (method: string, path: string, body: unknown) => Response | Promise<Response>, extra: Record<string, unknown> = {}) {
   vi.stubGlobal('location', new URL('https://kingdown.test/next.html')); vi.stubGlobal('history', { state: {}, replaceState: vi.fn() });
   vi.stubGlobal('sessionStorage', memoryStorage()); vi.stubGlobal('navigator', {}); vi.stubGlobal('matchMedia', () => ({ matches: false }));
   const memory = memoryStorage(), storage = { ...memory, key: (i: number) => [...memory.records.keys()][i] ?? null, get length() { return memory.records.size; } };
   const toast = vi.fn(), changed = vi.fn(), session = { userId: 'alice', accessToken: 'fixture.' + btoa(JSON.stringify({ session_id: 'laptop', iat: 1 })) + '.signature' };
   const auth = async () => ({ onSession: () => () => {}, readSession: async () => session, ...extra }) as never;
-  const host = (await import('./index')).onlineHost({ auth, storage, fetch: async (input, init) => reply(init?.method ?? 'GET', new URL(String(input), 'https://kingdown.test').pathname), rules: () => 'pieces', setRules() {}, changed, open() {}, home() {}, toast });
+  const host = (await import('./index')).onlineHost({ auth, storage, fetch: async (input, init) => reply(init?.method ?? 'GET', new URL(String(input), 'https://kingdown.test').pathname, init?.body ? JSON.parse(String(init.body)) : undefined), rules: () => 'pieces', setRules() {}, changed, open() {}, home() {}, toast });
   return { host, toast, changed };
 }
 const alice = (deletion: { run_after: string } | null) => ({ handle: 'alice', icon: null, deletion });
@@ -82,6 +82,32 @@ it('a device that stayed signed in hears of a deletion asked for elsewhere, once
   await expect(host.keepAccount()).rejects.toBeTruthy(); expect(host.leaving).toBe('2026-12-01T00:00:00Z'); // No reply, no promise.
   refuse = false; changed.mockClear(); await host.keepAccount();
   expect(host.leaving).toBeUndefined(); expect(toast).toHaveBeenLastCalledWith('Your account stays.'); expect(changed).toHaveBeenCalled(); expect(cancels.length).toBeGreaterThan(1);
+});
+it('a new figure keeps the date of the deletion on the page, and of two quick choices the last one wins here and on the server', async () => {
+  const run_after = '2026-12-01T00:00:00Z', sent: string[] = [], answers: (() => void)[] = []; let icon: string | null = null;
+  const { host, changed } = await leavingPage((method, path, body) => {
+    if (path !== '/api/me/handle') return Response.json({ me: { ...alice({ run_after }), icon } });
+    icon = (body as { icon: string }).icon; sent.push(icon); const reply = Response.json({ me: { handle: 'alice', icon } });
+    return new Promise<Response>(resolve => answers.push(() => resolve(reply)));
+  });
+  await host.signIn(); changed.mockClear();
+  const queen = host.host.saveFigure('queen'), ogre = host.host.saveFigure('ogre');
+  await vi.waitFor(() => expect(answers).toHaveLength(1)); expect(sent).toEqual(['queen']); // the second waits for the first
+  answers[0](); await queen; await vi.waitFor(() => expect(answers).toHaveLength(2)); answers[1](); await ogre;
+  expect(sent).toEqual(['queen', 'ogre']); expect(host.host.me()).toMatchObject({ handle: 'alice', icon: 'ogre' });
+  expect(host.leaving).toBe(run_after); expect(changed).toHaveBeenCalledTimes(2);
+});
+it('a failed figure stops no later one, and a figure chosen before the name stays when the name is saved', async () => {
+  let me: { handle: string | null; icon: string | null } = { handle: null, icon: null }, down = true; const sent: unknown[] = [];
+  const { host } = await leavingPage((method, path, body) => {
+    if (path !== '/api/me/handle') return Response.json({ me: { ...me, deletion: null } });
+    if (down) { down = false; return Response.json({ code: 'UNAVAILABLE', message: 'Try again' }, { status: 503 }); }
+    sent.push(body); me = { ...me, ...(body as object) }; return Response.json({ me });
+  });
+  await host.signIn();
+  await expect(host.host.saveFigure('rook')).rejects.toBeTruthy(); expect(host.host.me()).toMatchObject({ icon: null });
+  await host.host.saveFigure('queen'); await host.host.saveName({ handle: 'brave-ogre-42', icon: 'ogre' });
+  expect(sent).toEqual([{ icon: 'queen' }, { handle: 'brave-ogre-42' }]); expect(host.host.me()).toMatchObject({ handle: 'brave-ogre-42', icon: 'queen' });
 });
 it('says nothing of a deletion to a player who did not ask for one', async () => {
   const { host, toast } = await leavingPage(() => Response.json({ me: alice(null) }));
@@ -602,14 +628,16 @@ it('gives Home the figure of each player and never a photo, also from a server t
     // Receiver refreshes -> sees incoming invite -> declines -> sender sees declined update -> dismisses.
     await bob.host.refresh();
     expect(bob.host.incomingInvites).toHaveLength(1);
-    expect(homeInvite(bob.host.incomingInvites[0])).toMatchObject({ kind: 'incoming', name: 'alice', icon: null });
+    const invited = homeInvite(bob.host.incomingInvites[0]);
+    expect(invited).toMatchObject({ kind: 'incoming', name: 'alice', icon: null });
     await bob.host.declineInvite(bob.host.incomingInvites[0]);
     expect(bob.host.incomingInvites).toEqual([]);
     expect(bob.toasts).toContain('Invite declined.');
 
     await alice.host.refresh();
     expect(alice.host.inviteUpdates).toHaveLength(1);
-    expect(homeInvite(alice.host.inviteUpdates[0])).toMatchObject({ kind: 'declined', name: 'bob', line: 'Invite declined' });
+    const declined = homeInvite(alice.host.inviteUpdates[0]);
+    expect(declined).toMatchObject({ kind: 'declined', name: 'bob', line: 'Invite declined' });
     await alice.host.dismissInvite(alice.host.inviteUpdates[0]);
     expect(alice.host.inviteUpdates).toEqual([]);
     await alice.host.refresh();
@@ -635,6 +663,7 @@ it('gives Home the figure of each player and never a photo, also from a server t
     // The older server did send photos; no list that a page draws from keeps one.
     expect(JSON.stringify(alice.host.views)).toContain(photo);
     const drawn = [...alice.host.views.map(personGame), ...bob.host.views.map(personGame)].map(({ view: _view, ...row }) => row);
+    expect(JSON.stringify([invited, declined])).not.toContain(photo);
     expect(JSON.stringify([drawn, await alice.host.host.known(), await alice.host.host.recent(), await alice.host.host.find('bo')])).not.toContain(photo);
   } finally { await service.close(); }
 });

@@ -577,8 +577,8 @@ suite('PostgreSQL online games (real connections and processes)', () => {
   expect((await games[0].view(emailUser, namedGame.game_id)).opponent).toMatchObject({ icon: 'ogre', avatar: null });
   expect((await games[0].invitations(emailUser)).invitations[0].player?.avatar).toBeNull();
   expect((await games[0].view(oauth, namedGame.game_id)).opponent?.avatar).toBeNull();
-  const sent = await Promise.all([games[0].view(emailUser, namedGame.game_id), games[0].inbox(emailUser), games[0].invitations(emailUser), games[0].friends(emailUser, { limit: 10 }), games[0].lobby(emailUser)]);
-  expect(JSON.stringify(sent)).not.toMatch(/googleusercontent|githubusercontent/);
+  const sent = await Promise.all([games[0].view(emailUser, namedGame.game_id), games[0].inbox(emailUser), games[0].invitations(emailUser), games[0].friends(emailUser, { limit: 10 }), games[0].lobby(emailUser), games[0].history(emailUser)]);
+  expect(JSON.stringify(sent)).not.toMatch(/googleusercontent|githubusercontent/); expect(JSON.stringify(sent)).not.toContain(pic);
   await admin.query("insert into public.relations(user_id,other_id,kind) values($1,$2,'block')", [emailUser, oauth]);
   expect((await games[0].view(emailUser, namedGame.game_id)).opponent?.avatar).toBeNull();
   expect((await games[0].inbox(emailUser)).find(r => r.game_id === namedGame.game_id)?.opponent?.avatar).toBeNull();

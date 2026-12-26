@@ -620,6 +620,11 @@ it('Your picture: 17 figures and no words, one tap saves and closes, and the nex
     expect((await calls(page)).filter(call => call.startsWith('saveFigure'))).toEqual(['saveFigure:ogre']);
     await page.evaluate(() => { location.hash = ''; location.hash = 'figure'; });
     await poll(() => sheet(page).count()).toBe(1);
+    expect(await chosen(page)).toEqual(['Ogre']);
+    // The kings have the names that the rest of the game uses, and the keyboard's place shows on the chosen figure too.
+    expect(await sheet(page).getByRole('button', { name: /^(Sky|Earth) King$/ }).count()).toBe(2);
+    await sheet(page).getByRole('button', { name: 'Knight', exact: true }).focus(); await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => { const at = document.activeElement!; return [at.getAttribute('aria-label'), at.getAttribute('aria-pressed'), getComputedStyle(at.querySelector('img')!).outlineStyle]; })).toEqual(['Ogre', 'true', 'solid']);
     expect(page.errors).toEqual([]);
   } finally { await page.close(); }
 });
@@ -630,7 +635,7 @@ it('Your picture: a failed save keeps the old figure, says so, and moves nothing
     await fail(page, 'saveFigure:queen', 'network');
     const queen = sheet(page).getByRole('button', { name: 'Queen', exact: true }), before = await queen.boundingBox();
     await queen.click();
-    await poll(() => sheet(page).locator('.people-status').textContent()).toBe('Your picture is not saved. Try again.');
+    await poll(() => sheet(page).locator('.people-status').textContent()).toBe('Not saved. Try again.');
     expect(await chosen(page)).toEqual(['Frost King']);
     expect(await queen.boundingBox()).toEqual(before);
     await sheet(page).getByRole('button', { name: 'Frost King', exact: true }).click();

@@ -30,7 +30,7 @@ describe('Settings → Account', () => {
 
   it('signed in with an email code: says so, with the default name', () => {
     const user = userOf({ app_metadata: { provider: 'email' }, user_metadata: {} });
-    expect(user).toEqual({ name: 'Player', avatar: null, provider: 'email' });
+    expect(user).toEqual({ name: 'Player', provider: 'email' });
     expect(accountHtml(user, false)).toContain('Signed in with email');
   });
 
@@ -44,7 +44,7 @@ describe('Settings → Account', () => {
   });
 
   it('ignores a name and picture that a stranger set on an email account', () => {
-    expect(userOf({ app_metadata: { provider: 'email' }, user_metadata: { full_name: 'Any text', avatar_url: 'https://evil.example/x.png' } })).toEqual({ name: 'Player', avatar: null, provider: 'email' });
+    expect(userOf({ app_metadata: { provider: 'email' }, user_metadata: { full_name: 'Any text', avatar_url: 'https://evil.example/x.png' } })).toEqual({ name: 'Player', provider: 'email' });
   });
 
   it('says what an email code gives only when email is on', () => {

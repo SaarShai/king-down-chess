@@ -627,7 +627,7 @@ function renderIdentity() {
   if (!memory.me) return;
   $('me-handle').textContent = memory.me.handle ?? 'Choose a name';
   $<HTMLImageElement>('me-picture').src = art(ICONS[figureOf(memory.me.icon, memory.me.handle)]);
-  $<HTMLInputElement>('handle').value = memory.me.handle ?? ''; picture = memory.me.icon ?? 'spirit';
+  $<HTMLInputElement>('handle').value = memory.me.handle ?? ''; picture = figureOf(memory.me.icon, memory.me.handle);
   $('presets').querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button.getAttribute('aria-label') === picture)));
   if (state.screen === 'handle') scheduleHandleCheck();
 }

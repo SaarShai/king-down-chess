@@ -43,9 +43,7 @@ export const signInText = {
 } as const;
 
 export const figureText = {
-  title: 'Your picture', change: 'Change your picture', failed: 'Your picture is not saved. Try again.',
-  /** The name of a figure for a screen reader. */
-  name: (icon: string, king: boolean) => icon[0].toUpperCase() + icon.slice(1) + (king ? ' King' : ''),
+  title: 'Your picture', change: 'Change your picture', failed: 'Not saved. Try again.',
 } as const;
 
 export const recoveryText = {

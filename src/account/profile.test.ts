@@ -59,7 +59,10 @@ describe('online profile rules', () => {
     expect(files.length).toBeGreaterThan(400);
     for (const file of files) {
       const text = readFileSync(`src/${file}`, 'utf8');
-      expect(text, file).not.toMatch(/\.avatar\b|avatar_url|user_avatar|googleusercontent|fbsbx/);
+      expect(text, file).not.toMatch(/\.avatar\b|avatar_url|user_avatar|googleusercontent|githubusercontent|fbsbx|fbcdn/);
+      // What the sign-in service tells about a person is read in one place, and that place takes the name only.
+      if (file === 'account/account.ts') expect(text).not.toMatch(/[.['"](?:picture|avatar)|\{[^}\n]*\b(?:picture|avatar)/i);
+      else if (file !== 'interface/play/scenes.ts') expect(text, file).not.toMatch(/user_metadata/);
       for (const [, value] of text.matchAll(/\bavatar\??\s*:\s*([^,;}\n]+)/g)) expect(value.trim(), file).toMatch(/^(null|string \| null)$/);
     }
   });

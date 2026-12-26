@@ -1284,7 +1284,7 @@ function home(newArmy = false) {
     onDaily: () => shell.go({ place: 'play', practice: 'daily' }),
     onGauntlet: () => location.assign('?gauntlet=1'),
     onSettings: openSettings, onSignIn: accountSignIn,
-    account: { signedIn: !!people?.signedIn, canSignIn: canSignIn(), name: me?.handle ?? people?.user?.name, icon: me?.icon },
+    account: { signedIn: !!people?.signedIn, canSignIn: canSignIn(), name: me?.handle ?? people?.user?.name, icon: me && figureOf(me.icon, me.handle) },
   }, art, homeView);
   if (hadInviteLinkStatus) play.element.querySelector('.home-start')!.prepend(inviteLinkStatus);
   if (!play.element.isConnected) {
@@ -4949,9 +4949,11 @@ function buildAccountSection() {
       if (keep.getAttribute('aria-busy') === 'true') return;
       setButtonState(keep, { busy: true }); void host.keepAccount().catch(() => { setButtonState(keep, {}); due.textContent = leavingText.failed; announce(leavingText.failed); });
     } });
-    const face = button(figureText.change, { onPress: () => fromSettings(source => openPeopleLayer(onClose => chooseFigure(host.host, source, onClose))) });
+    const face = button(figureText.change, { onPress: () => fromSettings(source => openPeopleLayer(onClose => chooseFigure(host.host, source, () => {
+      onClose(); if (!source.isConnected) homeSettingsButton()?.focus({ preventScroll: true }); // a saved figure draws Home again
+    }))) });
     face.classList.add('account-face'); face.setAttribute('aria-label', figureText.change); face.setAttribute('aria-haspopup', 'dialog');
-    face.replaceChildren(profilePortrait(name, me.icon));
+    face.replaceChildren(profilePortrait(name, figureOf(me.icon, me.handle)));
     section.append(face, el('p', '', name),
       ...(host.leaving ? [due, keep] : []),
       ...(friends.length ? [button(guestText.keepYours(friends), { kind: 'main', onPress: () => fromSettings(source => keepSeat(host, source)) })] : []),

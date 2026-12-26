@@ -95,7 +95,7 @@ export function onlineHost(options: HostOptions) {
   let guestPlay: { id: string; key: string; gate: AccountData } | undefined, guestEpoch = 0;
   let pendingClaim: ClaimOutcome | undefined, guestOpen: Promise<{ join: boolean; counts: boolean }> | undefined;
   let authPromise: Promise<Client> | undefined, session: AccountSession | null = null, user: User | null = null, writer: AccountData | undefined;
-  let profile: { handle: string | null; icon: Icon | null; deletion?: { run_after: string } | null } | null = null, toldLeaving = '', views: View[] = [], loading: Promise<void> | undefined;
+  let profile: { handle: string | null; icon: Icon | null; deletion?: { run_after: string } | null } | null = null, toldLeaving = '', figures = 0, figureSaved: Promise<unknown> = Promise.resolve(), views: View[] = [], loading: Promise<void> | undefined;
   let incomingInvites: InvitationRow[] = [], inviteUpdates: InvitationRow[] = [], cachedKnown: Player[] = [];
   let controller: ReturnType<typeof peopleController> | undefined, stop = () => {}, unsubscribe = () => {}, epoch = 0;
   // A read cannot recover a raw invite. Keep only this visit's open links and match the server's invitation ID.
@@ -353,11 +353,12 @@ export function onlineHost(options: HostOptions) {
           return live && live.userId === current.userId && sessionKey(live) === sessionKey(current) && mark === epoch ? live : null;
         });
         const ready = accountData(current.userId, storage);
-        const settings = await api.settings();
+        const before = figures, settings = await api.settings();
         await ready.write(async () => {
           const live = await (await auth()).readSession();
           if (!live || live.userId !== current.userId || sessionKey(live) !== sessionKey(current) || mark !== epoch) throw new AccountDataClosed();
-          profile = settings.me; writer = ready;
+          // A figure that was saved while this answer was on its way is newer than the answer.
+          profile = before === figures || !profile ? settings.me : { ...settings.me, icon: profile.icon }; writer = ready;
         });
       } catch (error) { if (!(error instanceof AccountDataClosed || error instanceof ObsoleteAction)) throw error; }
     } else profile = null;
@@ -571,13 +572,20 @@ export function onlineHost(options: HostOptions) {
     saveName: async (name: ReadyName) => {
       // The name sheet can open before the account has loaded. A player who has a name keeps it: a save would replace it.
       const me = profile && !profile.handle ? profile : (await api.settings()).me;
-      profile = me.handle ? me : (await api.handle(name)).me;
+      // The reply holds the name and the figure only, and a figure that the player chose before the name stays.
+      profile = me.handle ? me : { ...me, ...(await api.handle({ handle: name.handle, ...(!me.icon && { icon: name.icon }) })).me };
     },
-    saveFigure: async (icon: Icon) => {
-      const mark = epoch, me = (await api.handle({ icon })).me;
-      if (mark !== epoch) throw new ObsoleteAction(); // another account is signed in now
-      profile = me; options.changed();
+    // One save after the other, so the last tap wins here and on the server.
+    saveFigure: (icon: Icon) => {
+      const mark = epoch, same = () => { if (mark !== epoch) throw new ObsoleteAction(); }; // else another account is signed in now
+      const save = figureSaved.then(async () => {
+        same(); const { me } = await api.handle({ icon }); same();
+        profile = { ...profile, ...me }; figures++; options.changed();
+      });
+      figureSaved = save.catch(() => {});
+      return save;
     },
+    onAccountChange: (close: () => void) => { safetyListeners.add(close); return () => { safetyListeners.delete(close); }; },
     playComputer: options.playBotBrain ?? options.playBot ?? options.home, storage: sessionStorage,
     recent: async () => {
       const seen = new Set<string>(), list = [];
