@@ -529,7 +529,7 @@ try {
         if (response.status() >= 400) refusals.push(response.json().then(body => [
           `${response.request().method()} ${response.url().replace(origin, '')}`,
           response.status(), body.code,
-        ], () => ['Unexpected error without JSON']));
+        ], () => [`${response.request().method()} ${response.url().replace(origin, '')}`, response.status(), 'Unexpected error without JSON']));
       });
       const dead = async (url, state, recover) => {
         await late.goto(url);
@@ -560,9 +560,10 @@ try {
       if (lateSeat?.key) seatKeys.add(lateSeat.key);
       await late.getByRole('button', { name: 'Play Bot', exact: true }).click();
       await late.waitForFunction(() => !location.hash.startsWith('#join='));
-      await other.close(); assertNoErrors(lateErrors);
       // Home asks for the games of the key that the last dead link left behind. No other request may fail.
-      const left = (await Promise.allSettled(refusals)).map(answer => answer.value);
+      // Read the answers before the window closes: a closed window loses the text of an answer that is still on its way.
+      const left = await Promise.all(refusals);
+      await other.close(); assertNoErrors(lateErrors);
       assert.deepEqual(left, left.length ? [['GET /api/guest', 401, 'SEAT_INVALID']] : [], 'No other request failed');
     }
     row.conflicts = (await Promise.allSettled(conflicts)).map(answer => answer.value);
