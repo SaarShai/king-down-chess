@@ -62,8 +62,8 @@ describe('board words', () => {
   });
 
   it('reads the back rank from a to h', () => {
-    expect(backRankWords(DEFAULT_RULES, FAIRY)).toBe('Back rank from a to h: rook, beast, archer, king, guard, queen, ogre, bishop.');
-    expect(backRankWords(DEFAULT_RULES, '4k3/8/8/8/8/8/8/r3K3 w - - 0 1')).toBe('Back rank from a to h: black rook, empty, empty, empty, king, empty, empty, empty.');
+    expect(backRankWords(DEFAULT_RULES, FAIRY)).toBe('Lineup from a to h: rook, beast, archer, king, guard, queen, ogre, bishop.');
+    expect(backRankWords(DEFAULT_RULES, '4k3/8/8/8/8/8/8/r3K3 w - - 0 1')).toBe('Lineup from a to h: black rook, empty, empty, empty, king, empty, empty, empty.');
   });
 
   it('says a move in one sentence and refuses an illegal one', () => {
@@ -104,7 +104,7 @@ describe('explain words', () => {
 
   it('explains a power and a card by name or id', () => {
     const wall = explainWords(null, 'ice wall')!;
-    expect(wall).toMatch(/^Ice Wall: Wall one of your pieces/);
+    expect(wall).toMatch(/^Ice Wall: Protect one of your pieces/);
     expect(explainWords(null, 'IceWall')).toBe(wall);
     expect(explainWords(FROST, 'freeze')).toMatch(/^Freeze: Freeze an enemy piece/);
     expect(explainWords(null, 'skylift')).toMatch(/^Sky ?Lift: Two of your pieces/);

@@ -1,0 +1,25 @@
+/* Keep all the mode icons in one row even on a short Home with a saved match. */
+/* The page script keeps the line's place from the first picture (data-daily-line, next.html): Play stays where it is. */
+.home-topbar-modes:is(:has(.home-tomorrow), :where(:root[data-daily-line] *)) { padding-bottom: var(--daily-line); }
+.home-tomorrow {
+  position: absolute; bottom: 0; inset-inline: 0; text-align: center;
+  font: 400 .94rem/1.15 var(--font-reading); color: var(--silver);
+}
+.home-tomorrow b { color: var(--honey); font-weight: 700; }
+.home-daily-dot {
+  position: absolute; bottom: calc(50% + 11px); left: calc(50% + 6px);
+  width: 8px; height: 8px; border-radius: 50%; background: var(--honey); box-shadow: 0 0 0 2px var(--night);
+}
+.home-daily-tick {
+  position: absolute; bottom: calc(50% + 9px); left: calc(50% + 5px);
+  display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%;
+  color: var(--night); background: #87e9d5; font: 700 12px/1 system-ui;
+}
+.home-learn-count {
+  display: inline-flex; align-items: center; gap: 3px; color: #87e9d5;
+  font: 700 .88rem/1 var(--font-reading); font-variant-numeric: tabular-nums;
+}
+.home-learn-count .table-icon { flex-shrink: 1; }
+@media (max-width: 360px) {
+  .home-learn-count { gap: 4px; font-size: .82rem; }
+}

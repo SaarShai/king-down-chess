@@ -21,11 +21,6 @@ export function publicAccountConfig(env: Record<string, unknown>): { url: string
   return { url: url.origin, publishableKey };
 }
 
-/** Picture URLs come from HTTPS providers in builds, plus local same-origin files in the local stack. */
-export function allowedAvatarUrl(value: unknown): value is string {
-  return typeof value === 'string' && (/^https:\/\//.test(value) || (LOCAL_ONLINE && /^\/(?![/\\])[^\s"'<>\\]+$/.test(value)));
-}
-
 /** The server's password allowlist controls which staging accounts can sign in. */
 export function stagingPasswordSignInEnabled(env: Record<string, unknown>): boolean {
   return env.VITE_KINGDOWN_STAGE === 'staging' && env.VITE_SUPABASE_URL === STAGING_URL;

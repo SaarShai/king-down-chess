@@ -6,6 +6,7 @@
 // Frames upload premultiplied, so a transparent texel never bleeds a dark fringe into the silhouette at 1x; a narrow
 // cream die-cut margin round the painted figure makes the card read as laminated cardstock on light stone.
 import * as THREE from 'three';
+import { sunset } from './Sunset';
 import { paperMaterial, type PaperTextureSet } from './lib/paperkit-3d.js';
 import { FlapSpring, Spring } from './lib/paper-motion.js';
 import { bankScale, frameAt, type RuntimeBank, type RuntimeFrame } from '../painted/character-runtime.mjs';
@@ -13,7 +14,10 @@ import { BOARD_Y, springImpulse, TILE_SIZE, type PaperPieceHandle } from './type
 import { FEEL_PORT } from './feel-mix';
 import { detectSharpness, resolveSharpness, type Sharpness } from './Sharpness';
 import { DEFAULT_CARD_LEAN, DEFAULT_Y_SCALE } from './CardPose';
-import { DEFEAT_LIFE_MS, defeatFrame, selfRemovalFrame, SELF_REMOVAL_MS, type DefeatFrame, type DefeatMode } from './PaperDefeat';
+import { decodeCollapse } from './vfx/CollapseSheet';
+import { Brace } from './vfx/Brace';
+import { DEFEAT_LIFE_MS, defeatFrame, recoilFrame, breaksApart, type Blow, selfRemovalFrame, SELF_REMOVAL_MS, type DefeatFrame, type DefeatMode } from './PaperDefeat';
+import { impactRim } from './vfx/Rim';
 import { cellUv, COLLAPSE_FADE_MS, COLLAPSE_FLOOR, COLLAPSE_HOLD_MS, COLLAPSE_MS, isMomentBank, type MomentBank } from './MomentSheets';
 
 const settle = (s: Spring): boolean => {
@@ -65,12 +69,12 @@ export function pieceScaleOf(search = globalThis.location?.search ?? ''): number
 export const CARD_THICKNESS = 0.12 * S;
 /** The fold line sits in the near part of the square (toward the camera, +z). */
 export const FOOT_OFFSET_Z = 1.15 * S;
-export const SPRITE_PROGRAM_KEY = 'kd-paper-sprite-v2';
+export const SPRITE_PROGRAM_KEY = 'kd-paper-sprite-v3';
 export const DEFAULT_SPRITE_BUDGET = 48 * 1024 * 1024;
-const RIM = 0.05 * S, RIM_LIGHT: [number, number] = [-0.62, 0.78], TOOTH = 0.3, CONTACT = 0.2, ALPHA_TEST = 0.42;
+const RIM = 0.05 * S, RIM_LIGHT: [number, number] = [0.82, 0.57], TOOTH = 0.3, CONTACT = 0.37, ALPHA_TEST = 0.42;
 /** The die-cut margin round the painted figure, as a fraction of the figure's height (~2 %). */
 export const DIE_CUT = 0.018;
-const KRAFT_HEX = '#b89a72', DARK_HEX = '#3e2a1a', LIT_HEX = '#f2e6cc', FLASH_HEX = '#fff6e2', CREAM_HEX = '#f4ead6', CUT_HEX = '#cbb68e';
+const KRAFT_HEX = '#b89a72', DARK_HEX = '#3e2a1a', LIT_HEX = '#ffe1a6', FLASH_HEX = '#fff6e2', CREAM_HEX = '#f4ead6', CUT_HEX = '#cbb68e';
 const FLAT = -Math.PI / 2 + 0.01;
 /** Flat face-down toward the camera (the start-of-game pop-up): the kraft back shows until the card stands. */
 const FLAT_DOWN = Math.PI / 2 - 0.01;
@@ -88,8 +92,8 @@ export interface SpriteEntry { readonly url: string; readonly texture: THREE.Tex
 export interface SpriteCacheOptions {
   /** Most decoded GPU bytes to keep (pinned frames can go over it). Default 48 MiB. */
   budgetBytes?: number;
-  /** Fetch and decode one frame. Default: an Image with crossOrigin 'anonymous' and decode(). */
-  load?: (url: string) => Promise<SpriteImage>;
+  /** Fetch and decode one frame. Default: an Image with crossOrigin 'anonymous' and decode(). `again`: the last try failed. */
+  load?: (url: string, again?: boolean) => Promise<SpriteImage>;
   /** Upload each new texture at once (renderer.initTexture), not in the first draw that uses it. */
   renderer?: THREE.WebGLRenderer | null;
   anisotropy?: number;
@@ -101,13 +105,42 @@ export interface SpriteCacheOptions {
   maxConcurrent?: number;
 }
 
-const defaultLoad = async (url: string): Promise<SpriteImage> => {
+// A Paladin needs two collapse sheets plus its swing in 48 MiB. Use 256 px
+// cells on desktop and 192 px on a phone, preserving the whole painted grid.
+const flippedBitmaps = new WeakSet<SpriteImage>();
+function closeSheet(image: SpriteImage): void {
+  if (flippedBitmaps.delete(image)) (image as ImageBitmap).close();
+}
+const defaultLoad = async (url: string, mobile: boolean, again = false): Promise<SpriteImage> => {
+  const collapse = url.includes('/moments/painted/collapse-');
+  // Premultiply the selected poses before WebGL sees them. Keep the native
+  // pixels for the soles, pick mask and weapon sockets on either screen.
+  const pose = url.includes('/character-runtime/assets/') || url.startsWith('/ui/papercraft/');
+  if ((pose || collapse || mobile && url.includes('/moments/painted/')) && typeof createImageBitmap === 'function') {
+    try {
+      const data = await (await fetch(url)).blob();
+      const decode = collapse ? decodeCollapse : createImageBitmap;
+      const bitmap = await decode(data, {
+        imageOrientation: 'flipY', premultiplyAlpha: 'premultiply',
+        ...(!pose && { resizeWidth: mobile ? 768 : 1024, resizeQuality: 'medium' as const }),
+      });
+      flippedBitmaps.add(bitmap);
+      return bitmap;
+    } catch { /* Full-resolution Image on browsers without bitmap resampling. */ }
+  }
   const img = new Image();
   img.crossOrigin = 'anonymous';
-  img.src = url;
-  await img.decode();
+  if (url.startsWith('/ui/pieces/')) img.fetchPriority = 'high';
+  if (!again) { img.src = url; await img.decode(); return img; }
+  // A new Image may get the old answer from the memory of the page: a new try makes a new request.
+  const response = await fetch(url, { cache: 'reload' });
+  if (!response.ok) throw new Error(`The piece art did not load: ${response.status} ${url}`);
+  const local = URL.createObjectURL(await response.blob());
+  try { img.src = local; await img.decode(); } finally { URL.revokeObjectURL(local); }
   return img;
 };
+
+interface LoadTask { url: string; gen: number; background: boolean; again?: boolean; resolve: (e: SpriteEntry) => void; reject: (err: unknown) => void }
 
 export class SpriteTextureCache {
   budgetBytes: number;
@@ -119,16 +152,16 @@ export class SpriteTextureCache {
   readonly sharp: Sharpness;
   private readonly entries = new Map<string, SpriteEntry>();
   private readonly inflight = new Map<string, Promise<SpriteEntry>>();
-  private readonly loadQueue: { url: string; gen: number; background: boolean; resolve: (e: SpriteEntry) => void; reject: (err: unknown) => void }[] = [];
+  private readonly loadQueue: LoadTask[] = [];
   private activeLoads = 0;
   private readonly maxConcurrent: number;
-  private readonly loader: (url: string) => Promise<SpriteImage>;
+  private readonly loader: (url: string, again?: boolean) => Promise<SpriteImage>;
   private readonly anisotropy: number;
   private total = 0;
   private generation = 0;
 
-  constructor({ budgetBytes = DEFAULT_SPRITE_BUDGET, load = defaultLoad, renderer = null, anisotropy = 8, sharp = resolveSharpness(), mobile = false, maxConcurrent = 3 }: SpriteCacheOptions = {}) {
-    this.budgetBytes = budgetBytes; this.loader = load; this.renderer = renderer; this.anisotropy = anisotropy; this.sharp = sharp; this.mobile = mobile; this.maxConcurrent = Math.max(1, maxConcurrent);
+  constructor({ budgetBytes = DEFAULT_SPRITE_BUDGET, load, renderer = null, anisotropy = 8, sharp = resolveSharpness(), mobile = false, maxConcurrent = 3 }: SpriteCacheOptions = {}) {
+    this.budgetBytes = budgetBytes; this.loader = load ?? ((url, again) => defaultLoad(url, this.mobile, again)); this.renderer = renderer; this.anisotropy = anisotropy; this.sharp = sharp; this.mobile = mobile; this.maxConcurrent = Math.max(1, maxConcurrent);
   }
   get bytes(): number { return this.total; }
   get size(): number { return this.entries.size; }
@@ -148,7 +181,12 @@ export class SpriteTextureCache {
   /** Make a texture from a decoded image and cache it (replaces an older entry for the url). */
   add(url: string, image: SpriteImage, opts?: { deferUpload?: boolean }): SpriteEntry {
     const old = this.entries.get(url);
-    if (old) { this.entries.delete(url); this.total -= old.bytes; old.texture.dispose(); }
+    if (old) {
+      this.entries.delete(url);
+      this.total -= old.bytes;
+      old.texture.dispose();
+      if (old.texture.image !== image) closeSheet(old.texture.image as SpriteImage);
+    }
     const width = image.naturalWidth || image.width, height = image.naturalHeight || image.height;
     const t0 = performance.now();
     const texture = new THREE.Texture(image as unknown as HTMLImageElement);
@@ -168,8 +206,9 @@ export class SpriteTextureCache {
     return e;
   }
 
-  /** The cached frame, or fetch + decode + upload it once (parallel calls share one load, throttled by maxConcurrent). */
-  load(url: string, opts?: { background?: boolean }): Promise<SpriteEntry> {
+  /** The cached frame, or fetch + decode + upload it once (parallel calls share one load, throttled by maxConcurrent).
+   *  `figure`: a still that a square waits for. All of them start at once, past the queue of the moving frames. */
+  load(url: string, opts?: { background?: boolean; figure?: boolean; again?: boolean }): Promise<SpriteEntry> {
     const hit = this.entries.get(url);
     if (hit) return Promise.resolve(this.get(url)!);
     let p = this.inflight.get(url);
@@ -177,7 +216,8 @@ export class SpriteTextureCache {
     const gen = this.generation;
     const background = !!opts?.background;
     p = new Promise<SpriteEntry>((resolve, reject) => {
-      const task = { url, gen, background, resolve, reject };
+      const task: LoadTask = { url, gen, background, again: opts?.again, resolve, reject };
+      if (opts?.figure) { this.start(task); return; }
       if (!background) {
         const bgIdx = this.loadQueue.findIndex(q => q.background);
         if (bgIdx >= 0) this.loadQueue.splice(bgIdx, 0, task);
@@ -200,24 +240,26 @@ export class SpriteTextureCache {
         continue;
       }
       this.activeLoads++;
-      this.stats.loads++;
-      this.loader(task.url).then(
-        (img) => {
-          this.activeLoads--;
-          this.inflight.delete(task.url);
-          if (task.gen !== this.generation) { task.reject(new Error('sprite cache cleared during load')); }
-          else { task.resolve(this.add(task.url, img, { deferUpload: this.mobile && task.background })); }
-          this.pumpLoads();
-        },
-        (err) => {
-          this.activeLoads--;
-          this.inflight.delete(task.url);
-          this.stats.failures++;
-          task.reject(err);
-          this.pumpLoads();
-        },
-      );
+      this.start(task, () => { this.activeLoads--; this.pumpLoads(); });
     }
+  }
+
+  private start(task: LoadTask, done?: () => void): void {
+    this.stats.loads++;
+    this.loader(task.url, task.again).then(
+      (img) => {
+        this.inflight.delete(task.url);
+        if (task.gen !== this.generation) { closeSheet(img); task.reject(new Error('sprite cache cleared during load')); }
+        else { task.resolve(this.add(task.url, img, { deferUpload: this.mobile && task.background })); }
+        done?.();
+      },
+      (err) => {
+        this.inflight.delete(task.url);
+        this.stats.failures++;
+        task.reject(err);
+        done?.();
+      },
+    );
   }
 
   /** Keep a frame that a card shows: eviction skips pinned entries. */
@@ -234,6 +276,7 @@ export class SpriteTextureCache {
       this.entries.delete(url);
       this.total -= e.bytes;
       e.texture.dispose();
+      closeSheet(e.texture.image as SpriteImage);
       this.stats.evictions++;
     }
   }
@@ -246,7 +289,10 @@ export class SpriteTextureCache {
 
   clear(): void {
     this.generation++;
-    for (const e of this.entries.values()) e.texture.dispose();
+    for (const e of this.entries.values()) {
+      e.texture.dispose();
+      closeSheet(e.texture.image as SpriteImage);
+    }
     const pending = this.loadQueue.splice(0);
     for (const task of pending) task.reject(new Error('sprite cache cleared during load'));
     this.entries.clear(); this.inflight.clear(); this.total = 0;
@@ -285,7 +331,7 @@ export function stillOf(bank: RuntimeBank, last = false): RuntimeBank {
 // ---------------------------------------------------------------------------------------------------------------
 // geometry: one plane per card half, framed by the bank (pivot at the hinge foot); uv is the plain canvas uv
 // ---------------------------------------------------------------------------------------------------------------
-export interface CardGeometry { lo: THREE.BufferGeometry; hi: THREE.BufferGeometry; loBack: THREE.BufferGeometry; hiBack: THREE.BufferGeometry; full: THREE.BufferGeometry }
+export interface CardGeometry { lo: THREE.BufferGeometry; hi: THREE.BufferGeometry; loBack: THREE.BufferGeometry; hiBack: THREE.BufferGeometry; full: THREE.BufferGeometry; fullBack: THREE.BufferGeometry }
 
 /** Units per canvas px for a bank. */
 export const bankUnits = (bank: RuntimeBank, unitsPerBoardPx = UNITS_PER_BOARD_PX): number => bankScale(bank) * unitsPerBoardPx;
@@ -310,7 +356,7 @@ export function bankPlane(bank: RuntimeBank, half: 'lo' | 'hi' | 'full', back: b
 }
 
 function cardGeometry(bank: RuntimeBank, upb: number): CardGeometry {
-  return { lo: bankPlane(bank, 'lo', false, upb), hi: bankPlane(bank, 'hi', false, upb), loBack: bankPlane(bank, 'lo', true, upb), hiBack: bankPlane(bank, 'hi', true, upb), full: bankPlane(bank, 'full', false, upb) };
+  return { lo: bankPlane(bank, 'lo', false, upb), hi: bankPlane(bank, 'hi', false, upb), loBack: bankPlane(bank, 'lo', true, upb), hiBack: bankPlane(bank, 'hi', true, upb), full: bankPlane(bank, 'full', false, upb), fullBack: bankPlane(bank, 'full', true, upb) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -331,6 +377,11 @@ function pickMask(image: SpriteImage, x: number, y: number, width: number, heigh
     const k = Math.min(1, MASK_SIDE / Math.max(width, height)), w = Math.max(1, Math.round(width * k)), h = Math.max(1, Math.round(height * k));
     const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+    if (flippedBitmaps.has(image)) {
+      ctx.translate(0, h);
+      ctx.scale(1, -1);
+      y = image.height - y - height;
+    }
     ctx.drawImage(image as unknown as CanvasImageSource, x, y, width, height, 0, 0, w, h);
     const rgba = ctx.getImageData(0, 0, w, h).data, a = new Uint8ClampedArray(w * h);
     for (let i = 0; i < a.length; i++) a[i] = rgba[i * 4 + 3];
@@ -373,14 +424,18 @@ const CELL_VERT = (s: string): string => s
 const SPRITE_VERT = (s: string): string => CELL_VERT(s)
   .replace('#include <common>', '#include <common>\nvarying vec2 vCardUv;')
   .replace('#include <uv_vertex>', '#include <uv_vertex>\nvCardUv = uv;');
+// The silhouette dilates the painted alpha by uDieCut texels. KdCardAlpha needs map and UV as arguments
+// because this chunk precedes their declarations. Eight softly filtered taps close small gaps.
 const SPRITE_FRAG_PARS = /* glsl */ `
 varying vec2 vCardUv;
-uniform vec2 uTexel; uniform vec2 uEdge; uniform vec2 uLightDir; uniform sampler2D uFibre; uniform vec2 uFibreScale; uniform float uTooth;
-uniform vec3 uDark; uniform vec3 uLit; uniform vec2 uCanvas; uniform vec2 uFoot; uniform float uContact;
-uniform float uFlash; uniform vec3 uFlashColor; uniform vec3 uTint; uniform float uTintAmount;
-uniform float uDieCut; uniform vec3 uCream; uniform vec3 uCut;
-// the card's silhouette: the painted alpha dilated by uDieCut texels (8 taps, a little blurred so they close up)
-// (map and vMapUv are declared after this chunk, so they come in as arguments)
+uniform vec2 uTexel,uEdge,uLightDir,uFibreScale,uCanvas,uFoot;
+uniform sampler2D uFibre;
+uniform vec3 uDark,uLit,uFlashColor,uTint,uCream,uCut;
+uniform vec4 uCell;
+uniform float uTooth,uContact,uCharcoal,uRelief,uShade,uReady,uRim,uFlash,uTintAmount,uDieCut;
+vec3 kdPaint(vec4 spr) {
+  return min(pow(spr.rgb,vec3(1./2.2)) / max( spr.a, 1e-3 ),vec3(1.));
+}
 float kdCardAlpha( sampler2D tex, vec2 uv, float a ) {
   float halo = a;
   for ( int i = 0; i < 8; i ++ ) { float an = float( i ) * 0.78539816 + 0.39269908; halo = max( halo, texture2D( tex, uv + vec2( cos( an ), sin( an ) ) * uDieCut * uTexel, 1.5 ).a ); }
@@ -388,33 +443,92 @@ float kdCardAlpha( sampler2D tex, vec2 uv, float a ) {
 }
 `;
 // colours blend in display space, as the kit's Canvas2D stamp does (a linear blend gives a white sticker halo)
-const FRONT_MAP = /* glsl */ `
+// Undo premultiplication before grading. Soft texels below the alpha cut stay cream on framed cards.
+const FRONT_SAMPLE = /* glsl */ `
   vec4 spr = texture2D( map, vMapUv );
-  float inside = smoothstep( 0.42, 0.72, spr.a );       // from the old alpha-test cut: stray soft texels stay cream
-  // soft coverage of slightly blurred taps, not step(): the printed cut line is continuous, with no stair steps at 1x DPR
+  float inside=smoothstep(.42,.72,spr.a);
+  float level=(uFoot.x-(1.-vCardUv.y)*uCanvas.y)/uFoot.y;
+  vec3 col=kdPaint(spr);
+`;
+// A cold glaze colours the existing ink, leaving the darks under ice.
+const FRONT_FINISH = /* glsl */ `
+  col*=mix(vec3(1.),pow(texture2D(uFibre,vCardUv*uFibreScale).rgb,vec3(1./2.2)),uTooth );
+  col=mix(col,vec3(52.,30.,14.)/255.,uContact*(1.-smoothstep(0.,.18,level)));
+  vec3 tint=uTint.b>uTint.r ? col*(uTint+.17) : uTint;
+  col=mix(col,tint,uTintAmount*step(.5,card));
+  diffuseColor*=vec4(pow(col,vec3(2.2)),card);
+`;
+// Soft coverage keeps the printed cut line continuous at 1x DPR. Two inks separate the margin and cut edge.
+const FRONT_MAP = FRONT_SAMPLE + /* glsl */ `
   float outN = 0.0;
   for ( int i = 0; i < 8; i ++ ) { float an = float( i ) * 0.78539816; outN = max( outN, 1.0 - smoothstep( 0.2, 0.8, texture2D( map, vMapUv + vec2( cos( an ), sin( an ) ) * uEdge.x * uTexel, 0.75 ).a ) ); }
   float lit = ( 1.0 - outN ) * 0.5 * ( 1.0 - smoothstep( 0.25, 0.75, texture2D( map, vMapUv + uLightDir * ( uEdge.x + uEdge.y * 0.5 ) * uTexel ).a )
                                      + 1.0 - smoothstep( 0.25, 0.75, texture2D( map, vMapUv + uLightDir * ( uEdge.x + uEdge.y ) * uTexel ).a ) );
-  // the upload is premultiplied: back to straight colour in display space
-  vec3 col = min( pow( spr.rgb, vec3( 1.0 / 2.2 ) ) / max( spr.a, 1e-3 ), vec3( 1.0 ) );
   col = mix( col, uLit, lit * 0.5 * inside );
   col = mix( col, uDark, outN * 0.6 * inside );
-  // the die-cut margin: cream cardstock outside the paint, a warm cut edge where the card ends
   float card = kdCardAlpha( map, vMapUv, spr.a );
   col = mix( mix( uCut, uCream, smoothstep( 0.45, 0.95, card ) ), col, inside );
-  col *= mix( vec3( 1.0 ), pow( texture2D( uFibre, vCardUv * uFibreScale ).rgb, vec3( 1.0 / 2.2 ) ), uTooth );
-  float above = ( uFoot.x - ( 1.0 - vCardUv.y ) * uCanvas.y ) / uFoot.y;
-  col = mix( col, vec3( 52.0, 30.0, 14.0 ) / 255.0, uContact * ( 1.0 - smoothstep( 0.0, 0.18, above ) ) );
-  col = mix( col, uTint, uTintAmount * step( 0.5, card ) );
-  diffuseColor *= vec4( pow( col, vec3( 2.2 ) ), card );
-`;
-// Frameless cutout: uses the painted silhouette alpha directly (no cream/cut die-cut margin), keeping the subtle dark
-// outline and lit inner rim so white figures stay crisp on light stone tiles.
-const FRONT_MAP_FRAMELESS = FRONT_MAP
-  .replace('col = mix( col, uDark, outN * 0.6 * inside );', 'col = mix( col, uDark, outN * 0.6 );')
-  .replace('float card = kdCardAlpha( map, vMapUv, spr.a );', 'float card = spr.a;')
-  .replace('col = mix( mix( uCut, uCream, smoothstep( 0.45, 0.95, card ) ), col, inside );', '');
+` + FRONT_FINISH;
+// Keep the colours of the heraldry. Sunlight runs across the high edges of the steel and misses the soles.
+// Cool sky comes from the other side. The offset sample follows the proportions of the original painting,
+// including frames packed into a sheet. The value changes on the Guard's armour and
+// Beast's hide catch the sky along their bent limbs. On ivory, shade the hem from below.
+// Shade the hood and beard with the same charcoal as the coat, sparing
+// the turquoise lenses. At full draw the string catches the sun from each tip to the cheek.
+const FRONT_MAP_FRAMELESS = FRONT_SAMPLE + /* glsl */ `
+    vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv);
+    vec2 edge = uCharcoal > 0. ? dx * .49 + dy * .87 : dx * uLightDir.x + dy * uLightDir.y;
+    vec2 glintOffset = edge * max(1.54, uEdge.y * uTexel.y / max(length(dy), .00001) * 1.26);
+    float lit = 1. - smoothstep(.18, .94, texture2D(map, vMapUv + glintOffset, .6).a);
+    float sky = 1. - smoothstep(.18, .94, texture2D(map, vMapUv - glintOffset, .6).a);
+    vec4 body = texture2D(map,vMapUv,1.05);
+    float outN = 1. - smoothstep(.27,.98,min(spr.a,body.a));
+    float tone = dot(col, vec3(.22, .66, .12));
+    float ink = smoothstep(.25, .72, tone);
+    if (uCharcoal > 0.) {
+      float steel = 1. - smoothstep(.08, .31, max(col.r,col.b) - min(col.r,col.b));
+      float high = smoothstep(.15, .72, level);
+      float greave = step(.5, uCharcoal) * (1. - smoothstep(.26,.43,level));
+      float shade = uShade*smoothstep(.34,.60,level)*(1.-smoothstep(.0,.16,col.g-col.r));
+      vec3 dusk = mix(col*vec3(.59,.625,.65),tone*vec3(.34,.37,.45),steel);
+      col *= 1. - uCharcoal * (.25 + .75 * steel) * vec3(1.,.94,.79);
+      col += vec3(.35,.235,.10) * high * ink * ink;
+      col = mix(col,dusk,shade);
+      col = mix(col, min(col,vec3(.18,.185,.21) + .12 * col), greave * steel);
+      col = mix(col, vec3(.055,.044,.086), outN * (.38 + .57 * ink));
+      vec2 stepUV = uCell.zw*uFoot.y/uCanvas;
+      vec4 neighbour = texture2D(map,vMapUv+vec2(-.039,.045)*stepUV,1.05);
+      float bounce = smoothstep(.08,.33,tone)*(1.-ink)*steel*(1.-greave)*smoothstep(.01,.16,level);
+      float ridge = smoothstep(-.003,.029,body.g-neighbour.g);
+      float skyLight = max(.84-neighbour.a,ridge*uRelief)*(1.-.72*smoothstep(.63,.89,level));
+      col += vec3(.27,.342,.42)*bounce*skyLight*(1.-lit);
+      vec4 aboveRight = texture2D(map,vMapUv+vec2(.028,.036)*stepUV,1.17);
+      float arc = 1.-aboveRight.a+.48*steel*aboveRight.a*smoothstep(.012,.095,body.g-aboveRight.g);
+      float sunward = (1. - .93 * sky) * smoothstep(.39,.81,spr.a) * (.31 + .69 * high) * (1. - .89 * greave);
+      col += vec3(.66,.36,.175)*arc*sunward*(.62+.38*ink)*(1.-.40*shade);
+      col = mix(col, vec3(1.21,.91,.50), .96 * lit * sunward * (1.-.13*shade));
+    } else {
+      float fold = sky*(1.-lit);
+      col = mix(col,vec3(.46,.78,1.),fold*(.59-.38*ink));
+      col *= 1.-fold*ink*(.52-.31*smoothstep(.18,.8,level));
+      col = mix(col, uLit * vec3(1.12,.96,.82), lit * (.72 - .38 * ink));
+      col = mix(col, vec3(.055,.044,.086), outN * (.38 + .57 * ink));
+    }
+    if (uReady > 0.) {
+      float edgeLight = max(lit, .30 * sky);
+      col *= 1. + .064 * ink;
+      col = mix(col, vec3(1.20, .98, .59), edgeLight * (.70 - .30 * ink) * inside);
+    }
+    ${impactRim}
+    float card = spr.a;
+    if (uReady > 1.5) {
+      vec2 p = vec2(vCardUv.x,1.-vCardUv.y)*uCanvas - vec2(161.,62.);
+      float dist = min(abs(p.y - p.x*.49), abs(p.y + p.x*.62));
+      float line = (1.-smoothstep(max(.55,length(dy)*90.), max(1.1,length(dy)*220.), dist)) * step(-56.,p.x) * step(p.x,0.);
+      card = max(card,line);
+      col = mix(col, vec3(1.14,.9,.43), line);
+    }
+` + FRONT_FINISH;
 // Sharpness 'e' (Sharpness.ts), all in this chunk: an optional LOD bias on the figure fetch, a 5-tap CAS (AMD FidelityFX, the cross
 // form), Option E's local contrast and less paper tooth on the figure than on the cream border. ?sharp=a keeps FRONT_MAP
 // as it is, byte for byte.
@@ -424,45 +538,40 @@ export function frontMap(sh: Sharpness, frameless = false): string {
   if (sh.mode === 'a') return base;
   const bias = sh.lodBias ? `, ${f(sh.lodBias)}` : '';
   // the taps are one screen pixel apart in uv: the filters sharpen the image as the screen shows it, at any mip
+  // Only sharpen solid paint. Dividing the premultiplied taps by their alpha keeps the background out
+  // of the mean. Increase local contrast in the near ranks and lift crushed shadows in perceptual luma.
+  // Scaling RGB by the luma ratio preserves hue and saturation.
   const pass = /* glsl */ `
   {
-    vec2 kdX = dFdx( vMapUv ), kdY = dFdy( vMapUv );
-    vec4 tN = texture2D( map, vMapUv + kdY${bias} ), tS = texture2D( map, vMapUv - kdY${bias} );
-    vec4 tE = texture2D( map, vMapUv + kdX${bias} ), tW = texture2D( map, vMapUv - kdX${bias} );
-    vec3 cN = min( pow( tN.rgb, vec3( 1.0 / 2.2 ) ) / max( tN.a, 1e-3 ), vec3( 1.0 ) ), cS = min( pow( tS.rgb, vec3( 1.0 / 2.2 ) ) / max( tS.a, 1e-3 ), vec3( 1.0 ) );
-    vec3 cE = min( pow( tE.rgb, vec3( 1.0 / 2.2 ) ) / max( tE.a, 1e-3 ), vec3( 1.0 ) ), cW = min( pow( tW.rgb, vec3( 1.0 / 2.2 ) ) / max( tW.a, 1e-3 ), vec3( 1.0 ) );
-    vec3 mn = min( col, min( min( cN, cS ), min( cE, cW ) ) ), mx = max( col, max( max( cN, cS ), max( cE, cW ) ) );
-    vec3 amp = sqrt( clamp( min( mn, 1.0 - mx ) / max( mx, vec3( 1e-4 ) ), 0.0, 1.0 ) );
-    vec3 wgt = amp * ( -1.0 / mix( 8.0, 5.0, ${f(sh.cas)} ) );
-    vec3 casCol = clamp( ( col + ( cN + cS + cE + cW ) * wgt ) / ( 1.0 + 4.0 * wgt ), 0.0, 1.0 );
-    // only on solid paint: no ring at the silhouette, the die cut stays clean
-    float solid = smoothstep( 0.85, 1.0, min( min( tN.a, tS.a ), min( tE.a, tW.a ) ) );
-    col = mix( col, casCol, step( 0.5, inside ) * solid );
-    // local contrast on perceptual luma (~L*), weighted to the midtones, and a lift of crushed shadows. The upload is
-    // premultiplied, so rgb / a of the taps and of a coarser mip is the mean colour of the paint alone: the transparent
-    // ground pulls no halo into the edge. RGB scales by the luma ratio, so hue and saturation hold.
+    vec2 kdX=dFdx(vMapUv), kdY=dFdy(vMapUv);
+    vec4 tN=texture2D(map,vMapUv+kdY${bias}), tS=texture2D(map,vMapUv-kdY${bias});
+    vec4 tE=texture2D(map,vMapUv+kdX${bias}), tW=texture2D(map,vMapUv-kdX${bias});
+    vec3 cN=kdPaint(tN), cS=kdPaint(tS), cE=kdPaint(tE), cW=kdPaint(tW);
+    vec3 mn=min(col,min(min(cN,cS),min(cE,cW))), mx=max(col,max(max(cN,cS),max(cE,cW)));
+    vec3 amp=sqrt(clamp(min(mn,1.-mx)/max(mx,vec3(1e-4)),0.,1.));
+    vec3 wgt=amp*(-1./mix( 8.0, 5.0, ${f(sh.cas)} ));
+    vec3 casCol=clamp((col+(cN+cS+cE+cW)*wgt)/(1.+4.*wgt),0.,1.);
+    float solid=smoothstep(.85,1.,min(min(tN.a,tS.a),min(tE.a,tW.a)));
+    col=mix(col,casCol,step(.5,inside)*solid);
     const vec3 kdLum = vec3( 0.2126, 0.7152, 0.0722 );
     float y = pow( max( dot( pow( col, vec3( 2.2 ) ), kdLum ), 1e-5 ), 1.0 / 3.0 );
     float tA = tN.a + tS.a + tE.a + tW.a;
     float fine = tA > 1e-3 ? pow( max( dot( tN.rgb + tS.rgb + tE.rgb + tW.rgb, kdLum ) / tA, 1e-5 ), 1.0 / 3.0 ) : y;
     vec4 tB = texture2D( map, vMapUv, ${f(sh.wideBias)} );
     float wide = tB.a > 1e-3 ? pow( max( dot( tB.rgb, kdLum ) / tB.a, 1e-5 ), 1.0 / 3.0 ) : y;
-    float y2 = y + 4.0 * y * ( 1.0 - y ) * ( ${f(sh.fine)} * ( y - fine ) + ${f(sh.wide)} * ( y - wide ) );
+    float y2 = y + ${frameless ? '(4.+1.05*smoothstep(.0,.8,vCourt.y))' : '4.0'} * y * ( 1.0 - y ) * ( ${f(sh.fine)} * ( y - fine ) + ${f(sh.wide)} * ( y - wide ) );
     y2 += ( 1.0 - smoothstep( 0.12, ${f(sh.liftTop)}, y ) ) * ( pow( max( y2, 0.0 ), 0.82 ) - y2 ) * ${f(sh.lift)};
     col = mix( col, min( col * pow( clamp( y2, 0.0, 1.0 ) / y, 3.0 / 2.2 ), vec3( 1.0 ) ), inside );
   }`;
   return base
     .replace('vec4 spr = texture2D( map, vMapUv );', `vec4 spr = texture2D( map, vMapUv${bias} );`)
-    .replace('vec3 col = min( pow( spr.rgb, vec3( 1.0 / 2.2 ) ) / max( spr.a, 1e-3 ), vec3( 1.0 ) );', (m) => m + pass)
+    .replace('vec3 col=kdPaint(spr);', (m) => m + pass)
     .replace('uTooth );', `mix( uTooth, ${f(sh.figureTooth)}, inside ) );`);
 }
-const KRAFT_MAP = /* glsl */ `
-  float ka = kdCardAlpha( map, vMapUv, texture2D( map, vMapUv ).a );
-  diffuseColor *= vec4( mix( vec3( 1.0 ), texture2D( uFibre, vCardUv * uFibreScale ).rgb, 0.45 ), ka );
-`;
-const KRAFT_MAP_FRAMELESS = /* glsl */ `
-  float ka = texture2D( map, vMapUv ).a;
-  diffuseColor *= vec4( mix( vec3( 1.0 ), texture2D( uFibre, vCardUv * uFibreScale ).rgb, 0.45 ), ka );
+const kraftMap = (frameless: boolean) => /* glsl */ `
+  float ka=texture2D(map,vMapUv).a;
+  ${frameless ? '' : 'ka=kdCardAlpha( map, vMapUv, ka );'}
+  diffuseColor*=vec4(mix(vec3(1.),texture2D(uFibre,vCardUv*uFibreScale).rgb,.45),ka);
 `;
 
 type SpriteUniforms = Record<string, THREE.IUniform>;
@@ -477,9 +586,10 @@ function spriteMaterial(kind: SpriteKind, tex: THREE.Texture, U: SpriteUniforms,
     shader.vertexShader = SPRITE_VERT(shader.vertexShader);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + SPRITE_FRAG_PARS)
-      .replace('#include <map_fragment>', kind === 'front' ? frontMap(sh, frameless) : (frameless ? KRAFT_MAP_FRAMELESS : KRAFT_MAP))
+      .replace('#include <map_fragment>', kind === 'front' ? frontMap(sh, frameless) : kraftMap(frameless))
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uFlashColor * uFlash;');
   };
+  if (frameless && kind === 'front') sunset(m, 'figure');
   // paperMaterial's key is shared by every cutout: without a key of its own three reuses the plain program
   m.customProgramCacheKey = () => `${SPRITE_PROGRAM_KEY}-${kind}${sh.mode === 'e' ? '' : `-sharp-${sh.mode}`}${frameless ? '-frameless' : ''}`;
   m.alphaToCoverage = true;   // phones too: the canvas has MSAA, so the cut edge stays smooth
@@ -514,6 +624,9 @@ export interface AnimatedPaperPieceOptions {
   pieceCode: number;
   /** The bank the card shows first (an idle loops; others hold their first frame). */
   bank: RuntimeBank;
+  /** What stands there for one missing still. ask(): load it, and wake the board when it is there. frame(held): a frame
+   *  that is ready to draw; a card that already holds a pose of its own gets only one as good as the still, or null. */
+  standIn?: { url: string; ask(): void; frame(held: boolean): RuntimeBank | null };
   paper: PaperTextureSet;
   cache?: SpriteTextureCache;
   /** Wakes the render-on-demand loop (PaperBoardScene.requestRender). */
@@ -560,6 +673,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   requestRender: () => void;
 
   private readonly cache: SpriteTextureCache;
+  private readonly standIn?: AnimatedPaperPieceOptions['standIn'];
   private readonly frameBase: string;
   private readonly upb: number;
   /** The upright lean back from vertical (rad) and the height stretch about the foot (CardPose.ts). */
@@ -572,12 +686,12 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private readonly hi = new THREE.Group();
   private readonly meshes: THREE.Mesh[] = [];
   private readonly shadowCasters: THREE.Mesh[] = [];
-  private readonly U: SpriteUniforms;
+  protected readonly U: SpriteUniforms;
   private readonly nrm: THREE.Texture;
   private readonly mFront: THREE.MeshLambertMaterial;
   private readonly mBack: THREE.MeshLambertMaterial;
   private readonly mCore: THREE.MeshLambertMaterial | null;
-  private readonly cardMats: THREE.MeshLambertMaterial[];
+  protected readonly cardMats: THREE.MeshLambertMaterial[];
   private readonly depth: THREE.MeshDepthMaterial;
   private readonly pickMat = new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide });
   /** The card has no die-cut rim: the drawn figure is the painted alpha alone. */
@@ -588,7 +702,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private readonly flap: FlapSpring;
   private readonly lean = new Spring({ hz: DEFAULT_LEAN_SPRING.hz, zeta: DEFAULT_LEAN_SPRING.zeta });
   private readonly rock = new Spring({ hz: 5, zeta: 0.4 });
-  private readonly lift = new Spring({ hz: 3.4, zeta: 0.5 });
+  protected readonly lift = new Spring({ hz: 3.4, zeta: 0.5 });
+  private readonly stance = new Spring({ hz: 4.8, zeta: .83 });
   private hingeOpen = 1;
   private hingeWait = 0;
   private hingePending = false;
@@ -609,15 +724,18 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   private loading = 0;
   private loadingUrl: string | null = null;
   private readonly failedUrls = new Set<string>();
+  /** The card shows its stand-in, not a frame of its own. */
+  private standing = false;
   private footW = 0;
   private hiY = 0;
+  private planes!: CardGeometry;
   /** A death's squash about the foot, and the cut's two-half split (PaperDefeat). */
   private readonly squash = new THREE.Vector2(1, 1);
   private split: DefeatFrame['split'] = null;
+  private brace?: Brace;
   private floorClearance = false;
   private twist = 0;
   private fold = 0;
-  private tremble = false;
   private readonly base = new THREE.Vector3();
   private readonly off = new THREE.Vector3();
   private awaitingLand: (() => void) | null = null;
@@ -629,6 +747,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   constructor(o: AnimatedPaperPieceOptions) {
     this.square = o.square; this.pieceCode = o.pieceCode;
     this.cache = o.cache ?? sharedSpriteCache();
+    this.standIn = o.standIn;
     this.requestRender = o.requestRender ?? (() => {});
     this.reducedMotion = !!o.reducedMotion;
     this.stepFps = o.stepFps ?? 0;
@@ -637,7 +756,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.cardLean = o.cardLean ?? DEFAULT_CARD_LEAN; this.yScale = o.yScale ?? DEFAULT_Y_SCALE;
     const r = mulberry(o.seed ?? (o.square * 7919 + o.pieceCode * 104729));
 
-    this.yaw0 = (r() - 0.5) * 0.04;
+    this.yaw0 = o.bank.character === 'symbol' ? 0 : (r() - 0.5) * 0.04;
     this.yawGroup.rotation.y = this.yaw0;
     this.root.add(this.yawGroup); this.yawGroup.add(this.hingeGroup); this.hingeGroup.add(this.roll); this.roll.add(this.card); this.card.add(this.lo, this.hi);
     this.flap = new FlapSpring({ p: 1, size: 0.24, jitter: r() * 2 - 1 });
@@ -650,9 +769,10 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       uFibre: { value: o.paper.map }, uFibreScale: { value: new THREE.Vector2() }, uTooth: { value: TOOTH },
       uDark: { value: displayColor(DARK_HEX) }, uLit: { value: displayColor(LIT_HEX) }, uCanvas: { value: new THREE.Vector2() }, uFoot: { value: new THREE.Vector2(1, 1) },
       uContact: { value: CONTACT }, uFlash: { value: 0 }, uFlashColor: { value: new THREE.Color(FLASH_HEX) },
+      uCharcoal: { value: 0 }, uRelief: { value: 0 }, uShade: { value: 0 }, uReady: { value: 0 }, uRim: { value: 0 },
       uTint: { value: new THREE.Color(1, 1, 1) }, uTintAmount: { value: 0 },
       uDieCut: { value: 4 }, uCream: { value: displayColor(CREAM_HEX) }, uCut: { value: displayColor(CUT_HEX) },
-      uCell: { value: new THREE.Vector4(0, 0, 1, 1) },
+      uCell: { value: new THREE.Vector4(0, 0, 1, 1) }, uShadowFold: { value: new THREE.Vector4(0, 0, 1, 1) },
     };
     const sh = this.cache.sharp ?? resolveSharpness();
     const mobile = !!o.mobile;
@@ -663,8 +783,27 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.mBack.shadowSide = THREE.DoubleSide;
     this.cardMats = this.mCore ? [this.mFront, this.mBack, this.mCore] : [this.mFront, this.mBack];
     this.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: t0, alphaTest: ALPHA_TEST });
-    // the cast shadow samples the same cell as the face
-    this.depth.onBeforeCompile = (shader) => { shader.uniforms.uCell = this.U.uCell; shader.vertexShader = CELL_VERT(shader.vertexShader); };
+    // In the light's view, replace the leaning card's up axis with the ground projection of
+    // the painted body. The light camera's third row points towards the sun. Limit
+    // the length but preserve the azimuth, even while a card and the board are turning.
+    // Displace along the ray to grow the penumbra from the sole to the head.
+    this.depth.onBeforeCompile = (shader) => {
+      shader.uniforms.uCell = this.U.uCell;
+      shader.uniforms.uShadowFold = this.U.uShadowFold;
+      shader.uniforms.uReady = this.U.uReady;
+      shader.vertexShader = CELL_VERT(shader.vertexShader)
+        .replace('#include <common>', '#include <common>\nuniform vec4 uShadowFold; uniform float uReady;')
+        .replace('#include <project_vertex>', /* glsl */ `
+          vec4 mvPosition=modelViewMatrix*vec4(transformed,1.);
+          vec3 up=modelViewMatrix[1].xyz;
+          float above=(uShadowFold.x+uv.y*uShadowFold.y)*uShadowFold.z;
+          vec2 ray=-normalize(vec2(viewMatrix[0].z,viewMatrix[2].z))*(uReady>0. ? .27 : .44);
+          vec3 shade=mat3(viewMatrix)*vec3(ray.x,0.,ray.y);
+          shade.z+=.58;
+          mvPosition.xyz+=(shade*(length(up)*uShadowFold.w)-up)*above;
+          gl_Position=projectionMatrix*mvPosition;
+        `);
+    };
     this.depth.customProgramCacheKey = () => `${SPRITE_PROGRAM_KEY}-depth`;
 
     const cast = o.castShadow ?? !o.contactShadow;
@@ -678,9 +817,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
         m.userData = { half, back }; g.add(m); this.meshes.push(m);
         if (casts) this.shadowCasters.push(m);
       };
-      // the back face casts the silhouette: three draws a FrontSide material's far side into the shadow map, so the front
-      // (lit from the camera side) would write nothing. Double-sided, the back casts from any light, and it sits behind the
-      // front face, so the figure never shadows itself.
+      // The back alone casts a double-sided silhouette, including on a turn or a fold.
       add(this.mFront, zHalf, false, false); add(this.mBack, -zHalf, true, cast);
       if (this.mCore) { add(this.mCore, T * 0.35, false, false); add(this.mCore, -T * 0.35, false, false); }   // the kraft core: no self-shadow
     }
@@ -700,15 +837,23 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   get height(): number { return this.bank ? this.bank.registrationHeightPx * bankUnits(this.bank, this.upb) * this.yScale : 0; }
   /** Card width in world units. */
   get width(): number { return this.bank ? this.bank.canvasSize[0] * bankUnits(this.bank, this.upb) : 0; }
-  /** PaperPieceHandle: the gap from a point of the card frame to the drawn figure of the shown frame (0 on it). */
-  figureGap(uv: THREE.Vector2, reach: number): number {
+  prepareRecoil(): void {
+    if (!this.disposed && !this.reducedMotion && this.mFront.visible && this.frameless && !this.brace)
+      (this.brace = new Brace()).prepare(this.planes.full,this.hiY*2);
+  }
+  /** Cache the visible pose's hit mask. A later frame or different atlas cell still reads its own pixels. */
+  prepareMask(): PickMask | null {
     const image = this.frameUrl ? this.mFront.map?.image as SpriteImage | undefined : undefined;
-    if (!this.bank || !image) return 0;
+    if (!this.bank || !image) return null;
     const w = image.naturalWidth || image.width, h = image.naturalHeight || image.height;
     const c = this.U.uCell.value as THREE.Vector4;
-    const mask = pickMask(image, Math.round(c.x * w), Math.round((1 - c.y - c.w) * h), Math.round(c.z * w), Math.round(c.w * h));
-    if (!mask) return 0;
-    const unit = this.width / mask.w, rim = this.frameless ? 0 : dieCutTexels(this.bank) * mask.w / this.bank.canvasSize[0];
+    return pickMask(image, Math.round(c.x * w), Math.round((1 - c.y - c.w) * h), Math.round(c.z * w), Math.round(c.w * h));
+  }
+  /** PaperPieceHandle: the gap from a point of the card frame to the drawn figure of the shown frame (0 on it). */
+  figureGap(uv: THREE.Vector2, reach: number): number {
+    const mask = this.prepareMask();
+    if (!mask || !this.bank) return 0;
+    const unit = this.width * this.root.scale.x / mask.w, rim = this.frameless ? 0 : dieCutTexels(this.bank) * mask.w / this.bank.canvasSize[0];
     return maskGap(mask, uv.x * mask.w, (1 - uv.y) * mask.h, reach / unit, rim) * unit;
   }
   /** The checkmate burst starts on the upper part of the card face. */
@@ -716,8 +861,9 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     return this.cardMesh.localToWorld(new THREE.Vector3(0, (this.height / this.yScale) * 0.82, 0));
   }
 
-  setFlash(amount: number, color: string = FLASH_HEX): void {
+  setFlash(amount: number, color: string = FLASH_HEX, rim = 0): void {
     this.U.uFlash.value = Math.max(0, amount);
+    this.U.uRim.value = rim;
     (this.U.uFlashColor.value as THREE.Color).set(color);
     this.requestRender();
   }
@@ -726,11 +872,30 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.U.uTintAmount.value = color ? Math.min(1, Math.max(0, amount)) : 0;
     this.requestRender();
   }
+  setReady(ready: boolean): void {
+    this.U.uReady.value = Number(ready);
+    // Shift weight towards the near lip, keeping the weapon clear of the far rank.
+    this.stance.set(ready ? .082 * TILE_SIZE : 0);
+    if (this.reducedMotion) { this.holdSpring(this.stance, this.stance.target); this.place(); }
+    this.wake();
+  }
   setLift(worldUnits: number): void { this.lift.set(worldUnits); this.wake(); }
+  setWait(on: boolean): void { this.setLift(on ? .1 * TILE_SIZE : 0); if (this.reducedMotion) { this.holdSpring(this.lift, this.lift.target); this.place(); } }
+  /** Paper shows this way with its own picture (main.ts, rewindStep). */
+  comeFrom(_x: number, _z: number): void {}
+  hop(_wait: number): void {}
   setLean(rx: number, rz = 0): void { this.lean.set(rx); this.rock.set(rz); this.wake(); }
   /** The square's centre on the board top; the fold line sits FOOT_OFFSET_Z toward the camera. */
-  setWorldPos(x: number, y: number, z: number): void { this.base.set(x, y, z + FOOT_OFFSET_Z); this.place(); this.requestRender(); }
-  triggerTremble(active: boolean): void { this.tremble = active && !this.reducedMotion; if (!this.tremble) this.rock.set(0); this.wake(); }
+  setWorldPos(x: number, y: number, z: number): void {
+    this.base.set(x, y, z + (this.bank?.character === 'symbol' ? .375 * TILE_SIZE : FOOT_OFFSET_Z));
+    this.place(); this.requestRender();
+  }
+  /** One rock on its sole. The pin stays while the player chooses a capture or a push. */
+  triggerTremble(active: boolean): void {
+    if (active && !this.reducedMotion) this.rock.v = 1.25;
+    else this.rock.set(0);
+    this.wake();
+  }
 
   /** Crisp 180 ms damped horizontal paper shudder on refusal (skipped under reduced motion). */
   triggerRefusalShudder(): void {
@@ -831,14 +996,20 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
    * contact: a hit flash, then the painted curve frame by frame until the card is gone (lifeMs, the view scales it for
    * the pace). (dirX, dirZ): from the captor to this card. Reduced motion: a plain fade. Resolves when the card is hidden.
    */
-  triggerDefeat(mode: DefeatMode, dirX: number, dirZ: number, lifeMs: number = DEFEAT_LIFE_MS[mode]): Promise<void> {
+  triggerDefeat(mode: DefeatMode, dirX: number, dirZ: number, lifeMs: number = DEFEAT_LIFE_MS[mode], blow?: Blow): Promise<void> {
     this.cancelShudder(); this.cancelSkid();
     return this.promise((done) => {
       const t = this.time;
       this.transparent();
       if (this.reducedMotion) { this.tween(t, 0.3, (u) => this.setOpacity(1 - u), () => { this.hide(); done(); }); return; }
+      // A late sheet mustn't change the trajectory of the lodged arrow or the
+      // split paper. The strike already lights this card at the contact beat.
+      if (blow && breaksApart(blow)) {
+        this.recoil(blow, Math.max(1, lifeMs) / 1000, done);
+        return;
+      }
       this.floorClearance = mode === 'impale';
-      this.tween(t, 0.13, (u) => this.setFlash(u < 0.45 ? 1.2 : 1.2 * (1 - (u - 0.45) / 0.55)), () => this.setFlash(0));
+      if (!blow) this.tween(t, 0.13, (u) => this.setFlash(u < 0.45 ? 1.2 : 1.2 * (1 - (u - 0.45) / 0.55)), () => this.setFlash(0));
       // the curve keeps its painted shape; lifeMs only stretches it (the pace)
       const life = DEFEAT_LIFE_MS[mode];
       this.tween(t, Math.max(1, lifeMs) / 1000, (u) => this.pose(defeatFrame(mode, u * life, life, dirX, dirZ, this.cardLean)), () => { this.hide(); done(); }, 'defeat');
@@ -866,13 +1037,13 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   }
 
   /**
-   * A painted collapse (MomentSheets: collapse/<piece>/<army>): from the contact, a hit flash, then the hand-painted frames
-   * over playMs on the upright card (no lean, no squash: the painting falls), a hold on the last pose, and a fade.
+   * A painted collapse (MomentSheets: collapse/<piece>/<army>). A directed blow holds the first pose through
+   * the shoulder recoil, then the painting falls, holds the last pose and fades.
    * onFloor runs as the figure meets the floor (COLLAPSE_FLOOR of the play), onDown when it is down (the last frame), each
    * in the card's own tick. Reduced motion: the last pose at once, then a plain fade.
    * Resolves when the card is hidden.
    */
-  triggerCollapse(bank: RuntimeBank, { playMs = COLLAPSE_MS, holdMs = COLLAPSE_HOLD_MS, fadeMs = COLLAPSE_FADE_MS, onFloor, onDown }: { playMs?: number; holdMs?: number; fadeMs?: number; onFloor?: () => void; onDown?: () => void } = {}): Promise<void> {
+  triggerCollapse(bank: RuntimeBank, { playMs = COLLAPSE_MS, holdMs = COLLAPSE_HOLD_MS, fadeMs = COLLAPSE_FADE_MS, onFloor, onDown, blow, flash = true }: { blow?: Blow; flash?: boolean; playMs?: number; holdMs?: number; fadeMs?: number; onFloor?: () => void; onDown?: () => void } = {}): Promise<void> {
     this.cancelShudder(); this.cancelSkid(); this.endFall();
     return this.promise((done) => {
       const t = this.time;
@@ -880,12 +1051,20 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
       this.holdSpring(this.lean, 0); this.holdSpring(this.rock, 0); this.off.set(0, 0, 0); this.squash.set(1, 1); this.split = null; this.place();
       const fade = (from: number) => this.tween(from, Math.max(1, fadeMs) / 1000, (u) => this.setOpacity(1 - u), () => { this.hide(); done(); }, 'defeat');
       if (this.reducedMotion) { this.play(stillOf(bank, true)); onDown?.(); fade(t); return; }
-      this.tween(t, 0.13, (u) => this.setFlash(u < 0.45 ? 1.2 : 1.2 * (1 - (u - 0.45) / 0.55)), () => this.setFlash(0));
       const play = Math.max(1, playMs) / 1000;
-      this.play(bank, { durationMs: play * 1000 });
-      if (onFloor) this.tween(t + play * COLLAPSE_FLOOR, 0, () => {}, onFloor, 'defeat');
+      if (blow) this.recoil(blow, play);
+      else if (flash) this.tween(t, 0.13, (u) => this.setFlash(u < 0.45 ? 1.2 : 1.2 * (1 - (u - 0.45) / 0.55)), () => this.setFlash(0));
+      const hold = blow?.mode === 'cut' ? .32 : blow?.mode === 'thrown' || blow?.arrow != null ? .26 : blow?.swing ? .23 : 0;
+      if (hold) this.playTrack([
+        { bank: stillOf(bank), reverse: false, loop: false, durationMs: play * hold * 1000 },
+        { bank, reverse: false, loop: false, durationMs: play * (1-hold) * 1000 },
+      ]);
+      else this.play(bank, { durationMs: play * 1000 });
+      if (onFloor) this.tween(t + play * (hold + (1-hold) * COLLAPSE_FLOOR), 0, () => {}, onFloor, 'defeat');
       this.tween(t, play, () => {}, () => onDown?.(), 'defeat');
-      fade(t + play + Math.max(0, holdMs) / 1000);
+      // Cut paper is already in fragments. A new fade would bring the whole painting back.
+      if (breaksApart(blow)) this.tween(t + play, 0, () => {}, done, 'defeat');
+      else fade(t + play + Math.max(0, holdMs) / 1000);
     });
   }
 
@@ -920,8 +1099,14 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
 
   // ----- animation -------------------------------------------------------------------------------------------------
   /** Play one bank (replaces the track). Resolves at its end (a loop never ends: resolves at once). */
-  play(bank: RuntimeBank, { reverse = false, loop = false, durationMs = bank.durationMs }: { reverse?: boolean; loop?: boolean; durationMs?: number } = {}): Promise<void> {
-    return this.playTrack([{ bank, reverse, loop, durationMs }]);
+  play(bank: RuntimeBank, { reverse = false, loop = false, durationMs = bank.durationMs, elapsedMs = 0, immediate = false }:
+      { reverse?: boolean; loop?: boolean; durationMs?: number; elapsedMs?: number; immediate?: boolean } = {}): Promise<void> {
+    const end = this.playTrack([{ bank, reverse, loop, durationMs }]);
+    this.trackStart -= elapsedMs / 1000;
+    // A strike reads the painted hand and facing before the next piece tick.
+    // Show its prepared pose now, without stepping springs or advancing time.
+    if (immediate) { this.sampleTrack(); if (this.applyWanted()) this.place(); }
+    return end;
   }
   /** Play banks one after another; the last loops when it is an idle. */
   playTrack(clips: Clip[]): Promise<void> {
@@ -984,11 +1169,10 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   setReducedMotion(on: boolean): void {
     this.reducedMotion = on;
     if (on) {
-      this.tremble = false;
       this.cancelShudder();
       this.cancelSkid();
       this.endFall();
-      for (const s of [this.lean, this.rock, this.lift]) { s.x = s.target; s.v = 0; }
+      for (const s of [this.lean, this.rock, this.lift, this.stance]) { s.x = s.target; s.v = 0; }
       if (this.hingePending || !this.flap.atRest || this.faceDown) { this.hingePending = false; this.flap.reset(this.hingeOpen); this.faceDown = false; }
     }
     this.place(); this.requestRender();
@@ -1020,10 +1204,10 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     if (this.faceDown && this.flap.atRest && this.flap.p >= 1) this.faceDown = false;
     if (this.awaitingLand && (this.flap.p <= 0 || this.time >= this.landBy)) { const land = this.awaitingLand; this.awaitingLand = null; land(); }
     this.lean.step(dt); const leanMoving = !settle(this.lean);
-    if (this.tremble) this.rock.set(0.035 * Math.sin(this.time * Math.PI * 2 * 9));
     this.rock.step(dt); const rockMoving = !settle(this.rock);
     this.lift.step(dt); const liftMoving = !settle(this.lift);
-    const moving = flapMoving || this.hingePending || leanMoving || rockMoving || liftMoving || this.tremble;
+    this.stance.step(dt); const shifting = !settle(this.stance);
+    const moving = flapMoving || this.hingePending || leanMoving || rockMoving || liftMoving || shifting;
     if (moving || dirty) { this.place(); this.requestRender(); }
     return moving || playing || this.tweens.length > 0 || this.loading > 0 || this.awaitingLand !== null;
   }
@@ -1035,6 +1219,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     if (this.frameUrl) this.cache.unpin(this.frameUrl);
     for (const g of this.geos.values()) for (const geo of Object.values(g)) geo.dispose();
     this.geos.clear();
+    this.brace?.dispose(this.cardMesh);
     for (const m of [...this.cardMats, this.depth, this.pickMat]) m.dispose();
     if (this.blot) { (this.blot.material as THREE.MeshBasicMaterial).map?.dispose(); (this.blot.material as THREE.Material).dispose(); this.blot.geometry.dispose(); }
     for (const r of this.pendingResolves) r();
@@ -1046,6 +1231,8 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   /** The sheet cell shown (a painted moment), or -1 for a whole frame. */
   get currentCell(): number { const i = this.frameKey?.lastIndexOf('#') ?? -1; return this.frameKey && i >= 0 && this.frameKey !== this.frameUrl ? Number(this.frameKey.slice(i + 1)) : -1; }
   get currentBank(): RuntimeBank | null { return this.bank; }
+  /** The cutout vanishes at its alpha test. Its footprint must leave on that same frame. */
+  get footOpacity(): number { return Math.max(0, (this.mFront.opacity - ALPHA_TEST) / (1 - ALPHA_TEST)); }
   get hingeP(): number { return this.flap.p; }
   get foldAmount(): number { return this.fold; }
   get visible(): boolean { return this.visual; }
@@ -1109,42 +1296,70 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     if (!w) return false;
     const url = this.urlOf(w.frame);
     if (w.bank !== this.bank && w.bank.canvasSize.join() === this.bank?.canvasSize.join() && w.bank.pivot.join() === this.bank?.pivot.join() && bankScale(w.bank) === bankScale(this.bank!)) {
-      this.bank = w.bank;                                       // same framing (a still of a bank): keep the geometry
+      this.useBank(w.bank);                                    // same framing (a still of a bank): keep the geometry
     }
     const cell = isMomentBank(w.bank) ? (w.frame as MomentBank['frames'][number]).cell ?? 0 : -1, fkey = cell < 0 ? url : `${url}#${cell}`;
-    if (fkey === this.frameKey || this.failedUrls.has(url)) { this.wanted = null; return false; }
+    if (fkey === this.frameKey) { this.wanted = null; return false; }
     const e = this.cache.get(url);
+    if (!e && this.standIn?.url === url) {
+      this.standIn.ask();
+      const bank = this.standIn.frame(!!this.frameUrl && !this.standing), key = bank?.frames[0].url;
+      if (!bank || key === this.frameKey) return false;
+      this.standing = true;
+      return this.showFrame(bank, this.cache.get(key!)!, key!, -1);
+    }
     if (!e) {
-      if (this.loadingUrl === url) return false;
-      this.loadingUrl = url;
-      this.loading++;
-      this.cache.load(url).then(
-        () => { this.loading--; if (this.loadingUrl === url) this.loadingUrl = null; if (!this.disposed) this.requestRender(); },
-        () => { this.loading--; if (this.loadingUrl === url) this.loadingUrl = null; this.failedUrls.add(url); if (this.wanted && this.urlOf(this.wanted.frame) === url) this.wanted = null; },
-      );
+      if (this.failedUrls.has(url)) { this.wanted = null; return false; }
+      if (this.loadingUrl !== url) {
+        this.loadingUrl = url;
+        this.loading++;
+        const finish = () => { this.loading--; if (this.loadingUrl === url) this.loadingUrl = null; };
+        this.cache.load(url).then(
+          () => { finish(); if (!this.disposed) this.requestRender(); },
+          () => {
+            finish(); this.failedUrls.add(url);
+            if (this.wanted && this.urlOf(this.wanted.frame) === url) this.wanted = null;
+          },
+        );
+      }
       return false;
     }
-    if (w.bank !== this.bank) this.applyBank(w.bank);
-    this.cache.pin(url);
+    this.wanted = null;
+    this.standing = false;
+    return this.showFrame(w.bank, e, fkey, cell);
+  }
+
+  private showFrame(bank: RuntimeBank, e: SpriteEntry, fkey: string, cell: number): boolean {
+    if (bank !== this.bank) this.applyBank(bank);
+    this.cache.pin(e.url);
     if (this.frameUrl) this.cache.unpin(this.frameUrl);
-    this.frameUrl = url; this.frameKey = fkey;
+    this.frameUrl = e.url; this.frameKey = fkey;
     for (const m of this.cardMats) m.map = e.texture;
     this.depth.map = e.texture;
-    (this.U.uTexel.value as THREE.Vector2).set(1 / e.width, 1 / e.height);
-    (this.U.uCell.value as THREE.Vector4).fromArray(cell < 0 ? [0, 0, 1, 1] : cellUv((w.bank as MomentBank).sheet, cell, e.width, e.height));
-    this.wanted = null;
+    // The rim light and the ink keep the width that they have on the still.
+    const [tw, th] = this.standing ? bank.canvasSize : [e.width, e.height];
+    (this.U.uTexel.value as THREE.Vector2).set(1 / tw, 1 / th);
+    const sheet = (bank as MomentBank).sheet;
+    const sourceWidth = cell >= 0 && flippedBitmaps.has(e.texture.image as SpriteImage) ? sheet.size * sheet.columns : e.width;
+    (this.U.uCell.value as THREE.Vector4).fromArray(cell < 0 ? [0, 0, 1, 1] : cellUv(sheet, cell, sourceWidth, e.height * sourceWidth / e.width));
     return true;
   }
 
-  private applyBank(bank: RuntimeBank): void {
+  private useBank(bank: RuntimeBank): void {
     this.bank = bank;
+    if (this.U.uReady.value) this.U.uReady.value = bank.id === 'ready-taut' ? 2 : 1;
+    this.U.uCharcoal.value = bank.army !== 'black' || bank.character === 'symbol' ? 0 : bank.character === 'pawn' ? .51 : .29;
+    this.U.uRelief.value = bank.character === 'beast' ? 1 : bank.character === 'guard' ? .72 : 0;
+    this.U.uShade.value = bank.army === 'black' && (bank.character === 'archer' || bank.character === 'maester') ? 1 : 0;
+  }
+
+  private applyBank(bank: RuntimeBank): void {
+    this.useBank(bank);
     const key = `${bank.character}/${bank.id}/${bank.canvasSize}/${bank.pivot}/${bank.registrationHeightPx}/${bank.boardScale ?? ''}`;
     let g = this.geos.get(key);
     if (!g) { g = cardGeometry(bank, this.upb); this.geos.set(key, g); }
-    for (const m of this.meshes) {
-      const { half, back } = m.userData as { half: 'lo' | 'hi'; back: boolean };
-      m.geometry = half === 'lo' ? (back ? g.loBack : g.lo) : (back ? g.hiBack : g.hi);
-    }
+    this.planes = g;
+    this.setJoined(this.frameless && !this.fold && !this.split);
     this.cardMesh.geometry = g.full;
     const [cw, ch] = bank.canvasSize, k = bankUnits(bank, this.upb);
     this.hiY = this.hi.position.y = bank.registrationHeightPx * 0.5 * k;
@@ -1154,7 +1369,23 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     (this.U.uFibreScale.value as THREE.Vector2).set((cw * k) / FIBRE_TILE, (ch * k) / FIBRE_TILE);
     (this.U.uCanvas.value as THREE.Vector2).set(cw, ch);
     (this.U.uFoot.value as THREE.Vector2).set(bank.pivot[1], bank.registrationHeightPx);
+    const shadow = this.U.uShadowFold.value as THREE.Vector4;
+    const heavy = bank.character === 'guard' || bank.character === 'ogre' || bank.character === 'rook' || bank.character === 'beast';
+    shadow.set((bank.pivot[1] - ch) * k, ch * k, shadow.z, heavy ? 1.14 : bank.character === 'pawn' ? .84 : bank.character === 'symbol' ? .35 : .95);
     this.footW = bank.registrationHeightPx * k * 0.18;
+  }
+
+  // The halves share a plane until a fold or a cut. Submit one face and one caster,
+  // using the exact silhouette, UVs and pivot of the picking plane.
+  private setJoined(joined: boolean): void {
+    const g = this.planes;
+    this.hi.visible = !joined;
+    for (const m of this.meshes) {
+      const { half, back } = m.userData;
+      if (half === 'hi') m.geometry = back ? g.hiBack : g.hi;
+      else if (joined) m.geometry = back ? g.fullBack : g.full;
+      else m.geometry = back ? g.loBack : g.lo;
+    }
   }
 
   /** Write the springs into the transforms. */
@@ -1166,13 +1397,17 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
     this.roll.rotation.set(0, 0, a);                                  // a steady card: no yaw about its own axis
     this.roll.position.set(cx - cx * Math.cos(a), -cx * Math.sin(a), 0);
     const f = smoother(this.fold), cut = this.split;
+    const joined = this.frameless && !f && !cut;
+    if (this.hi.visible === joined) this.setJoined(joined);
+    this.brace?.pose(this.cardMesh,this.planes,this.meshes,this.hiY*2,joined);
+    (this.U.uShadowFold.value as THREE.Vector4).z = pc * (1 - f) * Math.max(0, 1 - Math.abs(this.lean.x) * 1.6);
     this.hi.rotation.x = Math.PI * f * 0.995; this.hi.position.z = CARD_THICKNESS * 1.15 * f;
     this.hi.position.x = cut ? cut.x : 0; this.hi.position.y = this.hiY + (cut ? cut.y : 0);
     this.hi.rotation.z = cut ? cut.tilt : 0; this.lo.rotation.z = cut ? cut.lowTilt : 0;
     this.card.scale.set(this.squash.x, this.squash.y * this.yScale, 1);   // the stretch is about the foot (y 0)
     this.yawGroup.rotation.y = this.yaw0 + this.twist * (1 - pc);
     const flatLift = (1 - pc) * (CARD_THICKNESS * 0.5 + 0.02);           // a flat card never z-fights the board
-    this.root.position.set(this.base.x + this.off.x, this.base.y + this.off.y + this.lift.x + flatLift, this.base.z + this.off.z);
+    this.root.position.set(this.base.x + this.off.x, this.base.y + this.off.y + this.lift.x + flatLift, this.base.z + this.off.z + this.stance.x);
     if (this.floorClearance) this.clearFloor();
   }
 
@@ -1199,10 +1434,19 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
   }
   /** Pin a spring at a value (a curve drives it, not the spring). */
   private holdSpring(s: Spring, x: number): void { s.x = s.target = x; s.v = 0; }
+  private recoil(blow: Blow, play: number, done?: () => void): void {
+    this.pose(recoilFrame(blow, 0)); this.place();
+    this.tween(this.time, play, u => {
+      const frame = recoilFrame(blow, u);
+      this.pose(frame);
+      if (!frame.opacity && this.visual) this.hide();
+    }, done, 'defeat');
+  }
   /** One frame of a death: the springs pinned, the offset, the squash, the split and the fade. */
   private pose(f: DefeatFrame): void {
     this.holdSpring(this.lean, f.lean); this.holdSpring(this.rock, f.rock);
     this.off.set(f.x, f.y, f.z); this.squash.set(f.sx, f.sy); this.split = f.split;
+    if ((f.bend && this.mFront.visible && this.frameless) || this.brace) (this.brace ??= new Brace()).angle = f.bend ?? 0;
     this.setOpacity(f.opacity);
   }
   /** The materials blend (a fade). */
@@ -1210,7 +1454,7 @@ export class AnimatedPaperPiece implements PaperPieceHandle {
 
   private setOpacity(a: number): void {
     for (const m of this.cardMats) m.opacity = a;
-    for (const m of this.shadowCasters) m.castShadow = a > 0.15;
+    for (const m of this.shadowCasters) m.castShadow = a > ALPHA_TEST;
     if (this.blot) (this.blot.material as THREE.MeshBasicMaterial).opacity = a;
     this.requestRender();
   }

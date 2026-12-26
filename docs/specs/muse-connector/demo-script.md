@@ -6,7 +6,7 @@ This script shows the six tasks of the review demo: start a game, an ambiguous m
 
 The answers come from the tool code (`src/muse/tools.ts`, `src/muse/match-words.ts`) and its tests (`src/muse/tools.test.ts`, `src/muse/match-words.test.ts`). The examples are real results of the in-memory fixture on 2026-11-08.
 
-Two things change from game to game: the back rank (the fairy pieces) and the replies of the computer. The tools have no seed for them. Thus scenes 2 and 3 come before the first move: in the start position each pawn stands on its second rank, and their answers are the same in each game (eight fixture games gave the same text). After the first move, the answers have the shape shown here, and `<...>` marks each part that changes.
+Two things change from game to game: the lineup (the fairy pieces) and the replies of the computer. The tools have no seed for them. Thus scenes 2 and 3 come before the first move: in the start position each pawn stands on its second rank, and their answers are the same in each game (eight fixture games gave the same text). After the first move, the answers have the shape shown here, and `<...>` marks each part that changes.
 
 Muse can say the answer in its own words. To check a scene, read the tool result: the first line is the sentence for speech, and `structuredContent` gives the fields.
 
@@ -26,14 +26,14 @@ Muse calls `kingdown_new_game` with a new `request_id`, `level: "beginner"` and 
 Answer:
 
 - First line (fixed): "New game against the computer. You are White. Your move."
-- Then: "Back rank from a to h: `<eight pieces>`.", "You are White. Move 1. Your move.", the pieces of each side, the letter grid, "Letters: `<the fairy pieces>`.", and "Revision 0. `<n>` legal moves. `<link>`".
+- Then: "Lineup from a to h: `<eight pieces>`.", "You are White. Move 1. Your move.", the pieces of each side, the letter grid, "Letters: `<the fairy pieces>`.", and "Revision 0. `<n>` legal moves. `<link>`".
 - `structuredContent`: `against: "computer"`, `colour: "white"`, `your_turn: true`, `computer: []`, `level: "beginner"`, `revision: 0`, and `back_rank`.
 
 Example:
 
 ```text
 New game against the computer. You are White. Your move.
-Back rank from a to h: knight, queen, ogre, beast, rook, maester, bishop, king.
+Lineup from a to h: knight, queen, ogre, beast, rook, maester, bishop, king.
 You are White. Move 1. Your move.
 White: king h1; queen b1; rook e1; bishop g1; knight a1; maester f1; beast d1; ogre c1; pawns a2, b2, c2, d2, e2, f2, g2, h2.
 Black: king h8; queen b8; rook e8; bishop g8; knight a8; maester f8; beast d8; ogre c8; pawns a7, b7, c7, d7, e7, f7, g7, h7.
@@ -95,7 +95,7 @@ Some legal moves:
 
 `structuredContent`: `result: "refused"`, `reason: "The pawn cannot reach e5."`, `choices`, `revision: 0`. Nothing plays. The reason names the rule; it never repeats the words that you said.
 
-Words that are not move words get a fixed reason. Say: "Banana." The first line is: 'Some words are not move words. Say a piece and a square, for example "knight to f3".' The six moves after it depend on the back rank.
+Words that are not move words get a fixed reason. Say: "Banana." The first line is: 'Some words are not move words. Say a piece and a square, for example "knight to f3".' The six moves after it depend on the lineup.
 
 ## 4. Move by words
 

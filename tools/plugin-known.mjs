@@ -14,5 +14,4 @@ export const KNOWN = new Map([
   [cases(['seat', 'end'], ['320x568'], [150]), ['text "host0-<tag>" is cut by b'], 'at 320 px the player name cuts in the seat row'],
   [cases(['seat'], ['320x568'], [150]), ['text "White · Spirit King" is cut by small'], 'at 320 px the line under the player name cuts'],
   [cases(['end'], ['320x568'], [150]), ['text "New player · White" is cut by small'], 'at 320 px the line under the player name cuts'],
-  [cases(['board'], ['320x568'], [150]), ['text "Choose your king and arrangement." is cut by div'], 'at 320 px the board prompt cuts'],
 ].flatMap(([places, lines, reason]) => places.flatMap(place => lines.map(line => [`${place}: ${line}`, reason]))));

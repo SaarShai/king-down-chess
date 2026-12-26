@@ -1,0 +1,2 @@
+/* Rematch in Pixel (versus.ts): the kings and VS move in drawn poses, so the paper that unfolds does not run under them. */
+:root:not(#_#_#_#_)[data-gui=pixel] .play-versus[data-turns] :is(.vs-side, .vs-mark) { animation: none; }

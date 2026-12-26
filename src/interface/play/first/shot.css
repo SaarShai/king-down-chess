@@ -1,0 +1,40 @@
+.first-aim {
+  position: absolute; inset: 0; width: 100%; height: 100%; z-index: 5; pointer-events: none;
+  filter: drop-shadow(0 1px 1px #472503); overflow: visible;
+}
+.first-aim[hidden], .first-aim g[hidden], .play-board:has(.play-square[aria-selected=true]:not([data-archer])) .first-aim { display: none; }
+.play-board:has(.first-aim[data-hit]) .guide-route { display: none; }
+/* Let the actual arrow and the impact own the board until its camera settles. */
+.play-board:not(:has(.guide-route)) .first-aim[data-hit]:not([data-committed]) { visibility: hidden; }
+.first-aim[data-hit] path:first-child { stroke: #9cf8ef; stroke-dasharray: none; }
+.first-aim[data-hit] path:last-child { fill: #9cf8ef; }
+.first-aim path:nth-child(odd) {
+  stroke: #ffdb7d; stroke-linecap: round; stroke-width: clamp(2px, .44vmin, 4px); stroke-dasharray: 2 7; fill: none;
+}
+.first-aim path:nth-child(even) { fill: #ffe591; stroke: #482207; stroke-width: 1px; }
+.first-flight { isolation: isolate; }
+.first-flight span { width: var(--diameter); }
+.first-flight > svg {
+  width: calc(var(--diameter) * 4.32); height: calc(var(--diameter) * 1.584);
+  position: absolute; bottom: 0; overflow: visible; pointer-events: none;
+}
+.first-flight path:first-child { stroke: #ffdc87; stroke-width: 3; stroke-linecap: round; fill: none; stroke-dasharray: 5 8; }
+.first-flight path:nth-child(2) { fill: #ffdc87; }
+.first-flight[data-shot]:not([data-hit]) path:nth-child(2) { opacity: 0; }
+.first-flight[data-shot]:not([data-hit]) { opacity: .65; }
+.first-chain.first-flight span:nth-child(2) {
+  transform: translateY(16%) scale(.76); background: radial-gradient(#c7bda4,#534f49); border-color: #9d8964;
+  box-shadow: inset 0 0 0 3px #091f23, 0 2px 6px #0009;
+}
+.first-chain.first-flight:not([data-hit]) span:nth-child(3) {
+  background: radial-gradient(#eeba88, #873d2d 80%); border-color: #ffe2a3;
+  box-shadow: 0 0 0 2px #8c4030, 0 0 0 3px #e19967, 0 0 18px #ff743644, 0 3px 7px #000a;
+}
+.first-flight[data-hit] path:first-child { stroke-dasharray: none; }
+.first-flight[data-step] { opacity: .4; }
+.first-flight[data-clear] span:nth-child(2) { visibility: hidden; }
+.first-flight[data-shot]:not([data-hit]) path:first-child { stroke: white; }
+.first-aim[data-drawn]:not([data-hit]) { opacity: .55; }
+.first-aim[data-lit]:not([data-hit]) { visibility: hidden; }
+.first-aim[data-drawn]:not([data-hit]) path:first-child { stroke: #fff7bf; stroke-width: 2px; }
+.first-aim[data-drawn]:not([data-hit]) path:last-child { visibility: hidden; }

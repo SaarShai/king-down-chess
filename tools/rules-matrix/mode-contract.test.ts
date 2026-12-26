@@ -14,8 +14,9 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CANON, hasCards, hasPowers } from '../../src/rules/game-config';
-import { DEFAULT_RULES, POWERS_BALANCED, kingLabel, setRules, type CardName, type Rules } from '../../src/rules/rules';
-import { rulesFor as playRulesFor } from '../../src/interface/play/new-game';
+import { DEFAULT_RULES, POWERS_BALANCED, POWERS_OCTOBER, kingLabel, setRules, type CardName, type Rules } from '../../src/rules/rules';
+import { readingOf } from '../../src/rules/readings';
+import { previewRules, rulesFor as playRulesFor } from '../../src/interface/play/new-game';
 import { gameRules } from '../../src/balance/lab2/contexts';
 import { createMatch, type MatchSetup } from '../../src/match/index';
 import { mulberry32 } from '../../src/sim/rng';
@@ -27,14 +28,35 @@ import {
 
 const root = join(import.meta.dirname, '..', '..');
 import {
-  INPUTS, PATHS, TOURNAMENT_INPUTS, contractOf, declared, diff, impliedMode, kingText, play, rowsOf, settle, tournamentRun, type Input,
+  INPUTS, PATHS, TOURNAMENT_INPUTS, contractOf, declared, diff, impliedMode, kingText, olderTextRules, play, rowsOf, settle, tournamentRun, type Input,
 } from './contract-rows';
 import { rulesOf } from '../../src/interface/play/saved';
+import { guideRules } from '../field-guide/compile';
 
 afterEach(() => setRules());
 
 // saved.ts loads page assets (an svg import) that only the test runner resolves, so its reference row joins here.
 PATHS['interface/play/saved.ts rulesOf'] = { surface: 'reference', run: i => settle(rulesOf(i.mode, structuredClone(i.kings), structuredClone(i.hands))) };
+PATHS['field-guide/compile.ts guideRules'] = {
+  surface: 'reference', run: i => settle(guideRules(i.mode, structuredClone(i.kings), structuredClone(i.hands))),
+};
+
+// The setup reader shows both kinds of rules without changing the current deal.
+PATHS['interface/play/new-game.ts previewRules'] = {
+  surface: 'reference',
+  run: i => i.mode === 'both'
+    ? settle(previewRules({ ...DEFAULT_RULES, kings: structuredClone(i.kings), hands: structuredClone(i.hands) }))
+    : null,
+};
+
+it('selecting a power or a card for inspection keeps each draft and uses the full readings', () => {
+  for (const mode of CONTRACT_MODES) {
+    const draft = { ...DEFAULT_RULES, ...rulesOf(mode, PROBE_KINGS, [[...PROBE_HAND], [...PROBE_HAND]]) };
+    const before = structuredClone(draft);
+    expect(previewRules(draft)).toEqual({ ...before, ...POWERS_BALANCED });
+    expect(draft).toEqual(before);
+  }
+});
 
 // ---------------------------------------------------------------------------------------------------------------
 // Source pins: an expression of a page that needs a DOM. The test finds it once, names its line and runs its text.
@@ -54,7 +76,7 @@ describe('the contract equals the product', () => {
     expect(c.digests).toEqual({ defaultRules: digestOf(DEFAULT_RULES), powersBalanced: digestOf(POWERS_BALANCED) });
     expect(c.modes.pieces.base).toEqual({});
     for (const mode of ['powers', 'cards', 'both'] as const) expect(c.modes[mode].base).toEqual({ ...POWERS_BALANCED });
-    expect(Object.keys(c.modes.powers.base)).toHaveLength(17);
+    expect(Object.keys(c.modes.powers.base)).toHaveLength(18);
     for (const mode of CONTRACT_MODES) {
       expect(c.modes[mode].kings.from, mode).toBe(hasPowers(mode) ? 'caller' : 'fixed');
       expect(c.modes[mode].hands.from, mode).toBe(hasCards(mode) ? 'caller' : 'fixed');
@@ -83,6 +105,19 @@ describe('the contract equals the product', () => {
       expect(bad, `${name} differs from gameConfig('play').rules`).toEqual([]);
     }, 60_000);
   }
+
+  // A stored text names only the rules that differ from the older powers, so a text without them is an older match.
+  it('reads the text of an older match with the powers it began with', () => {
+    let read = 0;
+    for (const i of INPUTS) {
+      const today = contractOf(i);
+      if (today instanceof Error || impliedMode(i.kings, i.hands) !== i.mode) continue;
+      const want = settle({ ...today, ...(i.mode === 'pieces' ? {} : POWERS_OCTOBER) });
+      expect(diff(olderTextRules(i), want), `${i.mode} ${kingText(i.kings[0])} ${kingText(i.kings[1])}`).toEqual([]);
+      read++;
+    }
+    expect(read).toBeGreaterThan(300);
+  }, 60_000);
 
   it('refuses the same mixes as the product', () => {
     let refused = 0;
@@ -140,7 +175,7 @@ describe('the contract equals the product', () => {
       for (const i of INPUTS.filter((_, n) => n % 7 === 0)) {
         const last = contractOf(i);
         if (last instanceof Error) continue;
-        const got = run(rematch.expr, ['game', 'POWERS_BALANCED'], [{ rules: last }, POWERS_BALANCED]);
+        const got = run(rematch.expr, ['game', 'POWERS_BALANCED', 'readingOf'], [{ rules: last }, POWERS_BALANCED, readingOf]);
         expect(diff(settle(got), last), `screen/play.ts:${rematch.line}`).toEqual([]);
       }
     });
@@ -199,7 +234,7 @@ describe('the contract equals the product', () => {
 
   // The command line paths with no lab flag, through the functions that the command lines call (tournamentSpecOf,
   // loadSpec) and the resolver that playGame calls. The PATHS rows hold 0 keys; this test names each mode row and holds
-  // the negative control: --ruleBase defaults still plays the 17 printed readings.
+  // the negative control: --ruleBase defaults still plays the 18 printed readings.
   it('tournament.ts with no --rule flag plays the product rules in every mode row; --ruleBase defaults does not', () => {
     const inputs: Input[] = [{ mode: 'pieces', kings: [null, null], hands: [[], []] }, ...TOURNAMENT_INPUTS];
     const keysOf = (flags: string[]) => {
@@ -208,7 +243,7 @@ describe('the contract equals the product', () => {
       return Object.fromEntries(Object.entries(out).map(([m, k]) => [m, k.size]));
     };
     expect(keysOf([]), 'tournament.ts run with no --rule flag').toEqual({ pieces: 0, powers: 0, cards: 0, both: 0 });
-    expect(keysOf(['--ruleBase', 'defaults']), 'the negative control').toEqual({ pieces: 0, powers: 17, cards: 17, both: 17 });
+    expect(keysOf(['--ruleBase', 'defaults']), 'the negative control').toEqual({ pieces: 0, powers: 18, cards: 18, both: 18 });
   });
   it('tournamentSpecOf writes ruleBase product by default and leaves it out for --ruleBase defaults (old rounds resume)', () => {
     expect(tournamentSpecOf(['run', '--powers', 'Freeze,none']).ruleBase).toBe('product');
@@ -258,10 +293,10 @@ describe('the contract equals the product', () => {
  */
 const BYPASS: readonly { file: string; sites: readonly string[]; reason: string }[] = [
   { file: 'src/balance/design.ts', sites: ['pb:7b7c8e05dd29', 'pb:d51c9f9de40e'], reason: 'design records and PRESET_VERSIONS.balancedPowers; no game is built' },
-  { file: 'src/gauntlet/encounters.ts', sites: ['pb:956488c7e8ae'], reason: 'battleRules: product shape, the player always has a king; the contract test runs it' },
   { file: 'src/interface/people/controller.ts', sites: ['lit:69d0e465f8e8'], reason: 'setupGame: the set-up preview board of a people game (one seat king, printed readings); the live rules come from the server; modes.md does not list it' },
   { file: 'src/interface/play/learning-diagrams.ts', sites: ['pb:afab3409d137', 'lit:85eccdd6c7bd'], reason: 'a lesson diagram: product shape over the context rules' },
-  { file: 'src/interface/play/setup-table.ts', sites: ['pb:a5f7869f4b8e', 'pb:e9b76039c94d'], reason: 'the text of a power or a card: overlays the 17 readings on the draft rules' },
+  { file: 'src/interface/play/say.ts', sites: ['lit:8a528e13d926'], reason: 'a copy of the live rules without one power, to name the reason why a move is legal; no game is built' },
+  { file: 'src/interface/play/power-refusal.ts', sites: ['lit:0dc9172dfeef'], reason: 'a copy of the live rules without one power, to name the reason why a square refuses; no game is built' },
   { file: 'src/new-game.ts', sites: ['lit:dd323d41ae65'], reason: 'old dialog preview (:204); the contract test pins and runs it' },
   { file: 'src/plugin/screens/seat.ts', sites: ['lit:27b11a8f7aa2'], reason: 'the seat preview board (:116): one king, printed readings; not the live game (modes.md section 2)' },
   { file: 'src/plugin/screens/setup.ts', sites: ['pb:dc3320944fd1'], reason: 'kingRules for text only' },
@@ -269,13 +304,12 @@ const BYPASS: readonly { file: string; sites: readonly string[]; reason: string 
   { file: 'src/puzzles/index.ts', sites: ['pb:3069bd97a9d9'], reason: 'per-puzzle data with base balanced' },
   { file: 'src/render/effects/card-action.ts', sites: ['lit:64c2ab1eedea'], reason: 'a copy of a live context with no kings, to draw the plain moves; no mode is built' },
   { file: 'src/rules/game-config.ts', sites: ['pb:a134a4ab03d7', 'pb:a13bc02829b4'], reason: 'the source itself: LAB_RULES and rules()' },
-  { file: 'src/rules/transcript.ts', sites: ['pb:d6a3bffb0050', 'lit:7080d7ecbc53', 'dr:7b159d0215ab'], reason: 'baseOf: a copy of rulesOf. The reader (rulesFrom) builds on it and the contract test runs the reader; the writer (setOf) uses it only to pick the extras and checks each set through rulesFrom; transcript.golden.test.ts pins the writer' },
-  { file: 'src/screen/play.ts', sites: ['pb:e41fcb032b21', 'lit:4d47e462eb4e'], reason: 'old page rematch (:710) and new game (:713); the contract test pins and runs both' },
+  { file: 'src/rules/transcript.ts', sites: ['lit:7080d7ecbc53', 'dr:7b159d0215ab'], reason: 'baseOf: the older powers, which a stored text leaves out. The reader (rulesFrom) builds on it and the contract test runs the reader; the writer (setOf) uses it only to pick the extras and checks each set through rulesFrom; transcript.golden.test.ts pins the writer' },
+  { file: 'src/screen/play.ts', sites: ['pb:35dc52ac621d', 'lit:4d47e462eb4e'], reason: 'old page rematch (:710) and new game (:713); the contract test pins and runs both' },
   { file: 'src/sim/feel-timing-roots.ts', sites: ['pb:6d46aabc76bd'], reason: 'timing roots; cards roots equal the product, pieces-shaped roots carry the 17 keys (modes.md section 3)' },
   { file: 'src/sim/powers-net.ts', sites: ['pb:47aa8f69f070'], reason: 'rulesFor of the powers net study: pieces and powers equal the product' },
   { file: 'src/workshop/powers.ts', sites: ['pb:00be4ea32697'], reason: 'a workshop power game: product shape' },
   { file: 'tools/bot-feel-lab.ts', sites: ['pb:0d8ea6b59dc8', 'pb:edd5f3e1f72c', 'pb:22d3df21e085', 'lit:eef3187d081d', 'lit:d7a4c8dd9c7d', 'lit:e898a7f8f6b5'], reason: 'cards games of the feel lab: product shape for cards' },
-  { file: 'tools/field-guide/compile.ts', sites: ['pb:d41deab596da', 'lit:3108e6c24e61'], reason: 'the field guide context of one power or card: product shape' },
   { file: 'tools/kings-summary.ts', sites: ['lit:3443e1f26eee'], reason: 'a study of printed readings with kings (:73, modes.md section 3); not a benchmark' },
   { file: 'tools/lib/card-detail-check.mjs', sites: ['lit:bde28eeeae6b'], reason: 'a browser check fixture for card detail text under printed readings' },
   { file: 'tools/nnue-v2-export.ts', sites: ['pb:0f88e7285128', 'pb:f5d9ad3bc424', 'pb:dc9521033fb1'], reason: 'net export sample positions: product shape for powers and cards' },

@@ -1,0 +1,81 @@
+/* The table of a match, first of three (top, bottom, result): the layers, the wood, and the rival's things above the board.
+   layout.ts gives each part its place (--t-<part>-x, -y, -w, -h), so a part can move without a change here. main.ts sets
+   data-log for a match, data-tray (hand, seal: a move waits, wait: the rival thinks) and data-words: where the words stand (turn and
+   wait: the whole foot, open: your scroll and the foot, end: beside Undo, note: over the scroll, none).
+   The wrapper outranks the older sheets of the panel, also the Pixel skin, so no rule here needs !important. */
+@media (forced-colors: none) { :root:not(#_#_#_#_) {
+  .play-game[data-log] {
+    --wood: var(--t-top); --drop: calc(var(--wood) - var(--board-y) - var(--board));
+    /* A small phone without cards has little wood: the result, a choice and a warning raise it over the foot of the board. */
+    &[data-form=compact][data-layout=portrait]:is([data-state=choice], [data-reading=result], [data-words=whole]) { --wood: min(var(--t-top), calc(var(--usable-height, 100dvh) - 192px)); }
+    & .play-opp::before, & .play-opp::after, & > .play-wordmark { display: none; }
+
+    /* Layers without a size of their own: only their parts catch the finger. */
+    & > :is(.play-opp, .play-own, .play-turn, .play-reader) { -webkit-user-select: none; user-select: none; }
+    & > :is(.play-opp, .play-own, .play-turn) { position: absolute; inset: 0; width: auto; height: auto; max-height: none; margin: 0; padding: 0; display: block; overflow: visible; clip-path: none; translate: none; transform: none; pointer-events: none; }
+    & > .play-opp { z-index: 2; } & > .play-own { z-index: 3; } & > .play-turn { z-index: 6; }
+
+    /* THE RIVAL */
+    & > .play-opp > .play-menu-button { position: absolute; left: var(--t-menu-x); top: var(--t-menu-y); margin: 0; pointer-events: auto; }
+    & > .play-opp > .play-opponent-group { position: static; display: block; }
+    & .play-opponent-group > .play-seat-ring { display: none; }
+    & .play-opponent-group > strong { position: absolute; left: var(--t-name-x); top: var(--t-name-y); width: var(--t-name-w); max-width: none; height: var(--t-name-h); display: flex; flex-direction: column; justify-content: center; gap: 1px; pointer-events: none; }
+    & .play-opponent-group > strong > .play-opponent-name { width: auto; max-width: 100%; overflow: clip; overflow-clip-margin: 4px; text-overflow: ellipsis; white-space: nowrap; font-size: min(1.5rem, 24px); line-height: 1.1; } /* a box of fixed size: its words grow only as far as they fit */
+    &[data-form=compact] .play-opponent-group > strong > .play-opponent-name { font-size: min(1.1rem, 18px); }
+    @media (max-width: 1100px) and (orientation: landscape) { &[data-form=wide] .play-opponent-group > strong > .play-opponent-name { font-size: min(1.0625rem, 17px); } }
+    @media (max-width: 720px) and (orientation: landscape) { &[data-form=compact] .play-opponent-group > strong > .play-opponent-name { font: 700 min(.9rem, 15px)/1.1 var(--font-reading); @media (max-width: 600px) { font-size: min(.8rem, 12px); } } }
+    @media (max-width: 575px) { &[data-form=tall] .play-opponent-group > strong > .play-opponent-name { font-size: min(1.2rem, 20px); } &[data-form=tall] .play-opponent-group:has(> .play-power) > strong > .play-opponent-name { font-size: min(1.125rem, 18px); } }
+    /* Beside his power and his cards a long name takes two lines. */
+    @media (max-width: 575px) { &[data-layout=portrait] .play-opponent-group:has(> .play-power) > strong > .play-opponent-name { line-height: 1; white-space: normal; } }
+    @media (max-width: 380px) { &[data-layout=portrait] .play-opponent-group:has(> .play-power) > strong > .play-opponent-name { font-size: min(1rem, 16px); } }
+    /* Pixel: one size of plain letters in each window, in two lines where his cards and his power leave little room. */
+    :root[data-gui=pixel] &:not([data-form=compact][data-layout=wide]) .play-opponent-group > strong > .play-opponent-name { font: 700 min(1.125rem, 18px)/1.05 var(--font-reading); letter-spacing: 0; text-transform: none; color: #fff3e0; }
+    & .play-opponent-group > strong > .opponent-clock { margin: 0; font-size: min(1rem, 17px); line-height: 1; max-height: none; }
+    /* rival/seat.css takes his time away beside his power, but only when he sits: until then it pushed his name off a low screen. */
+    &[data-form=compact] .play-opponent-group:has(> .play-power) > strong > .opponent-clock { display: none; }
+    /* A Bot's level stands in the menu, not under its name; an exercise shows its number there. The time of a friend always stands there. */
+    &:not([data-online], [data-puzzle]) .play-opponent-group > strong > .opponent-clock, &:not([data-online]) .play-opponent-group:has(> :is(.play-power, .play-rival-cards)) > strong > .opponent-clock { display: none; }
+    /* On a larger window his scroll hangs close under a friend's name: the time stands beside the name, on one line. */
+    @media (min-width: 576px) { &[data-form=tall][data-online] .play-opponent-group > strong { flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; & > .play-opponent-name { flex: 0 1 auto; } & > .opponent-clock { flex: none; } } }
+    /* Beside the board his time stands on the second line, after his power and his cards. */
+    &[data-form=wide] .play-opponent-group:has(> :is(.play-power, .play-rival-cards)) > strong { overflow: visible; & > .opponent-clock { position: absolute; left: 54px; top: calc(100% + 16px); } }
+    &[data-form=wide] .play-opponent-group:has(> .play-power):has(> .play-rival-cards) > strong > .opponent-clock { left: 108px; }
+    /* His medal names his power to a screen reader, and a press says its rule. */
+    & .play-opponent-group > .play-power { position: absolute; left: var(--t-medal-x); top: var(--t-medal-y); width: 44px; height: 44px; min-height: 0; margin: 0; padding: 0; gap: 8px; display: flex; align-items: end; align-self: start; pointer-events: auto; overflow: visible; }
+    & .play-opponent-group > .play-power .play-power-coin { width: 44px; height: 44px; display: grid; flex: none; margin: 0; }
+    & .play-opponent-group > .play-power .play-power-copy { position: absolute; clip-path: inset(50%); }
+    & .play-power-notches { display: none; } /* the words count the uses */
+    & .play-opponent-group > .play-rival-cards { position: absolute; left: var(--t-cards-x); top: var(--t-cards-y); z-index: 2; width: var(--t-cards-w); min-width: 0; height: 44px; margin: 0; pointer-events: auto; & .play-rival-count { bottom: -4px; } }
+    &[data-form=compact] .play-rival-count { bottom: 3px; } /* the count hangs over the foot of the button, which ends above his scroll */
+    & .play-power-copy { width: auto; display: flex; align-items: baseline; gap: 6px; text-align: left; & [data-button-label] { font-size: min(1rem, 18px); line-height: 1.2; white-space: nowrap; } & small { font-size: min(.95rem, 17px); line-height: 1.2; white-space: nowrap; margin: 0; } }
+    /* Paper draws the beaten king at the end of a match: he keeps the place of the rival. */
+    & > .play-opp > .crown-bust { left: var(--t-face-x); top: var(--t-face-y); bottom: auto; translate: none; width: var(--t-face-w); height: var(--t-face-h); aspect-ratio: auto; z-index: 0; & img { height: auto; } }
+    & .rival-seat { --size: var(--t-face-w); left: calc(var(--t-face-x) - var(--size) * .64); top: calc(var(--t-face-y) - var(--size) * .3); bottom: auto; right: auto; translate: none; --cut: calc(var(--t-face-w) - var(--t-face-h)); }
+    &[data-form=wide] .rival-bust { mask: none; } @media (min-width: 576px) { &[data-form=tall] .rival-bust { mask: none; } } /* on a phone his cut is the same before and after his scroll opens */
+    /* In a low row only his head stands over the scroll: the rest of him would lie on the squares. Pixel cuts his picture itself (--cut). */
+    :root:not([data-gui=pixel]) &[data-form=compact] .rival-seat { clip-path: inset(-40px -40px calc(100% - var(--size) * .3 - var(--t-face-h)) -40px); }
+    /* A small phone has no room for him: there he is half as big, and whole. Never a crown alone. */
+    &[data-form=compact][data-layout=portrait] .rival-seat { --size: 56px; --cut: 0px; clip-path: none; left: calc(var(--t-name-x) - 64px - var(--size) * .64); top: calc(var(--t-foe-y) - 45px - var(--size) * .3); & .rival-bust { mask: none; } }
+    /* Painted has a larger board, so his row is low in a tall window too: his cloak fades above the squares. */
+    :root:not([data-gui=pixel]) &:not([data-form=compact]) .rival-seat { --end: calc(var(--size) * .3 + var(--t-face-h)); mask: linear-gradient(#000 calc(var(--end) - 14px), #0000 var(--end)); }
+    & .play-seat-ring { border-image: none; background: none; &::before, &::after { content: none; } }
+    & .play-power-coin::after { content: none; }
+    /* The way past the short battle: beside Menu. */
+    & > .play-opp > .battle-skip { position: absolute; margin: 0; pointer-events: auto; right: calc(100% - var(--t-menu-x) + 4px); top: var(--t-menu-y); }
+    & > .play-opp:has(> .battle-skip) .play-opponent-group > strong { width: calc(var(--t-name-w) - 66px); & > .play-opponent-name { white-space: normal; line-height: 1; } }
+  }
+  .play-game[data-log][data-layout=wide] {
+    &[data-form=compact] .scroll-none { visibility: hidden; } /* on a phone on its side the first scroll waits empty */
+    &::after { z-index: 1; inset: var(--wood) auto auto calc(var(--t-wait-x) - 18px); width: calc(var(--t-wait-w) + 36px); height: calc(var(--usable-height) - var(--wood) - 14px); }
+  }
+  .play-game[data-log][data-form=compact][data-layout=wide]::after { inset: 0 0 0 calc(var(--t-wait-x) - 8px); width: auto; height: auto; }
+} }
+/* Pixel: the paper of a scroll and its rods, for the result (result.css) and the goal of an exercise (task.css). The scrolls of the match draw the same in scroll.css. */
+:root[data-gui=pixel] .play-game[data-log] {
+  --scroll-ink: #33170e; --scroll-paper: #fce6c9; --rod: calc(5 * var(--u));
+  --rods: linear-gradient(90deg, #33170e 0 var(--u), #0000 0 calc(4 * var(--u)), #33170e 0 calc(5 * var(--u)), #0000 0 calc(100% - 5 * var(--u)), #33170e 0 calc(100% - 4 * var(--u)), #0000 0 calc(100% - var(--u)), #33170e 0),
+    linear-gradient(#33170e 0 0) 0 0 / 100% var(--u) no-repeat, linear-gradient(#33170e 0 0) 0 100% / 100% var(--u) no-repeat,
+    linear-gradient(#ffe48a 0 calc(2 * var(--u)), #eea930 0 calc(3 * var(--u)), #a8601c 0) 0 0 / calc(4 * var(--u)) 100% no-repeat, linear-gradient(#ffe48a 0 calc(2 * var(--u)), #eea930 0 calc(3 * var(--u)), #a8601c 0) 100% 0 / calc(4 * var(--u)) 100% no-repeat,
+    linear-gradient(#fff6e6 0 calc(2 * var(--u)), #f1d6b0 0 calc(3 * var(--u)), #c18f62 0);
+  &[data-form=compact] { --rod: calc(3 * var(--u)); }
+}

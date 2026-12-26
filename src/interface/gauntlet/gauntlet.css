@@ -47,6 +47,9 @@
   letter-spacing: .06em;
   white-space: nowrap;
 }
+/* The strip of a puzzle belongs to its board. Until the board has loaded, it waits unseen: it lay over the top of Home and
+ * Settings, and took their presses. */
+body > .kd-gauntlet-hud:is(.kd-daily-hud, .kd-learn-hud) { display: none; }
 @media (min-aspect-ratio: 5/4) and (min-height: 640px) {
   /* 1280 × 800: the board group starts 48 px down; the strip sits at 8 px, over the wordmark slot. */
   .kd-gauntlet-hud {

@@ -11,7 +11,7 @@ The ladder and direct battle study use their registered starts on the M1. The lo
 
 ## PR-1 review fixes
 
-- Keep the full time limit and stopping rule for primary search. Limit cold probes to 24 ms through depth 2 and 8 ms at greater depths. Apply the 8% limit and leave 4 ms before the deadline.
+- Keep the full time limit and stopping rule for primary search. Limit cold probes to 24 ms through depth 2 and 8 ms at greater depths. Apply the 8% limit and leave 4 ms before the deadline. Since 23 December 2026, Friendly and Focused in a match on the website use what is left of their clock instead (`steady` in `CandidateRequest`), so a slow phone gets the same human choice.
 - Keep two sets of root scores. Invalidate the table keys before each cold probe. Test one legal piece move before generating a full list at the capture horizon. Track drops and promotions when skipping attack tests for absent piece types.
 - Measure each search call from entry to return. Record primary time, verification time and thread CPU time. Compare each root against live and K=1. Repeat K=1 in each group to measure timing variation on the same host.
 - Keep the primary move on a held turn for either side. Resume version-1 runs from the saved battle fields. Use Focused for an unknown saved skill.

@@ -1,0 +1,155 @@
+/* The table of a match, third of three: the blow that ends it, the result, and a choice that needs the whole wood.
+   Pixel shows the result on two scrolls (second half of this sheet). Paper and Painted keep it on the wood below the board. */
+@media (forced-colors: none) { :root:not(#_#_#_#_) {
+  .play-game[data-log] {
+    /* The blow that ends the match has the screen for itself. */
+    & > .play-opp > :is(.play-opponent-group, .rival-seat), & > .play-opp .foe-scroll, & > :is(.foe-scroll, .match-scroll) { transition: opacity .2s, height .2s cubic-bezier(.2, .8, .3, 1); }
+    &[data-finale=play] { & > .play-opp > :is(.play-opponent-group, .rival-seat), & > :is(.foe-scroll, .match-scroll), & > .play-own > .own-bust { opacity: 0; } }
+
+    /* The result and a choice take the whole wood. */
+    &:is([data-state=choice], [data-reading=result], [data-words=whole]) { & > .play-own > *, & > .play-turn * { visibility: hidden; } }
+    &[data-words=whole] { & > .match-scroll { visibility: hidden; } & > .play-reader * { justify-content: center; text-align: center; margin-inline: auto; } }
+    &:is([data-state=choice], [data-reading=result], [data-words=whole]) > .play-reader:not([data-floating=true]) { left: 8px; top: calc(var(--wood) + 14px); width: auto; right: 8px; bottom: 8px; height: auto; }
+    /* A phone without cards has less wood than the result needs: it rises over the frame of the board. */
+    @media (max-width: 575px) { &[data-form=tall]:is([data-state=choice], [data-reading=result], [data-words=whole]) { --wood: min(var(--t-top), calc(var(--usable-height, 100dvh) - 276px)); } }
+    /* The wood has a fixed height, so large text grows only as far as the reason and Share still stand on it (table-result.css does it for the buttons). */
+    & .play-result .crown-print { font-size: min(.94rem, 16px); & [data-button-label] { white-space: nowrap; } }
+    @media (min-width: 370px) { & .play-result .play-result-body :is(.play-result-cause, .play-result-facts, .play-result-whatif) { font-size: min(1.09rem, 18px); } }
+    &[data-reading=result] > .play-reader:not([data-floating=true]) { top: calc(var(--wood) + 4px); padding-top: 4px; overflow: hidden; & .play-detail { height: calc(100% + 4px); max-height: none; margin-top: -4px; padding-top: 4px; overflow: hidden; } & .play-result[data-crowned] { padding-bottom: 0; } }
+    @media (min-width: 576px) { &[data-layout=portrait] .play-result { width: 100%; max-width: 480px; margin-inline: auto; &[data-fit~=seal] .play-result-seal { display: none; }
+      /* The crest of Paper is higher than the plate of Pixel: with the buttons below it, the last row fell off the page. On this broad wood they stand beside it. */
+      &[data-crowned] { max-width: 702px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); align-items: end; align-content: center; gap: 16px; } } }
+  }
+  .play-game[data-log][data-layout=wide] {
+    /* The result, a choice and a warning need more wood than a match without cards has: it grows upward. */
+    --wood: var(--t-top);
+    &[data-form=wide]:is([data-state=choice], [data-reading=result], [data-words=whole]) { --wood: min(var(--t-top), calc(var(--usable-height) - 304px)); & > .match-scroll { visibility: hidden; } }
+    &:is([data-state=choice], [data-reading=result], [data-words=whole]) > .play-reader:not([data-floating=true]) { left: var(--t-wait-x); top: calc(var(--wood) + 14px); right: auto; bottom: 24px; width: var(--t-wait-w); }
+    /* On a phone on its side the result fills the whole rail: the rival's row, with Menu, stays above it for the finger. */
+    &[data-form=compact][data-reading=result] > .play-opp { z-index: 6; }
+  }
+} }
+
+/* PIXEL: THE RESULT HANGS OVER THE BOARD in the rival's scroll, and the board stays as the match left it. Your scroll holds what you
+   can do with this match; Home and the one gold button stand where Undo and End turn stood. The places come from layout.ts:
+   --t-verdict-* for the scroll above and --t-after-* for the one below. main.ts gives each button its place (data-place). */
+@media (forced-colors: none) { :root:not(#_#_#_#_)[data-gui=pixel] {
+  /* The match is over and the result is on its way: your king stays while the other one falls. */
+  & .play-game[data-log][data-state=result]:not([data-reading=result], [data-puzzle]) > .play-own { opacity: 1; & > .own-bust { visibility: visible; } }
+
+  & .play-game[data-log][data-reading=result] {
+        --vx: var(--t-verdict-x); --vy: var(--t-verdict-y); --ax: var(--t-after-x); --aw: var(--t-after-w); --ay: var(--t-after-y); --ah: var(--t-after-h);
+
+    /* The reader covers the screen without catching a finger, so both scrolls take their place from the screen. What it says keeps the
+       place on the wood: the review of the match stands there (match-replay.ts takes that box). */
+    & > .play-reader.play-reader:not([data-floating=true]) {
+      inset: 0; width: auto; height: auto; min-height: 0; max-height: none; margin: 0; padding: 0; display: block; overflow: visible !important; pointer-events: none; background: none;
+      & > .play-detail { container-type: normal; position: static; display: block; margin: calc(var(--wood) + 4px) 8px 0; padding: 0; height: calc(var(--usable-height, 100dvh) - var(--wood) - 12px); max-height: none; overflow: visible !important; }
+      & .play-result { position: static; animation: none; display: block; width: auto; max-width: none; height: 100%; min-height: 0; margin: 0; padding: 0; background: none; border: 0; }
+    }
+    /* On a low phone Look back takes the free strip at the foot, so the first row of the board stays whole above it. */
+    &[data-form=compact][data-layout=portrait] > .play-reader.play-reader:not([data-floating=true]) > .play-detail { margin-top: min(calc(var(--wood) + 12px), max(calc(var(--wood) + 4px), var(--t-top))); }
+    &[data-layout=wide] > .play-reader.play-reader:not([data-floating=true]) > .play-detail { margin: calc(var(--wood) + 14px) 0 0 var(--t-wait-x); width: var(--t-wait-w); height: calc(var(--usable-height, 100dvh) - var(--wood) - 38px); }
+
+    & .play-result :is(.play-result-body, .result-tools) {
+      position: absolute; z-index: 1; box-sizing: border-box; margin: 0; border: 0; min-width: 0; pointer-events: auto;
+      background: linear-gradient(90deg, var(--scroll-ink) var(--u), var(--scroll-paper) 0 calc(100% - var(--u)), var(--scroll-ink) 0) 50% / 100% calc(100% - 2 * var(--rod) + 2 * var(--u)) no-repeat;
+      &::before, &::after { content: ''; position: absolute; left: calc(-2 * var(--u)); right: calc(-2 * var(--u)); top: 0; height: var(--rod); pointer-events: none; background: var(--rods); }
+      &::after { top: auto; bottom: 0; }
+    }
+
+    /* ABOVE: how it ended, and one line why. */
+    & .play-result .play-result-body.play-result-body {
+      left: var(--vx); top: var(--vy); width: var(--t-verdict-w); height: var(--t-verdict-h); z-index: 2; max-width: none; padding: var(--rod) 12px; overflow: visible; container: verdict / size;
+      display: grid; grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1fr); align-content: center; align-items: center; justify-items: center; gap: 0; text-align: center;
+      & > :is(.play-result-seal, .play-result-numbers, .rival-score, .play-result-whatif) { display: none; }
+      /* The crown stands beside the title, and this pair and the line below it each stand in the middle. */
+      & > h3 { grid-area: 1 / 3; } & > p { grid-column: 1 / -1; }
+      & > h3 { display: block; box-sizing: border-box; width: auto; min-width: 0; max-width: 100%; margin: 0; padding: 0; border: 0; border-image: none; background: none; font: 700 28px/1.05 var(--font-title); color: #1c131c; -webkit-text-fill-color: currentColor; }
+      & > :is(.play-result-cause, .play-result-facts) { box-sizing: border-box; max-width: 100%; margin: 2px 0 0; padding: 0; font: 400 min(1.05rem, 18px)/1.12 var(--font-reading); color: var(--scroll-ink); text-wrap: balance; }
+      & > .play-result-facts { font-weight: 700; }
+      /* The two kings kneel and cheer on the board itself. Here stands the crown alone: the box where it lands (motion/crown.ts). */
+      & > .kd-paper-diorama { grid-area: 1 / 2; align-self: center; display: block; position: relative; width: calc(35 * var(--u)); height: calc(21 * var(--u)); max-width: none; margin: 0 14px 0 0; padding: 0; translate: none; background: none; & > * { display: none; } &::before { left: 0; bottom: 0; } }
+      & > .kd-paper-diorama[data-outcome=loss] { width: calc(41 * var(--u)); height: calc(27 * var(--u)); margin-block: -3px -4px; &::before { left: 0; } }
+      & > .kd-paper-diorama[data-outcome=draw] { display: none; }
+    }
+    /* A high scroll sets the crown over the words. A low one has a smaller title, and a low narrow one gives its width to the words: the crown then drops behind the title. */
+    @container verdict (min-height: 105px) { & .play-result .play-result-body.play-result-body > .kd-paper-diorama { grid-area: 1 / 1 / 2 / -1; margin: 0 0 6px; } & .play-result .play-result-body.play-result-body > .kd-paper-diorama[data-outcome=loss] { margin: 0; } & .play-result .play-result-body.play-result-body > :is(h3, p) { grid-area: auto / 1 / auto / -1; } & .play-result .play-result-body.play-result-body > h3 { font-size: 34px; } }
+    /* An offer of a new match is a third line: the crown then stands beside all three. On a small phone the words take two lines and grow no further than the scroll. */
+    @container verdict (max-height: 104px) { & .play-result .play-result-body.play-result-body:has(> .play-result-facts:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); & > :is(h3, p) { grid-area: auto / 2; } & > h3 { font-size: 24px; } & > p:not(#_) { margin: 0; line-height: 1.05; } & > .kd-paper-diorama { grid-area: 1 / 1 / 4 / 2; justify-self: end; margin-block: 0; } } }
+    @container verdict (max-width: 440px) and (max-height: 104px) { & .play-result .play-result-body.play-result-body { & > h3 { font-size: 24px; } & > p:not(#_) { font-size: min(1.05rem, 16px); line-height: 1.05; } &:has(> .play-result-facts:not([hidden])) > p:not(#_) { font-size: 14px; } } }
+    @container verdict (max-height: 62px) { & .play-result .play-result-body.play-result-body { & > h3 { font-size: 24px; } & > p:not(#_) { margin: 0; font-size: 14px; } &:has(> .play-result-facts:not([hidden])) > .play-result-cause { position: absolute; clip-path: inset(50%); } } }
+    @container verdict (max-width: 440px) and (max-height: 104px) { & .play-result .play-result-body.play-result-body > .kd-paper-diorama { display: none; } }
+
+    /* BELOW: look back, share, and one more thing to play. */
+    & .play-result {
+      --look: 0; --more: 0; --home: 0; --sent: 0; --cell: calc((var(--aw) - 12px) / max(1, var(--look) + var(--more) + var(--home) + var(--sent)));
+      &:has(.play-result-review) { --look: 1; }
+      &:has(.result-tools > .kd-button:not(.play-result-review, .play-result-home)) { --more: 1; }
+      &:has(.play-result-home[data-place=paper]) { --home: 1; }
+      &:has([data-print]) { --sent: 1; } /* its place is free from the start: Share comes a moment later (crown/share.ts) */
+      & .play-result-actions { display: contents; }
+    }
+    & .play-result .result-tools {
+      left: var(--ax); top: var(--ay); width: var(--aw); height: var(--ah); padding: var(--rod) 6px; display: flex; gap: 0; align-items: stretch;
+      & > .play-result-review { margin-inline-end: calc(var(--sent) * var(--cell)); } &:not(:has(> .play-result-review)) { padding-inline-start: calc(6px + var(--sent) * var(--cell)); }
+      &:has(> :is(.play-result-try, .play-result-puzzle, .play-result-turn)) > .play-result-new.kd-button { display: none; }
+    }
+    & .play-result :is(.result-tools > .kd-button[data-place=paper], button.crown-print) {
+      min-width: 0; min-height: 0; width: var(--cell); height: auto; margin-block: 0; padding: 0 2px; flex: none; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px; white-space: normal;
+      background: none; border: 0; border-image: none; box-shadow: none; color: #1c131c; font: 700 min(1.05rem, 18px)/1.05 var(--font-reading);
+      & .table-icon { display: block; flex: none; color: #1c131c; }
+      & > [data-button-label] { white-space: normal; font: inherit; }
+      &:active { background: #7a4a2c2e; }
+      /* Every button of this row has a sign: a puzzle, or the next Bot. */
+      &:is(.play-result-puzzle, .play-result-try, .play-result-turn):not(:has(.table-icon))::before { content: ''; flex: none; display: block; position: static; width: calc(11 * var(--u)); height: calc(11 * var(--u)); margin: 0; background: currentColor; -webkit-mask: var(--sign) 50% / contain no-repeat; mask: var(--sign) 50% / contain no-repeat; }
+      &.play-result-try { --sign: url('../../pixel/icons/star.webp'); } &.play-result-puzzle { --sign: url('../../pixel/icons/learn.webp'); } &.play-result-turn { --sign: url('../../pixel/icons/rewind.webp'); }
+      @media (max-width: 480px) { flex-direction: column; gap: 2px; font-size: min(1rem, 16px); }
+      @media (max-width: 380px) { font-size: 14px; }
+    }
+    &[data-layout=wide] .play-result :is(.result-tools > .kd-button[data-place=paper], button.crown-print) { flex-direction: column; gap: 2px; font-size: min(1rem, 16px); }
+    /* On a low screen a sign and two lines fill the whole height of the paper. */
+    &[data-layout=wide][data-form=compact] .play-result :is(.result-tools > .kd-button[data-place=paper], button.crown-print) { gap: 0; font-size: clamp(14px, var(--aw) / 16, min(1rem, 16px)); line-height: 1; }
+    /* "Challenge a friend" and "Show my mistake" take two lines under their sign: all signs of that row start at the same height. */
+    @media (max-width: 480px) { & .play-result:has([data-guest=challenge], .play-result-turn) :is(.result-tools > .kd-button[data-place=paper], button.crown-print) { justify-content: flex-start; padding-top: max(0px, (var(--ah) - 2 * var(--rod) - 26px - 2.1em) / 2); } }
+    /* Share is built inside the words above (crown/share.ts) and stands second in this row. */
+    & .play-result .play-result-body.play-result-body.play-result-body button.crown-print {
+      position: absolute; left: calc(var(--ax) - var(--vx) + 6px + var(--look) * var(--cell)); top: calc(var(--ay) - var(--vy) + var(--rod)); right: auto; bottom: auto; align-self: auto; justify-self: auto; height: calc(var(--ah) - 2 * var(--rod)); translate: none;
+      & > :is(img, canvas) { display: none; }
+      & > [data-button-label] { display: flex; flex-direction: inherit; align-items: center; gap: inherit; font: inherit;
+        &::before, :root[data-gui=pixel] &::before { content: ''; flex: none; display: block; width: calc(11 * var(--u)); height: calc(11 * var(--u)); margin: 0; background: currentColor; -webkit-mask: url('../../pixel/icons/share.webp') 50% / contain no-repeat; mask: url('../../pixel/icons/share.webp') 50% / contain no-repeat; } }
+    }
+
+    /* THE FOOT: Home, or Decline beside an offer, and one gold button. */
+    & .play-result .kd-button.kd-button:is([data-place=left], [data-place=gold]) {
+      position: absolute; z-index: 2; left: var(--t-undo-x); top: var(--t-undo-y); width: var(--t-undo-w); height: var(--t-undo-h); min-width: 0; min-height: 0; max-width: none; margin: 0; padding: 0 6px; flex: none; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px; pointer-events: auto;
+      font: 700 min(1.1rem, 19px)/1 var(--font-reading); & .table-icon { display: block; }
+      &[data-place=gold] { left: var(--t-end-x); top: var(--t-end-y); width: var(--t-end-w); height: var(--t-end-h); font: 700 28px/1 var(--font-title); color: var(--p-dark); & .play-result-side { display: none; } }
+    }
+    & .play-result .result-tools > .kd-button.kd-button[data-place=left] { left: calc(var(--t-undo-x) - var(--ax)); top: calc(var(--t-undo-y) - var(--ay)); } /* with few buttons Home is a child of the scroll */
+    &[data-form=compact] .play-result .kd-button.kd-button:is([data-place=left], [data-place=gold]) { font-size: min(1.05rem, 17.6px); gap: 6px; &[data-place=gold] { font-size: 24px; @media (max-width: 374px) { &:not([aria-describedby]) { font: 700 20px/1 var(--font-reading); white-space: nowrap; } } } }
+    /* Beside a small board the plates are narrow: "Home" and "Play again" stay on one line, and large text grows only as far as they fit. */
+    &[data-form=compact][data-layout=wide] .play-result .kd-button.kd-button:is([data-place=left], [data-place=gold]) { font-size: clamp(16px, var(--t-undo-w) / 6, min(1.05rem, 17.6px)); white-space: nowrap; &[data-place=gold] { font-size: clamp(18px, var(--t-end-w) / 7, 24px); } }
+    &[data-form=compact][data-layout=wide] .play-result:has(.play-result-facts) .kd-button.kd-button.kd-button[data-place=gold]:not([aria-describedby]) { font: 700 clamp(16px, var(--t-end-w) / 9, 22px)/1 var(--font-reading); } /* "Accept rematch" */
+    /* "Bring your whole army" is too long for the title letters on a narrow button. */
+    @media (max-width: 480px), (min-aspect-ratio: 1/1) { &[data-battle] .play-result:has([data-outcome=win]) .kd-button.kd-button.kd-button.kd-button[data-place=gold] { font: 700 18px/1 var(--font-reading); white-space: nowrap; } }
+    /* "Accept rematch" is too long for the title letters on a phone. */
+    @media (min-width: 375px) and (max-width: 480px) { & .play-result:has(.play-result-facts) .kd-button.kd-button.kd-button[data-place=gold]:not([aria-describedby]) { font: 700 22px/1 var(--font-reading); white-space: nowrap; } }
+
+    /* What belongs to the play is gone; your king stays on the edge of the scroll below. The rival's crown still leaves from his place. */
+    & > .play-own { opacity: 1; }
+    &:not(:has(> .play-reader > .play-detail[data-replaying])) {
+      --wood: var(--t-top);
+      & > .play-opp > *, & > .play-opp > .play-opponent-group > *, & .foe-scroll { visibility: hidden; }
+      /* After a match with a person Menu stays at its place: Report and Block stand only there. */
+      &[data-online] > .play-opp { z-index: 6; & > .play-menu-button { visibility: visible; } }
+      & > .play-own > .own-bust { visibility: visible; opacity: 1; }
+      &:has(> .play-own > .play-hand) > .play-own > .own-bust { top: calc(var(--ay) + var(--rod) - 2px - var(--t-bust-h)); }
+      &[data-layout=wide][data-form=compact] > .play-own > .own-bust { visibility: hidden; } /* a phone on its side: the two scrolls fill the rail */
+    }
+    /* Look back lies over the page, so Menu could not answer. */
+    &:has(> .play-reader > .play-detail[data-replaying]) > .play-opp > .play-menu-button { visibility: hidden; }
+    /* The board keeps its colours after a loss (reading-b.css takes them for the older plate). */
+    & .play-board.play-board { filter: none; }
+  }
+} }

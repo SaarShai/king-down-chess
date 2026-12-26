@@ -1,0 +1,403 @@
+/* Keep the ending and the last board in view. Show the rematch choice first. */
+.play-game[data-reading=result] .play-reader:not([data-floating=true]):has(.play-result),
+.play-game .play-detail[data-mode=result], .play-game .play-result {
+  box-shadow: none; background: transparent; border: 0; color: var(--parchment); border-radius: 0;
+}
+.play-game .play-result::before, .play-game .play-result::after,
+.play-game .play-result-actions .kd-button::before, .play-game .play-result-actions .kd-button::after { content: none; }
+.play-game[data-reading=result] .play-reader:not([data-floating=true]):has(.play-result) {
+  top: calc(var(--board-y) + var(--board) + 2px); bottom: max(12px, var(--safe-bottom));
+  height: auto; min-height: 0; padding: 0; overflow-y: auto;
+}
+.play-game[data-layout=wide][data-reading=result] .play-reader:not([data-floating=true]):has(.play-result) {
+  top: calc(var(--rail-top) + var(--opp) + 12px); bottom: auto; height: calc(var(--rail-h) - var(--opp) - 12px);
+}
+/* Review follows the result reader. A short board leaves the full width below
+   it, or the space from the board's right edge to the safe edge in landscape. */
+@media (max-width: 500px) {
+  .play-game[data-layout=portrait][data-reading=result] .play-reader:has(.play-result) { --col: 8px; }
+}
+.play-game[data-layout=wide][data-form=compact][data-reading=result] .play-reader:has(.play-result) {
+  left: calc(var(--board-x) + var(--board) + 8px); right: 8px; width: auto; max-width: 380px; margin-inline: auto;
+}
+.play-game[data-reading=result] .play-detail[data-mode=result] {
+  container: result / inline-size;
+  flex: 1; height: 100%; min-height: 0; padding: 0; overflow: auto; scrollbar-width: thin;
+}
+.play-game .play-result {
+  margin: 0; padding: 2px 4px 4px; gap: 8px; width: 100%; max-height: none;
+  height: auto; min-height: 100%; justify-content: center; align-content: center; overflow: visible;
+  --win-light: #ffe2a2;
+}
+.play-result[data-outcome=loss] { --win-light: #f7cfb4; }
+.play-result[data-outcome=draw] { --win-light: #c8e4e3; }
+.play-result .play-result-body {
+  flex: 1 0 auto; display: grid; align-content: center; justify-items: center; text-align: center; padding: 0;
+  margin: 0; gap: 4px; background: none; color: var(--parchment); overflow: visible;
+}
+.play-game .play-result-body h3 {
+  font: 700 clamp(1.6rem, 4.35dvh, 2.6rem)/1.08 var(--font-title); text-transform: none; letter-spacing: 0;
+  color: var(--win-light); text-wrap: balance; margin: 0; max-width: 100%;
+}
+.play-game .play-result .play-result-seal {
+  display: grid; place-content: center; position: relative; place-items: center;
+  width: 44px; height: 44px; border-radius: 50%; margin: 0 auto 4px;
+  background: radial-gradient(circle at 30% 20%, #fff1ad,#ebb052 74%); color: #4b2c0b;
+  box-shadow: 0 0 0 1px #ffe5a1, inset 0 0 0 3px #ffe195, inset 0 0 0 4px #97602e, 0 2px 0 1px #9a5f32, 0 3px 30px #ffc25240;
+}
+.play-result[data-outcome=loss] .play-result-seal { filter: saturate(.42); }
+.play-result[data-outcome=draw] .play-result-seal { filter: grayscale(.92); }
+.play-result .play-result-seal svg { width: 56%; height: auto; max-width: none; }
+.play-result .play-result-seal::before, .play-result .play-result-seal::after {
+  position: absolute; content: ''; top: 50%; right: calc(100% + 12px); left: auto; height: 1px; width: 62px;
+  background: linear-gradient(90deg, transparent, var(--win-light)); opacity: .75; border: 0;
+}
+.play-result .play-result-seal::after { right: auto; left: calc(100% + 12px); rotate: 180deg; }
+.play-result .play-result-body :is(.play-result-cause,.play-result-facts,.play-result-whatif) {
+  color: var(--parchment); font: 400 1.09rem/1.13 var(--font-reading); margin: 0; letter-spacing: 0;
+}
+.play-result .play-result-body .play-result-facts {
+  font: 400 1rem/1.13 var(--font-reading); color: var(--silver);
+}
+.play-game .play-result-numbers {
+  width: min(100%,320px); margin: 9px auto 0; padding: 9px 0 3px;
+  border-top: 1px solid var(--hairline); border-bottom: none; background: none;
+}
+.play-game .play-result-numbers p + p { border-color: var(--hairline); }
+.play-result-numbers strong { font: 700 1.27rem/1.04 var(--font-reading); color: var(--ivory); }
+.play-result-numbers small { font: 400 .95rem/1.1 var(--font-reading); color: var(--silver); }
+.play-game .play-result[data-fit~='numbers'] .play-result-numbers,
+.play-game .play-result[data-fit~='figures'] .kd-paper-diorama,
+.play-game .play-result[data-fit~='whatif'] .play-result-whatif { display: none; }
+.play-game .play-result[data-fit~='score'] .rival-score { display: none; }
+.play-game .play-result[data-fit~='seal'] .play-result-seal { width: 30px; height: 30px; }
+.play-game .play-result .play-result-actions {
+  display: flex; flex-direction: column; gap: 8px; padding: 0; margin: 0; align-items: stretch;
+  border: none; background: transparent; box-shadow: none; flex: none;
+}
+.result-next, .result-tools { display: flex; align-items: stretch; gap: 7px; width: 100%; }
+.play-game .play-result-actions .kd-button {
+  flex: 1 1 0; min-width: 44px; min-height: 48px; padding: 5px 4px; margin: 0; line-height: 1.1;
+  font: 700 min(1.06rem, 18px)/1.1 var(--font-reading); letter-spacing: 0; text-transform: none; gap: 6px; color: var(--parchment); background: var(--tide); box-shadow: var(--table-glaze); border: 0;
+}
+.play-result-actions .kd-button .table-icon { width: 20px; height: 20px; }
+.play-result-actions [data-button-label] { color: inherit; font: inherit; text-transform: none; letter-spacing: 0; }
+.play-result-actions .kd-button:active { transform: scale(.975); }
+.play-game .play-result-actions .result-next [data-kind=main] {
+  flex-grow: 2.2; min-height: 56px; background: var(--table-fill); color: #272011;
+  font-weight: 700; font-size: min(1.21rem, 21px); margin: 0; box-shadow: var(--table-rise);
+}
+.play-game .play-result-actions .play-result-side { font-size: min(1rem, 17px); font-weight: 400; }
+.play-result-actions .play-result-side, .play-result-actions .play-result-dot { display: inline; }
+.play-game .play-result-actions .play-result-try { flex-grow: 1.68; }
+.play-game .play-result-actions .play-result-try svg { color: var(--honey); }
+.play-result-actions .result-tools:has(.play-result-puzzle) .table-icon { display: none; }
+.play-game .play-result-actions .result-tools .kd-button { font-size: min(1rem, 17px); } /* the wood has one height: words grow only as far as the buttons still stand on it */
+.play-game .play-result-actions .result-tools:not(:has(.play-result-try)) .kd-button { flex: 1 1 auto; }
+.play-game .play-result-actions .result-tools:has(.play-result-puzzle) .kd-button { white-space: nowrap; }
+.play-result-copy { color: var(--parchment); background: var(--night); border: 1px solid var(--hairline); }
+.play-detail[data-replaying] { visibility: hidden; }
+/* On a low phone Look back takes the free strip at the foot, so the first row of the board stays whole above it (oak/result.css does it for Pixel). */
+:root:not([data-gui=pixel]) .play-game[data-form=compact][data-layout=portrait] .play-detail[data-replaying] { translate: 0 clamp(0px, var(--t-top) - var(--wood) - 4px, 8px); }
+@media (min-aspect-ratio:5/4) and (min-height:640px) {
+  .play-game .play-result { justify-content: center; gap: 28px; max-height: 100%; padding: 6px; }
+  .play-game .play-result .play-result-body { gap: 11px; flex: 0 0 auto; }
+  .play-game .play-result .play-result-seal { width: 70px; height: 70px; margin-bottom: 10px; }
+  .play-game .play-result-numbers { padding-block: 18px; margin-block: 12px; }
+  .play-result-numbers strong { font-size: 1.65rem; }
+  .play-game .play-result[data-fit~='seal'] .play-result-seal { width: 44px; height: 44px; }
+}
+@media (max-height: 759px), (max-width: 369px) {
+  .play-game[data-reading=result] .play-reader:not([data-floating=true]):has(.play-result) { bottom: 3px; }
+  .play-game .play-result { gap: 5px; padding: 0 2px 2px; }
+  .play-game .play-result-body h3 { font-size: min(1.45rem, 23.2px); }
+  .play-game .play-result .play-result-actions, .result-next, .result-tools { gap: 5px; }
+  .play-game .play-result-actions .kd-button, .play-game .play-result-actions .result-next [data-kind=main] {
+    min-height: 44px; font-size: min(1.04rem, 17.6px); gap: 4px; padding: 3px 4px; border-radius: 10px;
+  }
+  .play-result .play-result-body { gap: 2px; }
+  .play-result .play-result-body :is(.play-result-cause,.play-result-facts,.play-result-whatif),
+  .play-game .play-result-actions .result-tools .kd-button { font-size: min(.98rem, 15.7px); }
+  .play-result-actions .result-tools .table-icon { width: 16px; height: 16px; }
+  .play-game .play-result-actions .play-result-side { font-size: min(.94rem, 16px); }
+  .play-game .play-result .play-result-seal { display: none; }
+}
+@media (max-height: 635px) and (max-aspect-ratio:5/4) {
+  .play-game .play-result[data-outcome] .play-result-body { min-height: 0; flex: 1 0 auto; max-height: none; }
+  .play-game .play-result-body h3 { font-size: min(1.29rem, 20.6px); }
+  .play-game .play-result-actions .play-result-try { min-height: 44px; }
+}
+@media (max-width: 349px) {
+  .play-game .play-result-actions .result-tools .table-icon { display: none; }
+}
+.match-replay {
+  display: none; position: fixed; padding: 7px 5px 5px; margin: 0; border: 0; border-radius: 16px;
+  background: linear-gradient(180deg,#103239,#092129); color: var(--parchment);
+  overflow-y: auto; overscroll-behavior: contain; font: 400 1.06rem/1.18 var(--font-reading);
+  max-width: none; max-height: none; box-shadow: inset 0 1px #9fcbb840;
+}
+.match-replay[open] { display: flex; flex-direction: column; }
+.match-replay::backdrop { background: none; }
+.match-replay :is(.match-replay-head,.match-track,.match-buttons) {
+  display: flex; gap: 9px; align-items: center; justify-content: space-between; flex: none;
+}
+.match-replay-head { padding-inline: 8px; }
+.match-replay-head h3 { flex: 1; color: var(--parchment); font: 700 1.32rem/1.1 var(--font-title); margin: 0; letter-spacing: 0; }
+.match-replay .kd-button {
+  font: 700 1rem/1 var(--font-reading); min-height: 44px; min-width: 44px; letter-spacing: 0; text-transform: none;
+  background: #1b4449; color: var(--parchment); box-shadow: var(--table-glaze); border: 0; border-radius: 12px;
+}
+.match-replay .kd-button::before, .match-replay .kd-button::after { content: none; }
+/* Let Replay fall shrink to its tap size before a long move pushes the controls out. */
+.match-controls:not([hidden]) {
+  display: flex; flex: 1; min-height: 0; flex-direction: column; justify-content: safe center; gap: 6px;
+}
+.match-caption { margin: 0; text-align: center; color: var(--ivory); font: 700 1.26rem/1.22 var(--font-reading); padding-inline: 10px; text-wrap: balance; }
+.match-verdict { display: block; margin: .3rem 0; color: var(--honey); font: 700 1rem/1.12 var(--font-reading); text-align: center; }
+.match-verdict[data-later] { visibility: hidden; }
+.match-buttons .table-icon { width: 22px; height: 22px; }
+.match-slider {
+  --progress: 100%; flex: 1; min-width: 10px; height: 44px; cursor: ew-resize; touch-action: pan-y;
+  accent-color: var(--honey); margin: 0;
+}
+.match-track { padding-inline: 10px; }
+.match-count { min-width: 7.2em; white-space: nowrap; color: var(--honey); font-variant-numeric: tabular-nums; text-align: right; }
+.match-buttons > .kd-button { min-width: 44px; min-height: 52px; flex: 0 1 22%; }
+/* A low panel (the height comes from the result): the three buttons stay whole. */
+.match-replay { container: review / size; }
+@container review (height < 232px) {
+  .match-buttons > .kd-button { min-height: 44px; }
+  .match-controls:not([hidden]) { gap: 2px; }
+  .match-verdict { margin-block: 0; }
+}
+/* Reserve the label first. The arrows can give up space down to their tap size. */
+.match-buttons .kd-button.table-primary {
+  background: var(--table-fill); color: #272011; box-shadow: var(--table-rise); font-size: 1.1rem;
+  flex: 1 0 max-content; max-width: calc(100% - 2 * (44px + 9px)); padding-inline: 6px; white-space: normal;
+}
+.match-replay .kd-button:disabled { background: #143238; color: #709ca0; box-shadow: none; }
+.match-replay .kd-button svg { color: inherit; filter: none; }
+.match-list { position: relative; overflow: auto; overscroll-behavior: contain; padding: 7px 12px; }
+@media (max-height: 760px), (max-width: 360px) {
+  .match-replay { padding-block: 0 3px; }
+  .match-replay-head { padding-inline: 4px; }
+  .match-replay-head h3 { font-size: 1.1rem; }
+  .match-controls:not([hidden]) { gap: 2px; }
+  .match-caption { font-size: 1rem; line-height: 1.1; padding-inline: 3px; }
+  .match-verdict { margin-block: 2px; }
+  .match-buttons > .kd-button { min-height: 44px; padding-block: 0; }
+}
+/* The last capture and the verdict can share a line above the slider. */
+@container review (height < 266px) {
+  .match-caption { line-height: 1.05; }
+  .match-verdict { display: inline; margin-inline-start: .4em; line-height: inherit; }
+}
+
+.play-game .play-result-actions .kd-button, .match-buttons .kd-button.table-primary { corner-shape: bevel; border-radius: 9px; }
+
+.match-jump {
+  width: 100%; min-height: 46px; text-align: left; padding: 7px 10px; border: 0;
+  display: grid; grid-template-columns: 2ch 1fr auto; gap: 10px; align-items: center; cursor: pointer;
+  color: var(--parchment); font: 400 1.07rem/1.16 var(--font-reading); border-radius: 9px;
+  background: var(--table-quiet); box-shadow: var(--table-glaze);
+}
+.match-jump svg { width: 18px; flex: none; color: var(--honey); }
+.match-jump[aria-current] { box-shadow: inset 0 0 0 1.5px var(--honey); font-weight: 700; }
+.match-index { color: var(--honey); font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
+.match-jump + *, .match-list > .kd-button { margin-top: 6px; }
+.match-list > .kd-button { width: 100%; }
+.match-jump:active, .match-jump:focus-visible { background: #30565b; }
+@media (hover: hover) { .match-jump:hover { background: #285056; } }
+
+.game-menu .online-menu-actions.menu-with-share { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; padding-block: 0; margin-top: 7px; }
+.game-menu .online-menu-actions.menu-with-share .kd-button { min-height: 46px; padding-inline: 6px; }
+.game-menu .online-menu-actions.menu-with-share :is(.play-result-copy, :only-child, :last-child:nth-child(odd)) { grid-column: 1/-1; }
+
+.play-game[data-form=compact]:not([data-online]) .play-result-body { grid-template-columns: minmax(0,1fr); justify-content: stretch; }
+.play-game[data-form=compact] .play-result-numbers { margin: 4px 0 0; padding: 6px 0 0; }
+.play-game .play-result .play-result-numbers p { align-items: baseline; }
+.play-game .play-result .play-result-numbers small { letter-spacing: .015em; text-transform: lowercase; margin-inline-start: .1em; }
+.play-game[data-layout=portrait] .play-result-numbers { margin-block: 2px; padding-block: 5px 2px; }
+.play-game[data-layout=portrait] .play-result-numbers p { display: block; }
+:root[data-skin=paper] .play-game .play-result[data-fit~='figures'] .kd-paper-diorama { display: none; }
+
+/* One emblem celebrates the result. The two figures have priority where they fit. */
+:root[data-skin=paper] .play-game .play-result:not([data-fit~='figures']) .play-result-body:has(.kd-paper-diorama) .play-result-seal { display: none; }
+:root[data-skin=paper] .play-game .play-result .kd-paper-diorama { order: -1; margin-block: 0 4px; }
+
+/* A result can sit beside the board in a narrow column even on a wide display. */
+@container result (width < 21em) {
+  .play-game .play-result .play-result-actions .kd-button {
+    font-size: min(1.05rem, 6.15cqw, 17px); padding: 3px 4px; gap: 4px; line-height: 1.05;
+  }
+  .play-game .play-result .play-result-actions .result-tools .table-icon { display: none; }
+  .play-game .play-result .play-result-body :is(.play-result-facts,.play-result-cause) { font-size: min(1.05rem, 5.85cqw, 17px); }
+  .play-game .play-result .play-result-body h3 { font-size: min(1.5rem, 9cqw, 24px); }
+}
+
+
+.crown-crest { position: relative; aspect-ratio: 2; container-type: inline-size; text-align: center; }
+.crown-crest > :is(.crown-victor,.crown-fallen) {
+  position: absolute; inset: auto auto 56% 24%; height: 45%; width: auto;
+  translate: -50% 0; filter: drop-shadow(0 0 1.5cqw #ffdc84b0);
+}
+.crown-crest > .crown-fallen { left: 76%; bottom: 57%; height: 37%; aspect-ratio: 1; overflow: clip; scale: -1 1; }
+.crown-fallen > img { position: absolute; left: 0; bottom: 0; width: auto; max-width: none; }
+.crown-crest > img:not(.crown-victor), .crown-gleam { position: absolute; inset: 0; width: 100%; height: 100%; }
+.crown-crest > span {
+  position: absolute; top: 65.8%; left: 0; width: 100%; transform: translateY(-50%);
+  font: 700 12.7cqw/1.12 var(--font-title); text-transform: uppercase; letter-spacing: .034em; white-space: nowrap;
+  color: #ffe4a1; background: linear-gradient(#fffef6 20%,#ffe49d 50%,#f1ae4f 53%,#fff1bc 89%);
+  background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 .028em 0 #64310d) drop-shadow(0 .04em .035em #01080d);
+}
+[data-outcome=loss] .crown-crest > span { background-image: linear-gradient(#fff7e9 15%,#ffc09f 49%,#db7d69 52%,#ffe6cd 86%); }
+.crown-crest[data-crest=accord] > span {
+  top: 61%; background-image: linear-gradient(#fff 22%,#dffaff 48%,#7ab6da 52%,#f2fdff 90%);
+  filter: drop-shadow(0 .03em 0 #284052) drop-shadow(0 .04em .035em #01080d);
+}
+.play-game .play-result[data-presenting] .crown-crest { opacity: 0; }
+
+/* The crest fits inside the existing heading. Short screens keep all their actions. */
+:root .play-game .play-result[data-crowned] .play-result-body > :is(.kd-paper-diorama,.play-result-seal) { display: none; }
+:root .play-game .play-result[data-crowned] .play-result-body {
+  grid-template-columns: minmax(0,1fr); justify-items: center; gap: 4px;
+}
+:root .play-game .play-result[data-crowned] .play-result-body h3.crown-crest {
+  --crest-width: min(98%, 44dvh);
+  width: var(--crest-width); height: auto; margin: 0 auto; padding: 0;
+}
+:root .play-game .play-result[data-fit~='figures'] .play-result-body h3.crown-crest { --crest-width: min(92%, 31dvh); }
+/* With every trim made (large text on a short phone), the last pixels come from the space above the actions. */
+:root .play-game[data-short] .play-result[data-fit~='numbers']:not([data-online]) { gap: 2px; }
+:root .play-game .play-result[data-outcome=loss] .crown-crest > span {
+  text-transform: none; font-size: 8.05cqw; letter-spacing: .012em;
+}
+:root .play-game .play-result[data-crowned] .play-result-body .play-result-numbers { margin: 3px 0; padding-block: 8px; }
+:root .play-game .play-result[data-crowned] { gap: 8px; animation: none; }
+:root[data-motion='reduce'] .play-game .play-result { animation: none; }
+/* Keep the score under the emblem when the board leaves a shallow strip. */
+:root .play-game .play-result[data-crowned][data-fit~='seal'] .play-result-body h3.crown-crest { --crest-width: min(86%, 26dvh, 236px); }
+/* The Mercy explanation needs a second line. Keep all four actions in reach on short phones. */
+.play-result[data-mercy] .play-result-cause { text-wrap: balance; }
+:root .play-game .play-result[data-mercy][data-fit~='numbers'] .play-result-body h3.crown-crest { --crest-width: min(86%, 22dvh, 216px); }
+:root .play-game .play-result[data-crowned][data-fit~='seal'] .play-result-body .play-result-numbers {
+  margin: 0; padding-block: 4px 0;
+}
+@media (max-height: 635px) and (orientation: portrait) {
+  :root .play-game .play-result[data-crowned] { gap: 5px; }
+  :root .play-game .play-result[data-crowned][data-fit~='seal'] .play-result-body:has(.play-result-numbers) {
+    grid-template-columns: auto minmax(0,1fr); align-items: center; gap: 2px 6px;
+  }
+  :root .play-game .play-result[data-crowned] .play-result-body h3.crown-crest { grid-column: 1 / -1; }
+  :root .play-game .play-result[data-crowned][data-fit~='seal'] .play-result-body > :is(.play-result-cause,.play-result-numbers) {
+    grid-column: auto;
+  }
+  :root .play-game .play-result[data-crowned][data-fit~='seal'] .play-result-body .play-result-numbers {
+    padding: 0; border: 0; grid-template-columns: auto auto auto;
+  }
+  :root .play-game .play-result[data-crowned] .play-result-numbers p { border-left: 1px solid var(--hairline); }
+  :root .play-game .play-result[data-crowned] .play-result-numbers :is(strong,small) { font-size: .88rem; }
+  :root .play-game .play-result[data-crowned=draw][data-fit~='seal'] .play-result-body:has(.play-result-numbers) {
+    grid-template-columns: 43% minmax(0,1fr);
+  }
+  :root .play-game .play-result[data-crowned=draw][data-fit~='seal'] .play-result-body:has(.play-result-numbers) h3.crown-crest {
+    grid-area: 1 / 1 / 3 / 2; width: 100%;
+  }
+  :root .play-game .play-result[data-crowned=draw][data-fit~='seal'] .play-result-body:has(.play-result-numbers) > :is(.play-result-cause,.play-result-numbers) {
+    grid-column: 2;
+  }
+  :root .play-game .play-result[data-crowned=draw][data-fit~='seal'] .play-result-body:has(.rival-score) > .play-result-numbers {
+    grid-column: 1 / -1;
+  }
+}
+/* On a low phone the wood of the result has 176 px: the crest gives way, so that both rows of actions stand on the page. */
+@media (max-width: 575px) and (max-height: 759px) and (orientation: portrait) {
+  :root .play-game .play-result[data-crowned][data-fit~='numbers'] .play-result-body h3.crown-crest { --crest-width: 108px; }
+}
+/* Measure the space below the board. On a scored result leave room for
+   the two rows of actions, the cause, the score and the three totals. */
+.play-game[data-layout=portrait][data-reading=result] .play-detail[data-mode=result]:has(.rival-score) { container-type: size; }
+@container result (height < 326px) {
+  :root .play-game .play-result[data-crowned][data-fit~='seal'] .play-result-body:has(.rival-score) h3.crown-crest {
+    --crest-width: min(86%, 26dvh, max(128px, (100cqh - 209px) * 2));
+  }
+}
+/* A cause of two lines takes its second line from the crest, not from the totals. The crest fills what the words leave. */
+@container result (275px <= height < 326px) {
+  :root .play-game .play-result[data-crowned]:not([data-crowned=draw])[data-fit~='seal'] .play-result-body:has(.rival-score) {
+    flex: 1 1 auto; grid-template-rows: minmax(84px, 1fr);
+    & > h3.crown-crest:not([data-unavailable]) {
+      container-type: size; width: auto; height: min(100%, 26dvh / 2, 100cqh - 209px); margin-block: 0; align-self: center;
+    }
+  }
+}
+@container result (height < 275px) {
+  :root .play-game .play-result[data-crowned]:not([data-crowned=draw],[data-mercy])[data-fit~='seal'] .play-result-body:has(.rival-score) {
+    grid-template-columns: 1fr auto auto 1fr; gap: 1px 0;
+    & > h3.crown-crest { grid-column: 1/-1; --crest-width: min(86%, 26dvh, max(126px, (100cqh - 143px) * 2)); }
+    & > .play-result-cause { grid-column: 2; max-width: none; }
+    & > .rival-score { grid-column: 3; margin-inline-start: .75rem; }
+    & > .play-result-numbers { grid-column: 1/-1; width: 90%; padding: 0; border: 0; }
+    & .play-result-numbers :is(strong,small) { font-size: .96rem; }
+    & .crown-print { grid-row: 1/2; }
+  }
+}
+/* A few pixels short of the totals on a small phone (`data-tight`, fitResult): the crest and the spaces give way. */
+:root .play-game[data-layout=portrait] .play-result[data-crowned][data-tight] {
+  gap: 2px;
+  & .play-result-cause { line-height: 1.05; }
+  & .play-result-body:has(.rival-score) h3.crown-crest { --crest-width: min(86%, 26dvh, max(106px, (100cqh - 160px) * 2)); }
+}
+:root .play-game .play-result[data-crowned] .result-next .kd-button[data-kind=main] {
+  color: #ffe3a7; background: linear-gradient(175deg, #305456, #153638 76%);
+  box-shadow: inset 0 0 0 1px #eabb6d, inset 0 0 0 4px #102d31, inset 0 0 0 5px #926f39, 0 3px 5px #0004;
+}
+.crown-total { position: absolute; clip-path: inset(50%); white-space: nowrap; }
+
+/* A fresh offline install still has the original seal and a full-size title. */
+:root .play-game .play-result[data-crowned] .play-result-body:has(h3[data-unavailable]) > .play-result-seal { display: grid; }
+:root .play-game .play-result[data-crowned] .play-result-body h3.crown-crest[data-unavailable] { aspect-ratio: auto; }
+:root .play-game .play-result .crown-crest[data-unavailable] > span { position: static; font-size: inherit; }
+
+/* The Share picture arrives after the card, so its room is there from the first fit (`data-print`, crown/share.ts).
+ * Keep the middle total, cause and crest on a single axis, with the same margin on both sides. */
+.play-result-body[data-print] {
+  position: relative;
+  --print-width: clamp(45px, 14cqw, 62px);
+  --print-space: calc(var(--print-width) + 6px);
+}
+.play-result:not([data-crowned]) .play-result-body[data-print] { padding-inline-end: var(--print-space); }
+.play-result[data-crowned] .crown-print { grid-column: 1 / -1; grid-row: 1 / 2; margin-block: auto 0; }
+/* On a short wide screen the crest row can be lower than the print: keep the print's head inside the scroll box.
+ * On narrower screens it would then lie on the score under it. */
+@media (orientation: landscape) and (min-width: 560px) {
+  .play-game[data-short=true] .play-result[data-crowned] .crown-print { align-self: start; margin-block: 0; }
+}
+/* With large text the print is a few pixels taller than a short screen's crest row: its own edges give way first. */
+.play-game[data-short=true] .play-result[data-crowned] button.crown-print { padding-block: 0 2px; gap: 0; }
+.play-result[data-crowned] .play-result-body[data-print] { --beside: var(--print-space); }
+/* With room, the picture stands beside the cause. A trimmed card keeps it beside the small crest: the cause then
+ * has the whole width, and the totals keep their row. */
+@media (orientation: landscape) and (min-height: 671px), (orientation: portrait) and (min-width: 375px) and (min-height: 636px) {
+  .play-result[data-crowned]:not([data-fit~="seal"]) .play-result-body[data-print]:has(.play-result-numbers) { --beside: 0px; }
+  .play-result[data-crowned]:not([data-fit~="seal"]) .play-result-body:has(.play-result-numbers) .crown-print { grid-row: 2 / 4; margin-block: auto; }
+  .play-result[data-crowned]:not([data-fit~="seal"]) .play-result-body:has(.play-result-numbers):has(.rival-score) .crown-print {
+    grid-row-end: 5;
+  }
+  .play-game .play-result[data-crowned]:not([data-fit~="seal"]) .play-result-body[data-print]:has(.play-result-numbers) > :is(.play-result-numbers,.play-result-cause) {
+    max-width: calc(100% - 2 * var(--print-space));
+  }
+}
+:root .play-game .play-result[data-crowned] .play-result-body[data-print] h3.crown-crest:not([data-unavailable]) {
+  --room: calc(100% - 2 * var(--beside));
+  max-width: var(--room);
+  margin-block: max(0px, (var(--crest-width) - var(--room)) / 4);
+}
+/* A card with the plain seal (the pixel board): a smaller title, on one line beside the picture, saves the totals. */
+.play-game .play-result:not([data-crowned])[data-fit~='seal'] .play-result-body h3 { font-size: min(1.6rem, 7cqw, 25.6px); }
+@media (min-aspect-ratio:5/4) and (min-height:640px) {
+  .play-game .play-result:not([data-crowned])[data-fit~='seal'] { gap: 14px; }
+  .play-game .play-result:not([data-crowned])[data-fit~='seal'] .play-result-numbers { margin-block: 4px; padding-block: 12px; }
+}
+/* Two pixels less between the words and the buttons: a cause of two lines fits the smallest phone. */
+.play-game[data-form=compact]:not([data-online]) .play-result:not([data-crowned]) { gap: 2px; }

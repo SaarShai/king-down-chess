@@ -36,7 +36,7 @@ it('shows finished details and adds the second page with the unchanged cursor', 
     expect(await page.evaluate(() => (window as any).harnessCalls.findLast((c: any) => c.name === 'kingdown_profile').arguments)).toEqual({ before: first._meta.next_before });
     const ids = await frame.locator('#profile-history li').evaluateAll(els => els.map(el => (el as HTMLElement).dataset.gameId));
     expect(new Set(ids).size).toBe(23);
-    expect(await frame.locator('#profile-history b').allTextContents()).toEqual(expect.arrayContaining(['Bot Brain · Club', 'Deleted player', 'A player', 'Bot Brain']));
+    expect(await frame.locator('#profile-history b').allTextContents()).toEqual(expect.arrayContaining(['Club Bot', 'Deleted player', 'A player', 'Bot']));
   } finally { await page.close(); }
 });
 afterAll(async () => { await browser?.close(); await harness?.close(); await rm(folder, { recursive: true, force: true }); });
@@ -55,11 +55,11 @@ it('names game features and each history result for screen readers', async () =>
     const entries = history.slice(0, 3).map((entry, i) => ({ ...entry, features: { ...entry.features, fairy: i === 0, arrangement: i === 0, classic: i === 1, cards: i === 0, powers: i === 0 } }));
     await page.request.post(new URL('/fixture-seed', harness.url).href, { data: { actor: 'alice', data: { games, history: entries, record } } });
     await frame.locator('html').evaluate(async () => { const app = (window as any).harnessApp; await app.call('kingdown_games', {}); app.navigate('play'); });
-    const featureNames = ['- img "Fairy pieces"\n- \'img "First rank sorting: Player"\'\n- img "Cards"\n- img "King powers"', '- img "Classic chess"', ''];
+    const featureNames = ['- img "Fairy pieces"\n- \'img "Lineup order: Manual"\'\n- img "Cards"\n- img "King powers"', '- img "Classic chess"', ''];
     for (const [i, game] of games.entries()) {
       const row = frame.locator(`#games-list [data-game-id="${game.game_id}"]`);
       expect(await row.locator('.feats').ariaSnapshot()).toBe(featureNames[i]);
-      expect(await row.ariaSnapshot()).toContain(i ? 'Classic chess' : 'Fairy pieces First rank sorting: Player Cards King powers');
+      expect(await row.ariaSnapshot()).toContain(i ? 'Classic chess' : 'Fairy pieces Lineup order: Manual Cards King powers');
     }
     await frame.locator('html').evaluate(() => (window as any).harnessApp.navigate('profile'));
     await expect.poll(() => frame.locator('#profile-history li').count()).toBe(3);
@@ -186,7 +186,7 @@ it('puts open games first with your turn first and resumes the tapped game', asy
     const live = frame.locator('#profile-open button').first(), waiting = frame.locator('#profile-open button').last();
     expect(await live.locator('.when .turn-mark').textContent()).toBe('Turn');
     expect(await waiting.locator('.when .open-mark').textContent()).toBe('Open');
-    expect(await live.locator('b').last().textContent()).toBe('Bot Brain · Club');
+    expect(await live.locator('b').last().textContent()).toBe('Club Bot');
     expect(await live.locator('small').first().textContent()).toBe('Move 1');
     expect(await waiting.locator('b').last().textContent()).toBe('Open game');
     expect(await waiting.locator('small').first().textContent()).toBe('Waiting for a friend');

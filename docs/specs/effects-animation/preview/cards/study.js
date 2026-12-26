@@ -5,7 +5,7 @@ import * as pieces from '/src/rules/engine';
 import { POWERS_BALANCED, parseKings } from '/src/rules/rules';
 import { RELEASED_CARDS } from '/src/content/cards';
 import fixtures from './fixtures.json';
-import { cardLender } from '/src/render/effects/card';
+import { cardLender } from '/src/render/effects/card-action';
 import { drawFreeze, drawIceWall, drawFirewall } from '/src/render/effects/materials';
 import { HEROES, drawHero } from '/src/render/effects/card-hero';
 import { MOVEMENT_IDS, MOVEMENT_DURATIONS, drawMovement } from '/src/render/effects/card-movement';

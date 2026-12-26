@@ -33,7 +33,7 @@
 </style>
 </head>
 <body>
-<nav><a href="./">← King Down</a><a href="./support.html">Support</a><a href="./privacy.html">Privacy</a><a href="./terms.html">Terms</a><a href="./delete-data.html">Delete your data</a></nav>
+<nav><a href="./">← King Down</a><a href="./support.html">Support</a><a href="./privacy.html">Privacy</a><a href="./terms.html">Terms</a><a href="./delete-data.html">Delete your data</a><a href="./credits.html">Credits</a></nav>
 <main>
 <h1>Muse tool documentation</h1>
 
@@ -106,7 +106,7 @@
 <tr><td><code>INVALID_MOVE</code></td><td>This move is not available. Choose another move.</td></tr>
 <tr><td><code>WRONG_TURN</code></td><td>It is not your turn.</td></tr>
 <tr><td><code>MATCH_TERMINAL</code></td><td>This game is over.</td></tr>
-<tr><td><code>RATE_LIMITED</code></td><td>Too many requests. Wait one minute, then try again.</td></tr>
+<tr><td><code>RATE_LIMITED</code></td><td>Too many requests. Wait one minute, then try again. If this comes again, the limit is for one day.</td></tr>
 <tr><td><code>UNAVAILABLE</code></td><td>The game server is busy. Try again.</td></tr>
 <tr><td><code>NOT_FOUND</code></td><td>There is no game with this ID.</td></tr>
 <tr><td><code>FORBIDDEN</code></td><td>You do not have a seat in this game.</td></tr>
@@ -148,7 +148,7 @@
 </tbody>
 </table></div>
 
-<p>A call over the limit gives code <code>RATE_LIMITED</code> and &quot;Too many requests. Wait one minute, then try again.&quot;</p>
+<p>A call over the limit gives code <code>RATE_LIMITED</code> and &quot;Too many requests. Wait one minute, then try again. If this comes again, the limit is for one day.&quot;</p>
 
 <h2>Tools</h2>
 
@@ -258,7 +258,7 @@
 
 <p>Class: Write. Limit for each account: 60 calls in 60 seconds.</p>
 
-<p>Starts a new King Down game against the computer, with fairy pieces unless classic is true. A new request_id makes a new game; the same request_id on a retry returns the same game. The result gives your colour, the back rank, the computer&#39;s first move when it plays White, and the board.</p>
+<p>Starts a new King Down game against the computer, with fairy pieces unless classic is true. A new request_id makes a new game; the same request_id on a retry returns the same game. The result gives your colour, the lineup, the computer&#39;s first move when it plays White, and the board.</p>
 
 <p>Side effects: It makes one casual game against the computer in the account; the game also shows on kingdown.dev. When you play Black, the computer plays its first move. The same <code>request_id</code> gives the same game again, not a second game.</p>
 

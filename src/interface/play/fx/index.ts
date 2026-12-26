@@ -1,5 +1,3 @@
-import { bindControls } from './controls';
-import { pulse } from './pulse';
 
 export { ease, Spring } from './curves';
 export { hold, later, onFrame, reducedMotion, setFxMotion, setPauseHook, tween } from './clock';
@@ -9,7 +7,7 @@ export { pulse, setVibration } from './pulse';
 export type Curve = (progress: number) => number;
 export type Point = { x: number; y: number };
 export type SoundName = 'tick' | 'press' | 'ting' | 'clink' | 'knock' | 'impact' | 'whoosh' | 'pass'
-  | 'arrive' | 'ice' | 'fire' | 'wind' | 'rewind' | 'no' | 'lift' | 'mark' | 'check'
+  | 'arrive' | 'ice' | 'fire' | 'wind' | 'rewind' | 'no' | 'lift' | 'mark' | 'check' | 'giveCheck' | 'draw' | 'tock' | 'timeUp'
   | 'swordDraw' | 'swordWhoosh' | 'swordCleave' | 'kingTopple' | 'victory' | 'defeat' | 'sacrifice' | 'shove'
   | 'shotDraw' | 'shotHit' | 'chain' | 'swap' | 'mud' | 'shadow' | 'spirit'
   | 'mateImpact' | 'kingDown' | 'streakClear' | 'bossIntro' | 'bossDefeat';
@@ -36,7 +34,6 @@ let playSound: SoundPlayer | undefined;
 
 export function startFx(player: SoundPlayer): void {
   playSound = player;
-  if (typeof document !== 'undefined') bindControls(sound, pulse);
 }
 
 export function sound(name: SoundName, options?: SoundOptions): void { playSound?.(name, options); }

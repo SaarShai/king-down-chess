@@ -130,9 +130,9 @@ function found(human: View, live: boolean) {
   if (over.open) return;
   over.className = 'found'; over.setAttribute('aria-labelledby', 'found-title');
   over.innerHTML = '<div class="over-art"></div><h2 id="found-title">Opponent found</h2><p></p><form method="dialog"><button id="found-switch" class="primary" type="button">Switch now</button><button id="found-later" type="button">Not now</button></form><p id="found-error" role="alert"></p>';
-  over.querySelector('.over-art')!.append(portrait(human.opponent?.icon, true));
+  over.querySelector('.over-art')!.append(portrait(human.opponent, true));
   const name = document.createElement('b'); name.textContent = human.opponent?.handle ?? (human.kind === 'friend' ? 'Your friend' : 'Your opponent');
-  over.querySelector('p')!.append(name, ' joined your open game. Switch now? The Bot Brain game then ends with no result.');
+  over.querySelector('p')!.append(name, ' joined your open game. Switch now? The Bot game then ends with no result.');
   $('found-later').onclick = () => { dismissed.add(human.game_id); over.close(); void call('kingdown_games', {}); };
   $('found-switch').onclick = async () => {
     if (switching) return;

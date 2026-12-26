@@ -3,12 +3,12 @@
 //   1. The default page (/) at 375x667, 390x844 and 1280x800: no Gauntlet node, chunk or storage key, no error.
 //   2. ?daily=<the current UTC day>&gauntletTest=1: the Start folio, the Boss Dossier, a real move on the board, the HUD with no
 //      overlap on the opponent strip, no write of the saved game (also after a Settings change), a reload that restores
-//      the battle, the Spoils Draft, five battles, the Chronicle and the 1200x630 share PNG.
+//      the battle, the Spoils Draft, five battles, the Chronicle and the shared text.
 // The QA hook exists only in a test-pages build. Usage: npm run check:browser gauntlet, or
 // KINGDOWN_TEST_PAGES=1 npm run build && node tools/verify-gauntlet.mjs [--out <folder>] [--budget <seconds, default 60>]
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -54,7 +54,7 @@ async function open(viewport, { noShare = false } = {}) {
     const set = Storage.prototype.setItem, remove = Storage.prototype.removeItem;
     Storage.prototype.setItem = function (key, value) { window.__writes.push({ key, local: this === localStorage, size: String(value).length }); return set.call(this, key, value); };
     Storage.prototype.removeItem = function (key) { window.__writes.push({ key, local: this === localStorage, removed: true }); return remove.call(this, key); };
-    // A desktop with no system share sheet: the share downloads the PNG and copies the text.
+    // A desktop with no system share sheet: the share copies the text.
     if (noShare) { Object.defineProperty(Navigator.prototype, 'share', { value: undefined, configurable: true }); Object.defineProperty(Navigator.prototype, 'canShare', { value: undefined, configurable: true }); }
   }, { noShare });
   const page = await context.newPage();
@@ -192,10 +192,12 @@ try {
   await square(page, 'e4').click();
   await page.getByRole('button', { name: 'End turn' }).click();
   await gameReady(page);
-  // Settings in the game menu: one change, then the same change back.
-  for (let i = 0; i < 2; i++) {
+  // Settings is a fold in the game menu: one change, then the same change back.
+  for (const shown of ['false', 'true']) {
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
+    await page.locator('dialog.game-menu-dialog[open] .menu-preferences summary').click();
     await page.getByRole('switch', { name: /Coordinates/ }).click();
+    assert.equal(await page.locator('.play-game').getAttribute('data-coords'), shown, 'Coordinates changes the board of the battle');
     await page.keyboard.press('Escape');
     await page.locator('.game-menu-dialog').waitFor({ state: 'detached' });
   }
@@ -207,17 +209,16 @@ try {
   note('desktop battle 1: a real move and reply, two Settings changes, 0 bytes written to kingdown.save and the 4 other game keys');
 
   // Reload in the battle: Resume Run gives the same moves and the same board.
-  const before = { state: await runState(page), board: await boardLabels(page), history: await page.locator('.play-history-toggle').getAttribute('aria-label') };
+  const before = { state: await runState(page), board: await boardLabels(page) };
   await page.reload();
   await page.getByRole('button', { name: 'Resume Run', exact: true }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Begin Daily', exact: true }).count(), 0, 'a Daily with a saved run has no Begin');
   await page.getByRole('button', { name: 'Resume Run', exact: true }).click();
   await gameReady(page);
-  const after = { state: await runState(page), board: await boardLabels(page), history: await page.locator('.play-history-toggle').getAttribute('aria-label') };
+  const after = { state: await runState(page), board: await boardLabels(page) };
   assert.deepEqual(after.state.activeMoves, before.state.activeMoves, 'the moves come back');
   assert.deepEqual(after.board, before.board, 'the 64 squares come back');
-  assert.equal(after.history, before.history, 'the history comes back');
-  note(`reload: Resume Run (no Begin Daily) restores ${before.state.activeMoves.length} moves (${before.state.activeMoves.join(' ')}), all 64 squares and the history line`);
+  note(`reload: Resume Run (no Begin Daily) restores ${before.state.activeMoves.length} moves (${before.state.activeMoves.join(' ')}) and all 64 squares`);
 
   // Battles 1 to 4 end by the QA hook; each opens the draft, a spoil starts the next battle.
   for (let battle = 1; battle <= 5; battle++) {
@@ -240,17 +241,14 @@ try {
   const stats = await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.gauntlet.stats.v1')));
   assert.equal(stats.dailyStreak, 1, 'the Daily streak counts the run');
   await shot(page, '09-chronicle-desktop.png');
-  const download = page.waitForEvent('download');
+  // The text with its link goes alone: the drawn sheet has the look of Paper (owner, 26 December).
+  let downloads = 0; page.on('download', () => downloads++);
   await page.getByRole('button', { name: 'Share Result' }).click();
-  const file = await download;
-  const png = join(out, '10-gauntlet-share-card-1200x630.png');
-  await file.saveAs(png);
-  const bytes = readFileSync(png);
-  assert.equal(bytes.toString('ascii', 1, 4), 'PNG');
-  assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [1200, 630], 'the share card is 1200x630');
-  await page.getByText('The picture is saved.').waitFor();
+  await page.getByText('The result is on your clipboard.').waitFor();
+  assert.equal(downloads, 0, 'the share saves no picture');
   const shareText = await page.evaluate(() => navigator.clipboard.readText().catch(() => ''));
-  note(`share: ${file.suggestedFilename()} is a 1200x630 PNG${shareText ? `; text: ${shareText.split('\n')[1] ?? ''}` : ''}`);
+  if (shareText) assert.match(shareText, /https:\/\/\S+/, 'the share text has its link');
+  note(`share: the text goes alone${shareText ? `: ${shareText.split('\n')[1] ?? ''}` : ''}`);
   const runSeconds = (performance.now() - runStart) / 1000;
   note(`desktop run: 5 battles, 4 drafts, a reload and the Chronicle in ${runSeconds.toFixed(1)} s`);
   assert.ok(runSeconds < budget, `the run takes less than ${budget} s`);

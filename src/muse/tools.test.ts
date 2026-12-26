@@ -43,7 +43,7 @@ describe('Muse tools', () => {
     expect(made.error).toBe(false);
     expect(made.text).toMatch(/^New game against the computer\. You are White\. Your move\./);
     expect(made.data).toMatchObject({ against: 'computer', colour: 'white', your_turn: true, computer: [], level: 'beginner', link: `https://kingdown.test/g/${made.data.game_id}` });
-    expect(made.data.back_rank).toMatch(/^Back rank from a to h: /);
+    expect(made.data.back_rank).toMatch(/^Lineup from a to h: /);
     expect(toolTry).toHaveBeenCalledWith('alice', 'kingdown_create');
     // The same request ID gives the same game.
     expect((await call('kingdown_new_game', { request_id: 'game-0001', level: 'beginner' })).data.game_id).toBe(made.data.game_id);
@@ -160,6 +160,6 @@ describe('Muse tools', () => {
     const { call } = await connect(fixture => ({ create: fixture.create, command: fixture.command, view: fixture.view, inbox: fixture.inbox, previewDraft: fixture.previewDraft,
       toolTry: async () => { const { MatchServiceError } = await import('../match/service'); throw new MatchServiceError('RATE_LIMITED', 429, 'raw service text'); } }));
     const refused = await call('kingdown_new_game', { request_id: 'game-0006' });
-    expect(refused).toEqual({ error: true, text: 'Too many requests. Wait one minute, then try again.', data: { code: 'RATE_LIMITED' } });
+    expect(refused).toEqual({ error: true, text: 'Too many requests. Wait one minute, then try again. If this comes again, the limit is for one day.', data: { code: 'RATE_LIMITED' } });
   });
 });

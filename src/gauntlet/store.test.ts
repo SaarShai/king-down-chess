@@ -3,6 +3,7 @@ import { gameBotOptions } from '../ai/bot-policy';
 import { applyDraft, createDailyRun, createPracticeRun, pickStarter, recordProgress, resolveBattle, restoreBattleGame } from './run';
 import { RUN_KEY, STATS_KEY, clearRun, dailyStreakOn, emptyStats, finishRun, isRunState, loadDailyRun, loadRun, loadStats, openDaily, readStats, recordFinish, saveRun, saveStats, type GauntletStorage } from './store';
 import type { GauntletRunState } from './types';
+import { POWER_READINGS, readingOf } from '../rules/readings';
 
 /** A storage that keeps every key it was asked for. */
 function stub(initial: Record<string, string> = {}): GauntletStorage & { data: Map<string, string>; touched: Set<string> } {
@@ -33,6 +34,28 @@ describe('gauntlet store', () => {
     expect(restoreBattleGame(legacy)!.game.rules.beastChainMax).toBe(0);
     saveRun(legacy, st);
     expect(JSON.parse(st.data.get(RUN_KEY)!).practice.beastChainMax).toBe(0);
+  });
+
+  it('finishes a run that began before 25 December 2026 under the readings of October', () => {
+    const st = stub(), run = pickStarter(createPracticeRun('p1'), 0), readings = () => { const r = restoreBattleGame(loadRun('practice', st)!)!.game.rules; return r.iceWallUses; };
+    saveRun(run, st);
+    expect(readings()).toBe(1);
+    const { readings: _, ...old } = run;
+    st.data.set(RUN_KEY, JSON.stringify({ version: 1, practice: old }));
+    expect(readings()).toBe(2);
+    saveRun(loadRun('practice', st)!, st);
+    expect(JSON.parse(st.data.get(RUN_KEY)!).practice.readings).toBe('october');
+    expect(readings()).toBe(2);
+  });
+
+  it('finishes each run under the set of power rules that it began with', () => {
+    const st = stub(), run = pickStarter(createPracticeRun('p1'), 0);
+    for (const name of Object.keys(POWER_READINGS)) {
+      st.data.set(RUN_KEY, JSON.stringify({ version: 1, practice: { ...run, readings: name } }));
+      expect(readingOf(restoreBattleGame(loadRun('practice', st)!)!.game.rules)).toBe(name);
+    }
+    st.data.set(RUN_KEY, JSON.stringify({ version: 1, practice: { ...run, readings: 'toString' } }));
+    expect(loadRun('practice', st)).toBeNull();
   });
 
   it('opens a Daily only on its own UTC day and once; a bare link after 00:00 UTC gives the open run of the day before', () => {

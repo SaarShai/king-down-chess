@@ -31,6 +31,25 @@ describe('online client', () => {
   expect(await api.record({notices_before:'9007199254740993'})).toEqual(page);
   expect(fetch.mock.calls[0][0]).toBe('/api/me/record?notices_before=9007199254740993');
  });
+ it('joins again when other guests have the places, and not at a real limit', async () => {
+  const wait = vi.fn(async () => {}), send = vi.fn<typeof fetch>()
+   .mockResolvedValueOnce(json(429, { code: 'RATE_LIMITED', message: 'Too many guest requests. Retry later.', busy: true }))
+   .mockResolvedValueOnce(json(200, { game_id: 'g' }))
+   .mockResolvedValueOnce(json(429, { code: 'RATE_LIMITED', message: 'Too many guests are joining. Wait one minute, then try again.' }));
+  const client = onlineClient({ token: async () => null, seat: () => 'key', fetch: send, wait });
+  expect(await client.guestJoin('t')).toMatchObject({ game_id: 'g' }); expect(wait).toHaveBeenCalledTimes(1);
+  await expect(client.guestJoin('t')).rejects.toMatchObject({ code: 'RATE_LIMITED' }); expect(send).toHaveBeenCalledTimes(3);
+ });
+ it('sends a turn again when only the other requests of the player were in its way, and not after a limit for each minute', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>()
+   .mockResolvedValueOnce(json(429, { code: 'RATE_LIMITED', message: 'Too many active requests', busy: true }))
+   .mockResolvedValueOnce(json(200, { type: 'ack', command_id: 'x', revision: 3, view: view(3, [3]) }))
+   .mockResolvedValueOnce(json(429, { code: 'RATE_LIMITED', message: 'Too many moves' }));
+  const api = onlineClient({ token: async () => 'jwt', fetch, wait: async () => {} });
+  expect((await api.command(gameId, 2, { type: 'resign' })).revision).toBe(3);
+  await expect(api.command(gameId, 3, { type: 'resign' })).rejects.toMatchObject({ code: 'RATE_LIMITED', status: 429 });
+  expect(fetch).toHaveBeenCalledTimes(3);
+ });
  it('does not retry a refusal, stops after its tries and needs a session', async () => {
   const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(json(409, { code: 'STALE_REVISION', message: 'The game changed' }));
   const api = onlineClient({ token: async () => 'jwt', fetch, wait: async () => {} });
@@ -113,6 +132,39 @@ it.each([['games', 'token'], ['games', 'policy'], ['game', 'token'], ['game', 'p
   expect(fetch).not.toHaveBeenCalled();
   if (phase === 'token') { expect(register).not.toHaveBeenCalled(); expect(controller.postMessage).not.toHaveBeenCalled(); }
   else { expect(register).toHaveBeenCalledTimes(1); expect(controller.postMessage).toHaveBeenCalledTimes(1); }
+});
+
+describe('the signal of the account session', () => {
+  const held = () => { let release!: () => void; const promise = new Promise<void>(done => { release = done; }); return { promise, release }; };
+  it.each(['the session', 'the caller'] as const)('%s ends a call, also when both give a signal', async owner => {
+    for (const phase of ['token', 'fetch', 'empty answer'] as const) {
+      const session = new AbortController(), caller = new AbortController(), wait = held(), reached = held();
+      const stop = async (at: string) => { if (phase === at || phase === 'empty answer' && at === 'fetch') { reached.release(); await wait.promise; } };
+      const fetch = vi.fn<typeof globalThis.fetch>(async () => { await stop('fetch'); return phase === 'fetch' ? json(200, []) : new Response(null, { status: 204 }); });
+      const api = onlineClient({ token: async () => { await stop('token'); return 'jwt'; }, session: () => session.signal, fetch });
+      const pending = api.games(caller.signal).catch(error => error);
+      await reached.promise; (owner === 'the session' ? session : caller).abort(new Error('gone')); wait.release();
+      expect((await pending).message).toBe('gone'); expect(fetch).toHaveBeenCalledTimes(phase === 'token' ? 0 : 1);
+      if (phase !== 'token') expect(fetch.mock.calls[0][1]!.signal!.aborted).toBe(true);
+    }
+  });
+  it('ends a call in a browser that cannot join two signals', async () => {
+    vi.stubGlobal('AbortSignal', class extends AbortSignal { static override any(): never { throw new TypeError('missing'); } });
+    for (const owner of [0, 1]) {
+      const owners = [new AbortController(), new AbortController()], started = held();
+      const fetch = vi.fn<typeof globalThis.fetch>((_url, init) => new Promise((_resolve, reject) => { init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason), { once: true }); started.release(); }));
+      const pending = onlineClient({ token: async () => 'jwt', session: () => owners[0].signal, fetch }).games(owners[1].signal).catch(error => error);
+      await started.promise; owners[owner].abort(new Error('gone')); expect((await pending).message).toBe('gone');
+    }
+  });
+  it('a command that waits to try again stays with the session that starts it', async () => {
+    let session = new AbortController(), token = 'alice';
+    const fetch = vi.fn<typeof globalThis.fetch>().mockRejectedValue(new TypeError('network'));
+    const wait = vi.fn(async () => { session.abort(new Error('gone')); session = new AbortController(); token = 'bob'; });
+    const api = onlineClient({ token: async () => token, session: () => session.signal, fetch, wait });
+    await expect(api.command(gameId, 0, { type: 'resign' })).rejects.toThrow('gone'); expect(wait).toHaveBeenCalledOnce();
+    expect(fetch.mock.calls.map(([, init]) => new Headers(init!.headers).get('Authorization'))).toEqual(['Bearer alice']);
+  });
 });
 
 it.each(['list', 'full', 'since'] as const)('rejects a %s read cancelled while its body arrives', async kind => {

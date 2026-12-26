@@ -138,7 +138,7 @@ Kings' powers and card mode are shipped game modes (●, with the official readi
 | Item | Source | Type | Uses (king) | Turn cost | Captures | Targets | Duration |
 |---|---|---|---|---|---|---|---|
 | Freeze | both ● / ◐ | mark | 1 (printed 2) | then make the move (printed: the turn's move) | never | an enemy piece or pawn, not the king | opponent's next turn |
-| Ice Wall | both ● / ◐ | mark | 2 | then make the move (printed: the turn's move) | never | an own piece or pawn, not the king | opponent's next turn |
+| Ice Wall | both ● / ◐ | mark | 1 | then make the move (printed: the turn's move) | never | an own piece or pawn, not the king | opponent's next turn |
 | Strike | both ● / ◐ | special move: as a queen | 1 | is the turn's move | never (printed: may) | an own piece, not the king or a pawn (printed: pawns too) | instant |
 | Haste | both ● / ◐ | extra move: the same piece | 1 | extra move | never (printed: may) | an own piece, the king included | instant |
 | Flight | both ● / ◐ | special move: to an empty square of the own half | 1 | is the turn's move | never | an own piece or pawn, not the king | instant |

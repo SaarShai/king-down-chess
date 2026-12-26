@@ -19,6 +19,7 @@ import { launch, shot, trapErrors, assertNoErrors, env } from './lib/checks.mjs'
 import { checkRecoveryConsumers, checkSharedMechanics } from './lib/shared-mechanics-check.mjs';
 import { checkErrorRecorder } from './lib/error-recorder-check.mjs';
 import { checkDaylightSetup } from './lib/daylight-home-check.mjs';
+import { nameTag } from './lib/name-tag.mjs';
 
 const unregister = register();
 const mechanics = process.argv[2] === 'mechanics';
@@ -80,7 +81,8 @@ try {
   savedAccess = (await pool.query('select enabled from public.web_account_access where singleton=true')).rows[0].enabled;
   await pool.query('update public.web_account_access set enabled=true where singleton=true');
   server = createServer((req, res) => { void (async () => {
-    if (signinSpeed && new URL(req.url, 'http://fixture').pathname === '/ui/pieces/pawn-w.webp') await new Promise(done => setTimeout(done, 12_000));
+    // The held file must be in the offline install (launchPublic, vite.config.ts), or nothing keeps the install busy.
+    if (signinSpeed && new URL(req.url, 'http://fixture').pathname === '/ui/pixel/pawn-w.webp') await new Promise(done => setTimeout(done, 12_000));
     await serveSite({ root: siteRoot, config: siteConfig, handler: app.handler }, req, res);
   })().catch(() => res.destroy()); });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
@@ -102,7 +104,7 @@ try {
     assert.equal(response.status, 200);
     const { result, error } = await response.json(); assert(!error, `${name}: RPC error`); assert(!result.isError, `${name}: ${JSON.stringify(result)}`); return result;
   }
-  if (!mechanics && !recovery) for (const seat of [0, 1]) await tool(seat, 'kingdown_handle', { handle: `web${seat}-${actors[seat].slice(0, 8)}` });
+  if (!mechanics && !recovery) for (const seat of [0, 1]) await tool(seat, 'kingdown_handle', { handle: `web${seat}-${nameTag(actors[seat])}` });
   browser = await launch({ headless: true });
   if (!mechanics && !recovery && !desktop && !discovery && !stagingLogin && !signinSpeed) await checkErrorRecorder({ browser, origin, pool, root });
   const context = await browser.newContext({ viewport: { width: 1100, height: 1000 } });
@@ -255,7 +257,7 @@ try {
   await joiner.goto(await page.locator('#friend-link').innerText());
   await joiner.waitForURL(url => new URL(url).pathname === '/next.html');
   assert.equal(new URL(joiner.url()).hash, `#join=${code}`, 'The join page keeps the invite key');
-  const joinGame = joiner.getByRole('button', { name: 'Join the game', exact: true });
+  const joinGame = joiner.getByRole('button', { name: 'Join game', exact: true });
   await joinGame.waitFor();
   await shot(joiner, 'web-join-link');
   const redeemed = joiner.waitForResponse(response => new URL(response.url()).pathname === '/api/invites/redeem');

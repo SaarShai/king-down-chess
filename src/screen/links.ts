@@ -2,17 +2,20 @@ import { copyText } from '../clipboard';
 import { moveNumbers } from '../move-text';
 import type { Game } from '../game';
 import { kingsParam } from '../powers-ui';
-import { RULES_2017, RULES_2021, type Rules } from '../rules/engine';
+import { DEFAULT_RULES, RULES_2017, RULES_2021, type Rules } from '../rules/engine';
+import { POWER_READINGS, readingOf, TODAYS_READING } from '../rules/readings';
 import { toFen } from '../rules/setup';
 
-/** The `?rules=` presets: each sets every rule but the game's kings and design. */
-export const RULE_PRESETS: Readonly<Record<string, Readonly<Rules>>> = { 2017: RULES_2017, 2021: RULES_2021 };
+/** The `?rules=` presets: each sets every rule but the game's kings and design. `october` and the other older names of POWER_READINGS: for a match that began under those powers. */
+export const RULE_PRESETS: Readonly<Record<string, Readonly<Rules>>> = { 2017: RULES_2017, 2021: RULES_2021,
+  ...Object.fromEntries(Object.entries(POWER_READINGS).filter(([name]) => name !== TODAYS_READING).map(([name, powers]) => [name, Object.freeze({ ...DEFAULT_RULES, ...powers })])) };
 
 /** The `?rules=` name of the preset that these rules play, or null for the current rules. */
 export function rulesName(rules: Rules): string | null {
   const same = (preset: Rules): boolean => (Object.keys(preset) as (keyof Rules)[])
     .every(k => k === 'kings' || k === 'design' || JSON.stringify(preset[k]) === JSON.stringify(rules[k]));
-  return Object.keys(RULE_PRESETS).find(name => same(RULE_PRESETS[name])) ?? null;
+  const name = Object.keys(RULE_PRESETS).find(name => same(RULE_PRESETS[name])) ?? readingOf(rules); // cards or a longer Beast chain do not hide older powers
+  return name && name !== TODAYS_READING ? name : null;
 }
 
 /**

@@ -806,4 +806,16 @@ describe('Speed Play clock and the account copy', () => {
     expect(now).not.toHaveProperty('clock');
     d.sync.stop();
   });
+  it('never sends the crown offer or the open Beast captures, keeps them with their own game, and drops them when another game comes down', async () => {
+    const crown = { at: 14, open: true }, chain = [27, 36], c = cloud(), d = device({ 'kingdown.save': { ...save(['e2-e4']), gameAt: 400, crown, chain } }, c);
+    await d.sync.pull(); d.sync.changed(); await d.sync.flush(); await vi.advanceTimersByTimeAsync(10_000);
+    expect(c.row?.saved_game?.v).toBeTruthy();
+    expect(c.row?.saved_game?.v).not.toHaveProperty('crown'); expect(c.row?.saved_game?.v).not.toHaveProperty('chain');
+    expect(JSON.parse(d.st.getItem('kingdown.save')!)).toMatchObject({ crown, chain });
+    d.sync.stop();
+    const other = device({ 'kingdown.save': { ...save(['e2-e4']), gameAt: 400, crown, chain } }, cloud({ saved_game: { at: 2_000_000, v: save(['d2-d4']) } }));
+    await other.sync.pull();
+    expect(JSON.parse(other.st.getItem('kingdown.save')!)).not.toHaveProperty('crown'); expect(JSON.parse(other.st.getItem('kingdown.save')!)).not.toHaveProperty('chain');
+    other.sync.stop();
+  });
 });

@@ -60,7 +60,7 @@ A call that a tool refuses sets `isError`. Its text is one fixed sentence, and i
 | `INVALID_MOVE` | This move is not available. Choose another move. |
 | `WRONG_TURN` | It is not your turn. |
 | `MATCH_TERMINAL` | This game is over. |
-| `RATE_LIMITED` | Too many requests. Wait one minute, then try again. |
+| `RATE_LIMITED` | Too many requests. Wait one minute, then try again. If this comes again, the limit is for one day. |
 | `UNAVAILABLE` | The game server is busy. Try again. |
 | `NOT_FOUND` | There is no game with this ID. |
 | `FORBIDDEN` | You do not have a seat in this game. |
@@ -94,7 +94,7 @@ The server counts each counted call for the account before the game work starts,
 | `kingdown_create` | `kingdown_new_game` | 60 calls in 60 seconds |
 | `kingdown_computer` | `kingdown_move` | 120 calls in 60 seconds |
 
-A call over the limit gives code `RATE_LIMITED` and "Too many requests. Wait one minute, then try again."
+A call over the limit gives code `RATE_LIMITED` and "Too many requests. Wait one minute, then try again. If this comes again, the limit is for one day."
 
 ## Tools
 
@@ -189,7 +189,7 @@ Output (`structuredContent`):
 
 Class: Write. Limit for each account: 60 calls in 60 seconds.
 
-> Starts a new King Down game against the computer, with fairy pieces unless classic is true. A new request_id makes a new game; the same request_id on a retry returns the same game. The result gives your colour, the back rank, the computer's first move when it plays White, and the board.
+> Starts a new King Down game against the computer, with fairy pieces unless classic is true. A new request_id makes a new game; the same request_id on a retry returns the same game. The result gives your colour, the lineup, the computer's first move when it plays White, and the board.
 
 Side effects: It makes one casual game against the computer in the account; the game also shows on kingdown.dev. When you play Black, the computer plays its first move. The same `request_id` gives the same game again, not a second game.
 

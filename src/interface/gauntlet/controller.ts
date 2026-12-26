@@ -19,7 +19,7 @@ import { renderBossIntro } from './boss-intro';
 import { renderChronicle } from './chronicle';
 import { renderDraftSheet } from './draft-sheet';
 import { renderHud } from './hud';
-import { renderGauntletShareCard, shareGauntletResult, type GauntletShareCard } from './share';
+import { shareGauntletResult, WORDS_ONLY } from './share';
 import { renderStartSheet, type RestartConfirmation } from './start-sheet';
 import { bossPortrait, kingName, ownerWords, type GauntletView, type ResumableGauntlet } from './view-types';
 import { sound } from '../play/fx';
@@ -251,15 +251,13 @@ export function mountGauntlet(host: GauntletHost, search: string = location.sear
     // The share card names the star piece by its letter.
     const shared = { ...summary, starPiece: summary.starPiece ? LETTERS[summary.starPiece] : null };
     on();
-    // The card draws when the Chronicle opens, so the share stays inside the tap.
-    const card: Promise<GauntletShareCard> = renderGauntletShareCard(shared);
     const practice = new URL(location.href);
     for (const key of LINK_KEYS) practice.searchParams.delete(key);
     practice.searchParams.set('gauntlet', '1');
     practice.hash = '';
     show(renderChronicle({ summary }, {
       onShare: async () => {
-        const done = await shareGauntletResult(shared, { ...defaultShareEnv(), card });
+        const done = await shareGauntletResult(shared, { ...defaultShareEnv(), card: WORDS_ONLY });
         if (done === 'failed') throw new Error('share failed');
         return done === 'cancelled' ? undefined : done;
       },

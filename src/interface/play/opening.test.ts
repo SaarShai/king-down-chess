@@ -58,8 +58,8 @@ it('shows the game at its final position with a 120 ms fade, or 60 ms at Fast', 
   vi.resetModules();
   try {
     const { screenChange } = await import('./motion');
-    const from = { animate: vi.fn(() => ({ finished: Promise.resolve() })) };
-    const to = { animate: vi.fn(() => ({ finished: Promise.resolve() })) };
+    const from = { matches: () => false, animate: vi.fn(() => ({ finished: Promise.resolve() })) };
+    const to = { matches: () => false, animate: vi.fn(() => ({ finished: Promise.resolve() })) };
     for (const [pace, duration] of [['normal', 120], ['fast', 60]] as const) {
       root.dataset.motion = pace;
       await screenChange(from as unknown as HTMLElement, to as unknown as HTMLElement);

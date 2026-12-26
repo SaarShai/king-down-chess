@@ -31,12 +31,15 @@ class ScreenNode extends EventTarget {
     }
     return null;
   }
+  open = false;
+  showModal() { this.open = true; }
+  close() { this.open = false; }
   focus() { activeElement = this; this.dispatchEvent(new Event('focus')); }
 }
 
 const screenDom = () => {
   activeElement = null;
-  const dom = { body: new ScreenNode(), createElement: () => new ScreenNode(), get activeElement() { return activeElement; } };
+  const dom = { body: new ScreenNode(), createElement: () => new ScreenNode(), querySelector: () => null, get activeElement() { return activeElement; } };
   vi.stubGlobal('document', dom);
   return dom;
 };
@@ -52,7 +55,7 @@ describe('the map', () => {
     ]);
     expect(statuses(firstState())).toEqual(['current', ...Array(19).fill('locked')]);
     expect(view.acts.flatMap(a => a.seals.filter(s => s.open)).map(s => s.index)).toEqual([0]);
-    expect([view.heading, view.tag, view.action]).toEqual(['Learn the pieces', '0/20', 'Start']);
+    expect([view.heading, view.tag, view.action]).toEqual(['Learn', '0/20', 'Start']);
     expect(mapTarget(firstState())).toBe(0);
   });
 
@@ -83,10 +86,11 @@ describe('the map', () => {
     expect(preview.className).toBe('kd-learn-preview');
     const [title, rule, start] = preview.children;
     expect([title.textContent, rule.textContent, start.children[0].textContent]).toEqual([
-      'Lesson 1 · Arrow Over the Wall', 'The Archer stays on its square when it shoots.', 'Start',
+      'Arrow Over the Wall', 'The Archer stays on its square when it shoots.', 'Start',
     ]);
     view.focus();
     expect(dom.activeElement).toBe(start);
+    expect(dom.body.children[0].open).toBe(true);
     start.dispatchEvent(new Event('click'));
     expect(onPlay).toHaveBeenCalledWith(0);
     const visibleActs = (rows: ScreenNode) => rows.children.map(row => !row.children[1].hidden);
@@ -94,6 +98,8 @@ describe('the map', () => {
 
     view.update(solve(firstState(), 0, 1, 2, 3, 4, 5));
     const currentActs = folio.children[2];
+    expect(visibleActs(currentActs)).toEqual([false, true, false]);
+    currentActs.children[0].querySelector('.kd-learn-fold')!.dispatchEvent(new Event('click'));
     expect(visibleActs(currentActs)).toEqual([true, true, false]);
     currentActs.children[0].children[1].children[2].children[0].dispatchEvent(new Event('click'));
     expect(onPlay).toHaveBeenLastCalledWith(2);
@@ -107,24 +113,24 @@ describe('the map', () => {
     renderMap(solve(firstState(), 0), { onPlay, onBack() {} });
     const title = dom.body.querySelector('.kd-learn-preview-title')!;
     const rule = dom.body.querySelector('.kd-learn-preview-rule')!;
-    expect(title.textContent).toBe('Lesson 2 · Three in a Row');
+    expect(title.textContent).toBe('Three in a Row');
     expect(rule.textContent).toBe('The Beast can capture up to 3 pieces.');
     const seals = dom.body.querySelector('.kd-learn-seals')!.children.map(item => item.children[0]);
     seals[0].focus();
-    expect(title.textContent).toBe('Lesson 1 · Arrow Over the Wall');
+    expect(title.textContent).toBe('Arrow Over the Wall');
     expect(rule.textContent).toBe('The Archer stays on its square when it shoots.');
     expect(onPlay).not.toHaveBeenCalled();
     seals[0].dispatchEvent(new Event('blur'));
-    expect(title.textContent).toBe('Lesson 2 · Three in a Row');
+    expect(title.textContent).toBe('Three in a Row');
     seals[1].dispatchEvent(new Event('click'));
-    expect(title.textContent).toBe('Lesson 2 · Three in a Row');
+    expect(title.textContent).toBe('Three in a Row');
     expect(onPlay).toHaveBeenCalledWith(1);
   });
 
-  it('after the last solve: all gold, Play again opens puzzle 1', () => {
+  it('after the last solve: all gold, Replay puzzle opens puzzle 1', () => {
     const s = all();
     expect(statuses(s)).toEqual(Array(20).fill('won-clean'));
-    expect(mapView(s).action).toBe('Play again');
+    expect(mapView(s).action).toBe('Replay puzzle');
     expect(mapTarget(s)).toBe(0);
     expect(mapView(s).acts.flatMap(a => a.seals).every(seal => seal.open)).toBe(true);
   });
@@ -132,15 +138,15 @@ describe('the map', () => {
 
 describe('the strip', () => {
   it('shows LEARN, the step and the act name; its label reads the whole place', () => {
-    expect(stripView(0)).toEqual({ tag: 'Learn', step: '1/20', act: 'The new pieces', label: 'Learn the pieces. Puzzle 1 of 20. Act I: The new pieces.' });
+    expect(stripView(0)).toEqual({ tag: 'Learn', step: 'Act I', act: 'The new pieces', label: 'Learn. Puzzle 1 of 20. Act I: The new pieces.' });
     expect(stripView(6).act).toBe('The six Kings');
-    expect(stripView(19)).toMatchObject({ step: '20/20', act: 'The cards' });
+    expect(stripView(19)).toMatchObject({ step: 'Act III', act: 'The cards' });
   });
 });
 
 describe('the solved card and the end screen', () => {
   it('the solved card gives the cheer line and Next puzzle, or See the result at the end', () => {
-    expect(cheerView(0, false)).toEqual({ tag: 'Puzzle 1 solved', line: CAMPAIGN[0].cheer, action: 'Next puzzle' });
+    expect(cheerView(0, false)).toEqual({ tag: 'Puzzle solved', line: CAMPAIGN[0].cheer, action: 'Next puzzle' });
     expect(cheerView(19, true).action).toBe('See the result');
     for (const [i] of CAMPAIGN.entries()) expect(cheerView(i, false).line.split(/\s+/).length, CAMPAIGN[i].cheer).toBeLessThanOrEqual(10);
   });

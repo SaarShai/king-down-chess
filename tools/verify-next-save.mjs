@@ -4,15 +4,17 @@
 // that this page cannot open. Unit tests cannot reach main.ts.
 import assert from 'node:assert/strict';
 import { assertNoErrors, env, launch, shot, trapErrors } from './lib/checks.mjs';
-import { kingDisplayName, panelText, releaseDriver, stateText, text } from './lib/release-browser.mjs';
+import { releaseDriver, text } from './lib/release-browser.mjs';
+import { isOn, pickKing, RETURNING, turn, UNDO_FIRST } from './lib/screen-names.mjs';
 const browser = await launch();
 const NEXT = new URL('next.html', env('PLAYABLE_URL')).href;
 const button = (page, name) => page.getByRole('button', { name, exact: true });
-async function open(save, kept) {
+async function open(save, kept, marks = {}) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
   // Each write of the save, in order. The seed goes in before the record starts, so it is not a write of the page.
-  await context.addInitScript(([save, kept]) => {
+  await context.addInitScript(([save, kept, marks]) => {
     localStorage.setItem('kingdown.solo-launch-seen', '1');
+    for (const [key, value] of Object.entries(marks)) if (localStorage.getItem(key) === null) localStorage.setItem(key, value);
     if (save) localStorage.setItem('kingdown.save', JSON.stringify(save));
     if (kept) localStorage.setItem('kingdown.save.kept', JSON.stringify(kept));
     window.writes = [];
@@ -28,32 +30,60 @@ async function open(save, kept) {
       if (key === 'kingdown.save') { const s = JSON.parse(value); window.writes.push({ moves: s.moves.length, staged: s.staged ?? 0, skill: s.skill, pace: s.pace, coords: s.coords, sound: s.sound }); }
       return set.call(this, key, value);
     };
-  }, [save ?? null, kept ?? null]);
+  }, [save ?? null, kept ?? null, marks]);
   const page = await context.newPage(); trapErrors(page);
   const driver = releaseDriver(page, NEXT);
   await driver.openHome();
   return { page, context, driver };
 }
+// The words under the board leave when the scroll says it all, so no words is an answer too.
+const guidance = async page => (await page.locator('.play-narr-copy:visible').allInnerTexts()).join('\n');
+// The first match with powers names the player's new power in place of the goal.
+const news = /^New: your King has Mercy\.\s+He walks two squares\. Only pawns can capture pieces beside him\.$/;
+const goal = /^Checkmate their king to win\.(?:\n|$)/; // a second line can say how to begin
 const writes = page => page.evaluate(() => window.writes);
-const ready = page => page.waitForFunction(lines => document.body.dataset.page === 'game' && lines.includes(document.querySelector('.play-state')?.textContent), [text.ready, text.first, text.check]);
+// The match stays hidden until its board has loaded: on a busy machine that is seconds after the state is ready.
+const ready = page => page.waitForFunction(lines => document.body.dataset.page === 'game' && document.querySelector('.play-game')?.checkVisibility({ visibilityProperty: true }) && lines.includes(document.querySelector('.play-state')?.textContent), [text.ready, text.first, text.check]);
 try {
   {
-    // A fresh device: With powers (in the New game panel, launch decision 26), a step, Undo, a step, End turn and the reply.
-    const { page, context, driver } = await open();
+    // The second visit of a player who chooses Powers on Home (launch decision 26): a step, Undo, a step, End turn and the reply.
+    const { page, context, driver } = await open(null, null, RETURNING);
     await driver.openSoloSetup();
-    await button(page, panelText.yourKing).click();
-    await button(page, kingDisplayName('Spirit')).click();
-    await driver.goBack(0);
-    await driver.startFromSetup(); await ready(page);
+    const states = async () => [await isOn(page, 'powers'), await isOn(page, 'cards')];
+    await turn(page, 'powers', true);
+    assert.deepEqual(await states(), [true, false], 'Powers changes only itself');
+    await pickKing(page, 'own', 'Spirit');
+    assert.deepEqual(await states(), [true, false], 'a chosen king turns no switch');
+    await turn(page, 'cards', true);
+    assert.deepEqual(await states(), [true, true], 'Cards goes on with Powers');
+    await turn(page, 'cards', false);
+    assert.deepEqual(await states(), [true, false], 'Cards goes off alone');
+    await driver.startGame(); await ready(page);
     assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.game-type')), 'powers', 'the last game type is stored');
     assert.deepEqual((await writes(page)).map(w => [w.moves, w.staged]), [[0, 0]], 'the new game writes a save with no move');
+    assert.match(await guidance(page), news, 'the first turn names the new power and says what it does');
     await driver.movePawn();
+    assert.doesNotMatch(await guidance(page), /New:|Mercy/, 'the staged move replaces the news');
     assert.deepEqual((await writes(page)).at(-1), { moves: 1, staged: 1, skill: 'beginner', pace: 'off', coords: true, sound: true }, 'a step writes the staged turn; reduced motion gives Off; sound is on by default');
+    // The move waits for End turn. Two test players tapped another piece here, and their move went back without a word.
+    await page.locator('.play-game').getByRole('gridcell', { name: /^d2 / }).click();
+    await page.locator('.play-game').getByText(UNDO_FIRST).locator('visible=true').first().waitFor({ timeout: 5000 });
+    assert.deepEqual(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('kingdown.save')); return [s.moves.length, s.staged]; }), [1, 1], 'a tap on another piece keeps the move that waits');
+    await page.locator('.play-game').getByRole('gridcell', { name: /^e4 .*Pawn/ }).waitFor();
     await button(page, text.undo).click();
     assert.deepEqual((await writes(page)).at(-1).moves, 0, 'Undo writes');
+    assert.match(await guidance(page), news, 'Undo restores the news');
     await driver.movePawn(); await button(page, text.finish).click(); await ready(page);
+    assert.doesNotMatch(await guidance(page), /New:|checkmate/i, 'the news gives way to the reply');
     const after = (await writes(page)).slice(-3).map(w => [w.moves > 1 ? 'more' : w.moves, w.staged]);
     assert.deepEqual(after, [[1, 1], [1, 0], ['more', 0]], 'End turn writes the handed-over turn, then the reply writes');
+    await context.close();
+  }
+  {
+    // Black returns after White's opening move, before playing a turn.
+    const { page, context, driver } = await open({ back: 'RNBQKBNR', fen: '', moves: ['e2-e4'], white: 'ai', black: 'human', coords: true, link: null, daily: null, resigned: null, skill: 'beginner', sound: true, pace: 'off' });
+    await driver.continueGame(); await ready(page);
+    assert.match(await guidance(page), goal, 'the first turn as Black also explains how to win');
     await context.close();
   }
   {
@@ -63,13 +93,15 @@ try {
     const card = page.locator('.home-start .home-card');
     assert.equal(await page.locator('.home-resume').count(), 1, 'the saved game has one Continue card');
     assert.deepEqual(await card.evaluate(n => [n.tagName, n.type, n.dataset.saved]), ['BUTTON', 'button', 'computer'], 'the card is a button of the saved game');
-    assert.match(await card.getAttribute('aria-label'), new RegExp(`^${text.resume}: ${text.computer} · `), 'the card names the action and the opponent');
+    assert.match(await card.getAttribute('aria-label'), new RegExp(`^${text.resume}: Shadow King · `), 'the card names the action and the opponent');
     assert.equal(await button(page, text.resume).count(), 0, 'no separate Continue button');
-    assert.deepEqual(await card.locator('.home-game-copy').evaluate(copy => [...copy.children].map(node => node.textContent)), [text.computer, text.club]);
-    assert.equal(await card.locator('.home-state strong').innerText(), stateText.computer);
+    assert.deepEqual(await card.locator('.home-game-copy').evaluate(copy => [...copy.children].map(node => node.textContent)), ['Shadow King', text.club]);
+    assert.equal(await card.locator('.home-state strong').innerText(), 'Shadow King’s turn');
     const mini = card.locator('.mini-board');
     assert.equal(await mini.locator('.mini-cell').count(), 64);
-    assert.equal(await mini.locator('img[src*="/ui/pieces/"]').count(), 0, 'the home preview shows Symbols, not painted figures');
+    const signs = mini.locator('img.mini-glyph');
+    assert.equal(await signs.count(), 32, 'the small board shows a sign for each piece');
+    await signs.evaluateAll(images => Promise.all(images.map(image => image.decode())));
     assert.equal(await mini.locator('[data-square="12"] img').count(), 0, 'e2 is empty on the home preview');
     assert.equal(await mini.locator('[data-square="28"] img').count(), 1, 'e4 has a piece on the home preview');
     assert.equal(await mini.locator('[data-square="28"] img').getAttribute('data-code'), '1', 'the Light pawn is on e4');
@@ -82,19 +114,13 @@ try {
     assert.deepEqual(resumed.moves.slice(0, 1), ['e2-e4'], 'the saved first turn stays');
     assert.deepEqual(resumed.rules.kings, [null, null], 'Continue keeps Pieces only');
     assert.deepEqual(resumed.rules.hands, [[], []], 'Continue keeps no cards');
-    // The move dot of the square in front of the selected King: a tap on the dot makes the move (smoke-01 playtest,
-    // friction 1). The full-size King's card stands over that dot. The shorter compact pose (390 px and below) leaves
-    // the dot on open ground. A cell button takes a click on its exact centre past the board's picker, so this taps
-    // the point where the board draws the dot.
+    // Use the centre of the visible move guide so this exercises the board picker on a small screen.
     await page.getByRole('gridcell', { name: /^e1 / }).click();
-    const dot = await page.evaluate(() => {
-      const { scene, marks, picker } = globalThis.__kdPaperBoard, d = marks.currentPlan.dots.find(d => d.square === 12);
-      const v = scene.boardGroup.localToWorld(scene.camera.position.clone().set(d.x, 0, d.z)).project(scene.camera), r = scene.canvas.getBoundingClientRect();
-      const x = r.left + (v.x + 1) / 2 * r.width, y = r.top + (1 - v.y) / 2 * r.height;
-      return { x, y, under: picker.pickClient(x, y).square, compact: scene.compact };
-    });
-    assert.equal(dot.under, dot.compact ? 12 : 4, dot.compact ? 'the e2 dot is on open ground in the compact pose' : 'the card of the King on e1 stands over the e2 dot');
-    await page.mouse.click(dot.x, dot.y);
+    const dot = page.locator('.turn-guides .guide-move[data-cell="12"] :is(circle, .guide-px)').first();
+    await dot.waitFor();
+    const { x, y, width, height } = await dot.boundingBox();
+    assert.ok(width > 0 && height > 0, 'e2 has a visible move dot');
+    await page.mouse.click(x + width / 2, y + height / 2);
     await page.waitForFunction(() => window.writes.at(-1).staged === 1, null, { timeout: 5000 }).catch(() => {});
     assert.deepEqual((await writes(page)).slice(-1).map(w => [w.moves, w.staged]), [[3, 1]], 'a tap on the drawn dot in front of the selected King makes the move');
     await context.close();
@@ -117,11 +143,11 @@ try {
     for (const [save, kept] of cases) {
       const { page, context, driver } = await open(save, kept);
       assert.equal(await button(page, text.resume).count(), 0, 'no Continue row');
-      assert.equal(await button(page, text.play).count(), 1, 'the main action starts a new game');
+      assert.equal(await button(page, text.playBot).count(), 1, 'the main action starts a new game');
       await page.getByText(text.kept, { exact: true }).waitFor();
       const stored = await page.evaluate(() => [localStorage.getItem('kingdown.save'), localStorage.getItem('kingdown.save.kept')]);
       assert.equal(stored[1], stored[0], 'the copy holds the newest bytes');
-      assert.ok(await driver.startGame(), 'Play opens the full board'); await ready(page);
+      assert.ok(await driver.startGame(), 'Play against the Bot opens the full board'); await ready(page);
       assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save.kept')), stored[0], 'a new game keeps the rejected bytes');
       await context.close();
     }

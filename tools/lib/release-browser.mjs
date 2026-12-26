@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { chromium, webkit } from 'playwright';
-import { answerCheckHost, CHECK_SITE_ENV } from './checks.mjs';
+import { answerCheckHost, CHECK_SITE_ENV, sheetRests } from './checks.mjs';
+import { CUSTOM_NEW_GAME, DOUBLE_TAP, HOME, PANEL, PLAY, RESUME, showSetup, tile } from './screen-names.mjs';
 import previewOrigin from '../release/preview-host.json' with { type: 'json' };
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
@@ -16,15 +17,14 @@ const { outputFiles: [copy] } = await build({
     resolveDir: repo,
     contents: `
       export { text, panelText, squareLabel } from './src/interface/play/texts.ts';
-      export { homeText } from './src/interface/play/home.ts';
       export { stateText } from './src/interface/play/mini-board.ts';
       export { kingDisplayName } from './src/king-label.ts';
-      export { signInText, WAYS } from './src/interface/people/screens/copy.ts';
+      export { signInText } from './src/interface/people/screens/copy.ts';
       export { P, R, parseSq } from './src/rules/engine.ts';`,
   },
-  bundle: true, platform: 'node', format: 'esm', write: false, loader: { '.svg': 'text' },
+  bundle: true, platform: 'node', format: 'esm', write: false, loader: { '.svg': 'text', '.webp': 'text', '.css': 'empty' },
 });
-const { text, panelText, squareLabel, homeText, stateText, kingDisplayName, signInText, WAYS, P, R, parseSq } =
+const { text, panelText, squareLabel, stateText, kingDisplayName, signInText, P, R, parseSq } =
   await import('data:text/javascript;base64,' + Buffer.from(copy.contents).toString('base64'));
 
 export { previewOrigin };
@@ -80,6 +80,9 @@ export async function releaseContext(browser, url, options) {
   return context;
 }
 
+/** WebKit reports an observer that resizes again in the same frame as a page error. */
+export const resizeNotice = [{ pattern: /^ResizeObserver loop completed with undelivered notifications\.?$/, reason: 'A notice, not a fault: entry.ts leaves it out of the error reports too' }];
+
 export function releaseRequestFailures(page) {
   const bad = [];
   page.on('requestfailed', request => {
@@ -98,13 +101,11 @@ export function releaseRequestFailures(page) {
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 const dialog = (page, name) => page.getByRole('dialog', { name, exact: true });
-// The sections of the Field Guide, in the order of its section bar (src/interface/play/field-guide/page.ts, `tabs`).
-const guideSections = ['New pieces', 'The six Kings', 'Live cards'];
+const guideSections = ['Pieces', 'Kings', 'Cards', 'Match'];
 
 export function releaseDriver(page, url, touch = false) {
-  const action = locator => touch ? locator.tap() : locator.click();
-  const play = button(page, new RegExp(`^${text.play}$`, 'i'));
-  const setup = dialog(page, text.newGame);
+  const action = async locator => { await sheetRests(page); await (touch ? locator.tap() : locator.click()); };
+  const setup = page.locator(PANEL); // a match with a friend; with ?custom=1 also one against the Bot
   const moreOptions = dialog(page, panelText.more);
   const pool = moreOptions.getByText(panelText.poolLock, { exact: true });
   const signInChoices = dialog(page, text.signIn);
@@ -113,13 +114,20 @@ export function releaseDriver(page, url, touch = false) {
   const grid = page.getByRole('grid', { name: text.title, exact: true });
   const square = name => grid.getByRole('gridcell', { name });
   const settingsSheet = dialog(page, text.settings);
-  // Home has one main action (owner, 2026-12-04): Play on a fresh Home, "+ New game" below the games of a signed-in
-  // player, and only the Continue card for a guest with a saved game. Play and "+ New game" open New Game.
-  const home = page.locator('.play-home:not(.shell-departing)');
-  const newGame = home.locator(':is(.home-hero-new, .home-side-new)');
-  const waitHome = () => home.locator(':is(.home-hero-new, .home-side-new, .home-resume)').first().waitFor();
+  const home = page.locator(HOME);
+  const play = home.locator(PLAY).and(button(home, /^Play (?:the (?:Archer|Beast) exercise|a short battle against the Bot|against the Bot)$/));
+  const skip = button(page, 'Skip to the battle');
+  const waitHome = () => home.locator(`:is(${PLAY}, ${RESUME})`).first().waitFor();
   const guide = page.locator('.field-guide:not(.shell-departing)');
-  const guideSection = name => guide.getByRole('navigation', { name: 'Field Guide sections', exact: true }).getByRole('button', { name, exact: true });
+  const sections = guide.getByRole('toolbar', { name: 'Guide sections', exact: true });
+  const guideSection = name => button(sections, name);
+  // With ?custom=1 one fold can hold the clock, the powers, the cards and More options of a game against the Bot.
+  const unfoldSetup = async () => {
+    const options = setup.locator('.setup-options:not([open]) > summary');
+    if (await options.isVisible()) await action(options);
+  };
+  /** Where the pieces of one side stand, in the words that a screen reader gets. */
+  const army = side => grid.getByRole('gridcell').evaluateAll((cells, side) => cells.map(cell => cell.getAttribute('aria-label')).filter(name => name?.includes(` ${side} `)).sort().join(), side);
 
   return {
     async openHome() {
@@ -131,23 +139,26 @@ export function releaseDriver(page, url, touch = false) {
       }
       await waitHome();
     },
+    // One page starts the first match: no second button for a new game, and no choice that this Play would not use.
     async redesignedHome() {
       await play.waitFor();
-      // Daily Puzzles is at the top left; Gauntlet stays hidden without ?gauntlet=1.
-      return !await page.locator('.shell-nav').count() && !await button(home, text.guide).count() &&
-        await button(home, 'Daily Puzzles').isVisible() && !await button(home, 'Gauntlet').isVisible() && await button(page, text.settingsLabel).isVisible();
+      return !await page.locator('.shell-nav').count() && !await button(home, 'Gauntlet').count() &&
+        !await button(home, /^New (?:game|match)\b/).isVisible() && !await tile(page, 'powers').isVisible() &&
+        (await Promise.all(['Play a friend', 'Daily Puzzles', /^Learn\b/, text.settingsLabel]
+          .map(name => button(home, name).isVisible()))).every(Boolean);
     },
+    // Google is the way that most players have: another way in its place is not enough.
     async openSignIn() {
-      await action(button(page, text.signIn));
-      const choices = WAYS.filter(way => way !== 'apple').map(way => button(signInChoices, signInText.way(way)));
-      await choices.reduce((a, b) => a.or(b)).first().waitFor();
+      await action(button(settingsSheet, text.signIn));
+      await button(signInChoices, signInText.way('google')).waitFor();
       return true;
     },
     async hasFacebook() { return button(signInChoices, signInText.way('facebook')).isVisible(); },
     async closeSignIn() {
       await action(button(page, signInText.notNow));
       await signInChoices.waitFor({ state: 'hidden' });
-      return !await signInChoices.isVisible();
+      await settingsSheet.waitFor();
+      return await button(settingsSheet, text.signIn).isVisible();
     },
     async openSettings() {
       await action(button(page, text.settingsLabel));
@@ -160,57 +171,64 @@ export function releaseDriver(page, url, touch = false) {
       await settingsSheet.waitFor({ state: 'hidden' });
       await waitHome();
     },
-    // The Field Guide opens from Account & settings. It opens on its first section.
+    // Learn holds the way from Home to the Guide: one button for each section.
     async openGuide() {
-      await action(button(page, text.settingsLabel));
-      await action(button(settingsSheet, 'Field Guide'));
+      await action(button(home, /^Learn\b/));
+      await action(button(page.getByRole('dialog'), guideSections[0]));
       await guideSection(guideSections[0]).waitFor();
-      const sections = guide.getByRole('navigation', { name: 'Field Guide sections', exact: true }).getByRole('button');
-      return (await sections.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label')))).join() === guideSections.join() &&
+      return (await sections.getByRole('button').allTextContents()).join() === guideSections.join() &&
         await guideSection(guideSections[0]).getAttribute('aria-current') === 'page';
     },
     guideTabs: guideSections.slice(1),
     async selectGuideTab(name) {
       await action(guideSection(name));
-      await guide.locator(`nav.fg-tabs button[aria-current="page"][aria-label="${name}"]`).waitFor();
+      await guideSection(name).and(sections.locator('[aria-current="page"]')).waitFor();
       return true;
     },
     async backToHome() { await action(button(guide, text.homeLabel)); await waitHome(); },
     async openFriendSetup() {
-      await action(newGame);
-      await setup.waitFor();
-      await action(setup.getByRole('radio', { name: 'Friend', exact: true }));
-      return await button(setup, panelText.inviteLink).isVisible() && await button(setup, panelText.byName).isVisible() &&
-        !/Choose cards|shared cards|No powers|In pool/i.test(await setup.innerText());
+      await action(button(home, 'Play a friend'));
+      await button(setup, panelText.inviteLink).waitFor();
+      return await button(setup, panelText.byName).isVisible() &&
+        (await Promise.all(['Powers', text.cards].map(name => setup.getByRole('switch', { name, exact: true }).isVisible()))).every(Boolean) &&
+        !await setup.getByRole('radio', { name: /^(?:Bot|Friend)$/ }).count() &&
+        !/Choose cards|shared cards|No powers|In pool|powers (?:&|and) cards/i.test(await setup.innerText());
     },
-    async openMoreOptions() { await action(button(setup, panelText.more)); await moreOptions.waitFor(); },
+    async openMoreOptions() { await unfoldSetup(); await action(button(setup, panelText.more)); await moreOptions.waitFor(); },
     async sendInviteLink() { await action(button(setup.or(moreOptions), panelText.inviteLink)); await friendSignIn.waitFor(); return true; },
     async closeFriendSignIn() {
+      await page.waitForTimeout(DOUBLE_TAP); // the sheet opens under the finger: until then a press is a double tap (play/double-hit.ts)
       await action(button(friendSignIn, signInText.notNow));
       await friendSignIn.waitFor({ state: 'hidden' });
       await setup.or(moreOptions).waitFor();
       return await page.getByRole('dialog').count() === 1;
     },
-    // Play opens New Game; Start game opens the board.
+    // One press starts the match that Home shows.
     async startGame() {
       await action(play);
-      await action(button(setup, homeText.startGame));
       const squares = grid.getByRole('gridcell');
       await squares.nth(63).waitFor();
       return await squares.count() === 64;
     },
-    async openSoloSetup() {
-      await action(newGame); await setup.waitFor();
-      // The first-visit control reveals Powers and Cards.
-      const more = setup.locator('[data-focus="fold"]');
-      if (await more.count()) await action(more);
+    // The first Play of a new player opens an exercise on the match board. Skip goes to the short battle, and its Skip to the match.
+    async openFirstExercise() {
+      await action(play);
+      await skip.waitFor();
+      await square('d7 Black Queen').waitFor();
+      return await grid.getByRole('gridcell').count() === 64;
     },
-    async startFromSetup() {
-      await action(button(setup, homeText.startGame));
-      await setup.waitFor({ state: 'hidden' });
+    async skipToMatch() {
+      await action(skip);
+      const toMatch = button(page, 'Skip to a full match');
+      // The press waits until the entrance has left the board.
+      await action(toMatch);
+      await square('e2 White Pawn').waitFor();
+      return !await skip.count() && !await toMatch.count() && await grid.getByRole('gridcell').count() === 64;
     },
+    // The choices of a Bot match stand on Home. A first visit has none: open the page as a returning player (screen-names.mjs).
+    openSoloSetup: () => showSetup(page),
     // The preview card of the saved game is the Continue button.
-    async continueGame() { await action(page.locator('.home-resume')); },
+    async continueGame() { await action(home.locator(RESUME)); },
     async movePawn() {
       await action(square(/^e2 /));
       await action(square(/^e4 /));
@@ -218,15 +236,38 @@ export function releaseDriver(page, url, touch = false) {
       await square(squareLabel({ board: { [e4]: P } }, e4)).waitFor();
       return true;
     },
-    async openMenu() {
+    // The Bot answers: a page that only takes your move looks well and is dead.
+    async endTurn() {
+      const before = await army('Black');
+      await action(button(page, text.finish));
+      await page.waitForFunction(before => [...document.querySelectorAll('.play-square')].map(cell => cell.getAttribute('aria-label')).filter(name => name?.includes(' Black ')).sort().join() !== before, before, { timeout: 30_000 });
+      await page.waitForFunction(() => document.querySelector('.play-game')?.dataset.state === 'ready', null, { timeout: 30_000 });
+      return await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save') ?? '{}').moves?.length) === 2;
+    },
+    async openBoardGuide() {
+      await action(button(page, text.menu)); await menu.waitFor();
+      await page.waitForTimeout(DOUBLE_TAP);
+      await action(button(menu, text.guide));
+      const book = dialog(page, text.guide);
+      await book.waitFor();
+      await page.keyboard.press('Escape');
+      await book.waitFor({ state: 'hidden' });
+      return await grid.isVisible();
+    },
+    async openMenu(canExplore = true) {
       await action(button(page, text.menu));
       await menu.waitFor();
-      return (await Promise.all([text.homeLabel, text.guide, text.resign].map(name => button(menu, name).isVisible()))).every(Boolean);
+      const names = button(menu, 'Piece names');
+      for (const plate of [text.homeLabel, 'New match', text.guide, text.resign]) if (!await button(menu, plate).isVisible()) return false;
+      if (await names.isVisible()) return false; // it waits under More settings
+      await action(menu.locator('summary').filter({ hasText: 'More settings' }));
+      await menu.locator('details[open]').waitFor();
+      return await names.isVisible() === canExplore;
     },
     async openHistorySetup() {
       await page.goto(new URL('/privacy.html', url).href);
       await page.goto(new URL('/?custom=1', url).href);
-      await action(newGame);
+      await action(home.locator(CUSTOM_NEW_GAME).locator('visible=true').first());
       await setup.waitFor();
     },
     async openPiecePool() {
@@ -242,12 +283,12 @@ export function releaseDriver(page, url, touch = false) {
       if (depth === -1) await setup.waitFor({ state: 'hidden' });
       return true;
     },
-    homeVisible: () => newGame.isVisible(),
+    homeVisible: () => play.isVisible(),
     async backToPrivacy() {
       await page.evaluate(() => history.back());
       await page.waitForURL('**/privacy.html');
       return true;
     },
-    async forwardToHome() { await page.goForward(); await newGame.waitFor(); return true; },
+    async forwardToHome() { await page.goForward(); await play.waitFor(); return true; },
   };
 }

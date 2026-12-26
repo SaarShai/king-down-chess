@@ -3,7 +3,7 @@
  * (the runtime role). The actor is a verified user ID, never input; other input is `unknown` and checked here. */
 import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
-import { CHALLENGE_FROM, handleProblem, ICONS, NOTIFY_DEFAULTS, ONLINE_VISIBLE_TO, RENAME_DAYS, type MyProfile, type NotifyKind, type NotifyPrefs, type AccountNotice, type AccountNotices } from '../account/profile';
+import { CHALLENGE_FROM, newHandleProblem, ICONS, NOTIFY_DEFAULTS, ONLINE_VISIBLE_TO, RENAME_DAYS, type MyProfile, type NotifyKind, type NotifyPrefs, type AccountNotice, type AccountNotices } from '../account/profile';
 import { fail, id, parse } from '../match/service';
 import type { PostgresMatchStore } from '../match/store';
 
@@ -24,6 +24,8 @@ const relationSchema = z.strictObject({ kind: z.enum(['follow', 'block']), ...ta
 const channels = z.strictObject({ email: z.boolean(), push: z.boolean() }).partial();
 const prefsSchema = z.partialRecord(z.enum(Object.keys(NOTIFY_DEFAULTS) as [NotifyKind, ...NotifyKind[]]), channels);
 
+/** SQL: the name of the other player `p` in a row `r` of relations; none when that player blocks the reader. */
+export const knownName = "case when not exists(select from public.relations b where b.user_id=r.other_id and b.other_id=r.user_id and b.kind='block') then p.handle end as handle";
 /** The user ID of the one player that `target` names; never the actor. A game names your opponent in it. */
 export async function who(client: Client, actor: string, target: { handle?: string; game_id?: string; user_id?: string }): Promise<string> {
   if ([target.handle, target.game_id, target.user_id].filter(value => value !== undefined).length !== 1) fail('INVALID_INPUT', 400, 'Name one player: a handle, a game or a user ID');
@@ -67,11 +69,12 @@ export class AccountService {
    * Migration 0008 keeps every old handle reserved and refuses a reserved one. */
   async setHandle(actor: string, input: unknown): Promise<MyProfile> {
     actor = id(actor); const handle = parse(z.strictObject({ handle: z.string().max(40) }), input).handle.trim().toLowerCase();
-    const problem = handleProblem(handle); if (problem) fail('INVALID_INPUT', 400, problem);
+    const problem = newHandleProblem(handle);
     return this.store.transaction(async client => {
       await this.store.lockAccounts(client, [actor]);
       const row = (await client.query('select handle,handle_changed_at from public.profiles where id=$1 for update', [actor])).rows[0] ?? fail('NOT_FOUND', 404, 'Profile not found');
-      if (row.handle === handle) return this.profile(actor, client);
+      if (row.handle === handle) return this.profile(actor, client); // a name from before the newer rules stays
+      if (problem) fail('INVALID_INPUT', 400, problem);
       if (row.handle && row.handle_changed_at > new Date(Date.now() - RENAME_DAYS * DAY)) fail('NOT_ALLOWED', 409, `You can change your handle once in ${RENAME_DAYS} days`);
       try { await client.query('update public.profiles set handle=$2,handle_changed_at=case when handle is null then handle_changed_at else now() end where id=$1', [actor, handle]); }
       catch (error) { if ((error as { code?: string }).code === '23505') fail('HANDLE_TAKEN', 409, 'This handle is taken'); throw error; }
@@ -92,6 +95,7 @@ export class AccountService {
    * (as on most game sites): the blocked player's follow leaves their own list, so a silent 204 here would not hide it. */
   async relate(actor: string, input: unknown): Promise<void> {
     actor = id(actor); const { kind, ...target } = parse(relationSchema, input);
+    if (target.handle !== undefined) await this.store.friendTry(actor); // one counter with the friend search
     await this.store.transaction(async client => {
       const other = await who(client, actor, target), pair = 'user_id=$1 and other_id=$2 or user_id=$2 and other_id=$1';
       await this.store.lockAccounts(client, [actor, other]);
@@ -102,6 +106,7 @@ export class AccountService {
   }
   async unrelate(actor: string, input: unknown): Promise<void> {
     actor = id(actor); const { kind, ...target } = parse(relationSchema, input);
+    if (target.handle !== undefined) await this.store.friendTry(actor);
     await this.store.transaction(async client => {
       const other = await who(client, actor, target);
       await this.store.lockAccounts(client, [actor, other]);
@@ -110,7 +115,7 @@ export class AccountService {
   }
   /** The actor's own follows and blocks. Nobody sees another player's lists (record of measures, M05). */
   async relations(actor: string): Promise<{ kind: 'follow' | 'block'; user_id: string; handle: string | null; created_at: string }[]> {
-    const result = await this.store.pool.query('select r.kind,r.other_id as user_id,p.handle,r.created_at from public.relations r left join public.profiles p on p.id=r.other_id where r.user_id=$1 order by r.created_at desc limit 1000', [id(actor)]);
+    const result = await this.store.pool.query(`select r.kind,r.other_id as user_id,${knownName},r.created_at from public.relations r left join public.profiles p on p.id=r.other_id where r.user_id=$1 order by r.created_at desc limit 1000`, [id(actor)]);
     return result.rows.map(row => ({ ...row, created_at: row.created_at.toISOString() }));
   }
   /** Asks for the deletion after a 7-day grace; a second request keeps the first date. A sign-in or `cancelDeletion` stops it.

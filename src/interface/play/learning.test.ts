@@ -42,14 +42,17 @@ it('panels read the active rules and preserve approved copy', () => {
   expect(learningEntry({ kind: 'piece', type: P }, context).full).toContain('No en passant');
   expect(learningEntry({ kind: 'piece', type: K }, new GameRules({ classicChess: true })).full).not.toContain('No castling');
   expect(learningEntry({ kind: 'power', id: 'Freeze' }, context).uses).toBe('1 use per game');
-  expect(learningEntry({ kind: 'power', id: 'IceWall' }, context).uses).toBe('2 uses per game');
+  expect(learningEntry({ kind: 'power', id: 'IceWall' }, context).uses).toBe('1 use per game');
   expect(learningEntry({ kind: 'power', id: 'Mercy' }, context).full).toContain('except by pawns');
   expect(learningEntry({ kind: 'card', id: 'Vault' }, context).name).toBe('Hop');
   expect(stepLine({ kind: 'card', id: 'March' })).toContain('Tap');
   const darkness = new GameRules({ ...POWERS_BALANCED, kings: [{ king: 'Shadow', power: 'Darkness' }, null] });
   expect(learningEntry({ kind: 'piece', type: P }, darkness).limits).toContain('Darkness overrides the base pawn rule');
+  const mercy = (other: 'Mercy' | 'March') => learningEntry({ kind: 'piece', type: K }, new GameRules({ ...POWERS_BALANCED, kings: [{ king: 'Spirit', power: 'Mercy' }, { king: 'Spirit', power: other }] })).short;
+  expect(mercy('March')).toBe('Move 1–2. Capture only pawns and Guards next to it. The other king can check it.');
+  expect(mercy('Mercy')).toBe('Move 1–2. Capture only pawns and Guards next to it.');
   expect(learningEntry({ kind: 'card', id: 'March' }, darkness).limits).toContain('With Darkness, pawns capture only straight ahead.');
-  expect(learningEntry({ kind: 'card', id: 'Flight' }, context).limits).toContain('cannot land on your back rank');
+  expect(learningEntry({ kind: 'card', id: 'Flight' }, context).limits).toContain('cannot land on your first row');
   expect(learningEntry({ kind: 'card', id: 'EarthQuake' }, context).limits).toContain('A pawn cannot land on rank 1 or 8.');
   expect(learningEntry({ kind: 'piece', type: A }, context).isNew).toBe(true);
 });
@@ -77,6 +80,6 @@ it('Guide and Help lines match the engine (rules-round page 3)', () => {
   expect(learningEntry({ kind: 'piece', type: P }, new GameRules({ classicChess: true })).full).toContain('En passant is allowed.');
   expect(guideEntries('How a turn works').find(entry => entry.id === 'move')!.full).toContain('Your king must be safe after each action.');
   expect(learningEntry({ kind: 'power', id: 'Strike' }, context).full).toContain('any of your pieces');
-  expect(learningEntry({ kind: 'card', id: 'Flight' }, context).full).toContain('any of your pieces');
+  expect(learningEntry({ kind: 'card', id: 'Flight' }, context).full).toContain('Fly your piece (not the king)');
   expect(learningEntry({ kind: 'card', id: 'EarthQuake' }, context).limits).not.toContain('A piece at the edge stays.');
 });

@@ -16,6 +16,7 @@ import { privateRuntimeData, validateManifest, validateRuntimeImage } from './li
 import { splitManifest } from './lib/character-runtime-split.mjs';
 import { CHATGPT_PLUGIN, PARKED_PATHS } from './chatgpt-plugin.mjs';
 import { siteRoute } from './lib/site-route.mjs';
+import { CLEAN_PAGES } from './plugin-server-build.mjs';
 import { MUSE_CONNECTOR, MUSE_PATHS } from './muse-connector.mjs';
 
 // The tree's connectors follow the switches; --chatgpt and --muse add one, for a tree built with that flag of
@@ -82,7 +83,7 @@ try {
   }
   const immutable = config.routes.find(route => route.src === '^/character-runtime/assets/[a-f0-9]{64}\\.webp$');
   assert.equal(config.routes.find(route => route.src === '^/audio/armour/[\\w-]+\\.wav$')?.headers?.['Content-Type'], 'audio/wav', 'The character sounds serve as audio/wav');
-  assert.equal(config.routes.find(route => route.src === '^/audio/foley/[\\w-]+\\.mp3$')?.headers?.['Content-Type'], 'audio/mpeg', 'The foley files serve as audio/mpeg');
+  assert.equal(config.routes.find(route => route.src === '^/audio/(?:foley|crowd|cast|music)/[\\w-]+\\.mp3$')?.headers?.['Content-Type'], 'audio/mpeg', 'The foley, crowd, voice and music files serve as audio/mpeg');
   assert.match(immutable?.headers?.['Cache-Control'] ?? '', /max-age=31536000.*immutable/);
   const worker = await readFile(join(tree, 'static/sw.js'), 'utf8');
   const version = /^const VERSION = '([a-f0-9]{12})';$/m.exec(worker)?.[1];
@@ -102,17 +103,19 @@ try {
   assert(!allowlist.includes('muse-connector.html'), 'The public Muse page bypasses the service worker');
   assert.deepEqual(allowlist.slice(0, 2), ['./', 'index.html']);
   assert.deepEqual(precache, allowlist.filter(file => precache.includes(file)), 'The install list is an ordered subset of public files');
-  for (const file of ['./', 'index.html', 'next.html']) assert(precache.includes(file), `The launch shell is offline: ${file}`);
+  // './' is next.html. The old page (index.html) stays public, but only a visit keeps it.
+  assert(precache.includes('./') && allowlist.includes(home), 'The launch shell is offline');
   assert(!allowlist.some(file => file.startsWith('character-runtime/') && !isCharacterRuntimeStartup(file)), 'Optional runtime art stays out of the worker');
   if (await exists(join(runtimeDir, 'index.json'))) assert(precache.includes('character-runtime/index.json'), 'The character index is offline');
   const fixedPublicFiles = ['./', 'index.html',
     'next.html', 'browser-support.js', 'interface/stone-refined-light.webp', 'interface/king-down-logo.webp',
     'interface/reveal/hero-portrait.webp', 'interface/reveal/hero-square.webp', 'interface/reveal/hero-wide.webp',
+    'interface/dusk.webp', 'interface/dusk-phone.webp', 'interface/title.svg', 'interface/pass.webp', 'interface/pass-small.webp',
     'interface/computer-king-1-96.webp', 'interface/computer-king-2-96.webp', 'interface/computer-king-3-96.webp',
   ];
   let installBytes = 0;
   for (const file of allowlist) {
-    assert(typeof file === 'string' && (fixedPublicFiles.includes(file) || isCharacterRuntimeStartup(file) || /^(?:assets\/(?:[\w-]+\/)*[\w-]+\.(?:js|css|wasm|webp|png|svg|woff2)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|audio\/armour\/[\w-]+\.wav|audio\/foley\/[\w-]+\.mp3|manifest\.webmanifest)$/.test(file)), `Public build file: ${file}`);
+    assert(typeof file === 'string' && (fixedPublicFiles.includes(file) || isCharacterRuntimeStartup(file) || /^(?:assets\/(?:[\w-]+\/)*[\w-]+\.(?:js|css|wasm|webp|png|svg|woff2)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|audio\/armour\/[\w-]+\.wav|audio\/(?:foley|crowd|cast|music)\/[\w-]+\.mp3|manifest\.webmanifest)$/.test(file)), `Public build file: ${file}`);
     assert(!file.startsWith('ui/workshop/') || !precache.includes(file), `Custom-piece art loads on first use: ${file}`);
     const info = await exists(join(tree, 'static', file === './' ? home : file));
     assert(info?.isFile(), `Offline file exists: ${file}`);
@@ -120,11 +123,11 @@ try {
   }
   assert(installBytes < 5_000_000, `The offline install is below 5 MB: ${installBytes} bytes`);
   const index = await readFile(join(tree, 'static/index.html'), 'utf8');
-  for (const html of [index, await readFile(join(tree, 'static', home), 'utf8')]) {
+  for (const [html, list] of [[index, allowlist], [await readFile(join(tree, 'static', home), 'utf8'), precache]]) {
     const entryFiles = [...html.matchAll(/(?:src|href)="(?:\.\/|\/)(assets\/[^"?]+)"/g)]
       .map(match => match[1]).filter(file => /\.(?:js|css)$/.test(file));
     assert(entryFiles.length > 0, 'The local page has a build entry');
-    for (const file of entryFiles) assert(precache.includes(file), `The local entry is offline: ${file}`);
+    for (const file of entryFiles) assert(list.includes(file), `The local entry is offline: ${file}`);
   }
   const archive = (await readdir(ENGINES)).filter(file => file.endsWith('.mjs')).sort();
   assert.deepEqual((await readdir(join(fn, 'runtime/engines'))).sort(), archive);
@@ -202,6 +205,21 @@ try {
     assert.match(response.headers.get('content-security-policy') ?? '', /script-src 'self' 'sha256-/);
     assert.equal(response.headers.get('content-security-policy-report-only'), null, path);
     await response.text();
+  }
+  // Each public page also answers without ".html" (a query stays), and the www host sends both addresses to the same
+  // path on kingdown.dev. Vercel keeps the query on that redirect; a local server cannot show the host's part.
+  // The test site has no www host: only its build holds staging.json, and that build has no such route.
+  const www = config.routes.find(route => route.has), staging = !!await exists(join(tree, 'staging.json'));
+  assert.equal(!!www, !staging, staging ? 'The staging tree has no host redirect' : 'The production tree redirects the www host');
+  for (const page of CLEAN_PAGES) {
+    const file = await readFile(join(tree, `static/${page}.html`), 'utf8');
+    for (const query of ['', '?try=archer']) {
+      const response = await fetch(`${origin}/${page}${query}`, { redirect: 'manual' });
+      assert.equal(response.status, 200, `/${page}${query}`);
+      assert.match(response.headers.get('content-security-policy') ?? '', /script-src 'self' 'sha256-/, `/${page}`);
+      assert.equal(await response.text(), file, `/${page} is its page`);
+    }
+    if (www) for (const path of [`/${page}`, `/${page}.html`]) assert.equal(path.replace(new RegExp(www.src), www.headers.Location), `https://kingdown.dev${path}`, `www ${path}`);
   }
   const apiStatus = await fetch(origin + '/api/status');
   assert.equal(apiStatus.headers.get('x-frame-options'), null);
@@ -350,7 +368,7 @@ try {
   assert.deepEqual(await outbox.json(), { code: 'NOT_FOUND', message: 'Not found' });
   const unknownJob = await job('/internal/unknown', secret); assert.equal(unknownJob.status, 404);
   const pluginServed = [...CHATGPT ? ['function /.well-known/oauth-protected-resource', 'function /.well-known/oauth-protected-resource/mcp', 'function /authorize', 'function /consent.mjs', 'static /plugin-art/*'] : [], ...MUSE ? [...MUSE_PATHS, '/authorize', '/consent.mjs'].map(path => `function ${path}`) : []];
-  assert.deepEqual([...served].sort(), [...new Set([...pluginServed, 'function /internal/outbox', 'function /internal/sweep', 'function /internal/tick', 'function /internal/unknown', 'function /mcp', 'function /api/games', ...closedApi.map(([, path]) => `function ${new URL(path, origin).pathname}`), 'static /', 'static /privacy.html', 'static /sw.js', ...accountPaths.map(path => `static ${path}`), ...publicPaths.map(path => `static ${path}`), ...closedPaths.map(path => `static ${path}`), ...!MUSE ? MUSE_PATHS.map(path => `static ${path}`) : [], ...!CHATGPT ? ['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp', '/.well-known/openai-apps-challenge', '/plugin-art/*'].map(path => `static ${path}`) : [], ...(hasChallenge ? [`static ${challenge}`] : [])])].sort(), 'Closed/default served paths');
+  assert.deepEqual([...served].sort(), [...new Set([...pluginServed, 'function /internal/outbox', 'function /internal/sweep', 'function /internal/tick', 'function /internal/unknown', 'function /mcp', 'function /api/games', ...closedApi.map(([, path]) => `function ${new URL(path, origin).pathname}`), 'static /', 'static /privacy.html', 'static /sw.js', ...accountPaths.map(path => `static ${path}`), ...publicPaths.map(path => `static ${path}`), ...closedPaths.map(path => `static ${path}`), ...CLEAN_PAGES.map(page => `static /${page}`), ...!MUSE ? MUSE_PATHS.map(path => `static ${path}`) : [], ...!CHATGPT ? ['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp', '/.well-known/openai-apps-challenge', '/plugin-art/*'].map(path => `static ${path}`) : [], ...(hasChallenge ? [`static ${challenge}`] : [])])].sort(), 'Closed/default served paths');
 
   await app.pool.end(); app = undefined;
   savedAccountAccess = (await pool.query('select enabled from public.web_account_access where singleton=true')).rows[0]?.enabled;
@@ -477,18 +495,23 @@ try {
     assert.equal(response.status, 503); assert.equal(response.headers.get('retry-after'), '5');
     assert.deepEqual(await response.json(), { code: 'UNAVAILABLE', message: 'Sign-in verification is temporarily unavailable. Retry.' });
   };
-  const malformed = await api('/api/games', { method: 'POST', headers: { ...signed, 'Content-Type': 'application/json' }, body: '{broken' });
-  await assertProviderRefusal(malformed);
+  // The token first, then the body with its limits, then the provider session: a body that cannot be read costs no provider call.
+  const assertInputRefusal = async (response, status, message) => { assert.equal(response.status, status); assert.deepEqual(await response.json(), { code: 'INVALID_INPUT', message }); };
+  const post = (headers, body) => api('/api/games', { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body });
+  const unsigned = await post({}, '{broken'); assert.equal(unsigned.status, 401); assert.equal((await unsigned.json()).code, 'UNAUTHENTICATED');
+  await assertInputRefusal(await post(signed, '{broken'), 400, 'Malformed JSON');
   const large = 'x'.repeat(32 * 1024);
   for (const headers of [{ 'Content-Length': String(Buffer.byteLength(large)) }, { 'Transfer-Encoding': 'chunked' }]) {
     const response = await raw('/api/games', { ...signed, 'Content-Type': 'application/json', ...headers }, [large.slice(0, 8192), large.slice(8192)]);
-    await assertProviderRefusal(response);
+    await assertInputRefusal(response, 413, 'Request body too large');
   }
-  assert.deepEqual(currentUserRequests, [[token, actor], [token, actor], [token, actor]], 'Every signed write checks the current provider session before reading its body');
+  assert.deepEqual(currentUserRequests, [], 'A body that cannot be read costs no provider call');
+  for (const body of ['{}', JSON.stringify({ kind: 'solo' })]) await assertProviderRefusal(await post(signed, body));
+  assert.deepEqual(currentUserRequests, [[token, actor], [token, actor]], 'Every signed write checks the current provider session before its work');
   assert.deepEqual((await gameRows()).rows, before, 'Provider-refused writes have no game effect');
   assert.deepEqual([...served].sort(), ['/api', '/api/', '/api/games', `/api/games/${game_id}`, '/api/me/games', '/api/me/profile', '/api/status', '/api/unknown'].map(path => `function ${path}`).sort(), 'Enabled/test served paths');
   console.log(`Same-switch compiled status/direct effects: ${JSON.stringify(effects)}`);
-  console.log(`Site tree: worker ${version} / public-build-v1, ${precache.length} offline URLs, ${accountPaths.length} browser entry routes, ${closedPaths.length} closed legacy/unknown paths, ${CHATGPT ? `${art.length} board art files, MCP open and move, OAuth` : 'ChatGPT plugin parked (plugin paths 404), website API game and move'}${serveMuse ? ', Muse connector (six tools, consent page)' : ', Muse paths 404'}, ${closedCases} closed/default API probes with zero pool calls, off-switch closure, ${enabledCases} enabled/test API probes with 3 current-provider refusals, internal jobs and ${archive.length} archived engine(s) passed`);
+  console.log(`Site tree: worker ${version} / public-build-v1, ${precache.length} offline URLs, ${accountPaths.length} browser entry routes, ${closedPaths.length} closed legacy/unknown paths, ${CHATGPT ? `${art.length} board art files, MCP open and move, OAuth` : 'ChatGPT plugin parked (plugin paths 404), website API game and move'}${serveMuse ? ', Muse connector (six tools, consent page)' : ', Muse paths 404'}, ${closedCases} closed/default API probes with zero pool calls, off-switch closure, ${enabledCases} enabled/test API probes with 2 current-provider refusals, internal jobs and ${archive.length} archived engine(s) passed`);
 } finally {
   try {
     if (savedAccountAccess !== undefined) {

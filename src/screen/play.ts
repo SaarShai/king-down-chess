@@ -19,6 +19,7 @@ import type { BoardView } from '../render/PaintedView';
 import { momentKind } from '../moment';
 import { setSound, snd } from '../render/sfx';
 import { Color, Move, NAMES, PieceType, Position, POWERS_BALANCED, S, colorOf, file as fileOf, findKing, sqName, typeOf, type Rules } from '../rules/engine';
+import { POWER_READINGS, readingOf } from '../rules/readings';
 import { toFen } from '../rules/setup';
 import { LESSONS } from '../lessons';
 import { recordLesson } from '../lesson-store';
@@ -37,6 +38,7 @@ import { connectPreviously } from '../ui/previously';
 import { pieceArt } from '../ui/guide';
 import { connectLinks } from './links';
 import { gameJSON, readSave, savedGame, writeSave, type Save } from './save';
+import { botOf, keepBot } from '../interface/play/bot-switch';
 import { canWriteLocal, gameTime } from '../account/local';
 import type { connectSettings } from './settings';
 import { connectMoments, soundsFor } from './moments';
@@ -278,7 +280,7 @@ export function connectPlay(view: BoardView, c: {
     $('recover-save').hidden = $('recovery-new-game').hidden = recoverySource === undefined;
     const retry = computerFailed && !saveBlocked && !finished() && viewing == null;
     $('retry-computer').hidden = !retry;
-    const turnNotice = saveBlocked ? '' : retry ? 'Bot Brain cannot play. Your game stays saved.' : notice;
+    const turnNotice = saveBlocked ? '' : retry ? 'Bot cannot play. Your game stays saved.' : notice;
     refreshTable({ game, sides, skill, rules: game.rules, flipped, thinking, viewing, lesson, lessonDone, notice: turnNotice, saveNotice: saveWarning(), armed, selected, pending, linkSide, reviewNote: moments.reviewNote(), turn: currentTurn(), mode: turnMode(), power: coins.context, previously: previously.state() });
     home?.refresh();
     const current = document.querySelector<HTMLElement>('.player-strip.is-turn .portrait');
@@ -586,13 +588,13 @@ export function connectPlay(view: BoardView, c: {
     if (saveBlocked) return refuse(recoveryNotice, sq);
     if (home?.visible) home.resume();
     clearCoinRead();
-    if (busy) { if (thinking) refuse('Bot Brain is thinking. Wait for its move.', sq); view.skip(); return; } // a tap during an animation skips it
+    if (busy) { if (thinking) refuse('Bot is thinking. Wait for its move.', sq); view.skip(); return; } // a tap during an animation skips it
     if (viewing != null) { refuse('', sq); return; }
     if (ended()) return refuse(lesson != null ? '' : 'The game is over. Start a new game.', sq);
     if (lesson == null && currentTurn().waits) return readWaiting(sq);
     if (!myTurn()) {
       return refuse(lessonDone ? 'Lesson done. Select Return to game.'
-        : sides[game.pos.turn] === 'ai' ? "It is Bot Brain's move." : '', sq);
+        : sides[game.pos.turn] === 'ai' ? "It is Bot's move." : '', sq);
     }
     hintSquares = [];
     notice = '';
@@ -710,8 +712,8 @@ export function connectPlay(view: BoardView, c: {
   function newGame(backRank?: string, fen?: string | null, rematch = false, dailyDate: string | null = null, players?: [Side, Side], initial = false): void {
     const setup = c.setup();
     let candidate: Game;
-    // A rematch with a hand gets the balanced readings (decision 188), also after an old printed save.
-    if (rematch) candidate = new Game(undefined, game.rules.hands.some(h => h.length) ? { ...game.rules, ...POWERS_BALANCED } : game.rules);
+    // A rematch is a new match: with a hand (decision 188, also after an old printed save) or with official powers it gets today's.
+    if (rematch) candidate = new Game(undefined, game.rules.hands.some(h => h.length) || readingOf(game.rules) ? { ...game.rules, ...POWERS_BALANCED } : game.rules);
     else {
       const k = kingsOf(setup);
       candidate = new Game(undefined, { ...withPowers(k), ...preset, kings: k });
@@ -806,6 +808,8 @@ export function connectPlay(view: BoardView, c: {
       // The rules the game is playing, so opening the save without its URL replays the same game
       // (`?rules=2017`, `?kings=…`; docs/TAKEOVER-PLAN.md §2).
       rules: { ...live.game.rules },
+      // This page plays the Bot of before these switches, but it keeps them for the current page.
+      ...(botOf(live.game).length > 0 && { bot: botOf(live.game) }),
     };
   }
 
@@ -928,6 +932,7 @@ export function connectPlay(view: BoardView, c: {
   function replay(s: Save): { game: Game; staged: number; played: number } | undefined {
     try {
       const candidate = savedGame(s), played = candidate.history.length;
+      keepBot(candidate, s.bot);
       const staged = played < s.moves.length ? 0 : stagedPlies(candidate, s.staged);
       // A staged turn stays open for End turn; only a handed-over turn that stops mid-way (an old link) is finished.
       if (!staged) finishLinkedTurn(candidate);
@@ -1035,7 +1040,9 @@ export function connectPlay(view: BoardView, c: {
     else if (saved) {
       // A kings-only URL does not select a chain limit. A named preset does.
       const savedRules = { ...DEFAULT_RULES, ...recordedRules(saved.rules) };
-      const rulesDiffer = r.urlRules && JSON.stringify(savedRules) !== JSON.stringify({ ...game.rules, beastChainMax: preset?.beastChainMax ?? savedRules.beastChainMax });
+      // It does not end a game that began under older powers either: that game goes on with them (POWER_READINGS).
+      const asked: Partial<Rules>[] = preset ? [{}] : [{}, ...Object.values(POWER_READINGS)];
+      const rulesDiffer = r.urlRules && !asked.some(powers => JSON.stringify(savedRules) === JSON.stringify({ ...game.rules, ...powers, beastChainMax: preset?.beastChainMax ?? savedRules.beastChainMax }));
       if (rulesDiffer) {
         // The URL names a rule set and the autosave played a different one. Replaying the moves would
         // reinterpret them, so keep the URL's fresh game and let the next save overwrite the old one.

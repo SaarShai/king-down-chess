@@ -142,12 +142,12 @@ describe('the outside harnesses set up the product rules', () => {
     expect(Object.keys(results)).toHaveLength(16);
     expect(Object.fromEntries(Object.entries(results).filter(([, k]) => k.length)), 'harness rows that differ from the product').toEqual({});
 
-    // Controls: one dropped key shows that key; the old cards fault (a hand on DEFAULT_RULES) shows 17; a powers patch
+    // Controls: one dropped key shows that key; the old cards fault (a hand on DEFAULT_RULES) shows 18; a powers patch
     // with null kings passes the key check, and the slot assertion sees it; a stale contract fails the freshness compare.
     const one = modeSetup.setupFor('cards', seedOf('cards', 0), deps).rules as Patch;
     const mutated = { ...one }; delete mutated.markFree;
     expect(keysOf('cards', mutated)).toEqual(['markFree']);
-    expect(keysOf('cards', { kings: [null, null], hands: one.hands })).toHaveLength(17);
+    expect(keysOf('cards', { kings: [null, null], hands: one.hands })).toHaveLength(18);
     const nullKings = { ...modeSetup.setupFor('powers', seedOf('powers', 0), deps).rules, kings: [null, null] } as Patch;
     expect([keysOf('powers', nullKings), slotFault('powers', nullKings)]).toEqual([[], '<slot kings in powers>']);
     const stale = structuredClone(contract); stale.modes.cards.base = {};

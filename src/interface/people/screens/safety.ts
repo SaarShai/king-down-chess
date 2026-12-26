@@ -4,6 +4,7 @@ import { REPORT_REASONS } from '../../../plugin/screens/board-model';
 import type { ReportCategory } from '../../../account/profile';
 import { apiOrigin } from '../../../platform';
 import { button, setButtonState } from '../../ui/kit.js';
+import { leavingText } from './copy';
 import { node, peopleSheet, say, statusLine, type PeopleSheet } from './sheet';
 
 const support = () => { const link = node('a', 'kd-button people-plain', 'Support'); link.href = apiOrigin + '/support.html'; link.target = '_blank'; link.rel = 'noopener'; return link; };
@@ -24,7 +25,10 @@ export function reportPlayer(api: Pick<SafetyClient, 'report' | 'onAccountChange
   const sheet = safetySheet(api, source, onClose), status = statusLine(), form = node('form', 'people-form');
   const reason = node('select'), note = node('textarea');
   reason.required = true; reason.add(new Option('Choose a reason', ''));
-  for (const [value, label] of Object.entries(REPORT_REASONS)) reason.add(new Option(label, value));
+  for (const [value, label] of Object.entries(REPORT_REASONS)) {
+    reason.add(new Option(label, value));
+    if (value === 'child_safety_or_illegal') reason.add(new Option('Intimate picture without consent', 'intimate')); // the same category, with 48 hours to act
+  }
   note.maxLength = 1000; note.rows = 3;
   const field = (label: string, control: HTMLElement) => { const row = node('label', 'people-field'); row.append(node('span', '', label), control); return row; };
   const send = button('Send report', { kind: 'main', onPress: () => form.requestSubmit() });
@@ -33,7 +37,8 @@ export function reportPlayer(api: Pick<SafetyClient, 'report' | 'onAccountChange
     event.preventDefault(); if (!sheet.isOpen || send.getAttribute('aria-busy') === 'true') return;
     setButtonState(send, { busy: true }); say(status);
     try {
-      const receipt = await api.report({ ...target, target: reason.value === 'offensive_handle' ? 'handle' : 'player', category: reason.value as ReportCategory, ...(note.value.trim() && { note: note.value.trim() }) });
+      const intimate = reason.value === 'intimate';
+      const receipt = await api.report({ ...target, target: reason.value === 'offensive_handle' ? 'handle' : 'player', category: intimate ? 'child_safety_or_illegal' : reason.value as ReportCategory, ...(intimate && { intimate_image: true }), ...(note.value.trim() && { note: note.value.trim() }) });
       if (!sheet.isOpen) return;
       sheet.show({ title: 'Report sent', body: [node('p', '', `Reference ${receipt.id}. Keep this number if you contact Support.`), support(), button('Done', { kind: 'main', onPress: sheet.close })] });
     } catch { if (sheet.isOpen) { setButtonState(send, {}); say(status, 'The report has no reply. Try again. A second try can send a second report.'); } }
@@ -52,7 +57,7 @@ export function blockPlayer(api: Pick<SafetyClient, 'block' | 'relate' | 'onAcco
       else { const reply = await api.block({ ...target, blocked: true }); if (!reply.blocked) throw new Error(); }
       if (!sheet.isOpen) return;
       changed();
-      sheet.show({ title: 'Player blocked', body: [node('p', '', 'You can unblock this player in Account & settings. Any current game continues.'), button('Done', { kind: 'main', onPress: sheet.close })] });
+      sheet.show({ title: 'Player blocked', body: [node('p', '', 'You can unblock this player in Settings. Any current game continues.'), button('Done', { kind: 'main', onPress: sheet.close })] });
     } catch { if (sheet.isOpen) { setButtonState(confirm, {}); say(status, 'The block has no reply. Try again.'); } }
   } });
   sheet.show({ title: 'Block player?', body: [node('p', '', 'You do not match again. This player cannot join your open games. Messages are hidden. Follows end both ways. Any current game continues.'), status, confirm, button('Cancel', { onPress: sheet.close })] });
@@ -60,16 +65,17 @@ export function blockPlayer(api: Pick<SafetyClient, 'block' | 'relate' | 'onAcco
 }
 
 export function playerSafety(
-  api: Pick<SafetyClient, 'report' | 'block' | 'relate' | 'onAccountChange'>, target: Target, changed: () => void,
+  api: Pick<SafetyClient, 'report' | 'block' | 'relate' | 'onAccountChange'>, { guest, ...target }: Target & { guest?: true }, changed: () => void,
   beforeOpen: (open: () => void) => void = open => open(), returnTo?: HTMLElement,
   openSheet: (open: (onClose?: () => void) => PeopleSheet) => void = open => { open(); },
 ) {
   const report: HTMLButtonElement = button('Report player', { onPress: () => beforeOpen(() => openSheet(onClose => reportPlayer(api, target, returnTo ?? report, onClose))) });
+  if (guest) return [report]; // no account to block
   const known = 'handle' in target ? null : target;
   let blocked: boolean | null = false; // null: the read failed, so the state is not known
   const block: HTMLButtonElement = button('Block player', { onPress: () => blocked === null ? read() : blocked ? void unblock() : beforeOpen(() => openSheet(onClose => blockPlayer(api, target, returnTo ?? block, changed, onClose))) });
   const show = (answer: { blocked: boolean }) => { blocked = answer.blocked; setButtonState(block, { label: blocked ? 'Unblock player' : 'Block player' }); };
-  // The same call as Unblock in Account & settings (blockedPlayers).
+  // The same call as Unblock in Settings (blockedPlayers).
   async function unblock() {
     setButtonState(block, { busy: true });
     try { const answer = await api.block({ ...known, blocked: false }); if (answer.blocked) throw new Error(); show(answer); changed(); }
@@ -83,7 +89,7 @@ export function playerSafety(
 
 export function playerOptions(api: Pick<SafetyClient, 'report' | 'block' | 'relate' | 'onAccountChange'>, target: Target, source: HTMLElement, changed: () => void) {
   const sheet = safetySheet(api, source);
-  sheet.show({ title: 'Player options', body: playerSafety(api, target, changed, open => { sheet.close(); open(); }, source) });
+  sheet.show({ title: 'Report or block', body: playerSafety(api, target, changed, open => { sheet.close(); open(); }, source) });
 }
 
 export function blockedPlayers(api: Pick<SafetyClient, 'record' | 'block' | 'onAccountChange'>, source: HTMLElement, onClose?: () => void) {
@@ -124,13 +130,13 @@ export function deleteAccount(source: HTMLElement, api: Pick<SafetyClient, 'onAc
     try {
       const receipt = await api.remove();
       if (!sheet.isOpen) return;
-      sheet.show({ title: 'Deletion requested', body: [node('p', '', `Your account is due for deletion after ${new Date(receipt.runAfter).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}. You are signed out.`),
-        node('p', '', 'Sign in before deletion to cancel. A legal hold can delay deletion. When the deletion is done, we try to send one email to confirm it.'),
+      sheet.show({ title: 'Deletion requested', body: [node('p', '', `${leavingText.due(receipt.runAfter)} You are signed out on this device.`),
+        node('p', '', 'To keep your account, sign in before then. A legal hold can delay deletion. When the deletion is done, we try to send one email to confirm it.'),
         ...(!receipt.localCleared ? [node('p', '', 'This device cannot clear all local account data. Clear site data on this device.')] : []),
         button('Done', { kind: 'main', onPress: sheet.close })] });
     } catch { if (sheet.isOpen) { setButtonState(confirm, {}); say(status, 'The request has no reply. Try again. A second request keeps the same date.'); } }
   } });
-  sheet.show({ title: 'Delete account?', body: [node('p', '', 'After 7 days, we delete your account and private data. Active games end. Sign in before deletion to cancel.'),
+  sheet.show({ title: 'Delete account?', body: [node('p', '', 'After 7 days, we delete your account and private data, and your active games end. To keep your account, sign in before then. Account data on this device goes now.'),
     node('p', '', 'Opponents keep their game history with Deleted player as your name. Reports can stay for 12 months, or longer under a legal hold.'),
     status, confirm, button('Cancel', { onPress: sheet.close })] });
   return sheet;

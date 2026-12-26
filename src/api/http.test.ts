@@ -413,6 +413,8 @@ describe('website API boundary', () => {
    expect([response.status, await response.json()]).toEqual([200, await games.preview.mock.results[0].value]);
    expect(games.preview).toHaveBeenLastCalledWith(alice, 'token' in body ? body.token : body.code);
   }
+  await call('/api/invites/preview?resume=1', { token, method: 'POST', body: { token: 'private-link' } });
+  expect(games.preview).toHaveBeenLastCalledWith(alice, 'private-link', true);
   for (const body of [{}, { token: 't', code: 'c' }, { code: 'c', actor: alice }]) expect((await call('/api/invites/preview', { token, method: 'POST', body })).status).toBe(400);
   for (const spy of [games.join, games.view, games.seen]) expect(spy).not.toHaveBeenCalled();
  });
@@ -544,7 +546,7 @@ describe('website API boundary', () => {
   }
   for (const spy of [admit, currentUser, ...Object.values(games), ...Object.values(accounts), ...Object.values(safety), ...Object.values(players)]) expect(spy).not.toHaveBeenCalled();
  });
- it('checks the switch, token, slot, current user and bounded input in order, then releases after service work', async () => {
+ it('checks the switch, token, bounded input, slot and current user in order, then releases after service work', async () => {
   const order: string[] = [], token = await sign();
   const api = createApiHandler({ ...defaults,
    webAccountAccess: async () => { order.push('access'); return webAccountAccess(); },
@@ -557,25 +559,26 @@ describe('website API boundary', () => {
   });
   games.seen.mockImplementation(async () => { order.push('service'); });
   expect((await call(`/api/games/${gameId}/seen`, { token, method: 'POST', body: {} })).status).toBe(204);
-  expect(order).toEqual(['access', 'verify', 'access', 'admit', 'currentUser', 'access', 'body', 'access', 'service', 'release']);
+  expect(order).toEqual(['access', 'verify', 'access', 'body', 'admit', 'currentUser', 'access', 'access', 'service', 'release']);
  });
- it('refuses a bad token or a full slot before provider, input and service work', async () => {
+ it('refuses a bad token before input, and a full slot before provider and service work', async () => {
   const release = vi.fn(), admit = vi.fn(() => release), currentUser = vi.fn(async () => {});
   useApi({ admit, currentUser });
   expect((await call(`/api/games/${gameId}/seen`, { method: 'POST', body: '{broken' })).status).toBe(401);
   expect(admit).not.toHaveBeenCalled();
   admit.mockImplementationOnce(() => { throw new MatchServiceError('RATE_LIMITED', 429, 'Busy'); });
-  expect((await call(`/api/games/${gameId}/seen`, { token: await sign(), method: 'POST', body: '{broken' })).status).toBe(429);
+  expect((await call(`/api/games/${gameId}/seen`, { token: await sign(), method: 'POST', body: {} })).status).toBe(429);
   for (const spy of [currentUser, release, games.seen]) expect(spy).not.toHaveBeenCalled();
  });
- it.each(['provider', 'provider unavailable', 'provider fault', 'input', 'large input', 'service'])('releases the write slot after %s failure', async stage => {
-  const release = vi.fn(), currentUser = vi.fn(async () => {});
+ it.each(['provider', 'provider unavailable', 'provider fault', 'input', 'large input', 'service'])('holds no write slot after %s failure', async stage => {
+  const release = vi.fn(), admit = vi.fn(() => release), currentUser = vi.fn(async () => {});
   if (stage.startsWith('provider')) currentUser.mockRejectedValueOnce(stage === 'provider' ? new AuthenticationError() : stage === 'provider unavailable' ? new AuthenticationUnavailable() : new Error('private fault'));
   if (stage === 'service') games.seen.mockRejectedValueOnce(new MatchServiceError('FORBIDDEN', 403, 'No seat'));
-  useApi({ admit: () => release, currentUser });
+  useApi({ admit, currentUser });
   const response = await call(`/api/games/${gameId}/seen`, { token: await sign(), method: 'POST', body: stage === 'input' ? '{broken' : stage === 'large input' ? 'x'.repeat(MAX_API_BODY + 1) : {} });
   expect(response.status).toBe(stage === 'provider' ? 401 : stage.startsWith('provider') ? 503 : stage === 'input' ? 400 : stage === 'large input' ? 413 : 403);
-  expect(release).toHaveBeenCalledOnce(); expect(games.seen).toHaveBeenCalledTimes(stage === 'service' ? 1 : 0);
+  const slots = stage.endsWith('input') ? 0 : 1; // the input is read before the slot
+  expect(admit).toHaveBeenCalledTimes(slots); expect(release).toHaveBeenCalledTimes(slots); expect(games.seen).toHaveBeenCalledTimes(stage === 'service' ? 1 : 0);
  });
  it.each([['verify', 'POST'], ['currentUser', 'POST'], ['body', 'POST'], ['verify', 'GET'], ['body', 'GET']])('checks switch proof again after the %s wait on %s', async (stage, method) => {
   let enabled = true, unblock!: () => void, entered!: () => void;

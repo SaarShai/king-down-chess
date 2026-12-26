@@ -28,7 +28,7 @@
 import { Game } from '../game';
 import { GameRules } from '../game-rules';
 import { recordedRules } from './recorded';
-import { ALL_CARDS, DEFAULT_RULES, KINGS, POWERS_BALANCED, parseKing, parseRule, ruleDiff, type CardName, type KingChoice, type KingName, type Rules } from './rules';
+import { ALL_CARDS, DEFAULT_RULES, KINGS, POWERS_OCTOBER, parseKing, parseRule, ruleDiff, type CardName, type KingChoice, type KingName, type Rules } from './rules';
 import { BLACK, K, colorOf, moveNumber, resetsHalfmove, typeOf, type Color, type Move, type Position, type PowerTag, type Status } from './engine';
 import { toFen, toFenWithImplicitPly, toLegacyReplayFen } from './setup';
 
@@ -122,8 +122,11 @@ export const modeOf = (rules: Pick<Rules, 'kings' | 'hands'>): TranscriptMode =>
   const powers = !!(rules.kings[0] || rules.kings[1]), cards = rules.hands.some(h => h.length > 0);
   return powers ? cards ? 'both' : 'powers' : cards ? 'cards' : 'pieces';
 };
-/** The rules the game page builds for a mode (as `rulesOf` in the play page): the balanced powers with any power or card. */
-const baseOf = (mode: TranscriptMode): Partial<Rules> => mode === 'pieces' ? {} : { ...POWERS_BALANCED };
+/**
+ * The rules that a text leaves out. A stored text names only the rules that differ from this base, so the base never
+ * changes: a newer reading is written out in the text.
+ */
+const baseOf = (mode: TranscriptMode): Partial<Rules> => mode === 'pieces' ? {} : { ...POWERS_OCTOBER };
 
 function ruleText(key: string, value: unknown): string {
   if (key === 'fromMove') return `fromMove=${Object.entries(value as Record<string, number>).map(([c, n]) => `${c}:${n}`).join('+')}`;

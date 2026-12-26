@@ -41,6 +41,25 @@ it.each([['pieces', false, false], ['powers', true, false], ['cards', false, tru
     } finally { await match.close(); }
   }, 20_000);
 
+it('finishes a friend match that began before 25 December 2026 under its own rules: two Ice Walls, and a pawn captures beside a Mercy king', async () => {
+  // Made with engines/e5b4924a….mjs, the engine before the change: White has used one wall.
+  const save = readFileSync(new URL('./fixtures/two-walls-e5b4924a.save.json', import.meta.url), 'utf8').trimEnd(), saved = JSON.parse(save);
+  const old = await loadMatch(save), fresh = await createMatch(saved.setup);
+  try {
+    const state = await old.snapshot(), walls = (legal: string[]) => legal.filter(lan => lan.startsWith('!W'));
+    expect([state.rules.iceWallUses, walls(state.legal)]).toEqual([2, ['!W:a1', '!W:d1', '!W:c6']]);
+    expect(state.legal).toContain('c6xd7');
+    expect(state.legal).not.toContain('Qd1xd7');
+    const apply = async (lan: string, id: string) => old.apply({ id, expectedRevision: (await old.snapshot()).revision, lan });
+    await apply('!W:d1', 'second-wall'); expect(walls((await apply('c6xd7', 'capture')).legal)).toEqual([]);
+    expect(JSON.parse(await old.exportSave()).engine).toBe(saved.engine);
+    // The same setup today: the wall is there once.
+    for (const [i, lan] of saved.commands.map((c: { lan: string }) => c.lan).entries()) await fresh.apply({ id: `new-${i}`, expectedRevision: i, lan });
+    const now = await fresh.snapshot();
+    expect([now.rules.iceWallUses, walls(now.legal)]).toEqual([1, []]);
+  } finally { await Promise.all([old.close(), fresh.close()]); }
+}, 20_000);
+
 it('loads and replays a cards-only match saved under engine e58d7d37 with its printed flags', async () => {
   // Made with engines/e58d7d37….mjs: Freeze ends the turn, then a pawn's Strike captures (the printed readings).
   const save = readFileSync(new URL('./fixtures/cards-only-e58d7d37.save.json', import.meta.url), 'utf8').trimEnd(), saved = JSON.parse(save);

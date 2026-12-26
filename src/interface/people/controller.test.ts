@@ -27,10 +27,10 @@ async function world() {
   return { games, server, id: created.game_id, token: invite.token, engine };
 }
 let ids = 0;
-function player(server: FakeServer, actor: string, extra: { pageEngine?: string; storage?: ReturnType<typeof memoryStorage> } = {}) {
+function player(server: FakeServer, actor: string, extra: { pageEngine?: string; online?: () => boolean; storage?: ReturnType<typeof memoryStorage> } = {}) {
   const api = onlineClient({ token: async () => actor, fetch: server.fetch, wait: async () => {} });
   const storage = extra.storage ?? memoryStorage();
-  const controller = peopleController({ server: peopleServer(api), userId: actor, storage, online: () => !server.offline, uuid: () => `${actor}-${++ids}`, ...'pageEngine' in extra ? { pageEngine: extra.pageEngine } : { pageEngine: 'sha256:' + '0'.repeat(64) } });
+  const controller = peopleController({ server: peopleServer(api), userId: actor, storage, online: extra.online ?? (() => !server.offline), uuid: () => `${actor}-${++ids}`, ...'pageEngine' in extra ? { pageEngine: extra.pageEngine } : { pageEngine: 'sha256:' + '0'.repeat(64) } });
   return { controller, storage };
 }
 /** A local-engine player: the page engine is the game's engine (M3). */
@@ -195,6 +195,32 @@ it('M12: a poll read with a higher revision settles a lost reply with no send', 
   expect(commands(w.server, 'alice')).toHaveLength(sends);
 });
 
+it.each(['local', 'server'])('a false offline flag does not trap a reachable %s game', async engine => {
+  const w = await started();
+  const { controller: c } = player(w.server, 'alice', { online: () => false, pageEngine: engine === 'local' ? w.engine : undefined });
+  await c.open(w.id);
+  expect(await w.bob.controller.offerDraw()).toBe(true);
+  await c.refresh();
+  expect(c.state().draw).toBe('theirs');
+  expect(await c.answerDraw(false)).toBe(true);
+  expect(c.state().draw).toBe('none');
+  await play(c, 'e2', 'e4');
+  expect(c.state()).toMatchObject({ phase: 'their-move', connection: 'online', sent: true });
+  expect(commands(w.server, 'alice')).toHaveLength(2);
+});
+
+it('a failed offline check keeps a draw answer unsent and allows a new choice', async () => {
+  const w = await started();
+  await w.bob.controller.offerDraw(); await w.alice.controller.refresh();
+  w.server.offline = true;
+  expect(await w.alice.controller.answerDraw(true)).toBe(false);
+  expect(w.alice.controller.state()).toMatchObject({ draw: 'theirs', connection: 'offline', notice: { kind: 'offline' }, check: undefined });
+  expect(commands(w.server, 'alice')).toHaveLength(0);
+  w.server.offline = false; await w.alice.controller.refresh();
+  expect(w.alice.controller.state()).toMatchObject({ draw: 'theirs', connection: 'online', notice: undefined });
+  expect(await w.alice.controller.answerDraw(false)).toBe(true);
+});
+
 it('no connection: the turn waits, and the online event sends it with the same ID', async () => {
   const w = await started(), net = new EventTarget(), page = Object.assign(new EventTarget(), { hidden: true });
   const stop = w.alice.controller.start({ page, net });
@@ -273,6 +299,32 @@ it('the sign-in ends: the turn stays and goes after a new sign-in with the same 
   expect(new Set(commands(w.server, 'alice').map(call => (call.body as { command_id: string }).command_id)).size).toBe(1);
 });
 
+it('keeps a time claim distinct from a turn when the connection drops', async () => {
+  const w = await started();
+  await play(w.alice.controller, 'e2', 'e4');
+  await w.bob.controller.refresh();
+  await play(w.bob.controller, 'e7', 'e5');
+  await w.alice.controller.refresh();
+  await play(w.alice.controller, 'g1', 'f3');
+  w.games.seed('alice', { views: { [w.id]: { deadline_at: new Date(Date.now() - 1000).toISOString() } } });
+  const c = w.alice.controller;
+  await c.open(w.id);
+  expect(c.state().claim).toBe('win');
+  const requests: string[] = [];
+  const stop = c.subscribe(s => { if (s.phase === 'sending') requests.push(s.request ?? ''); });
+  // Lose the original response and all three automatic retries.
+  w.server.fail({ path: /\/commands$/, kind: 'lost', times: 4 });
+  expect(await c.claim()).toBe(false);
+  expect(requests).toEqual(['claim']);
+  expect(c.state()).toMatchObject({ phase: 'checking', request: 'claim' });
+  expect(await c.claim()).toBe(false);
+  expect(requests).toEqual(['claim']);
+  await c.check();
+  expect(c.state().request).toBeUndefined();
+  expect(c.state().view?.result).toEqual({ winner: 0, reason: 'timeout' });
+  stop();
+});
+
 it('time up: End the game before both players move, Claim the win after', async () => {
   const w = await started();
   await play(w.alice.controller, 'e2', 'e4');
@@ -337,7 +389,7 @@ it('the poll reads at the old cadence while the page shows, and not while it is 
 it('has no DOM: the people modules name no page part, and only start() reads the page and the window', async () => {
   const { readdirSync, readFileSync } = await import('node:fs');
   const files = readdirSync(import.meta.dirname).filter(name => name.endsWith('.ts') && !name.includes('.test.') && name !== 'fake-server.ts');
-  expect(files.sort()).toEqual(['controller.ts', 'guest-seat.ts', 'guest.ts', 'receipt.ts', 'replica.ts', 'seat-king.ts', 'server.ts', 'words.ts']);
+  expect(files.sort()).toEqual(['controller.ts', 'guest-games.ts', 'guest-seat.ts', 'guest.ts', 'receipt.ts', 'replica.ts', 'seat-king.ts', 'server.ts', 'words.ts']);
   for (const name of files) {
     const text = readFileSync(`${import.meta.dirname}/${name}`, 'utf8');
     expect(text, name).not.toMatch(/\bdocument\.|\bwindow\b|querySelector|HTMLElement|innerHTML|localStorage/);
@@ -364,6 +416,23 @@ it.each(['playing', 'finished'])('keeps the 3-second command window through two 
     expect(seen).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(24_000); expect(seen).toHaveBeenCalledTimes(2);
     expect(game.mock.calls.slice(1).map(c => c[1])).toEqual(Array(game.mock.calls.length - 1).fill(4));
+  } finally { stop(); }
+});
+
+it('watches the first exchange on an old board, then returns to the idle schedule', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  const view = { game_id: 'old', revision: 4, seat: 0, status: 'playing', action: 'waiting', turn: 1, kind: 'friend', speed: 'daily',
+    fen: toFen(new Game('RNBQKBNR').pos), last_commands: [], deadline_at: null,
+    opponent: { handle: 'bob', computer: false, last_seen_ms: null }, draw_offer: null, abort_open: false, legal: [] };
+  const game = vi.fn(async () => ({ ...view, server_now: new Date().toISOString() }));
+  const c = peopleController({ server: { game, seen: async () => {} } as never, userId: 'u', storage: memoryStorage() });
+  await c.open('old');
+  const stop = c.start({ page: Object.assign(new EventTarget(), { hidden: false }), net: new EventTarget() });
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    const first = game.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(30_000); expect(game.mock.calls).toHaveLength(first + 10);
+    await vi.advanceTimersByTimeAsync(30_000); expect(game.mock.calls).toHaveLength(first + 11);
   } finally { stop(); }
 });
 
@@ -503,4 +572,23 @@ it.each([
   expect(after.ready?.[1]).toBe(true);
   expect(after.choices?.[1]?.order).toBe(order);
   expect(new Set(commands(server, 'bob').map(call => (call.body as { command_id: string }).command_id)).size).toBe(1);
+});
+
+it('drops a stale plan when another device has played and the other player has replied', async () => {
+  const w = await started(), tablet = await local(w, 'alice');
+  await tablet.controller.open(w.id);
+  w.alice.controller.stage(move(w.alice.controller, 'd2', 'd4'));
+  await play(tablet.controller, 'e2', 'e4');
+  await w.bob.controller.refresh();
+  await play(w.bob.controller, 'g7', 'g6');
+
+  expect(await w.alice.controller.send()).toBe(false);
+  const next = w.alice.controller.state();
+  expect(next.draft?.length).toBe(0);
+  expect(next.phase).toBe('your-move');
+  expect(next.received?.steps.at(-1)?.move.to).toBe(parseSq('g6'));
+  expect(next.canSend).toBe(false);
+  expect(await w.alice.controller.send()).toBe(false);
+  await play(w.alice.controller, 'c2', 'c3');
+  expect(commands(w.server, 'alice').length).toBeGreaterThan(1);
 });

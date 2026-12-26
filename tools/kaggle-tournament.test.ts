@@ -1,12 +1,14 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { openStudyReceipts, sha256 } from './lib/study-receipts.mjs';
 import { repoUrl } from './lib/kaggle-receipts.mjs';
+
+vi.setConfig({ testTimeout: 60_000 }); // each case runs git and the launcher in child processes, each with its own limit; on a slow machine one case takes more than vitest's 5 s
 
 it('downloads Node 24 with the published checksum before it starts a Kaggle simulation', () => {
   const source = readFileSync(new URL('./kaggle-tournament.mjs', import.meta.url), 'utf8');
@@ -21,7 +23,8 @@ const id = 'fixture-study';
 let root: string, repo: string, out: string;
 const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8', timeout: 3_000 }).trim();
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'kd-kaggle-fixture-'));
+  // The isolated scheduler compares HOME with the physical path from process.cwd().
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'kd-kaggle-fixture-')));
   repo = join(root, 'repo');
   out = join(root, 'out');
   const objects = git('rev-parse', '--path-format=absolute', '--git-path', 'objects');
@@ -82,7 +85,7 @@ afterEach(() => { if (root) rmSync(root, { recursive: true, force: true }); });
 function cli(command: string, ...args: string[]) {
   return spawnSync(process.execPath, [launcher, command, '--id', id, ...args], {
     cwd: repo, encoding: 'utf8', timeout: 4_000,
-    env: { ...process.env, HOME: root, PATH: `${join(root, 'bin')}${delimiter}${process.env.PATH}`,
+    env: { ...process.env, HOME: root, TMPDIR: root, PATH: `${join(root, 'bin')}${delimiter}${process.env.PATH}`,
       GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_COUNT: '0', GIT_CONFIG_PARAMETERS: '',
       FIXTURE_ROOT: root, KING_DOWN_RESULTS_DIR: out, KAGGLE_API_TOKEN: 'fixture-only' },
   });

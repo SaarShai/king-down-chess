@@ -71,7 +71,7 @@ const plain = (view: View) => view.legal.find(lan => !lan.includes('!'))!;
 suite('website API and jobs on PostgreSQL (runtime role, website sessions)', () => {
  let own: URL, admin: pg.Pool, runtime: pg.Pool, runtimeUrl: URL, server: Server, address: string, sign: (sub: string) => Promise<string>;
  let api: ReturnType<typeof createApiHandler>, options: ApiOptions;
- const role = `api_test_${randomUUID().replaceAll('-', '')}`, users: string[] = [], tag = randomUUID().slice(0, 6);
+ const role = `api_test_${randomUUID().replaceAll('-', '')}`, users: string[] = [], tag = randomUUID().replace(/\d/g, d => 'ghijkmnopq'[+d]).slice(0, 6);
  const rows = async (sql: string, params: unknown[] = []) => (await admin.query(sql, params)).rows;
  const locked = (sql: string) => withRoleLock(own.href, () => admin.query(sql));
  /** A website identity: a signed-in user with a handle, and the client the website would use. */
@@ -191,6 +191,22 @@ suite('website API and jobs on PostgreSQL (runtime role, website sessions)', () 
   expect((await rows('select user_id from public.game_players where game_id=$1 and user_id is not null', [made.view.game_id])).map(row => row.user_id)).toEqual([host.id]);
   await expect(guest.api.game(made.view.game_id)).rejects.toMatchObject({ code: 'FORBIDDEN' });
   expect((await rows('select used_by from public.game_invites where game_id=$1', [made.view.game_id]))[0].used_by).toBeNull();
+ }, 60_000);
+
+ it('refuses a named invitation for any other signed-in account, and keeps it for the invited player', async () => {
+  const [host, alice, bob] = [await player('named-host'), await player('named-alice'), await player('named-bob')];
+  const { view, invite } = await host.api.create({ kind: 'friend', recipient_handle: alice.handle, options: CLASSIC_OPTIONS, colour: 'black' });
+  const invite_id = view.invite_id!, stored = () => rows('select state,used_by,recipient_id from public.game_invites where game_id=$1', [view.game_id]);
+  const seats = async () => (await rows('select user_id from public.game_players where game_id=$1 and user_id is not null', [view.game_id])).map(row => row.user_id);
+  for (const key of [{ invite_id }, { token: invite!.token }, { code: invite!.code }]) {
+   await expect(bob.api.preview(key)).rejects.toMatchObject({ code: 'INVITE_UNAVAILABLE', status: 404 });
+   await expect(bob.api.redeem(key)).rejects.toMatchObject({ code: 'INVITE_UNAVAILABLE', status: 404 });
+  }
+  await expect(bob.api.declineInvite(invite_id)).rejects.toMatchObject({ code: 'INVITE_UNAVAILABLE', status: 404 });
+  expect((await bob.api.invitations()).invitations).toEqual([]);
+  expect(await stored()).toEqual([{ state: 'open', used_by: null, recipient_id: alice.id }]); expect(await seats()).toEqual([host.id]);
+  expect((await alice.api.redeem({ invite_id })).game_id).toBe(view.game_id);
+  expect((await seats()).sort()).toEqual([host.id, alice.id].sort());
  }, 60_000);
 
  it('shares actor-only notice pages between the private HTTP and MCP profile reads', async () => {
@@ -345,7 +361,7 @@ suite('website API and jobs on PostgreSQL (runtime role, website sessions)', () 
    // These reads use only SELECT and these built-in expressions. A helper call needs a review.
    // kingdown_jobs.user_avatar (migration 0025) is a reviewed read-only helper: stable, it returns one picture address.
    // to_jsonb reads the guest_id column (0028) also on a database without it; it is a built-in with no side effect.
-   const expressions = new Set(['extract', 'statement_timestamp', 'coalesce', 'exists', 'select', 'not', 'and', 'or', 'in', 'kingdown_jobs.user_avatar', 'to_jsonb']);
+   const expressions = new Set(['extract', 'statement_timestamp', 'coalesce', 'exists', 'select', 'not', 'and', 'or', 'in', 'else', 'kingdown_jobs.user_avatar', 'to_jsonb']);
    for (const statement of sql) {
     const text = statement.replace(/'(?:[^']|'')*'/g, "''");
     expect(text).toMatch(/^select\s/i); expect(text).not.toMatch(/[";]|\b(insert|update|delete|merge|call|copy|create|alter|drop|truncate|set|lock|into)\b/i);
@@ -526,8 +542,12 @@ suite('website API and jobs on PostgreSQL (runtime role, website sessions)', () 
   expect((await gus.api.updateProfile({ quiet_mode: true, icon: 'rook' }))).toMatchObject({ quiet_mode: true, icon: 'rook' });
   expect((await gus.api.setHandle(`gus2-${tag}`)).handle).toBe(`gus2-${tag}`);
   await expect(hal.api.setHandle(`gus-${tag}`)).rejects.toMatchObject({ code: 'HANDLE_TAKEN', status: 409 });
-  expect((await gus.api.requestDeletion()).deletion).not.toBeNull();
+  // Each signed-in device reads its settings at the start: a waiting deletion must stand there, or it cannot offer "Keep my account".
+  expect((await gus.api.settings()).me).not.toHaveProperty('deletion');
+  const waits = (await gus.api.requestDeletion()).deletion; expect(waits).not.toBeNull();
+  expect((await gus.api.settings()).me).toEqual({ handle: `gus2-${tag}`, icon: 'rook', deletion: { run_after: waits!.run_after } });
   expect((await gus.api.cancelDeletion()).deletion).toBeNull();
+  expect((await gus.api.settings()).me).not.toHaveProperty('deletion');
   expect((await gus.api.setNotifications({ turn: { email: false } })).turn).toEqual({ email: false, push: false });
   expect((await gus.api.notifications()).reminder).toEqual({ email: true, push: false });
   const { view, invite } = await gus.api.create({ kind: 'friend', options: CLASSIC_OPTIONS });

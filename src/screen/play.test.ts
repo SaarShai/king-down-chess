@@ -10,6 +10,7 @@ import { stamp, Sync, type Row } from '../account/sync';
 import { changed as accountChanged } from '../account/account';
 import { toFen } from '../rules/setup';
 import { POWERS_BALANCED, RULES_2017, parseKings, type Rules } from '../rules/engine';
+import { POWER_READINGS, readingOf, TODAYS_READING } from '../rules/readings';
 import { refreshTable, renderTable } from '../ui/table';
 import { progress, recordLesson } from '../lesson-store';
 import { LESSONS } from '../lessons';
@@ -1056,6 +1057,20 @@ describe('a save without rules on the game page', () => {
     expect(play.savedGames.blocked()).toBe(false);
     play.save();
     expect(JSON.parse(stored.get(SAVE_KEY)!).rules.kings[0].power).toBe('Freeze');
+  });
+
+  it('goes on with a game that began under older powers when the URL names the same kings, and a rematch gets the powers of today', () => {
+    for (const [name, powers] of Object.entries(POWER_READINGS)) {
+      const { play } = page(frost);
+      stored.set(SAVE_KEY, JSON.stringify(original));
+      play.restore({ ...original, rules: { ...play.game().rules, ...powers } }, { ...request, urlRules: true });
+      expect(play.game().history.map(h => h.lan)).toEqual(original.moves);
+      expect(readingOf(play.game().rules)).toBe(name);
+      play.rematch();
+      expect(play.game().history).toHaveLength(0);
+      expect(readingOf(play.game().rules)).toBe(TODAYS_READING);
+      expect(play.game().rules.kings[0]?.power).toBe('Freeze');
+    }
   });
 
   it('keeps the fresh ?rules=2017 game with no recovery notice for a save that 2017 cannot replay', () => {

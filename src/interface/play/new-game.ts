@@ -7,6 +7,7 @@ import { A, G, K, L, M, O, P, S, colorOf, typeOf, type Color, type PieceType, ty
 import { FAIR_BAND_CARDS } from '../../content/cards';
 import { DEAL_CARDS, DOUBLE_KINDS, POOL_KINDS } from '../../match/setup';
 import type { CardName, KingChoice } from '../../rules/rules';
+import { FIRST_DEAL } from '../../first-deal';
 import { PLAY_CONFIG, hasCards, hasPowers, rulesOf, type BoardStyle, type GameType, type Level } from './saved';
 import { resolveSide, type SideChoice } from './sides';
 import { isSpeedPreset, type SpeedPreset } from './solo-clock';
@@ -23,19 +24,20 @@ export const gauntletEnabled = (search = globalThis.location?.search ?? ''): boo
 export const whatIfEnabled = (search = globalThis.location?.search ?? ''): boolean =>
   new URLSearchParams(search).get('whatif') === '1';
 
-/** The board style that the URL forces: ?board=paper, ?board=pixel, or ?board=painted / ?board=classic. Null: no override. */
+/** An explicit board takes priority over the older ?figures=pixel preview link. */
 export const boardOverride = (search = globalThis.location?.search ?? ''): BoardStyle | null => {
-  const value = new URLSearchParams(search).get('board');
+  const query = new URLSearchParams(search);
+  const value = query.get('board') ?? (query.get('figures') === 'pixel' ? 'pixel' : null);
   return value === 'paper' || value === 'pixel' ? value : value === 'painted' || value === 'classic' ? 'classic' : null;
 };
 /** True when the browser has the WebGL2 API (the papercraft board needs it). A failed context still falls back to the painted board. */
 export const hasWebGL2 = (): boolean => typeof globalThis.WebGL2RenderingContext === 'function';
 /**
- * The board style that the page shows: the ?board= override, else the stored style. The papercraft board and skin are the
- * default; without WebGL2 the painted board draws in their place. The pixel board needs no WebGL2. next.html applies the
- * same rule before the first paint.
+ * The board style that the page shows: the ?board= override, else the stored style. Pixel is the default and needs no
+ * WebGL2. Without WebGL2 the painted board draws in place of the papercraft board. next.html applies the same rule before
+ * the first paint.
  */
-export const shownBoardStyle = (search = globalThis.location?.search ?? '', style: BoardStyle = 'paper', webgl2 = true): BoardStyle =>
+export const shownBoardStyle = (search = globalThis.location?.search ?? '', style: BoardStyle = 'pixel', webgl2 = true): BoardStyle =>
   boardOverride(search) ?? (style === 'paper' && !webgl2 ? 'classic' : style);
 
 /** The stored options of the next game (main.ts). */
@@ -138,14 +140,15 @@ export function mvpOptions(options: GameOptions, custom = customSetupEnabled()):
     arrangement: DEFAULT_OPTIONS.arrangement,
     cardPool: DEFAULT_OPTIONS.cardPool,
     king: options.king,
+    // Home names the rival, so the last choice stays for him too.
+    ...(options.opponentKing ? { opponentKing: options.opponentKing } : {}),
     ...(options.speed && options.speed !== 'off' ? { speed: options.speed } : {}),
   };
 }
 /** Normalize panel memory for default MVP so stale custom options or deals cannot lock hidden controls. */
 export function mvpPanel(memory: PanelMemory | null | undefined, custom = customSetupEnabled()): PanelMemory | null {
   if (!memory || custom) return memory ?? null;
-  // The Bot's king is a New Game choice now: it stays, and the exact preview stays with it.
-  const options = { ...mvpOptions(memory.options, false), ...(memory.options.opponentKing ? { opponentKing: memory.options.opponentKing } : {}) };
+  const options = mvpOptions(memory.options, false);
   const changed =
     memory.options.arrangement !== options.arrangement ||
     poolLetters(memory.options.pool, memory.options.seconds) !== poolLetters(options.pool, options.seconds) ||
@@ -178,6 +181,11 @@ export function readOptions(value: unknown): GameOptions {
     ...(opponentKing ? { opponentKing } : {}), ...(isSpeedPreset(v.speed) && v.speed !== 'off' ? { speed: v.speed } : {}) };
 }
 
+/** Preview a power or card before it is enabled. Keep the draft's kings, hand and board settings. */
+export function previewRules(base: Readonly<Rules>): Rules {
+  return { ...base, ...rulesOf('both', base.kings, base.hands) };
+}
+
 /** The engine deals the kings and the four shared cards. The player and computer can each have a chosen king. */
 export function rulesFor(setup: GameType, random: () => number = Math.random, options: Pick<GameOptions, 'cardPool' | 'king' | 'opponentKing'> = DEFAULT_OPTIONS, player: Color = 0): Partial<Rules> {
   if (setup === 'pieces') return rulesOf('pieces', [null, null], [[], []]);
@@ -201,6 +209,10 @@ export interface NewGameDraft extends Choices {
   /** The side of the player. A stored Random reads as Light. */
   player: Color;
   back: string;
+  /** A fixed start, such as the short battle (first/battle.ts). `back` is then empty. */
+  fen?: string;
+  /** The match so far, for one more try from a turn of a finished match. */
+  moves?: readonly string[];
   rules: Partial<Rules>;
   /** A preview of the first position. It is never the live game. */
   game: Game;
@@ -217,6 +229,9 @@ export function createDraft(choices: Choices, random: () => number = Math.random
  * The piece kinds deal a new army. An unchanged value changes nothing.
  */
 export function changeDraft(draft: NewGameDraft, change: Partial<Choices>, random: () => number = Math.random): NewGameDraft {
+  // A change ends a fixed start: the same choices get an ordinary army.
+  const { fen, moves, ...plain } = draft;
+  if (fen || moves) draft = createDraft(plain, random);
   let next: NewGameDraft = { ...draft, ...change, options: change.options ?? draft.options };
   if (change.sideChoice !== undefined && change.sideChoice !== draft.sideChoice) next.player = resolveSide(change.sideChoice);
   const was = draft.options, now = next.options;
@@ -231,8 +246,26 @@ export function changeDraft(draft: NewGameDraft, change: Partial<Choices>, rando
 /** A new random king for the Bot (on each New Game entry and on Random king): the deal follows it, so the shown king is the played king. */
 export const rollBotKing = (draft: NewGameDraft, random: () => number = Math.random): NewGameDraft =>
   changeDraft(draft, { options: { ...draft.options, opponentKing: randomKing(draft.setup, random) } }, random);
-/** The live game of an accepted candidate: the same army, kings and hands, in a new Game. */
-export const startOf = (draft: NewGameDraft): Game => new Game(draft.back, draft.rules);
+/** The match that Home shows: the same kings, cards and army. Only a draft without a rival gets a random one. */
+export function quickDraft(candidate: NewGameDraft, custom = customSetupEnabled()) {
+  const options = mvpOptions(candidate.options, custom);
+  const draft = changeDraft(candidate, { options, sideChoice: 'light' });
+  return draft.options.opponentKing ? draft : rollBotKing(draft);
+}
+/** A new player's first Bot game deals the army that Home teaches. Later games draw at random, and so does a pool that the player changed. */
+export function firstArmy(draft: NewGameDraft, first: boolean, random: () => number = Math.random): NewGameDraft {
+  if (draft.fen) draft = changeDraft(draft, {}, random);
+  const { pool, seconds } = draft.options, whole = poolLetters(pool, seconds) === poolLetters(POOL_KINDS);
+  const back = first && whole ? FIRST_DEAL : draft.back === FIRST_DEAL ? dealArmy(pool, random, seconds) : draft.back;
+  return back === draft.back ? draft : { ...draft, back, game: new Game(back, draft.rules) };
+}
+/** The live game of an accepted candidate: the same army (or the fixed start), kings and hands, in a new Game. */
+export function startOf(draft: NewGameDraft): Game {
+  const game = new Game(draft.fen ? undefined : draft.back, draft.rules);
+  if (draft.fen) game.load(game.context.fromFen(draft.fen));
+  if (draft.moves) game.playLan([...draft.moves]);
+  return game;
+}
 
 const ORDER: readonly PieceType[] = [K, A, S, G, M, O, L];
 /** The army row: each piece type of one side one time, the king first and the pawn last, with its count. */

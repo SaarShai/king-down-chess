@@ -33,7 +33,7 @@ export async function checkCardChoices(page, frame, mount, setup, cards) {
   }
   await page.setViewportSize({width:393,height:900});
   await frame.locator('#setup-card-Haste').click();
-  assert(await sheet.locator('small').innerText()); assert(await sheet.locator('.cf-cost').innerText());
+  assert(await sheet.locator('small').innerText()); assert.equal(await sheet.locator('.cf-cost').count(),0,'A card that uses the turn names no cost');
   await noLoops(sheet);
   await frame.locator('#menu-close').click();
   assert(await frame.locator('#setup-card-Haste').evaluate(e=>e===document.activeElement),'Close returns focus to the tile');

@@ -1,9 +1,10 @@
 // The card and king powers on the Pixel board. A power either plays its own scene, or it dresses the figure's real walk and
 // attack: `before` winds up, `carry` replaces the last walk, `trail` runs beside the move, and `after` ends it.
 // The floor of a square is the line at the figure's feet: what lies, lands or grows there stands on `footOf`.
-import { K, P, colorOf, typeOf, type Move, type Position } from '../../rules/engine';
+import { K, colorOf, typeOf, type Move, type Position } from '../../rules/engine';
 import type { GameRules } from '../../game-rules';
-import { cardAction, cardLender, needsPower, walkAction } from '../effects/card-action';
+import { cardLender } from '../effects/card-action';
+import { powerName } from './power-name';
 import type { Actor, Prop, Spark } from './PixelBoard';
 
 type Point = { x: number; y: number };
@@ -204,19 +205,6 @@ export function pixelPowers(s: Stage) {
   }
 
   // ---- which power is this move -----------------------------------------------------------------------------------
-  function marches(before: Position, move: Move): boolean {
-    const code = before.board[move.from], { kings, marchUses } = s.rules().rules;
-    return !!code && typeOf(code) === P && !move.power && !move.captures.length && kings[before.turn]?.power === 'March' && marchUses === 0 && Math.abs((move.to >> 3) - (move.from >> 3)) === 2 && (move.from >> 3) !== (colorOf(code) ? 6 : 1);
-  }
-  function nameOf(before: Position, move: Move): { id: string; mirror: boolean; index: number } | null {
-    const rules = s.rules(), action = cardAction(rules, before, move) ?? walkAction(rules, before, move); if (action) return action;
-    if (marches(before, move)) return { id: 'March', mirror: false, index: 0 };
-    const code = before.board[move.from], power = code && kingsPower(code); if (move.pass || move.power || move.castle || !code) return null;
-    if (power === 'Mercy' && typeOf(code) === K && needsPower(rules, before, move)) return { id: 'Mercy', mirror: false, index: 0 };
-    if (power === 'Darkness' && (typeOf(code) === P || typeOf(code) === K) && needsPower(rules, before, move)) return { id: 'Darkness', mirror: false, index: 0 };
-    return null;
-  }
-  const kingsPower = (code: number) => s.rules().rules.kings[colorOf(code)]?.power;
   /** The scene of a power that has no ordinary walk. Undefined: the figures move as always, with `dress`. */
   function scene(id: string, move: Move, before: Position, after: Position, own: number): Promise<void> | undefined {
     const me = at(move.from), king = s.actors().find(a => typeOf(a.code) === K && colorOf(a.code) === before.turn);
@@ -231,5 +219,5 @@ export function pixelPowers(s: Stage) {
     if (id === 'Firewall' && move.power === 'firewall') return shield('firewall', s.actors().filter(a => !a.hidden && colorOf(a.code) === before.turn), king ?? me, own);
     if (id === 'DarkSink') return darkSink(me, s.cell(move.to), own);
   }
-  return { nameOf, scene, dress, mirror: (move: Move, before: Position, own: number) => { const king = s.actors().find(a => typeOf(a.code) === K && colorOf(a.code) === before.turn); return king ? mirror(king, s.cell(move.captures.at(-1) ?? move.to), own) : Promise.resolve(); } };
+  return { nameOf: (before: Position, move: Move) => powerName(s.rules(), before, move), scene, dress, mirror: (move: Move, before: Position, own: number) => { const king = s.actors().find(a => typeOf(a.code) === K && colorOf(a.code) === before.turn); return king ? mirror(king, s.cell(move.captures.at(-1) ?? move.to), own) : Promise.resolve(); } };
 }

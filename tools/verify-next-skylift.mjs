@@ -4,8 +4,9 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { assertNoErrors, env, launch, shot, trapErrors } from './lib/checks.mjs';
+import { assertNoErrors, env, launch, shot, STEP, trapErrors } from './lib/checks.mjs';
 import { releaseDriver, text } from './lib/release-browser.mjs';
+import { DOUBLE_TAP } from './lib/screen-names.mjs';
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const { outputFiles: [bundle] } = await build({ stdin: { resolveDir: repo, contents: `export { POWERS_BALANCED } from './src/rules/rules.ts';` }, bundle: true, platform: 'node', format: 'esm', write: false });
 const { POWERS_BALANCED } = await import('data:text/javascript;base64,' + Buffer.from(bundle.contents).toString('base64'));
@@ -53,18 +54,22 @@ try {
       staged.push(now.moves.at(-1));
       await page.getByRole('button', { name: text.undo, exact: true }).click();
       assert.equal((await lastSaved(page)).staged, 0, `${label}: Undo removes the step`);
+      await page.waitForTimeout(300 * STEP); // the board takes the step back for about 0.24 s: no finger is back on it before that
     }
     assert.equal(staged[0], staged[1], 'Sky Lift: both tap orders store one action');
     assert.equal(staged[2], staged[3], 'Mirror as Sky Lift: both tap orders store one action');
     if (touch) {
-      // The Rule sheet of a card gives its limits too (learning decision 2: all the information).
+      // The sign on the scroll of a chosen card opens one clip and one line. Full rules opens the Guide on that card, with its limits.
       await tapAt(page, touch, page.locator('.play-hand .play-card', { hasText: 'Sky' }));
-      await page.locator('.daylight-help-info, button[aria-label^="Rule"], button:has-text("Rule")').first().click();
-      const sheet = page.locator('.daylight-help-rule');
-      await sheet.waitFor(); await page.waitForTimeout(800);
-      assert.match(await sheet.innerText(), /A frozen piece cannot swap\./, 'the Rule sheet gives the Sky Lift limits');
-      assert.equal(await sheet.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true, 'the Rule sheet does not overflow sideways');
-      await shot(page, 'skylift-rule-sheet-390');
+      await page.locator('.play-game').getByRole('button', { name: 'See how Sky Lift works', exact: true }).click();
+      const clip = page.locator('dialog.clip-window[open]');
+      await clip.getByRole('heading', { name: 'Sky Lift', exact: true }).waitFor(); await page.waitForTimeout(DOUBLE_TAP);
+      await clip.getByRole('button', { name: 'Full rules', exact: true }).click();
+      const sheet = page.getByRole('dialog', { name: 'Guide' }).locator('.fg-folio');
+      await sheet.getByRole('heading', { name: 'Sky Lift', exact: true }).waitFor();
+      assert.match(await sheet.innerText(), /A frozen piece cannot swap\./, 'Guide gives the Sky Lift limits');
+      assert.equal(await sheet.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true, 'Guide fits the screen');
+      await shot(page, 'skylift-guide-390');
     }
     await context.close();
   }

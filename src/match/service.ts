@@ -3,7 +3,7 @@ import { createHash, createHmac, randomBytes, randomInt, randomUUID } from 'node
 import { z } from 'zod';
 import { createMatch, createPinnedMatch, loadMatch, MatchError, type MatchSnapshot } from './index';
 import { commandSchema, createSchema, draftSchema, MAX_REVISION, TURN_ACTIONS, type Command, type CreationMode, type RatingPolicy, type CreateOptions, type DraftPosition, type DraftPreview, type EndReason, type InboxEntry, type Invite, type JoinPreview, type Lobby, type Seat, type SeatAction, type Surface, type View } from './protocol';
-import { MatchServiceError, PostgresMatchStore, type Game, type Log, type Player } from './store';
+import { inviteName, MatchServiceError, PostgresMatchStore, type Game, type Log, type Player } from './store';
 import { INVITE_NOTICES } from './invite-notices';
 import { inviteSchema, friendsSchema, invitationsSchema, type InvitationRow, type InvitationPage, type FriendsPage } from './protocol';
 import { diagnostic } from '../plugin/diagnostics';
@@ -22,6 +22,10 @@ const START_RECEIPTS = 20;
 const SETUP_REVISIONS = 100;
 // The engine keeps at most this many actions (worker.ts MAX_COMMANDS, the same in every released bundle). A copy: a worker.ts change makes a new engine fingerprint.
 const ENGINE_ACTIONS = 1000;
+/** The most open invitations by name of one player, to all players together. */
+export const NAMED_INVITES = 10, NAMED_INVITES_A_DAY = 40;
+/** The most games that one account starts in 24 hours. */
+export const STARTS_A_DAY = 200;
 export const FRIEND_CODE_DAYS = 7; // a friend code in a game against a person (owner, 2026-10-11)
 // The one time for each move in a game against a person; there is no speed or days choice (owner, 2026-10-24; F-031). Older games keep 1 or 7.
 export const TURN_DAYS = 3 as const;
@@ -65,7 +69,7 @@ export type Actor = string | GuestActor;
 export const SEAT_KEY = /^[A-Za-z0-9_-]{43}$/;
 export const GUEST_GAMES = 3, GUEST_SEAT_DAYS = 30;
 /** New guest seats that one host's links make in one hour (spec, Rules): one account cannot spend the global budget. */
-export const GUEST_HOST_SEATS = 20;
+export const GUEST_HOST_SEATS = 40;
 const SEAT_INVALID = 'This guest seat is not valid. Open the invitation again, or sign in.';
 const ACCOUNT_NEEDED = 'Sign in to play again with this player.';
 const actorOf = (actor: Actor): Actor => typeof actor === 'string' ? id(actor) : { guest: id(actor.guest) };
@@ -188,6 +192,9 @@ export class GameService {
    const recipient = send ? await this.recipient(client, actor, options) : null;
    await this.store.lockAccounts(client, [actor, recipient]);
    if (options.kind !== 'solo') await this.requireHandle(actor, client);
+   await this.dayLimit(client, actor);
+   // `find` gives the player's own open table again. More of them would stand before the tables of other players.
+   if (options.kind === 'random' && await this.store.waitingRandom(client, actor, game.rating_policy)) fail('NOT_ALLOWED', 409, 'You already have an open game. Wait for a player, or cancel it.');
    if (send) await this.checkSend(client, actor, recipient);
    if (!await this.store.insert(game, client)) return this.view(actor, game.id);
    const invite = send ? await this.issue(client, game, actor, recipient) : undefined;
@@ -217,11 +224,12 @@ export class GameService {
   await this.write(client, game, next, { seat, actor_id: actor, command_id: commandId, kind: 'start', payload: key, actions: null, surface, received_at: new Date() });
   return this.render(next, seat, { client, rules: true });
  }
- private async newGame(actor: string, input: CreateOptions, gameId: string = randomUUID()): Promise<Game> {
+ /** `army` is the drawn army of the game before a rematch: both sides keep it, and the cards are dealt anew, as in a rematch with the Bot. */
+ private async newGame(actor: string, input: CreateOptions, gameId: string = randomUUID(), army: string | null = null): Promise<Game> {
   const { speed, days_per_move: days } = startKey(input), options = input.options ?? null;
   const seat: Seat = input.colour === 'black' ? 1 : input.colour === 'random' ? randomInt(2) as Seat : 0;
   const at = new Date(), solo = input.kind === 'solo';
-  const drawn = options ? draw(options, () => Math.random()) : null, needs = options && Object.values(seatChoicesNeeded(options)).some(Boolean);
+  const fresh = options ? draw(options, () => Math.random()) : null, drawn = fresh && army ? { ...fresh, army } : fresh, needs = options && Object.values(seatChoicesNeeded(options)).some(Boolean);
   const player = (s: Seat): Player => ({ seat: s, user_id: s === seat ? actor : null, computer: solo && s !== seat, handle_at_start: null, handle: null, power: 'none',
    choice: options ? defaultChoice(options, drawn!, s, Math.random, solo && s !== seat) : null, ready: !!options && (solo && s !== seat || !needs),
    action: 'waiting', turns_played: 0, draw_offers: 0, said: [], last_seen_at: s === seat ? at : null, last_seen_ms: s === seat ? 0 : null, last_surface: null, active: true, ended_at: null });
@@ -382,6 +390,7 @@ export class GameService {
    if (!made) return;
    await this.store.lockAccounts(client, [actor]);
    await this.requireHandle(actor, client);
+   await this.dayLimit(client, actor);
    if (!await this.store.insert(made, client)) return this.view(actor, made.id);
    return commandId === undefined ? this.render(made, seatOf(made, actor), { client, rules: true }) : this.receipt(client, made, actor, commandId, key);
   });
@@ -455,7 +464,7 @@ export class GameService {
    && !await this.store.receipt(this.store.pool, gameId, seat, command.command_id, payload)) {
    check(before, seat, command, at);
    const initiator = before.created_by ?? actor, previousSeat = seatOf(before, initiator);
-   rematch = await this.newGame(initiator, { kind: before.kind, colour: colour(before.kind === 'solo' ? previousSeat : other(previousSeat)), level: before.level, ...(before.options ? { options: before.options } : { setup: before.setup }) });
+   rematch = await this.newGame(initiator, { kind: before.kind, colour: colour(before.kind === 'solo' ? previousSeat : other(previousSeat)), level: before.level, ...(before.options ? { options: before.options } : { setup: before.setup }) }, undefined, before.draw);
    if (before.kind !== 'solo') {
     for (const p of rematch.players) { p.user_id = before.players[other(p.seat)].user_id; p.computer = before.players[other(p.seat)].computer; }
     await this.enterSetup(rematch, at);
@@ -546,6 +555,14 @@ export class GameService {
   if (count >= 2) throw new MatchServiceError(recipient ? 'FRIEND_INVITE_LIMIT' : 'OPEN_INVITE_LIMIT', 409,
    recipient ? INVITE_NOTICES.namedLimit(await this.currentHandle(client, recipient), count) : INVITE_NOTICES.openLimit,
    { count, ...(recipient && { handle: await this.currentHandle(client, recipient) }) });
+  if (!recipient) return;
+  const named = await this.store.namedCounts(client, actor, recipient);
+  if (named.open >= NAMED_INVITES) throw new MatchServiceError('OPEN_INVITE_LIMIT', 409, INVITE_NOTICES.namedOpen(named.open), { count: named.open });
+  if (named.declined >= 3 || named.closed >= 10) {
+   const handle = await this.currentHandle(client, recipient);
+   throw new MatchServiceError('FRIEND_INVITE_LIMIT', 409, INVITE_NOTICES.namedDay(handle), { count: named.closed, handle });
+  }
+  if (named.day >= NAMED_INVITES_A_DAY) fail('RATE_LIMITED', 429, INVITE_NOTICES.manyDay);
  }
  private async currentHandle(client: Parameters<PostgresMatchStore['privacy']>[0], user: string): Promise<string | null> {
   return (await client.query('select handle from public.profiles where id=$1', [user])).rows[0]?.handle ?? null;
@@ -615,17 +632,19 @@ export class GameService {
  private visible(invite: { created_by: string; recipient_id: string | null }, actor: string, byId = false): void {
   if (byId ? invite.recipient_id !== actor : invite.recipient_id && invite.recipient_id !== actor && invite.created_by !== actor) this.unavailable();
  }
- async preview(actor: string, tokenOrCode: unknown): Promise<JoinPreview> {
+ async preview(actor: string, tokenOrCode: unknown, resume = false): Promise<JoinPreview> {
   actor = id(actor); const { column, value, code, byId } = await this.invitation(actor, tokenOrCode);
   const invite = (await this.store.pool.query(`select * from public.game_invites where ${column}=$1`, [value])).rows[0] ?? this.unavailable();
   this.visible(invite, actor, byId);
   const game = await this.store.load(invite.game_id), host = game.players[other(invite.seat as Seat)];
   if ((invite.state === 'open' || invite.state === 'cancelled' && game.end_reason === 'no_start') && await this.store.inviteExpired(this.store.pool, invite.token_hash)) fail('INVITE_UNAVAILABLE', 409, INVITE_NOTICES.expired);
   if (host.user_id !== actor && (!host.user_id || !await this.store.mayJoin(this.store.pool, invite.recipient_id ?? host.user_id, invite.recipient_id ? host.user_id : actor))) this.unavailable();
-  if (invite.state !== 'open' || game.status !== 'waiting') fail('INVITE_UNAVAILABLE', 409, INVITE_NOTICES.closed);
+  // A shared link can return an existing player to this game. It never grants a seat.
+  const seated = resume && invite.state === 'accepted' && (game.status === 'setup' || game.status === 'playing')
+   && game.players.some(player => player.user_id === actor);
+  if (!seated && (invite.state !== 'open' || game.status !== 'waiting')) fail('INVITE_UNAVAILABLE', 409, INVITE_NOTICES.closed);
   const recipient = invite.recipient_id ? (await this.store.pool.query('select handle from public.profiles where id=$1', [invite.recipient_id])).rows[0]?.handle : null;
-  const avatar = host.user_id && host.user_id !== actor && typeof this.store.avatar === 'function' ? await this.store.avatar(this.store.pool, actor, host.user_id) : null;
-  return { code, options: game.options, colour: colour(invite.seat), kind: game.kind, creator: { handle: host.handle, icon: host.icon ?? null, avatar }, expires_at: invite.expires_at.toISOString(), recipient_id: invite.recipient_id, recipient_handle: recipient, invite_id: invite.token_hash };
+  return { ...(seated && { resume_game_id: game.id }), code, options: game.options, colour: colour(invite.seat), kind: game.kind, creator: { handle: host.handle, icon: host.icon ?? null, avatar: null }, expires_at: invite.expires_at.toISOString(), recipient_id: invite.recipient_id, recipient_handle: recipient, invite_id: invite.token_hash };
  }
  /** Build a possible starting position before account or row locks. Recheck the revision on commit. */
  private async prepareEntry(game: Game): Promise<Game> {
@@ -696,7 +715,11 @@ export class GameService {
   const found = (await this.store.pool.query('select * from public.game_invites where token_hash=$1', [value])).rows[0] ?? this.unavailable();
   // A named invitation is for its account only.
   if (found.recipient_id) this.unavailable();
-  // The instance join window (http.ts): only a join that finds an invite row spends it.
+  // A closed link is refused before the join window, so it costs other guests nothing.
+  // The guest who already plays on it goes on: a repeated join gives the same view.
+  if (found.state !== 'open' && !(await this.store.pool.query('select from public.guest_seats where id=$1 and token_hash=$2', [found.used_by_guest, seatHash])).rowCount)
+   fail('INVITE_UNAVAILABLE', 409, found.state === 'cancelled' && await this.store.inviteExpired(this.store.pool, found.token_hash) ? INVITE_NOTICES.expired : INVITE_NOTICES.closed);
+  // The instance join window (http.ts): only a join that finds an open invitation spends it.
   if (admit && !admit()) fail('RATE_LIMITED', 429, 'Too many guests are joining. Wait one minute, then try again.');
   const before = await this.store.load(found.game_id);
   const prepared = found.state === 'open' ? await this.prepareEntry(before) : undefined;
@@ -720,8 +743,8 @@ export class GameService {
    if (!(await client.query('select public.guest_write_open(true) as allowed')).rows[0].allowed)
     fail('GUEST_OFF', 403, 'New guest seats are closed. Sign in to join.');
    const permission = await this.store.guestPermission(client, host!);
-   if (permission === 'signed-in') fail('ACCOUNT_NEEDED', 403, 'Sign in to join this player.');
-   if (permission !== 'everyone') this.unavailable();
+   // The open link is the host's yes to one guest. Only a host who takes challenges from nobody, or from follows only, refuses.
+   if (permission !== 'signed-in' && permission !== 'everyone') this.unavailable();
    if (seat && await this.store.guestActiveCount(client, seat.id) >= GUEST_GAMES) fail('GUEST_GAME_LIMIT', 409, `A guest plays at most ${GUEST_GAMES} games at a time. Finish a game, or sign in.`);
    if (!seat) {
     // The host's own limit first, so a refused host spends no slot of the global budget.
@@ -824,10 +847,10 @@ export class GameService {
   });
  }
  private async invitationRow(client: Parameters<PostgresMatchStore['privacy']>[0], actor: string, inviteId: string, byGame = false): Promise<InvitationRow | null> {
-  const r = (await client.query(`select i.*,i.expires_at<=statement_timestamp() as expired,g.revision,g.options,g.end_reason,p.id as player_id,p.handle,p.icon,kingdown_jobs.user_avatar($2,p.id) as avatar from public.game_invites i join public.games g on g.id=i.game_id
+  const r = (await client.query(`select i.*,i.expires_at<=statement_timestamp() as expired,g.revision,g.options,g.end_reason,p.id as player_id,${inviteName('$2')},p.icon from public.game_invites i join public.games g on g.id=i.game_id
    left join public.profiles p on p.id=case when i.created_by=$2 then i.recipient_id else i.created_by end where ${byGame ? 'i.game_id' : 'i.token_hash'}=$1`, [inviteId, actor])).rows[0];
   if (!r) return null;
-  return { revision: r.revision, invite_id: r.token_hash, game_id: r.game_id, recipient_id: r.recipient_id, direction: r.created_by === actor ? 'outgoing' : 'incoming', player: r.player_id ? { user_id: r.player_id, handle: r.handle, icon: r.icon, avatar: r.avatar ?? null } : null,
+  return { revision: r.revision, invite_id: r.token_hash, game_id: r.game_id, recipient_id: r.recipient_id, direction: r.created_by === actor ? 'outgoing' : 'incoming', player: r.player_id ? { user_id: r.player_id, handle: r.handle, icon: r.icon, avatar: null } : null,
    options: r.options, expires_at: r.expires_at.toISOString(), state: (r.state === 'open' || r.state === 'cancelled' && r.end_reason === 'no_start') && r.expired ? 'expired' : r.state };
  }
  /** Ends missed deadlines, expired invitations and 24-hour open games; safe to run twice at once. */
@@ -858,6 +881,9 @@ export class GameService {
   }
   return ended;
  }
+ private async dayLimit(client: Parameters<PostgresMatchStore['save']>[0], actor: string): Promise<void> {
+  if (await this.store.startedToday(client, actor) >= STARTS_A_DAY) fail('RATE_LIMITED', 429, 'You started many games today. Finish some, and start again tomorrow.');
+ }
  private async write(client: Parameters<PostgresMatchStore['save']>[0], before: Game, next: Game, log: Log): Promise<void> {
   settle(next, log.received_at);
   if (before.status !== 'finished' && next.status === 'finished') await recordResult(client, next);
@@ -869,15 +895,15 @@ export class GameService {
   const me = game.players[seat], guests = game.players.some(p => p.guest_id);
   // A block or my quiet mode hides the opponent's presets; their own setting decides if I see when they were last here.
   // A guest opponent can send presets too: only my quiet mode hides them (no block exists for a guest).
-  const sees = !opponent.user_id ? { presets: !opponent.guest_id || !me.user_id || !await this.store.quiet(client ?? this.store.pool, me.user_id), online: true, unblocked: true }
-   : me.user_id ? await this.store.privacy(client ?? this.store.pool, me.user_id, opponent.user_id) : { presets: true, online: false, unblocked: true, avatar: null };
+  const sees = !opponent.user_id ? { presets: !opponent.guest_id || !me.user_id || !await this.store.quiet(client ?? this.store.pool, me.user_id), online: false, unblocked: true }
+   : me.user_id ? await this.store.privacy(client ?? this.store.pool, me.user_id, opponent.user_id) : { presets: true, online: false, unblocked: true };
   const commands = await this.store.commands(game.id, since, client);
   const db = client ?? this.store.pool;
   // Read the identity and metadata together. A concurrent rotation must not split this read.
   const inviteMeta = game.kind === 'friend' && me.user_id ? await this.invitationRow(db, me.user_id, game.id, true) : null;
   const invitation = game.kind === 'friend' ? { invite_id: inviteMeta?.invite_id ?? null } : {};
   const vacant = !opponent.user_id && !opponent.guest_id && !opponent.computer && !opponent.handle_at_start && !await this.store.hasJoined(game.id, db);
-  const rating = rules && opponent.user_id ? await opponentRating(db, opponent.user_id) : undefined;
+  const rating = rules && me.user_id && opponent.user_id ? await opponentRating(db, opponent.user_id) : undefined;
   const outcome = rules && game.status === 'finished' ? me.user_id ? await gameOutcome(db, me.user_id, game.id) : { rating_before: null, rating: null, provisional: true, badges: [] } : undefined;
   return {
    ...invitation, ...(inviteMeta && { invitation: inviteMeta }),
@@ -886,7 +912,7 @@ export class GameService {
    game_id: game.id, rating_policy: game.rating_policy, revision: game.revision, engine_fingerprint: game.engine_fingerprint, seat, kind: game.kind, speed: game.speed, days_per_move: game.days_per_move, status: game.status, turn: game.turn, action: actionOf(game, seat),
    fen: wireFen(game.snapshot?.fen ?? ''), in_check: game.snapshot?.inCheck ?? false, legal: playing && game.turn === seat ? game.snapshot!.legal : [],
    last_commands: commands.map(entry => entry.seat === opponent.seat && (entry.action.type === 'choose' && !game.players.every(p => p.ready) || entry.action.type === 'say' && !sees.presets) ? { ...entry, action: { type: 'hidden' as const } } : entry),
-   opponent: vacant ? null : { handle: opponent.handle, icon: opponent.icon ?? null, avatar: sees.avatar ?? null, ...(rating && { rating }), computer: opponent.computer, deleted: !opponent.user_id && !opponent.computer && !opponent.guest_id, ...(opponent.guest_id && { guest: true as const }), last_seen_ms: sees.online ? opponent.last_seen_ms : null },
+   opponent: vacant ? null : { handle: sees.unblocked ? opponent.handle : opponent.handle_at_start, icon: opponent.icon ?? null, avatar: null, ...(rating && { rating }), computer: opponent.computer, deleted: !opponent.user_id && !opponent.computer && !opponent.guest_id, ...(opponent.guest_id && { guest: true as const }), last_seen_ms: sees.online ? opponent.last_seen_ms : null },
    rematch_allowed: sees.unblocked && !guests, draw_offer: game.draw_offer, rematch_offer: game.rematch_offer, rematch_game_id: game.rematch_game_id,
    ...(game.options && { options: game.options, ...(game.setup_admission && { setup_admission: game.setup_admission }), draw: game.draw!, deal: game.deal!, level: game.level,
     choices: game.players.map(p => p.seat === seat || game.players.every(s => s.ready) ? p.choice : null) as View['choices'],

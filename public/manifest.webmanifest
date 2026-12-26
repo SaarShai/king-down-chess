@@ -1,7 +1,7 @@
 {
   "name": "King Down Chess",
   "short_name": "King Down",
-  "description": "A chess variant with archers, guards, maesters, beasts, ogres and paladins. Play the computer or a friend.",
+  "description": "A chess variant with archers, guards, maesters, beasts, ogres and paladins. Play the Bot or a friend.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

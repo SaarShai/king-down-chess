@@ -13,23 +13,23 @@ import { markHintSeen, readHints, resetHints } from './hints';
 
 const context = new GameRules(POWERS_BALANCED);
 const pieceLimit: Record<number, RegExp> = {
-  [P]: /last rank/, [N]: /jump over pieces/, [B]: /block the path/, [R]: /block the path/, [Q]: /block it/,
-  [K]: /safe.*Only a king.*Guard/, [A]: /without moving.*2 straight.*2 diagonally ahead/,
-  [S]: /capture next to it up to 3 times/, [G]: /never capture.*Only a king/, [M]: /swap places with your piece next to it/,
-  [O]: /Push a neighbour one square away.*not a king/, [L]: /over own pieces.*non-pawn captures remove both/,
+  [P]: /last row/, [N]: /jump over pieces/, [B]: /block the path/, [R]: /block the path/, [Q]: /block it/,
+  [K]: /safe.*Only a king.*Guard/, [A]: /Step one square.*stay and shoot over pieces.*2 straight.*2 diagonally ahead/,
+  [S]: /capture next to it up to 3 times/, [G]: /never capture.*Only a king/, [M]: /Step, capture or swap with a friend/,
+  [O]: /push a piece \(no king\) into empty space and follow/, [L]: /jumps its own pieces.*No check.*Dies if it captures a non-pawn/,
 };
 const resourceLimit: Record<string, RegExp> = {
-  Freeze: /(not|except) the king.*(able to attack|still attacks)/, IceWall: /not the king.*push still works/,
-  Strike: /but a pawn or king like a queen.*no capture/, Haste: /neither move captures/, Flight: /but the king to an empty square in (your|its) half/,
-  Sacrifice: /pawns into a piece (you|it) lost \(not a Guard\)/, March: /2 squares from any rank.*both must be empty/, Leap: /Rook, Bishop and Queen can jump over (your|its) own pawns/,
-  HolyLight: /next to (your|Bot Brain’s) king \(not diagonal\) cannot be captured/, Mercy: /1–2 squares.*only pawns capture its neighbours/,
-  DeathTouch: /captures without moving.*2 ahead or back/, Darkness: /capture only straight ahead/,
-  Salvation: /lost piece \(not a pawn or Guard\).*back rank/, MirrorB: /that card stays/,
-  Firewall: /your pieces.*next enemy turn.*push works/, EarthQuake: /kings and blocked or edge pieces stay/,
-  Burn: /like a queen on d4, e4, d5 or e5.*no pawn or king/, FireStarter: /enemy back rank.*no pawn or king/,
-  Control: /capture like your piece beside it.*no pawn or king/, Rally: /different pieces.*neither move captures/,
-  MorphP: /Knight or Bishop.*stays/, Mimic: /like another type.*no capture.*no pawn or king/, Vault: /Rook, Bishop or Queen over exactly one piece/,
-  Curse: /empty square.*no king or last-rank pawn/, SkyLift: /two of (your|its) pieces of different types.*no pawn or king/,
+  Freeze: /\(no king\) for one turn\. It still gives check/, IceWall: /not the king.*push still works/,
+  Strike: /like a queen, no capture.*Not with a pawn or king/, Haste: /without captures/, Flight: /but the king to an empty square in (your|its) half/,
+  Sacrifice: /pawns into a piece (you|it) lost \(not a Guard\)/, March: /always move 2 squares ahead.*both are empty/, Leap: /[Jj]ump a Rook, Bishop or Queen over (your|its) own pawns/,
+  HolyLight: /(Pawns cannot check your|No pawn checks Bot’s) king\..* No enemy can capture on its 4 sides/, Mercy: /moves 1–2\. Captures: pawn, Guard\. Only pawns capture beside him/,
+  DeathTouch: /captures without moving.*2 ahead or back if clear/, Darkness: /[Kk]ing moves 1–2\..*go ahead or diagonally, capture only ahead/,
+  Salvation: /lost piece \(not a pawn or Guard\).*first row/, MirrorB: /that card stays/,
+  Firewall: /Enemies cannot capture next turn.*can push or checkmate/, EarthQuake: /pieces around it move away.*Kings stay/,
+  Burn: /as a queen on d4 e4 d5 e5.*Not with pawn, Guard, king/, FireStarter: /enemy’s first row.*Not with a pawn, Guard or king/,
+  Control: /capture like your piece next to it.*No pawn or king/, Rally: /different pieces, without captures/,
+  MorphP: /Knight or Bishop.*stays/, Mimic: /like another of (your|its) pieces\. No capture, pawn or king/, Vault: /Rook, Bishop or Queen over exactly one piece/,
+  Curse: /one square\. No king\. No pawn to an end row/, SkyLift: /two of (your|its) pieces of different types.*no pawn or king/,
 };
 const subjects: LearnSubject[] = [
   ...Object.keys(pieces).map(type => ({ kind: 'piece' as const, type: +type as PieceType })),
@@ -38,7 +38,7 @@ const subjects: LearnSubject[] = [
 ];
 it.each(subjects)('V1: the short rule states the main exception: $kind $id $type', subject => {
   const entry = learningEntry(subject, context);
-  const limit = subject.kind === 'card' && subject.id === 'March' ? /off its start rank.*two empty squares/ : subject.kind === 'piece' ? pieceLimit[subject.type] : resourceLimit[subject.id];
+  const limit = subject.kind === 'card' && subject.id === 'March' ? /off its start row.*two empty squares/ : subject.kind === 'piece' ? pieceLimit[subject.type] : resourceLimit[subject.id];
   expect(entry.short).toMatch(limit);
   expect(entry.full.length).toBeGreaterThan(20);
 });
@@ -61,7 +61,7 @@ it('V3: an expired Firewall gives one count for each source', () => {
   const demo = diagramFor({ kind: 'card', id: 'Firewall' }), before = demo.frames[0].after;
   const after = { ...before, marks: undefined }, move = { from: 0, to: 0, captures: [], pass: true as const };
   expect(effectEndLines(demo.rules, before, move, after)).toEqual(['Firewall ends for 3 of your pieces.']);
-  expect(effectEndLines(demo.rules, before, move, after, 1)).toEqual(["Firewall ends for 3 of the opponent's pieces."]);
+  expect(effectEndLines(demo.rules, before, move, after, 1)).toEqual(["Firewall ends for 3 of the rival's pieces."]);
 });
 afterEach(() => vi.unstubAllGlobals());
 it('T3: the Symbols hint uses the existing once-only store and Reset hints', () => {
@@ -100,15 +100,16 @@ it.each([0, 1] as const)('King help and its legal example use the power on side 
 
 it('reads the winning side and the result cause from the final game state', () => {
   expect(resultText('checkmate', false, 1)).toEqual({ title: 'You win', cause: 'Checkmate.' });
-  expect(resultText('checkmate', false, 1, 1)).toEqual({ title: 'Bot Brain wins', cause: 'Checkmate.' });
-  expect(resultText('playing', true, 0)).toEqual({ title: 'Bot Brain wins', cause: 'You resign.' });
-  expect(resultText('drawMaterial', false, 0)).toEqual({ title: 'Draw', cause: 'Insufficient material.' });
+  expect(resultText('checkmate', false, 1, 1)).toEqual({ title: 'You lose', cause: 'Checkmate.' });
+  expect(resultText('playing', true, 0)).toEqual({ title: 'You lose', cause: 'You resigned.' });
+  expect(resultText('drawMaterial', false, 0)).toEqual({ title: 'Draw', cause: 'Neither side can checkmate.' });
 });
 
 it('the result sheet names both players, the next side and three numbers from the saved facts', () => {
   expect(resultSheet({ moves: 7, captures: 1, playedMs: 179_999 }, 0, 'Friendly')).toEqual({
-    players: 'You · Light / Bot Brain · Friendly', next: 'Play Dark',
-    facts: [['7', 'Moves'], ['1', 'Captures'], ['2', 'Minutes']],
+    players: 'You · White / Friendly Bot', next: 'Play Black',
+    facts: [['7', 'Moves'], ['1', 'Capture'], ['2', 'Minutes']],
   });
-  expect(resultSheet({ moves: 0, captures: 0, playedMs: 0 }, 1, 'Fierce')).toMatchObject({ players: 'You · Dark / Bot Brain · Fierce', next: 'Play Light' });
+  expect(resultSheet({ moves: 1, captures: 0, playedMs: 5_000 }, 0, 'Friendly').facts).toEqual([['1', 'Move'], ['0', 'Captures'], ['< 1', 'min']]);
+  expect(resultSheet({ moves: 0, captures: 0, playedMs: 0 }, 1, 'Fierce')).toMatchObject({ players: 'You · Black / Fierce Bot', next: 'Play White' });
 });

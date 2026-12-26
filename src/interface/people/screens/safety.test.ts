@@ -75,8 +75,29 @@ it('block waits for confirm, retries failure and keeps the current game', async 
     await page.evaluate(() => { (window as any).fail = false; });
     await page.getByRole('button', { name: 'Block player', exact: true }).click();
     await expect.poll(() => page.locator('h2').textContent()).toBe('Player blocked');
-    expect(await page.locator('dialog').textContent()).toContain('You can unblock this player in Account & settings. Any current game continues.');
+    expect(await page.locator('dialog').textContent()).toContain('You can unblock this player in Settings. Any current game continues.');
     expect(await page.evaluate(() => (window as any).calls)).toEqual([['block', { game_id: 'game', blocked: true }], ['block', { game_id: 'game', blocked: true }]]);
+  } finally { await page.close(); }
+});
+it('offers only Report player for a guest, and asks nothing about a block', async () => {
+  const page = await open();
+  try {
+    expect(await page.evaluate(() => { const w = window as any; w.calls.length = 0;
+      const made = w.safety.playerSafety(w.api, { game_id: 'game', guest: true }, () => {}); document.body.append(...made); made[0].click();
+      return [made.map((plate: HTMLElement) => plate.textContent), w.calls]; })).toEqual([['Report player'], []]);
+    await page.locator('dialog select').selectOption('harassment'); await page.getByRole('button', { name: 'Send report' }).click();
+    await page.getByText('Reference 17').waitFor();
+    expect(await page.evaluate(() => (window as any).calls)).toEqual([['report', { game_id: 'game', target: 'player', category: 'harassment' }]]);
+  } finally { await page.close(); }
+});
+it('an intimate picture has its own reason, which starts the 48 hours on the server', async () => {
+  const page = await open();
+  try {
+    await page.evaluate(() => { const w = window as any; w.calls.length = 0; w.safety.reportPlayer(w.api, { game_id: 'game' }, document.querySelector('#source')); });
+    expect((await page.locator('dialog option').allTextContents()).slice(-3)).toEqual(['Child safety or illegal content', 'Intimate picture without consent', 'Other']);
+    await page.locator('dialog select').selectOption('intimate'); await page.getByRole('button', { name: 'Send report' }).click();
+    await page.getByText('Reference 17').waitFor();
+    expect(await page.evaluate(() => (window as any).calls)).toEqual([['report', { game_id: 'game', target: 'player', category: 'child_safety_or_illegal', intimate_image: true }]]);
   } finally { await page.close(); }
 });
 // The server answers "is this player blocked" (POST /api/blocks with no `blocked`); the control waits for that answer.
@@ -104,7 +125,7 @@ it('the player control asks the server: busy Block player, then Unblock player f
     expect(await page.evaluate(() => (window as any).calls)).toEqual([['block', { game_id: 'game' }], ['block', { game_id: 'game', blocked: false }]]);
   } finally { await page.close(); }
 });
-it('review P: an unblock in Account & settings gives Block player in the next Menu', async () => {
+it('review P: an unblock in Settings gives Block player in the next Menu', async () => {
   const page = await open();
   try {
     await serverBlocks(page);

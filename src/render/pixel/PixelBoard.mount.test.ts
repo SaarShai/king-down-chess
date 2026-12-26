@@ -8,8 +8,10 @@ import type { CardName, Move, Position } from '../../rules/engine';
 import type { MountOptions } from '../../interface/board-api';
 
 const sound = vi.hoisted(() => ({ stop: vi.fn(), cue: { start: vi.fn(), contact: vi.fn(), finish: vi.fn() } }));
-vi.mock('../sounds', () => ({ boardSounds: () => ({ stop: sound.stop, move: () => sound.cue }) }));
+vi.mock('../sounds', () => ({ boardSounds: () => ({ stop: sound.stop, move: () => sound.cue, kingElement() {}, promote() {} }) }));
 vi.mock('../sfx', () => ({ snd: { check: vi.fn() } }));
+// The sheet has its own tests (PixelBoardSheet.test.ts).
+vi.mock('./PixelBoardSheet', async original => ({ ...await original<object>(), pixelSheet: async () => ({ sheet: { id: 'art' } }), loadPixelArt: async () => ({ id: 'art' }) }));
 import { mountPixelBoard, warmPixelBoard } from './PixelBoard';
 
 /** A canvas that writes down each drawing call. The board's own canvas is the first one. */
@@ -33,7 +35,7 @@ beforeEach(() => {
   vi.clearAllMocks(); canvases = []; frames = []; listeners = new Map(); page = { hidden: false };
   vi.stubGlobal('document', { get hidden() { return page.hidden; }, createElement: canvas,
     addEventListener: (type: string, run: () => void) => { listeners.set(type, (listeners.get(type) ?? new Set()).add(run)); }, removeEventListener: (type: string, run: () => void) => listeners.get(type)?.delete(run) });
-  vi.stubGlobal('window', { setInterval: () => 0 });
+  vi.stubGlobal('window', { setInterval: () => 0, addEventListener() {}, removeEventListener() {} });
   vi.stubGlobal('devicePixelRatio', 1);
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
@@ -230,5 +232,18 @@ it('fetches its code, its sheet and each still picture for play without a connec
   const load = vi.fn(async (_url: string) => new Response('')); vi.stubGlobal('fetch', load);
   await warmPixelBoard(); const urls = load.mock.calls.map(([url]) => url);
   expect(urls.filter(url => url.startsWith('/ui/')).sort()).toEqual(readdirSync('public/ui/pixel').map(file => `/ui/pixel/${file}`).sort());
-  expect(urls.filter(url => !url.startsWith('/ui/')).map(url => url.replace(/^.*\/|\?.*$/g, ''))).toEqual(['PixelBoard.ts', 'atlas.webp']);
+  expect(urls.filter(url => !url.startsWith('/ui/')).map(url => url.replace(/^.*\/|\?.*$/g, ''))).toEqual(['PixelBoard.ts', 'atlas.bin']);
+});
+
+it('rings a square that a shot hit, fills the last move clearly, and outlines it for more contrast', async () => {
+  const { board } = await mount(), shadows = [{ square: 12, opacity: .12 }, { square: 28, opacity: .24 }], marks = { rings: [], paths: [], steps: [], shadows };
+  const count = (ink: string) => picture().split('\n').filter(call => call === `fillStyle=${ink}`).length;
+  board.setPosition(rules.fromFen('7k/8/8/8/8/8/8/KN6 w - - 0 1'), rules);
+  board.mark({ ...marks, hits: [28] }); expect(count('#c22f3b')).toBeGreaterThan(0);
+  board.mark(marks); expect(count('#c22f3b')).toBe(0);
+  const fills = [...picture().matchAll(/fillStyle=rgba\(242,183,61,([\d.]+)\)/g)].map(m => Number(m[1]));
+  expect(fills).toHaveLength(2); expect(Math.min(...fills)).toBeGreaterThanOrEqual(.5);
+  const plain = count('#241827');
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('prefers-contrast') }));
+  board.mark({ ...marks }); expect(count('#241827')).toBeGreaterThan(plain);
 });

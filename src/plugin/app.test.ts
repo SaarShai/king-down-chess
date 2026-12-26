@@ -12,7 +12,7 @@ vi.mock('@modelcontextprotocol/ext-apps', () => ({ App: class {
 } }));
 vi.mock('../account-game/art', () => ({ art: (path: string) => path }));
 vi.mock('../account-game/games-list', () => ({ gamesList: transport.rows, gameTitle: () => 'Game', waitingLine: () => 'Waiting' }));
-vi.mock('../account/profile', () => ({ ICONS: {}, handleProblem: () => undefined }));
+vi.mock('../account/profile', () => ({ ICONS: {}, figureOf: () => 'pawn', handleProblem: () => undefined }));
 vi.mock('./board-view', () => ({ setSettings: async () => {},  }));
 vi.mock('../render/sfx', () => ({ setSound: () => {}, snd: {} }));
 vi.mock('./poll', async importOriginal => ({ ...await importOriginal<typeof import('./poll')>(), runPoll: (target: unknown) => { transport.target = target; return { update() {}, stop() {} }; } }));

@@ -182,9 +182,9 @@ describe('Mercy readings (the official Mercy: the shelter on)', () => {
 
   it('the rule text follows each toggle', () => {
     const r = (more: Partial<Rules>): Rules => setRules({ mercyAura: true, ...more });
-    expect(powerText('Mercy', r({}))).toBe('your king steps 1–2 squares and jumps your pieces, but takes only a guard; your pieces next to it cannot be taken');
+    expect(powerText('Mercy', r({}))).toBe('your king steps 1–2 squares and jumps your pieces, but takes only a guard next to it; your pieces next to it cannot be taken');
     expect(powerText('Mercy', r({ mercyAuraPawnsTake: true }))).toContain('cannot be taken except by pawns');
-    expect(powerText('Mercy', r({ mercyTakesPawns: true }))).toContain('takes only a pawn or a guard');
+    expect(powerText('Mercy', r({ mercyTakesPawns: true }))).toContain('takes only a pawn or guard next to it');
     expect(powerText('Mercy', r({ mercyNoJump: true }))).not.toContain('jumps');
   });
 });
@@ -329,7 +329,7 @@ describe('Darkness readings, round 16: one sentence each (owner, 2026-10-03)', (
     expect(RULES.darknessKingStepSafe || RULES.darknessKingStepTakes).toBe(false);
     expect(lans(fromFen('7k/8/8/r7/3K4/8/8/8 w - - 0 1'))).toContain('Kd4-d6'); // over d5, which the rook a5 holds
     expect(lans(fromFen('7k/8/3n4/8/3K4/8/8/8 w - - 0 1')).filter(l => l.startsWith('Kd4') && l.endsWith('d6'))).toEqual([]); // no take
-    expect(powerText('Darkness', RULES)).toBe('your pawns may also step diagonally, and take only straight ahead; your king may also step two squares in a straight line, over an empty square');
+    expect(powerText('Darkness', RULES)).toBe('your pawns may also step diagonally, and take only straight ahead; your king may also step two empty squares in any direction');
     // An older preset plays the printed Darkness: it overrides the official readings, as main.ts applies them.
     for (const preset of [RULES_2017, RULES_2021]) {
       setRules({ ...POWERS_BALANCED, ...preset, kings: [{ king: 'Shadow', power: 'Darkness' }, null] });
@@ -558,8 +558,8 @@ describe('Darkness readings, round 16: one sentence each (owner, 2026-10-03)', (
     expect(powerText('Darkness', r({}))).toBe(base);
     expect(powerText('Darkness', r({ darknessPawnArmor: true }))).toBe(`${base}; enemy pawns cannot take your pawns`);
     expect(powerText('Darkness', r({ darknessAuraPawns: true }))).toBe(`${base}; enemy pawns cannot take your pieces next to your king`);
-    expect(powerText('Darkness', r({ darknessKingStep2: true }))).toBe(`${base}; your king may also step two squares in a straight line, over an empty square`);
-    expect(powerText('Darkness', r({ darknessKingStep2: true, darknessKingStepSafe: true }))).toBe(`${base}; your king may also step two squares in a straight line, over an empty square that no enemy attacks, to an empty square`);
+    expect(powerText('Darkness', r({ darknessKingStep2: true }))).toBe(`${base}; your king may also step two empty squares in any direction`);
+    expect(powerText('Darkness', r({ darknessKingStep2: true, darknessKingStepSafe: true }))).toBe(`${base}; your king may also step two empty squares in any direction, over a square that no enemy attacks`);
     const take = `${base}; your king may also move two squares in a straight line over an empty square, and may take there`;
     expect(powerText('Darkness', r({ darknessKingStep2: true, darknessKingStepTakes: true }))).toBe(take);
     expect(powerText('Darkness', r({ darknessKingStep2: true, darknessKingStepTakes: true, darknessKingStepSafe: true }))).toBe(take);

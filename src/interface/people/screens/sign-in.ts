@@ -7,6 +7,7 @@ import { apiOrigin } from '../../../platform';
 import { button, setButtonState } from '../../ui/kit.js';
 import { text } from '../../play/texts';
 import { WAYS, recoveryText, signInText, type Way } from './copy';
+import type { Icon } from '../../../account/profile';
 import { freeName, readyName, saveName, type ReadyName } from './names';
 import { emailProblem } from './problems';
 import { node, picture, say, statusLine, type PeopleSheet } from './sheet';
@@ -19,13 +20,15 @@ export interface SignInHost {
   /** The ways that `ways` can report, from the build and the address only (no network, no storage). The sheet keeps a
    *  place for each, so the answer moves no control. With no list, the sheet shows a short line until the answer. */
   possibleWays?(): Way[];
-  /** A service way: the page leaves for the service and returns. */
-  start(way: Exclude<Way, 'email'>): Promise<void>;
+  /** Native sign-in completes here. A browser redirect completes on the return page. */
+  start(way: Exclude<Way, 'email'>): Promise<void | 'redirecting'>;
   sendCode(email: string): Promise<void>;
   verifyCode(email: string, code: string): Promise<void>;
   /** True when the name is free (`POST /api/me/handle` with `check`). */
   checkName(handle: string): Promise<boolean>;
   saveName(name: ReadyName): Promise<void>;
+  /** The signed-in player: a figure that they chose before the name stays. */
+  me?(): { icon: Icon | null } | null;
   /** The name and picture editor (S4, not in this stage). */
   changeName?(): void;
   playComputer(): void;
@@ -82,7 +85,15 @@ export function signInSheet(sheet: PeopleSheet, host: SignInHost, purpose: Purpo
     const control: HTMLButtonElement = button(signInText.way(way), { onPress: () => {
       if (way === 'email') { emailStep(sheet, host, purpose, done); return; }
       setButtonState(control, { busy: true, label: signInText.opening(way) }); say(status);
-      host.start(way).then(() => { if (sheet.isOpen) done(); }, (error: unknown) => {
+      host.start(way).then(result => {
+        if (!sheet.isOpen) return;
+        if (result === 'redirecting') {
+          // Back can restore this sheet from the browser cache after a cancelled sign-in.
+          window.addEventListener('pageshow', () => setButtonState(control, { label: signInText.way(way) }), { once: true });
+          return;
+        }
+        done();
+      }, (error: unknown) => {
         if (!sheet.isOpen) return;
         setButtonState(control, { label: signInText.way(way) });
         const code = (error as { code?: unknown })?.code;
@@ -125,7 +136,7 @@ export function serviceDown(sheet: PeopleSheet, host: SignInHost, retry: () => v
   const retryFirst = !offline && (intent === 'account' || intent === 'join');
   const again = button(recoveryText.tryAgain, { kind: retryFirst ? 'main' : 'quiet', onPress: retry });
   const bot = button(recoveryText.computer, { kind: retryFirst ? 'quiet' : 'main', onPress: () => { sheet.close(); host.playComputer(); } });
-  sheet.show({ title: recoveryText.downTitle, body: [node('p', '', offline ? recoveryText.offline : recoveryText.downLine),
+  sheet.show({ title: recoveryText.downTitle, keepHeight: true, body: [node('p', '', offline ? recoveryText.offline : recoveryText.downLine),
     ...(retryFirst ? [again, bot] : [bot, again])] });
 }
 
@@ -143,7 +154,7 @@ function emailStep(sheet: PeopleSheet, host: SignInHost, purpose: Purpose, done:
     if (!input.validity.valid) { say(status, signInText.badAddress); input.focus(); return; }
     setButtonState(send, { busy: true }); say(status);
     try { await host.sendCode(value); if (!sheet.isOpen) return; remember(host.storage, value, (host.now ?? Date.now)()); codeStep(sheet, host, purpose, done, value); }
-    catch (error) { if (!sheet.isOpen) return; setButtonState(send, {}); say(status, emailProblem(error, true)); input.focus(); }
+    catch (error) { if (!sheet.isOpen) return; setButtonState(send, {}); say(status, emailProblem(error, true, host.possibleWays?.())); input.focus(); }
   });
   sheet.show({ title: signInText.emailTitle, body: [node('p', '', signInText.emailLine), element], back: () => signInSheet(sheet, host, purpose, done) });
   input.focus();
@@ -161,7 +172,7 @@ function codeStep(sheet: PeopleSheet, host: SignInHost, purpose: Purpose, done: 
     if (again.getAttribute('aria-busy') === 'true') return;
     setButtonState(again, { busy: true }); say(status);
     try { await host.sendCode(address); if (!sheet.isOpen) return; remember(host.storage, address, (host.now ?? Date.now)()); codeStep(sheet, host, purpose, done, address); }
-    catch (error) { if (!sheet.isOpen) return; setButtonState(again, {}); say(status, emailProblem(error, true)); }
+    catch (error) { if (!sheet.isOpen) return; setButtonState(again, {}); say(status, emailProblem(error, true, host.possibleWays?.())); }
   });
   const element = form([field(signInText.code, input), status, go], async () => {
     if (go.getAttribute('aria-busy') === 'true') return;
@@ -179,7 +190,7 @@ function codeStep(sheet: PeopleSheet, host: SignInHost, purpose: Purpose, done: 
 export function nameSheet(sheet: PeopleSheet, host: SignInHost, done: (name: ReadyName) => void) {
   const random = host.random ?? Math.random;
   let name = readyName(random);
-  const status = statusLine(), image = host.pictureFor?.(name.handle) ?? picture(name.icon, 'large'), label = node('strong', 'people-name', name.handle);
+  const status = statusLine(), figure = (next: ReadyName) => host.me?.()?.icon ?? next.icon, image = picture(figure(name), 'large'), label = node('strong', 'people-name', name.handle);
   const main: HTMLButtonElement = button(signInText.checkingName, { kind: 'main', onPress: async () => {
     if (main.getAttribute('aria-busy') === 'true') return;
     setButtonState(main, { busy: true }); say(status);
@@ -187,10 +198,10 @@ export function nameSheet(sheet: PeopleSheet, host: SignInHost, done: (name: Rea
     catch { if (!sheet.isOpen) return; show(); setButtonState(main, {}); say(status, signInText.nameFailed); return; }
     if (sheet.isOpen) done(name);
   } });
-  const show = () => { who.style.visibility = 'visible'; if (image instanceof HTMLImageElement) image.src = picture(name.icon).src; label.textContent = name.handle; setButtonState(main, { label: signInText.playAs(name.handle) }); };
+  const show = () => { who.style.visibility = 'visible'; image.src = picture(figure(name)).src; label.textContent = name.handle; setButtonState(main, { label: signInText.playAs(name.handle) }); };
   setButtonState(main, { busy: true });
   main.querySelector('.kd-reason')?.classList.add('kd-sr');
   const who = node('div', 'people-who'); who.append(image, label); who.style.visibility = 'hidden';
-  sheet.show({ title: signInText.nameTitle, body: [who, node('p', '', host.changeName ? signInText.nameLine : 'Other players see this name.'), status, main, ...(host.changeName ? [plain(signInText.change, () => host.changeName!())] : [])] });
+  sheet.show({ title: signInText.nameTitle, body: [who, node('p', '', signInText.nameLine), status, main, ...(host.changeName ? [plain(signInText.change, () => host.changeName!())] : [])] });
   void freeName(handle => host.checkName(handle), random, name).then(free => { if (!sheet.isOpen) return; name = free; show(); });
 }

@@ -10,7 +10,7 @@ import type { JoinPreview, View } from '../match/protocol';
 import { createPageClient, pluginGameClient, SELECTION_TOOLS } from '../plugin/client';
 import { CANNOT_CONNECT, errorText, knownScreen, READ_TOOLS, type Screen, type Pending } from '../account-game/types';
 import { art } from '../account-game/art';
-import { handleProblem, ICONS, type Icon } from '../account/profile';
+import { figureOf, handleProblem, ICONS, type Icon } from '../account/profile';
 import { boardScreen, rollbackBoardMove } from '../plugin/screens/board';
 import { setSettings } from '../plugin/board-view';
 import { preloadArmour, setSound, snd, unlockSound } from '../render/sfx';
@@ -626,8 +626,8 @@ function stopHandleCheck() { clearTimeout(handleTimer); handleCheck++; }
 function renderIdentity() {
   if (!memory.me) return;
   $('me-handle').textContent = memory.me.handle ?? 'Choose a name';
-  $<HTMLImageElement>('me-picture').src = art(ICONS[memory.me.icon ?? 'spirit']);
-  $<HTMLInputElement>('handle').value = memory.me.handle ?? ''; picture = memory.me.icon ?? 'spirit';
+  $<HTMLImageElement>('me-picture').src = art(ICONS[figureOf(memory.me.icon, memory.me.handle)]);
+  $<HTMLInputElement>('handle').value = memory.me.handle ?? ''; picture = figureOf(memory.me.icon, memory.me.handle);
   $('presets').querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button.getAttribute('aria-label') === picture)));
   if (state.screen === 'handle') scheduleHandleCheck();
 }
@@ -667,7 +667,7 @@ function homeActions() {
     const html = `<svg class="icon" aria-hidden="true"><use href="#i-${symbol}"></use></svg>${span.outerHTML}`;
     if ($(id).innerHTML !== html) $(id).innerHTML = html;
   };
-  label('home-play', back ? 'continue' : 'play', back ? 'Resume' : 'Play now', back && game ? `${game.status === 'waiting' ? waitingLine(game) : game.opponent?.computer ? 'Bot Brain' : gameTitle(game)}${turn}` : '');
+  label('home-play', back ? 'continue' : 'play', back ? 'Resume' : 'Play now', back && game ? `${game.status === 'waiting' ? waitingLine(game) : gameTitle(game)}${turn}` : '');
   label('home-games', 'guide', memory.games.length ? `Your games (${memory.games.length})` : 'Choose a game');
 }
 // Spec J2, D2: Play now asks for fullscreen on the tap and opens the board when the game exists.

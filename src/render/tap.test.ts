@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { listenBoardPointer, pastTap } from './tap';
+import { hitTwice, listenBoardPointer, pastTap } from './tap';
 
 const at = (pointerType: string, clientX: number, clientY = 0) => ({ pointerType, clientX, clientY });
 
@@ -77,4 +77,30 @@ it.each(['blur', 'visibilitychange'])('%s cancels the drag once and ignores its 
   expect(finish.mock.calls).toEqual([[null]]);
   expect(tap).not.toHaveBeenCalled();
   sub.dispose();
+});
+
+it('a finger that slides and ends on the square where it began has tapped it; a mouse and a longer way have not', () => {
+  const board = new EventTarget(), tap = vi.fn();
+  const sub = listenBoardPointer(Object.assign(board, { ownerDocument: new EventTarget() }) as unknown as HTMLElement, { pick: e => Math.floor(e.clientX / 40), tap });
+  const go = (from: number, to: number, pointerType = 'touch') => {
+    for (const [type, x] of [['pointerdown', from], ['pointermove', to], ['pointerup', to]] as const) {
+      board.dispatchEvent(Object.assign(new Event(type), { clientX: x, clientY: 0, pointerId: 1, pointerType, isPrimary: true, buttons: 1 }));
+    }
+    return tap.mock.calls.splice(0).length;
+  };
+  expect(go(4, 20)).toBe(1);           // 16 px on one square
+  expect(go(30, 46)).toBe(0);          // 16 px, but on the next square: never a guess
+  expect(go(4, 32)).toBe(0);           // 28 px is a drag
+  expect(go(4, 20, 'mouse')).toBe(0);  // a mouse does not shake
+  sub.dispose();
+});
+
+it('a second hit on the same square within a third of a second does not count; a later one and another square do', () => {
+  let now = 0; const again = hitTwice(() => now);
+  expect(again(12)).toBe(false);
+  now = 200; expect(again(12)).toBe(true);
+  now = 300; expect(again(20)).toBe(false);
+  now = 700; expect(again(20)).toBe(false);
+  // Undo between two quick taps on one square: the second tap is the same move again.
+  now = 800; again(-1); now = 900; expect(again(20)).toBe(false);
 });
