@@ -10,6 +10,8 @@
 }
 /* The goal keeps its place from the first look to the solution: the picture and the first line never move, and the room below is for up to four lines. */
 .task-words { min-width: 0; flex: 1; align-self: start; display: flex; flex-direction: column; gap: 5px; margin-top: max(0px, var(--t-log-h) / 2 - 48px); }
+/* "Capture or push?" stands where the paper lies, as in a match: the paper waits until the choice is made. */
+.play-game[data-puzzle][data-state=choice] > .task-paper { visibility: hidden; }
 .task-goal { font: 700 min(2.05rem, 34px)/1.1 var(--font-reading); text-wrap: balance; }
 .task-paper[data-long] .task-goal { font-size: min(1.6rem, 27px); }
 .task-line { margin: 0; font: 500 min(1.1rem, 20px)/1.2 var(--font-reading); text-wrap: pretty; &:empty { display: none; } }
