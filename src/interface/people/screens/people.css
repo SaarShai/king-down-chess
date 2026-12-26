@@ -39,6 +39,12 @@
 }
 .people-row-copy { flex: 1; min-inline-size: 0; display: grid; overflow-wrap: anywhere; }
 .people-row .kd-button { flex: none; }
+/* The picture of a player is a square file. No look puts a frame, a ground or a round cut on it, and it is smooth at any size. */
+.player-face, .profile-portrait:has(> .player-face) {
+  border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; overflow: visible !important;
+  clip-path: none !important; filter: none !important; mix-blend-mode: normal !important;
+}
+.player-face { object-fit: contain !important; object-position: center !important; image-rendering: auto !important; }
 .people-picture { flex: none; border-radius: var(--radius-round); background: var(--art-ground); object-fit: cover; object-position: center 8%; border: var(--line-width) solid var(--divider); }
 .people-picture-small { inline-size: 44px; block-size: 44px; }
 .people-picture-large { inline-size: 88px; block-size: 88px; }

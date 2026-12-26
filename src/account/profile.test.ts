@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { figureOf, handleProblem, newHandleProblem, ICONS } from './profile';
+import sharp from 'sharp';
+import { figureOf, handleProblem, newHandleProblem, ICONS, playerArt } from './profile';
 
 describe('online profile rules', () => {
   it('accepts plain handles: 3 to 20 characters, a letter first, a letter or a digit last', () => {
@@ -29,6 +30,14 @@ describe('online profile rules', () => {
     for (const [key, path] of Object.entries(ICONS)) {
       expect(key).toMatch(/^[a-z0-9-]{1,40}$/); // the database check on profiles.icon
       expect(existsSync(`public/${path}`), path).toBe(true);
+    }
+  });
+
+  it('has one square picture of at most 256 pixels for each figure, and no other file beside them', async () => {
+    expect(readdirSync('public/ui/players').sort()).toEqual(Object.keys(ICONS).map(icon => `${icon}.webp`).sort());
+    for (const icon of Object.keys(ICONS) as (keyof typeof ICONS)[]) {
+      const { width, height } = await sharp(`public${playerArt(icon)}`).metadata();
+      expect(width, icon).toBe(height); expect(width, icon).toBeLessThanOrEqual(256);
     }
   });
 

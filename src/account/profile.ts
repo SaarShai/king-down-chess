@@ -13,6 +13,9 @@ export const ICONS = {
   queen: 'ui/pieces/queen-w.webp', rook: 'ui/pieces/rook-w.webp',
 } as const;
 export type Icon = keyof typeof ICONS;
+/** The picture of a player on the game page: one square file for each figure, at most 256 pixels wide, shown as it is in every
+ * look and every place. New art changes only these files. /play and the ChatGPT app draw the same figure from `ICONS`. */
+export const playerArt = (icon: Icon): string => `/ui/players/${icon}.webp`;
 /** The figure that stands for a player on every page: the chosen one, else the one in the name ("brave-ogre-42" is the Ogre),
  * else one that the name always gives. So nobody is without a figure, and no page needs a photo. A line that is no name
  * ("Deleted player") is the Pawn. */

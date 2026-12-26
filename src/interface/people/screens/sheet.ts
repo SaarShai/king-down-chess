@@ -4,16 +4,16 @@
  * it and give the focus back to the control that opened it. A sheet changes its view in place (sign-in, then the name,
  * then the task).
  */
-import { ICONS, type Icon } from '../../../account/profile';
+import { playerArt, type Icon } from '../../../account/profile';
 import { button, closeX, asCloseX, setButtonState } from '../../ui/kit.js';
 import './people.css';
 
 export const node = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] => {
   const element = document.createElement(tag); element.className = className; element.textContent = text; return element;
 };
-/** A picture of the game (no photo): the player's icon, or a pawn. */
+/** The picture of a player (no photo): the chosen figure, or a pawn. */
 export function picture(icon: Icon | null, size: 'small' | 'large' = 'small'): HTMLImageElement {
-  const image = node('img', `people-picture people-picture-${size}`); image.src = `/${ICONS[icon ?? 'pawn']}`; image.alt = '';
+  const image = node('img', `player-face people-picture people-picture-${size}`); image.src = playerArt(icon ?? 'pawn'); image.alt = '';
   return image;
 }
 /** A line for a result of the current view. It is a live region, so a screen reader reads it when it changes. */
