@@ -218,7 +218,7 @@ it('shows the quiet count of a match only while the player reads nothing else', 
   const scope = {
     screen: { dataset: {} as Record<string, string> }, ended: false, thinking: false, arrangement: null, choice: [] as number[], shown: null as object | null,
     selected: null as number | null, inspected: null as number | null, game: { context: { rules: { fiftyMove: true } } }, draft: { armed: null, length: 0, position: { halfmove: 94 } },
-    again: '', repeatLine: () => scope.again,
+    again: '', repeatLine: () => scope.again, gauntletPrompt: null,
     quietCount: (pos: { halfmove: number }) => pos.halfmove >= 90 ? `${pos.halfmove}` : '',
     el: (_tag: string, className: string, words = '') => ({ className, words }),
   };
