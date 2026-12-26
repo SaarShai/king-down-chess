@@ -37,7 +37,7 @@ export class Music {
     const blows = onAccent((seconds, cue) => {
       this.blow = Math.max(this.blow, ctx.currentTime + Math.min(.85, Math.max(.19, seconds * .62)));
       this.duck();
-      if (cue === 'check-horn') this.answer('check');
+      if (cue.startsWith('check-horn')) this.answer('check');
     });
     const words = onSpeech(seconds => { this.speech = ctx.currentTime + seconds; this.duck(); }); // 0: the voice was cut
     this.unsubscribe = () => { blows(); words(); };

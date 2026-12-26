@@ -7,7 +7,7 @@ export { pulse, setVibration } from './pulse';
 export type Curve = (progress: number) => number;
 export type Point = { x: number; y: number };
 export type SoundName = 'tick' | 'press' | 'ting' | 'clink' | 'knock' | 'impact' | 'whoosh' | 'pass'
-  | 'arrive' | 'ice' | 'fire' | 'wind' | 'rewind' | 'no' | 'lift' | 'mark' | 'check'
+  | 'arrive' | 'ice' | 'fire' | 'wind' | 'rewind' | 'no' | 'lift' | 'mark' | 'check' | 'giveCheck' | 'draw' | 'tock' | 'timeUp'
   | 'swordDraw' | 'swordWhoosh' | 'swordCleave' | 'kingTopple' | 'victory' | 'defeat' | 'sacrifice' | 'shove'
   | 'shotDraw' | 'shotHit' | 'chain' | 'swap' | 'mud' | 'shadow' | 'spirit'
   | 'mateImpact' | 'kingDown' | 'streakClear' | 'bossIntro' | 'bossDefeat';

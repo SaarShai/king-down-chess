@@ -366,7 +366,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   const dying = new Set<AnimatedPaperPiece>();
   const skips = new Set<() => void>();
   const effects = new Map<number, { kind: 'frozen' | 'protected'; turns: number }>();
-  const cues = boardSounds(), { move: moveSound } = cues;
+  const cues = boardSounds({ pixel: () => !!pixels }), { move: moveSound } = cues;
   // A Beast chain over the moves of one turn (nextBeastChain): each bite strikes one tier harder.
   let beastChain: BeastChain | null = null;
   // Paper foley: soft card sounds under the board sounds (a quiet board too), muted for Sound off, pace off and symbols.

@@ -31,15 +31,15 @@ export const scores: Record<Place, Score> = {
   match: {
     bpm: 105, beats: 4, bars: 16, rate: 24000, guard: .25,
     parts: [
-      { file: 'tune-calm',   lufs: -23.4, mix: [-32, null, null, null] },
-      { file: 'tune-tense',  lufs: -21.9, mix: [null, -30.5, null, null] },
-      { file: 'tune-battle', lufs: -20.7, mix: [null, null, -29, null] },
-      { file: 'tune-last',   lufs: -19.9, mix: [null, null, null, -27.5] },
+      { file: 'tune-calm',   lufs: -23.4, mix: [-28, null, null, null] },
+      { file: 'tune-tense',  lufs: -21.9, mix: [null, -26.5, null, null] },
+      { file: 'tune-battle', lufs: -20.7, mix: [null, null, -25, null] },
+      { file: 'tune-last',   lufs: -19.9, mix: [null, null, null, -23.5] },
     ],
     answers: {
       file: 'answers', slot: 2.4, chords: 5,
       // Fm 0, Eb 1, Db 2, C 3, Bbm 4
-      bars: [0, 0, 0, 1, 2, 2, 2, 1, 0, 3, 0, 1, 4, 2, 2, 1],
+      bars: [0, 1, 2, 4, 0, 3, 1, 4, 3, 2, 0, 1, 0, 2, 3, 4],
       events: { capture: { row: 0, lufs: -21.7, level: -19.5 }, loss: { row: 1, lufs: -23, level: -19.5 }, check: { row: 2, lufs: -23.6, level: -19.5 }, power: { row: 3, lufs: -22.6, level: -20 } },
     },
   },

@@ -36,7 +36,7 @@ The owner accepted the model licence. On 2026-11-17 the owner decided that the C
 
 # Foley sources
 
-Of the 37 files in `public/audio/foley/`, 18 were generated on 2026-12-24 and 19 come from the foley passes of 2026-11-29 (`tools/audio/curate-foley.mjs`, cues in `tools/audio/foley-manifest.json`). Each recorded layer of those 19 is CC0 1.0 (public domain dedication), found through Openverse. A tone layer is original work of the curation tool. No attribution is required; the table gives it as a courtesy.
+Of the 44 files in `public/audio/foley/`, 7 were made on 2026-12-25 (six by our own code, some with one of our own effects under them; the horn from CC0 recordings), 18 were generated on 2026-12-24 and 19 come from the foley passes of 2026-11-29 (`tools/audio/curate-foley.mjs`, cues in `tools/audio/foley-manifest.json`). Each recorded layer of those 19 is CC0 1.0 (public domain dedication), found through Openverse. A tone layer is original work of the curation tool. No attribution is required; the table gives it as a courtesy.
 
 | File | Recorded layers (title, creator, source) | Licence |
 | --- | --- | --- |
@@ -77,6 +77,13 @@ Of the 37 files in `public/audio/foley/`, 18 were generated on 2026-12-24 and 19
 | `ui-pass-b.mp3` | "Page Turn" by davidbain ([source](https://freesound.org/people/davidbain/sounds/136778)). Layer: `bookFlip2` (Kenney RPG Audio). | CC0 1.0 |
 | `ui-arrive.mp3` | "hit - wooden 04.wav" by Anthousai ([source](https://freesound.org/people/Anthousai/sounds/406270)); "hit - wooden 04.wav" by Anthousai ([source](https://freesound.org/people/Anthousai/sounds/406270)); 1 original tone layer. | CC0 1.0 and original work |
 | `ui-rewind.mp3` | "Card Deck Zip Sound" by el_boss ([source](https://freesound.org/people/el_boss/sounds/677852)); "Page Turn (2)" by OwlStorm ([source](https://freesound.org/people/OwlStorm/sounds/151221)). | CC0 1.0 |
+| `check-horn-give.mp3` | You give check. French horn from [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) by Versilian Studios. | CC0 1.0 |
+| `strike-bishop.mp3` | The Bishop strikes with a dagger. Own synthesis, 25 December 2026, over `select-bishop-v2-B.wav` and `archer-hit.mp3`. | Original work and Stability AI Community Licence and CC0 |
+| `strike-queen.mp3` | The Queen calls thorn vines. Own synthesis, 25 December 2026, over `ogre-slam.mp3`. | Original work and OpenAI terms, see below |
+| `return-gold.mp3` | A lost figure comes back. Own synthesis, 25 December 2026. | Original work |
+| `draw-crowns.mp3` | The match ends in a draw. Own synthesis, 25 December 2026. | Original work |
+| `clock-tock.mp3` | One of the last seconds. Own synthesis, 25 December 2026. | Original work |
+| `time-up.mp3` | The time is up. Own synthesis, 25 December 2026, over `ui-clink.mp3`. | Original work and CC0 |
 
 The 18 generated effects were made from written descriptions with the sound tool of a paid ChatGPT plan, then cut, levelled and encoded for the game. No recording was given to the tool. They are effects only, with no speech and no music.
 The [Terms of Use](https://openai.com/policies/row-terms-of-use/) (effective 1 January 2026) and [Europe Terms of Use](https://openai.com/policies/eu-terms-of-use/) (updated 16 January 2026) say that the user owns the output. The [Service Terms](https://openai.com/policies/service-terms/) (updated 14 December 2026) limit only spoken ChatGPT Voice Output to non-commercial use. None of the three names generated sound effects. All were read on 24 December 2026.

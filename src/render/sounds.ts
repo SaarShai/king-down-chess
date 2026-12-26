@@ -21,7 +21,8 @@ export function soundsFor(kind: ReturnType<typeof momentKind>, m: Move): { now: 
   return { now, hit };
 }
 
-export function boardSounds() {
+/** `pixel`: the Pixel figures stand there. Their Queen has no sword, and their Bishop has a dagger. */
+export function boardSounds({ pixel }: { pixel?: () => boolean } = {}) {
   let knightTake = false, pawnTake = false, round = 0;
   let growling = false;
   const cues = new Set<SamplePlayback>();
@@ -36,17 +37,17 @@ export function boardSounds() {
     windUp(id: string, combo: number) {
       growling = id.startsWith('beast-maul');
       if (growling) signature.beastSnarl(Math.min(2, combo));
-      else if (id === 'queen-sweep') signature.drawSteel();
+      else if (id === 'queen-sweep') { if (!pixel?.()) signature.drawSteel(); }
       else if (id === 'paladin-lance') signature.swingHammer();
       else if (id === 'ogre-slam' || id === 'rook-ram') signature.brace();
     },
     meleeHit(piece: string) {
       switch (piece) {
-        case 'queen': return signature.cutSteel;
+        case 'queen': return pixel?.() ? signature.vines : signature.cutSteel;
         case 'knight': return signature.plunge;
         case 'ogre': return signature.ogreShove;
         case 'pawn': return signature.jab;
-        case 'bishop': return signature.glass;
+        case 'bishop': return pixel?.() ? signature.dagger : signature.glass;
         case 'maester': return signature.chime;
         case 'king': return signature.decree;
         case 'rook': return signature.ram;
@@ -82,7 +83,8 @@ export function boardSounds() {
       if (pawn) { cue(playArmour(pawnTake ? 'pawnWalkB' : 'pawnWalkA')); pawnTake = !pawnTake; }
       if (!animated && !hidden() && movement) cue(playArmour(movement));
       const launchByScene = sceneLaunch && (sounds.now === 'shot' || sounds.now === 'swap');
-      if (sounds.now && !launchByScene && !((knight || pawn || movement) && sounds.now === 'move')) snd[sounds.now]();
+      if (action.power === 'salvation') signature.arrive(); // a lost figure comes back: nobody walks
+      else if (sounds.now && !launchByScene && !((knight || pawn || movement) && sounds.now === 'move')) snd[sounds.now]();
       let struck = false, playback: SamplePlayback | undefined;
       const live = () => current() && own === round;
       return {
