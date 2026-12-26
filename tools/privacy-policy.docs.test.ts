@@ -119,7 +119,7 @@ test('the website policy names Meta as a recipient of the Muse connector, and Mu
 // src/account/profile.ts figureOf). The new path comes first; the old /play path stays second.
 test('the published policy says what other players see on kingdown.dev, and that no page shows the sign-in picture', () => {
  const policy = readFileSync('tools/solo-launch/privacy.html', 'utf8'), text = policy.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
- expect(policy).toContain('Last updated: 26 December 2026');
+ expect(policy).toContain('Last updated: 27 December 2026');
  expect(text).toContain('On kingdown.dev, other players see your game name, your picture and the games you play with them. Your picture is always a figure from the game. When you are signed in, you can choose another figure in Settings.');
  // src/account/profile.test.ts holds the code to this: no page and no answer reads the photo.
  for (const page of [policy, readFileSync('public/privacy.html', 'utf8')]) {
