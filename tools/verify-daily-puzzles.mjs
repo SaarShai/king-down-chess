@@ -60,7 +60,7 @@ const SAVE_KEYS = ['kingdown.save', 'kingdown.arrange', 'kingdown.side', 'kingdo
 // the paper says the solution (`done` and `explanation`). `end`: End turn; `now`: the Bot replies and the goal counts down.
 const SET_ONE = [
   { steps: ['e2', 'f3', 'end'], prompt: 'Checkmate in 1', done: 'Checkmate', explanation: 'The Archer checks h1 from f3.' }, // Black to move
-  { steps: ['b1', 'a2', 'end'], prompt: 'Find the only move that holds the draw', done: 'Solved', explanation: 'The Guard blocks the check at halfmove one hundred.' }, // the 50-move draw
+  { steps: ['b1', 'a2', 'end'], prompt: 'Get a draw this turn', done: 'Solved', explanation: 'The Guard blocks the check at halfmove one hundred.' }, // the 50-move draw
   { steps: ['f6', 'g6', 'end', { now: 'Checkmate in 1' }, 'g6', 'h7', 'end'], prompt: 'Checkmate in 2' },
 ];
 // Puzzle 1 of set 1: the planted trap and another move that misses check.
