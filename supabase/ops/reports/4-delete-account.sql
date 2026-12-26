@@ -13,7 +13,9 @@ begin
   if not found then raise exception 'no such account'; end if;
   if real_name <> lower(btrim(player_name)) then raise exception 'the account has another name'; end if;
   perform pg_advisory_xact_lock(hashtextextended('account:' || player, 0));
-  update auth.users set banned_until = greatest(banned_until, now() + interval '30 days') where id = player;
+  -- A report about this player that must be kept delays the deletion: no sign-in may cancel it in that time.
+  update auth.users set banned_until = greatest(banned_until, now() + interval '30 days',
+    (select max(hold_until) + interval '30 days' from public.reports where reported_id = player)) where id = player;
   insert into public.account_deletions as d (user_id, requested_at, run_after) values (player, now(), now())
     on conflict (user_id) do update set requested_at = now(), run_after = now(), cancelled_at = null where d.done_at is null;
 end $owner$;

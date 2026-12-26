@@ -365,6 +365,7 @@ async function friend(host: string, guest: string) {
   await run('4-delete-account', { player: `'${d}'`, player_name: `'${await handleOf(d)}'` }); await run('4-delete-account', { player: `'${b}'`, player_name: `'${took}'` });
   await runDeletions(new GameService(new PostgresMatchStore(runtime)));
   expect((await rows('select id from auth.users where id=any($1)', [[b, d]])).map(row => row.id)).toEqual([b]);
+  expect((await rows("select banned_until>now()+interval '390 days' as closed from auth.users where id=$1", [b]))[0].closed).toBe(true); // a sign-in would cancel the kept deletion
   expect((await games.view(a, game)).status).not.toBe('playing');
  }, 60_000);
 
