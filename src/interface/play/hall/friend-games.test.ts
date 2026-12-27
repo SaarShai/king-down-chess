@@ -1,6 +1,21 @@
 import { expect, it } from 'vitest';
-import { answerOnce, boardPlace } from './friend-games';
+import * as dots from '../page/dots';
+import { open, widthOf } from '../page/letters';
+import { answerOnce, boardPlace, gameHandle } from './friend-games';
 import { navigation, terraceSize } from './friend-terrace';
+
+it('keeps both ends of a long handle on the list and on the small game cards', () => {
+  open(dots);
+  for (const width of [110, 124, 213]) {
+    expect(gameHandle('rook-42', width)).toBe('rook-42');
+    for (const end of ['a', 'b']) {
+      const shown = gameHandle('w'.repeat(19) + end, width);
+      expect(shown.startsWith('ww')).toBe(true);
+      expect(shown.endsWith('w' + end)).toBe(true);
+      expect(widthOf(shown, 20)).toBeLessThanOrEqual(width);
+    }
+  }
+});
 
 it('keeps a second tap from answering the next invite during the reply or just after a repaint', async () => {
   const answers: string[] = [], page = { index: 0, until: 0 };

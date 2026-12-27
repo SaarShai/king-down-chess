@@ -4,6 +4,7 @@
  * pixel picture gets a size of whole device pixels in the same place. All marks are attributes that Paper ignores.
  */
 import { dressWords } from '../play/speech';
+import { fitHandle } from '../play/fit-handle';
 const TEXT = { regular: [14, 16, 18, 21, 24, 28, 32, 36], bold: [14, 16, 18, 22, 24, 28, 32, 36], italic: [16, 18, 32] }, TITLE = [16, 18, 24, 28, 34];
 const ICONS: Record<string, string> = {
   'M6 10h12l': 'lock', 'M2 12Q6 5': 'names', 'M3 6l5 5 4': 'crown', 'M8 5V2m8 ': 'bot', 'M3 7h4m4 0': 'setup', 'M4 3l4 1 1': 'duel',
@@ -103,7 +104,14 @@ function draw(root: HTMLElement) {
   }
   const words = spell(root);
   for (const el of words) {
-    if (el.matches('.play-result h3')) oneLine(el);
+    if (el.matches('.home-seat-name[title]') && el.firstChild instanceof Text && el.clientWidth) {
+      const node = el.firstChild;
+      const shown = fitHandle(el.title, name => {
+        if (node.data !== name) node.data = name;
+        return el.scrollWidth <= el.clientWidth;
+      });
+      if (node.data !== shown) node.data = shown;
+    } else if (el.matches('.play-result h3')) oneLine(el);
     else if (el.matches('.play-daily-rule')) aboveHand(el);
     else if (el.matches('.spell-text > *, .learn-short, .play-goal')) {
       // Keep the reading size above a small hand of cards.

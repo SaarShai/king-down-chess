@@ -73,6 +73,11 @@
   & .fg-rail[data-section=power] img { content: var(--face); image-rendering: pixelated; object-fit: fill; width: calc(24 * var(--u)); height: calc(24 * var(--u)); justify-self: center; }
   & .fg-rail[data-section=power] button[aria-current] { background: linear-gradient(#5a2413 0 0) 50% / calc(100% - 2 * var(--u)) calc(100% - 2 * var(--u)) no-repeat, linear-gradient(var(--p-gold) 0 0); }
   & .fg-rail[data-section=power] button[aria-current]::before { content: none; }
+  /* Let Shadow borrow the spare width beside Sky. Larger letters can still start another row. */
+  @media (max-width: 359px) {
+    & .fg-rail[data-section=power] { display: flex; flex-flow: row wrap; }
+    & .fg-rail[data-section=power] button { flex: 1 0 auto; min-width: 44px; grid-template-columns: auto; }
+  }
   @media (max-width: 46em) and (max-height: 39em) { & .fg-rail[data-section=power] img { width: 24px; height: 24px; } }
 
   /* The powers wear the medals of the match. */

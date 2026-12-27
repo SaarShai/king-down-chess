@@ -501,8 +501,9 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
     }
     const seat = el('span', 'home-seat'), copy = el('span', 'home-game-copy'), state = el('span', 'home-state');
     const seatName = el('strong', 'home-seat-name', name);
-    // A long handle breaks after its "_" only, without a space in the player's name.
-    if (name.includes('_')) seatName.replaceChildren(...name.split(/(?<=_)/).flatMap((part, i) => i ? [el('wbr'), part] : [part]));
+    // Keep the full handle on the card and in the button name when Pixel shortens the visible line.
+    if (game && pixel()) seatName.title = name;
+    else if (name.includes('_')) seatName.replaceChildren(...name.split(/(?<=_)/).flatMap((part, i) => i ? [el('wbr'), part] : [part]));
     // Fifteen letters without a break are wider than the card of a phone in title letters (pixel/home.css).
     if (/[^\s_-]{15}/.test(name)) seatName.dataset.long = '';
     copy.append(seatName);

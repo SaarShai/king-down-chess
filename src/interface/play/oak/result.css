@@ -129,7 +129,7 @@
     & .play-result .play-result-body.play-result-body.play-result-body button.crown-print {
       position: absolute; left: calc(var(--ax) - var(--vx) + 6px + var(--look) * var(--cell)); top: calc(var(--ay) - var(--vy) + var(--rod)); right: auto; bottom: auto; align-self: auto; justify-self: auto; height: calc(var(--ah) - 2 * var(--rod)); translate: none;
       & > :is(img, canvas) { display: none; }
-      & > [data-button-label] { display: flex; flex-direction: inherit; align-items: center; gap: inherit; font: inherit;
+      & > [data-button-label] { display: flex; flex-direction: inherit; align-items: center; gap: inherit; font: inherit; inline-size: auto; white-space: nowrap;
         &::before, :root[data-gui=pixel] &::before { content: ''; flex: none; display: block; width: calc(11 * var(--u)); height: calc(11 * var(--u)); margin: 0; background: currentColor; -webkit-mask: url('../../pixel/icons/share.webp') 50% / contain no-repeat; mask: url('../../pixel/icons/share.webp') 50% / contain no-repeat; } }
     }
 

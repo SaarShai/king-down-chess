@@ -1,6 +1,8 @@
 import { landOf } from '../../../render/lands/pick';
 import { deadlineLine, type HomeInvite, type PersonGame } from '../../people/host/games';
 import type { Art, PlayData } from '../home';
+import { fitHandle } from '../fit-handle';
+import { widthOf } from '../page/letters';
 import { lastSquares } from '../mini-board';
 import { squareAt } from '../sides';
 import { cream, gold, navigation, soft, terrace, type Terrace, type Size } from './friend-terrace';
@@ -40,6 +42,8 @@ export function boardPlace({ phone, wide, trim }: Size, count: number, index: nu
   const top = (many ? (phone ? 457 : wide ? 522 : 385) + row * 223 : wide ? 502 : 512) - trim;
   return { cx, top, n, list };
 }
+/** Keep a rival's name at least as large as the status below it. The key reads the full name. */
+export const gameHandle = (name: string, width: number) => fitHandle(name, word => widthOf(word, 20) <= width);
 function boards(room: Terrace, size: Size, d: PlayData, art: Art, games: PersonGame[]) {
   const { say, key, face, pen } = room, { wide, phone } = size, many = games.length > 3;
   games.forEach((game, i) => {
@@ -49,7 +53,7 @@ function boards(room: Terrace, size: Size, d: PlayData, art: Art, games: PersonG
     board(room, game, art, cx, top, n);
     const tone = mine ? gold : soft;
     const lines = (x: number, y: number, dy: number, width: number) => {
-      say(name, x, y, 24, cream, width, 0);
+      say(gameHandle(name, width), x, y, 24, cream, width, 0);
       say(status, x, y + dy, 20, tone, width, 0);
     };
     if (list) {
