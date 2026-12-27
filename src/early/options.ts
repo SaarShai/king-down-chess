@@ -5,9 +5,11 @@ export function embeddedBrowser(agent: string) {
 }
 
 /** Keep the keyboard and visual order identical. A browser embedded in another app cannot open Google. */
-export function options(enabled: readonly SignInOption[], apple: boolean, embedded: boolean): SignInOption[] {
+export function options(enabled: readonly SignInOption[], apple: boolean, embedded: boolean, facebook = true): SignInOption[] {
   const order: SignInOption[] = embedded ? ['email', 'apple', 'facebook', 'github'] : ['google', 'apple', 'facebook', 'github', 'email'];
-  const shown = order.filter(way => enabled.includes(way) && (way !== 'apple' || apple));
+  const shown = order.filter(way =>
+    enabled.includes(way) && (way !== 'apple' || apple) && (way !== 'facebook' || facebook)
+  );
   if (!embedded && !shown.includes('google') && shown.includes('email')) return ['email', ...shown.filter(w => w !== 'email')];
   return shown;
 }

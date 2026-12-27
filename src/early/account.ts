@@ -8,6 +8,7 @@ import { embeddedBrowser, options } from './options';
 
 const gate = document.querySelector<HTMLElement>('.gate')!;
 const open = gate.dataset.signup === 'on';
+const facebook = gate.dataset.facebook !== 'off';
 const ways = document.querySelector<HTMLElement>('#ways')!;
 const row = document.querySelector<HTMLElement>('#options')!;
 const buttons = Array.from(row.querySelectorAll('button'));
@@ -20,7 +21,7 @@ const closed = 'Sign-up is closed for this preview.';
 const retry = 'Sign-in did not finish. Try again with your original sign-in method.';
 const blocked = 'Allow site data in your browser, then try again.';
 const embedded = embeddedBrowser(navigator.userAgent);
-const apple = appleSignInEnabled(import.meta.env);
+const apple = gate.dataset.apple !== 'off' && appleSignInEnabled(import.meta.env);
 let shown: SignInOption[] = [];
 let pending: Promise<Client> | undefined;
 
@@ -49,7 +50,7 @@ function busy(on: boolean) {
   for (const button of buttons) button.disabled = on || !!button.hidden;
 }
 function display(enabled: SignInOption[]) {
-  shown = options(enabled, apple, embedded);
+  shown = options(enabled, apple, embedded, facebook);
   if (!shown.length) throw new Error('No methods available');
   for (const button of buttons) button.hidden = true;
   for (const way of shown) {
@@ -129,7 +130,7 @@ async function load() {
   row.hidden = false;
   ways.setAttribute('aria-busy', 'true');
   if (!open) {
-    display(['google', 'facebook', 'github', 'email']);
+    display(['google', 'apple', 'facebook', 'github', 'email']);
     return;
   }
   let problem = blocked;

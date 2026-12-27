@@ -9,104 +9,112 @@ if (entry) {
   });
 }
 
-// The poster owns the space. The two video files are silent and the audio has no URL until a press.
+// The picture is silent. A browser that refuses the audio can still start the film.
 (() => {
   const frame = document.querySelector('.cinema');
-  if (!frame?.dataset.film || !frame.dataset.phoneFilm) return;
   const video = frame.querySelector('video');
   const poster = frame.querySelector('img');
   const controls = frame.querySelector('.controls');
   const play = controls.querySelector('.playback');
   const sound = controls.querySelector('.sound');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  const phone = matchMedia('(max-aspect-ratio: 1/1)');
   const track = new Audio();
   track.preload = 'none';
-  let audible = false;
+  const preference = 'kingdown.trailer-muted';
+  let muted = false;
+  try { muted = sessionStorage.getItem(preference) === 'yes'; } catch { /* Private browsing. */ }
+  let needsGesture = false;
   let started = false;
-  const refresh = () => {
+  let buffering = false;
+  let attempt = 0;
+
+  function refresh() {
+    const audible = !muted && !track.paused && !needsGesture && !video.paused;
     play.classList.toggle('playing', !video.paused);
     play.setAttribute('aria-label', video.paused ? 'Play trailer' : 'Pause trailer');
     sound.setAttribute('aria-pressed', String(audible));
-    sound.textContent = audible ? 'Sound on' : 'Sound off';
-    sound.setAttribute('aria-label', audible ? 'Sound on. Mute trailer' : 'Sound off. Turn sound on');
-  };
-  const mute = () => { audible = false; track.pause(); refresh(); };
-  const still = () => {
-    video.pause();
-    video.hidden = true;
-    mute();
-  };
-  const align = () => {
-    if (audible && track.readyState && Math.abs(track.currentTime - video.currentTime) > 0.16) {
+    sound.title = audible ? 'Mute trailer' : 'Turn sound on';
+  }
+  function silence() {
+    ++attempt;
+    track.pause();
+    refresh();
+  }
+  function align() {
+    if (track.readyState && Math.abs(track.currentTime - video.currentTime) > 0.10) {
       track.currentTime = video.currentTime;
     }
-  };
-  const listen = () => {
-    if (!audible) return;
+  }
+  function listen() {
+    if (muted || needsGesture || video.paused || buffering || sound.hidden) return;
+    const request = ++attempt;
+    if (!track.hasAttribute('src')) track.src = frame.dataset.sound;
     align();
-    track.play().catch(error => { if (error.name !== 'AbortError') mute(); });
-  };
-  const start = () => {
+    track.play().then(() => {
+      if (request !== attempt) return;
+      align();
+      refresh();
+    }).catch(() => {
+      if (request !== attempt) return;
+      needsGesture = true;
+      refresh();
+    });
+  }
+  function still() {
+    video.pause();
+    video.hidden = true;
+    silence();
+  }
+  function start() {
     started = true;
     if (!video.hasAttribute('src')) {
       video.poster = poster.currentSrc || poster.src;
-      video.src = phone.matches ? frame.dataset.phoneFilm : frame.dataset.film;
+      video.src = frame.dataset.film;
     }
     video.muted = true;
-    // Low power mode can reject autoplay. Keep the still and the explicit Play button.
+    // Low-power mode may block even muted video. Leave the poster and manual controls.
     video.play().catch(error => { if (error.name !== 'AbortError') still(); });
-  };
-  play.onclick = () => video.paused ? start() : video.pause();
-  sound.hidden = !frame.dataset.sound;
+  }
+  function resume() {
+    needsGesture = false;
+    start();
+    listen();
+  }
+  play.onclick = () => video.paused ? resume() : video.pause();
   sound.onclick = () => {
-    if (audible) { mute(); return; }
-    if (!track.hasAttribute('src')) track.src = frame.dataset.sound;
-    audible = true;
-    if (video.paused) start();
+    muted = sound.getAttribute('aria-pressed') === 'true';
+    try {
+      if (muted) sessionStorage.setItem(preference, 'yes');
+      else sessionStorage.removeItem(preference);
+    } catch { /* The in-page preference still works. */ }
+    if (muted) silence();
+    else resume();
+  };
+  function unlock(event) {
+    if (!needsGesture || muted || video.paused || event.target.closest('.controls, #ways, dialog')) return;
+    needsGesture = false;
+    listen();
+  }
+  for (const type of ['click', 'touchend', 'keydown']) document.addEventListener(type, unlock, { passive: true });
+  track.onloadedmetadata = align;
+  track.onerror = () => { silence(); sound.hidden = true; };
+  track.onended = refresh;
+  video.onplaying = () => {
+    video.hidden = false;
+    buffering = false;
     listen();
     refresh();
   };
-  track.onloadedmetadata = align;
-  track.onerror = () => { mute(); sound.hidden = true; };
-  video.onplaying = () => { video.hidden = false; listen(); refresh(); };
-  video.onpause = () => { track.pause(); refresh(); };
-  video.onwaiting = () => track.pause();
-  video.ontimeupdate = align;
-  video.onended = still;
+  video.onpause = silence;
+  video.onwaiting = () => { buffering = true; silence(); };
+  video.ontimeupdate = () => { if (!track.paused) align(); };
+  video.onended = () => { still(); video.currentTime = 0; };
   video.onerror = () => { still(); controls.hidden = true; };
   motion.addEventListener('change', () => { if (motion.matches) still(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) video.pause(); });
   controls.hidden = false;
-  video.muted = true;
   refresh();
   poster.decode().catch(() => {}).then(() => {
     if (!motion.matches && !navigator.connection?.saveData && !started && !document.hidden) start();
   });
 })();
-
-// Each button plays a single action. In reduced motion, show its contact pose.
-const cast = new IntersectionObserver(entries => {
-  for (const entry of entries) {
-    if (!entry.isIntersecting) continue;
-    const img = entry.target;
-    img.src = img.dataset.src;
-    cast.unobserve(img);
-  }
-});
-const poses = Array.from({ length: 40 }, (_, i) => ({
-  transform: 'translate(' + -(i % 8) * 12.5 + '%, ' + -Math.floor(i / 8) * 20 + '%)',
-  easing: 'steps(1, end)',
-}));
-const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-for (const button of document.querySelectorAll('.cast button')) {
-  const img = button.querySelector('img');
-  cast.observe(img);
-  let action;
-  button.onclick = () => {
-    action?.cancel();
-    const hit = poses[Number(button.dataset.pose)];
-    action = img.animate(reduce.matches ? [hit, hit] : poses, Number(button.dataset.duration));
-  };
-  reduce.addEventListener('change', () => action?.cancel());
-}

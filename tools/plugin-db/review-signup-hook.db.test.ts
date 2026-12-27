@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 const url = process.env.PLUGIN_TEST_DATABASE_URL;
 const suite = url ? describe : describe.skip;
-const refused = { error: { http_code: 403, message: 'Sign up with Google, GitHub or email.' } };
+const refused = { error: { http_code: 403, message: 'Sign up with Google, Apple, Facebook, GitHub or email.' } };
 const sql = (file: string) => readFileSync(file, 'utf8').replace(/^begin;$/m, '').replace(/^commit;$/m, '');
 async function connect() {
  const db = new URL(url!);
@@ -36,7 +36,7 @@ suite('Supabase sign-up and access token hooks', () => {
   } finally { await client.query('rollback'); await client.end(); }
  });
 
- it('lets in Google, GitHub, Facebook and email, and refuses every other sign-up', async () => {
+ it('lets in Google, Apple, Facebook, GitHub and email, and refuses every other sign-up', async () => {
   const client = await connect();
   try {
    await client.query('begin');
@@ -50,7 +50,7 @@ suite('Supabase sign-up and access token hooks', () => {
     metadata: { uuid: randomUUID(), time: new Date().toISOString(), name: 'before-user-created', ip_address: '127.0.0.1' },
     user: { id: randomUUID(), aud: 'authenticated', role: '', email, phone: '', app_metadata: provider ? { provider, providers: [provider] } : {}, user_metadata: {}, identities: [], is_anonymous: false, ...extra },
    }])).rows[0].result;
-   for (const provider of ['google', 'github', 'facebook']) expect(await hook(provider, 'player@example.test'), provider).toEqual({});
+   for (const provider of ['google', 'apple', 'facebook', 'github']) expect(await hook(provider, 'player@example.test'), provider).toEqual({});
    expect(await hook('email', 'Review@Example.test')).toEqual({});
    expect(await hook('email', 'player@example.test')).toEqual({});
    expect(await hook('email', '')).toEqual(refused);
@@ -102,7 +102,7 @@ suite('Supabase sign-up and access token hooks', () => {
    await client.query('set local role supabase_auth_admin');
    expect(await token('token_refresh', 'Opponent@Example.test', 'password')).toEqual(passwordRefused);
    for (const signIn of ['oauth', undefined]) expect((await token('token_refresh', 'opponent@example.test', signIn)).claims, String(signIn)).toMatchObject({ email: 'opponent@example.test' });
-   for (const provider of ['google', 'github', 'facebook']) for (const method of ['oauth_provider/authorization_code', 'token_refresh']) expect((await token(method, 'opponent@example.test', 'oauth_provider/authorization_code', ['email', provider])).claims, `${provider}: ${method}`).toMatchObject({ email: 'opponent@example.test' });
+   for (const provider of ['google', 'apple', 'facebook', 'github']) for (const method of ['oauth_provider/authorization_code', 'token_refresh']) expect((await token(method, 'opponent@example.test', 'oauth_provider/authorization_code', ['email', provider])).claims, `${provider}: ${method}`).toMatchObject({ email: 'opponent@example.test' });
    expect((await token('token_refresh', 'review@example.test', 'password')).claims).toMatchObject({ email: 'review@example.test' });
   } finally { await client.query('rollback'); await client.end(); }
  });

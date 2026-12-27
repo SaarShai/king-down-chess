@@ -8,70 +8,70 @@
   <title>King Down — Sign up for tonight</title>
   <meta name="description" content="Chess, like it was never meant to be played. Sign up for King Down. The gates open tonight.">
   <link rel="icon" href="/icons/crown-192.png">
-  <link rel="preload" as="image" fetchpriority="high" media="(max-aspect-ratio: 10/19)" href="/ui/early/challenge.webp">
-  <link rel="preload" as="image" fetchpriority="high" media="(aspect-ratio > 10/19)" href="/ui/early/duel.webp">
+  <link rel="preload" as="image" fetchpriority="high" media="(max-width: 600px)" href="/ui/early/phone.webp">
+  <link rel="preload" as="image" fetchpriority="high" media="(width > 600px)" href="/ui/early/desktop.webp">
   <link rel="stylesheet" href="/ui/early/page.css">
   <script defer fetchpriority="low" src="/ui/early/film.js"></script>
 </head>
 <body>
   <main>
-    <header>
-      <h1><picture>
-        <source media="(max-aspect-ratio: 1/1)" srcset="/ui/early/crown.webp">
-        <img src="/ui/early/eclipse.webp" width="396" height="68" alt="King Down" fetchpriority="high">
-      </picture></h1>
-      <p>Chess, like it was never meant to be played.</p>
-    </header>
-    <div class="cinema" data-film="" data-phone-film="" data-sound="">
+    <div class="cinema" data-film="/ui/early/desktop.mp4" data-sound="/ui/early/sound.m4a">
       <picture>
-        <source media="(max-aspect-ratio: 10/19)" srcset="/ui/early/challenge.webp">
-        <img src="/ui/early/duel.webp" width="960" height="336" alt="A little Pawn raises a spear against the Shadow King on a chessboard under an eclipse." fetchpriority="high">
+        <source media="(max-width: 600px)" srcset="/ui/early/phone.webp">
+        <img src="/ui/early/desktop.webp" width="1920" height="1080" alt="Two kings face each other across an icy chessboard." fetchpriority="high">
       </picture>
       <video aria-label="King Down trailer" muted playsinline preload="none" hidden></video>
       <div class="controls" hidden>
         <button class="playback" aria-label="Play trailer"></button>
-        <button class="sound" aria-pressed="false">Sound off</button>
+        <button class="sound" aria-label="Trailer sound" aria-pressed="false">
+          <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges">
+            <path d="M1 6h3V5h1V4h1V3h1V2h1v12H7v-1H6v-1H5v-1H4v-1H1z"/>
+            <path class="cross" d="M10 5h1v1h-1zM11 6h1v1h-1zM12 7h1v2h-1zM13 9h1v1h-1zM14 10h1v1h-1zM14 5h1v1h-1zM13 6h1v1h-1zM11 9h1v1h-1zM10 10h1v1h-1z"/>
+            <path class="waves" d="M10 5h1v1h1v4h-1v1h-1v-1h1V6h-1zM12 3h1v1h1v1h1v6h-1v1h-1v1h-1v-1h1v-1h1V5h-1V4h-1z"/>
+          </svg>
+        </button>
       </div>
     </div>
-    <div class="gate" data-signup="off" data-entry="/src/early/account.ts">
-      <p id="welcome" role="status" tabindex="-1">The gates open tonight.</p>
-      <div id="ways" aria-busy="true">
-        <p id="checking" role="status">Checking sign-up options…</p>
-        <div id="options">
-          <button id="google" aria-label="Sign up with Google" title="Sign up with Google" disabled>
-            <span>Sign up with Google</span>
-          </button>
-          <button id="apple" aria-label="Sign in with Apple" title="Sign in with Apple" disabled>
-            <span>Sign in with Apple</span>
-          </button>
-          <button id="facebook" aria-label="Continue with Facebook" title="Continue with Facebook" disabled>
-            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#fff"/><path fill="#0866ff" d="M24 12.073C24 5.405 18.627 0 12 0S0 5.405 0 12.073C0 18.099 4.388 23.094 10.125 24v-8.437H7.078v-3.49h3.047V9.414c0-3.025 1.791-4.697 4.533-4.697 1.312 0 2.686.236 2.686.236v2.972h-1.513c-1.491 0-1.956.931-1.956 1.886v2.262h3.328l-.532 3.49h-2.796V24C19.612 23.094 24 18.099 24 12.073Z"/></svg>
-            <span>Continue with Facebook</span>
-          </button>
-          <button id="github" aria-label="Continue with GitHub" title="Continue with GitHub" disabled>
-            <svg aria-hidden="true" viewBox="0 0 16 16" fill="white"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82A7.65 7.65 0 0 1 8 3.86c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
-            <span>Continue with GitHub</span>
-          </button>
-          <button id="email" aria-label="Sign up with email" title="Sign up with email" aria-haspopup="dialog" disabled>
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="#f5e6cf" shape-rendering="crispEdges"><path fill-rule="evenodd" d="M1 4H23V20H1ZM3 6L12 13L21 6ZM3 9V18H21V9L12 16Z"/></svg>
-            <span>Sign up with email</span>
-          </button>
+    <div class="entry">
+      <header>
+        <h1><picture>
+          <source media="(max-width: 899px), (max-aspect-ratio: 1/1)" srcset="/ui/early/crown.webp">
+          <img src="/ui/early/eclipse.webp" width="396" height="68" alt="King Down" fetchpriority="high">
+        </picture></h1>
+        <p>Chess, like it was never meant to be played.</p>
+      </header>
+      <div class="gate" data-signup="on" data-apple="on" data-facebook="on" data-entry="/src/early/account.ts">
+        <p id="welcome" role="status" tabindex="-1">The gates open tonight.</p>
+        <div id="ways" aria-busy="true">
+          <p id="checking" role="status">Checking sign-up options…</p>
+          <div id="options">
+            <button id="google" aria-label="Sign up with Google" title="Sign up with Google" disabled>
+              <span>Sign up with Google</span>
+            </button>
+            <button id="apple" aria-label="Continue with Apple" title="Continue with Apple" disabled>
+              <span>Continue with Apple</span>
+            </button>
+            <button id="facebook" aria-label="Continue with Facebook" title="Continue with Facebook" disabled>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#fff"/><path fill="#0866ff" d="M24 12.073C24 5.405 18.627 0 12 0S0 5.405 0 12.073C0 18.099 4.388 23.094 10.125 24v-8.437H7.078v-3.49h3.047V9.414c0-3.025 1.791-4.697 4.533-4.697 1.312 0 2.686.236 2.686.236v2.972h-1.513c-1.491 0-1.956.931-1.956 1.886v2.262h3.328l-.532 3.49h-2.796V24C19.612 23.094 24 18.099 24 12.073Z"/></svg>
+              <span>Continue with Facebook</span>
+            </button>
+            <button id="github" aria-label="Continue with GitHub" title="Continue with GitHub" disabled>
+              <svg aria-hidden="true" viewBox="0 0 16 16" fill="white"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82A7.65 7.65 0 0 1 8 3.86c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+              <span>Continue with GitHub</span>
+            </button>
+            <button id="email" aria-label="Sign up with email" title="Sign up with email" aria-haspopup="dialog" disabled>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="#f5e6cf" shape-rendering="crispEdges"><path fill-rule="evenodd" d="M1 4H23V20H1ZM3 6L12 13L21 6ZM3 9V18H21V9L12 16Z"/></svg>
+              <span>Sign up with email</span>
+            </button>
+          </div>
+          <p id="embedded" hidden>Google needs a browser. Use email here.</p>
+          <button id="reload" class="quiet" hidden>Try again</button>
         </div>
-        <p id="embedded" hidden>Google needs a browser. Use email here.</p>
-        <button id="reload" class="quiet" hidden>Try again</button>
+        <p class="status" id="notice" role="status"></p>
+        <noscript>Turn on JavaScript to sign up.</noscript>
       </div>
-      <p class="status" id="notice" role="status"></p>
-      <noscript>Turn on JavaScript to sign up.</noscript>
     </div>
   </main>
-  <section class="cast" aria-label="Six new pieces. Choose one to see its move.">
-    <button data-duration="1582" data-pose="15" aria-label="Archer, draw her bow"><span><img alt="" loading="lazy" data-src="/ui/early/archer.webp"></span>Archer</button>
-    <button data-duration="1055" data-pose="19" aria-label="Beast, bite"><span><img alt="" loading="lazy" data-src="/ui/early/beast.webp"></span>Beast</button>
-    <button data-duration="733" data-pose="14" aria-label="Guard, strike with his shield"><span><img alt="" loading="lazy" data-src="/ui/early/guard.webp"></span>Guard</button>
-    <button data-duration="981" data-pose="16" aria-label="Maester, attack"><span><img alt="" loading="lazy" data-src="/ui/early/maester.webp"></span>Maester</button>
-    <button data-duration="1159" data-pose="13" aria-label="Ogre, push"><span><img alt="" loading="lazy" data-src="/ui/early/ogre.webp"></span>Ogre</button>
-    <button data-duration="1220" data-pose="19" aria-label="Paladin, swing his hammer"><span><img alt="" loading="lazy" data-src="/ui/early/paladin.webp"></span>Paladin</button>
-  </section>
   <footer>
     <p>Saar Shai makes King Down.</p>
     <a href="/privacy.html">Privacy</a>
