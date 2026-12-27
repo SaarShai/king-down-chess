@@ -33,6 +33,15 @@ describe('deploy-keep-assets.mjs', () => {
     expect(site_.requests.filter(r => r.cookie !== undefined)).toEqual([]);
   });
 
+  it.each(['bin', 'pack'])('keeps .%s bytes without following references inside them', async ext => {
+    const path = `assets/data-ABCD1234.${ext}`, bytes = '"./absent-ABCD1234.js"';
+    const local = await site(() => ({ ...live(), 'sw.js': JSON.stringify([path]), [path]: bytes }), { path: '/' + path, type: 'application/octet-stream' });
+    const folder = buildFolder(build());
+    const result = await keep(folder, local.url);
+    expect(result.status, result.stderr).toBe(0);
+    expect(tree(folder)[path]).toBe(bytes);
+  });
+
   it('serves the first build’s lazy chunk after two different builds replace it', async () => {
     const first = oldBuild();
     let served = first;

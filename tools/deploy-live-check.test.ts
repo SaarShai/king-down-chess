@@ -1,5 +1,7 @@
 // The live check (secrets-and-public-gates/10, tools/deploy-live-check.mjs), against a local site
 // (tools/lib/deploy-site-kit.ts).
+import { existsSync } from 'node:fs';
+import { checkPublicTypes } from './deploy-live-check.mjs';
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.setConfig({ testTimeout: 60_000 }); // each case runs a real script or hook in a child process; under load one takes more than vitest's 5 s
@@ -9,6 +11,15 @@ afterEach(closeSites);
 
 describe('deploy-live-check.mjs', () => {
   const challenge = '.well-known/openai-apps-challenge';
+
+  // A clean checkout has public/ only. check:vercel always checks the finished static tree.
+  it.each(['public', ...['dist', 'kingdown-deploy/.vercel/output/static'].filter(existsSync)])('knows every content type in %s', folder => {
+    checkPublicTypes(folder);
+  });
+
+  it('rejects a new type even outside assets and the worker lists', () => {
+    expect(() => checkPublicTypes(buildFolder({ 'audio/new.unknown': 'bytes' }))).toThrow('no checked content type for audio/new.unknown');
+  });
 
   it('passes when the live site serves the build, and sends no cookie', async () => {
     const files = pages();
@@ -73,15 +84,19 @@ describe('deploy-live-check.mjs', () => {
     expect(manifestResult.status).toBe(1); expect(manifestResult.stderr).toContain('wrong immutable cache policy');
   });
 
-  it('checks the character sounds of the worker lists for their bytes and the audio/wav type', async () => {
-    const sound = 'audio/armour/select-armour-A.wav', base = pages();
-    const files = { ...base, [sound]: 'RIFF sound', 'sw.js': base['sw.js'].replaceAll('"manifest.webmanifest"', `"manifest.webmanifest","${sound}"`) };
-    const good = await site(() => files);
+  it.each([
+    ['audio/armour/select-armour-A.wav', 'audio/wav'],
+    ['audio/pixel-v1.bin', 'application/octet-stream'],
+    ['ui/lands/kings/flame/loom.pack', 'application/octet-stream'],
+  ])('checks the worker file %s for its bytes and type', async (file, type) => {
+    const base = pages();
+    const files = { ...base, [file]: 'media bytes', 'sw.js': base['sw.js'].replaceAll('"manifest.webmanifest"', `"manifest.webmanifest","${file}"`) };
+    const good = await site(() => files, { path: `/${file}`, type });
     const pass = await check(buildFolder(files), good.url, 0);
-    expect(pass.status, pass.stderr).toBe(0); expect(good.requests.map(request => request.path)).toContain(`/${sound}`);
-    const wrong = await site(() => files, { path: `/${sound}`, type: 'audio/wave' });
+    expect(pass.status, pass.stderr).toBe(0); expect(good.requests.map(request => request.path)).toContain(`/${file}`);
+    const wrong = await site(() => files, { path: `/${file}`, type: 'audio/wave' });
     const result = await check(buildFolder(files), wrong.url, 0);
-    expect(result.status).toBe(1); expect(result.stderr).toContain(`/${sound}: expected audio/wav, got audio/wave`);
+    expect(result.status).toBe(1); expect(result.stderr).toContain(`/${file}: expected ${type}, got audio/wave`);
   });
 
   it('fails when the live terms page differs, and names only that page', async () => {

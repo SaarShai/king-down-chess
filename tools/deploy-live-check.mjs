@@ -5,7 +5,7 @@
 // Exit: 0 pass, 1 live difference, 2 invalid build or arguments.
 import { createHash } from 'node:crypto';
 import { realpathSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { extname, join } from 'node:path';
+import { extname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Google needs this public file to verify site ownership for Google sign-in.
@@ -53,11 +53,29 @@ function workerFiles(worker, name) {
   } catch { fault(`the build's sw.js has no valid ${name}`); }
 }
 
+const types = {
+  '.js': ['text/javascript', 'application/javascript'], '.mjs': ['text/javascript', 'application/javascript'],
+  '.css': ['text/css'], '.html': ['text/html'], '.json': ['application/json'], '.txt': ['text/plain'], '.xml': ['application/xml'],
+  '.webmanifest': ['application/manifest+json', 'application/json'], '.woff2': ['font/woff2'], '.wasm': ['application/wasm'],
+  '.svg': ['image/svg+xml'], '.png': ['image/png'], '.webp': ['image/webp'], '.jpg': ['image/jpeg'], '.gif': ['image/gif'], '.ico': ['image/vnd.microsoft.icon'],
+  '.wav': ['audio/wav'], '.mp3': ['audio/mpeg'], '.m4a': ['audio/mp4'], '.mp4': ['video/mp4'], '.webm': ['video/webm'],
+  '.bin': ['application/octet-stream'], '.pack': ['application/octet-stream'],
+};
+
 function typesOf(path) {
-  if (path === `/${challenge}`) return ['text/plain'];
+  if (path === `/${challenge}` || /^\/\.well-known\/muse-challenge\/[a-f0-9]{64}$/.test(path)) return ['text/plain'];
+  if (path === '/.well-known/apple-app-site-association') return ['application/json'];
   if (path === `/${googleVerification}`) return ['text/html', 'text/plain'];
-  const types = { '.js': ['text/javascript', 'application/javascript'], '.mjs': ['text/javascript', 'application/javascript'], '.css': ['text/css'], '.html': ['text/html'], '.json': ['application/json'], '.webmanifest': ['application/manifest+json', 'application/json'], '.woff2': ['font/woff2'], '.svg': ['image/svg+xml'], '.png': ['image/png'], '.webp': ['image/webp'], '.txt': ['text/plain'], '.wasm': ['application/wasm'], '.wav': ['audio/wav'], '.mp3': ['audio/mpeg'] };
   return path === '/' ? ['text/html'] : types[extname(path)];
+}
+
+// Run on the actual static tree before upload, including files outside the worker lists.
+export function checkPublicTypes(folder) {
+  for (const entry of readdirSync(folder, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const file = relative(folder, join(entry.parentPath, entry.name)).replaceAll('\\', '/');
+    if (!typesOf('/' + file)) fault(`no checked content type for ${file}`);
+  }
 }
 
 export async function runLiveCheck(args, { env = process.env, output = console, retryDelay = 1000, pollDelay = 5000 } = {}) {
