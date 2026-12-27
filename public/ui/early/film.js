@@ -18,6 +18,7 @@ if (entry) {
   const play = controls.querySelector('.playback');
   const sound = controls.querySelector('.sound');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const portrait = matchMedia('(max-width: 600px) and (max-aspect-ratio: 3/4)'); // Same condition as page.css and early.html.
   const track = new Audio();
   track.preload = 'none';
   const preference = 'kingdown.trailer-muted';
@@ -69,7 +70,7 @@ if (entry) {
     started = true;
     if (!video.hasAttribute('src')) {
       video.poster = poster.currentSrc || poster.src;
-      video.src = frame.dataset.film;
+      video.src = portrait.matches ? frame.dataset.portrait : frame.dataset.film;
     }
     video.muted = true;
     // Low-power mode may block even muted video. Leave the poster and manual controls.
@@ -110,6 +111,15 @@ if (entry) {
   video.ontimeupdate = () => { if (!track.paused) align(); };
   video.onended = () => { still(); video.currentTime = 0; };
   video.onerror = () => { still(); controls.hidden = true; };
+  // Both films have the same length, so a turned phone goes on at the same moment.
+  portrait.addEventListener('change', () => {
+    if (!video.hasAttribute('src')) return;
+    const time = video.currentTime, playing = !video.paused;
+    video.removeAttribute('poster');
+    video.src = portrait.matches ? frame.dataset.portrait : frame.dataset.film;
+    video.currentTime = time;
+    if (playing) start();
+  });
   motion.addEventListener('change', () => { if (motion.matches) still(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) video.pause(); });
   controls.hidden = false;

@@ -166,3 +166,18 @@ body:has(dialog[open]) { overflow: hidden }
   #welcome { line-height: 28px; margin-bottom: 6px }
   #ways { --key: 44px; --gap: 6px }
 }
+
+/* Phones held upright play the portrait film. The first sign-up button stays in view below it. */
+@media (max-width: 600px) and (max-aspect-ratio: 3/4) {
+  :root { --top: 12px }
+  main { gap: 8px }
+  .entry { display: contents }
+  .gate { width: 100%; max-width: 412px }
+  header { order: -1; margin: 0 }
+  h1 { width: 198px; aspect-ratio: 396 / 68 }
+  .cinema {
+    aspect-ratio: 9 / 16;
+    width: min(100% - 2 * var(--edge), max(240px, 100svh - 206px) * 9 / 16);
+  }
+  #welcome { line-height: 28px; margin-bottom: 6px }
+}
