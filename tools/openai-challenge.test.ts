@@ -22,8 +22,11 @@ it('the site build keeps the domain challenge dot folder and exact bytes', async
     mkdirSync(join(root, 'src/interface/play'), { recursive: true });
     writeFileSync(join(root, 'src/interface/entry.ts'), "void import('./play/main');");
     writeFileSync(join(root, 'src/interface/play/main.ts'), 'console.log("Home");');
+    mkdirSync(join(root, 'src/early'));
+    writeFileSync(join(root, 'src/early/account.ts'), 'console.log("Sign up");');
+    writeFileSync(join(root, 'early.html'), '<!doctype html><div data-entry="/src/early/account.ts"></div>');
     // The fixture pages replace the config's inputs, which point into the repository.
-    const input = { index: join(root, 'index.html'), next: join(root, 'next.html') };
+    const input = { index: join(root, 'index.html'), next: join(root, 'next.html'), early: join(root, 'early.html'), signup: join(root, 'src/early/account.ts') };
     await build({ configFile: resolve('vite.config.ts'), root, logLevel: 'silent', envFile: false, build: { rollupOptions: { input } } });
     expect(readFileSync(join(root, 'dist', challenge))).toEqual(token);
     const worker = readFileSync(join(root, 'dist/sw.js'), 'utf8');
