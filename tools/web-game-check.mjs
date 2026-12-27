@@ -94,7 +94,8 @@ try {
   const runtimeSettings = { NODE_ENV: 'test', KINGDOWN_PLUGIN_ORIGIN: origin, KINGDOWN_PLUGIN_DATABASE_URL: connectionString,
     KINGDOWN_INTERNAL_SECRET: randomUUID(), SUPABASE_URL: issuerOrigin, SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_local_test', KINGDOWN_PLUGIN_OAUTH_CLIENT_IDS: randomUUID() };
   const runtimeOptions = { localDev: true, websiteKeys, websiteCurrentUser: async (token, actor) => { assert.equal(tokens[actors.indexOf(actor)], token); } };
-  app = await configurePlugin(runtimeSettings, runtimeOptions);
+  // This local two-account fixture exercises an accepted rematch. Link-only play omits that action.
+  app = await configurePlugin({ ...runtimeSettings, KINGDOWN_FRIEND_CONTACT: '1' }, runtimeOptions);
   // The service reads the stage at each start; the loopback settings above stay local.
   if (rankedStage) process.env.KINGDOWN_STAGE = 'staging';
   let rpcId = 0;

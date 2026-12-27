@@ -1,14 +1,3 @@
-// Load signup after the image, with a time limit for a stalled connection.
-const entry = document.querySelector('[data-entry]')?.dataset.entry;
-if (entry) {
-  const image = document.querySelector('.cinema img');
-  const timeout = new Promise(resolve => setTimeout(resolve, 2500));
-  Promise.race([image.decode().catch(() => {}), timeout]).then(() => import(entry)).catch(() => {
-    document.querySelector('#ways').hidden = true;
-    document.querySelector('#notice').textContent = 'Sign-up could not load. Reload the page to try again.';
-  });
-}
-
 // The picture is silent. A browser that refuses the audio can still start the film.
 (() => {
   const frame = document.querySelector('.cinema');

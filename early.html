@@ -5,8 +5,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0e101d">
   <meta name="referrer" content="no-referrer">
-  <title>King Down — Sign up for tonight</title>
-  <meta name="description" content="Chess, like it was never meant to be played. Sign up for King Down. The gates open tonight.">
+  <title>King Down</title>
+  <meta name="description" content="Chess with new pieces, king powers and cards.">
+  <link rel="canonical" href="https://kingdown.dev/early">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="King Down">
+  <meta property="og:title" content="King Down">
+  <meta property="og:description" content="Chess with new pieces, king powers and cards.">
+  <meta property="og:url" content="https://kingdown.dev/early">
+  <meta property="og:image" content="https://kingdown.dev/ui/early/early-link-1200x630.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Two kings watch a chess board of ice.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="King Down">
+  <meta name="twitter:description" content="Chess with new pieces, king powers and cards.">
+  <meta name="twitter:image" content="https://kingdown.dev/ui/early/early-link-1200x630.jpg">
+  <meta name="twitter:image:alt" content="Two kings watch a chess board of ice.">
   <link rel="icon" href="/icons/crown-192.png">
   <link rel="preload" as="image" fetchpriority="high" href="/ui/early/frame.webp">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="/ui/early/kd-text-18-regular.woff2">
@@ -47,9 +63,9 @@
         </picture></h1>
       </header>
       <div class="gate" data-signup="on" data-apple="on" data-facebook="off" data-entry="/src/early/account.ts">
-        <p id="welcome" role="status" tabindex="-1">The gates open tonight.</p>
+        <p id="welcome" role="status" tabindex="-1">Create your account</p>
         <div id="ways" aria-busy="true">
-          <p id="checking" role="status">Checking sign-up options…</p>
+          <p id="checking" role="status"><span>Checking sign-up options…</span> <a href="/early">Reload</a></p>
           <div id="options">
             <button id="google" aria-label="Sign up with Google" title="Sign up with Google" disabled>
               <span>Sign up with Google</span>
@@ -85,5 +101,16 @@
     <p class="status" id="message" role="status"></p>
     <button class="quiet" id="close">Back</button>
   </dialog>
+  <script>
+    // Give the poster first use of the connection, without waiting for the trailer script.
+    (() => {
+      const entry = document.querySelector('.gate').dataset.entry;
+      const poster = document.querySelector('.cinema img');
+      const timeout = new Promise(resolve => setTimeout(resolve, 2500));
+      Promise.race([poster.decode().catch(() => {}), timeout]).then(() => import(entry)).catch(() => {
+        document.querySelector('#checking span').textContent = 'Sign-up could not load.';
+      });
+    })();
+  </script>
 </body>
 </html>

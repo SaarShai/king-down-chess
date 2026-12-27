@@ -96,7 +96,9 @@ class Row {
     const { element } = this, { top, wide, tall, files, press } = stage, [canvas, pen] = canvasOf(wide, tall); this.pen = pen; Object.assign(canvas.style, { top: `${top}px`, width: `${wide}px`, height: `${tall}px` }); element.className = 'hall-lineup'; element.setAttribute('role', 'group'); element.ariaLabel = 'Lineup'; canvas.ariaHidden = 'true'; this.heard.className = 'kd-sr'; this.heard.setAttribute('role', 'status');
     const button = (label: string, [x, y, w, h]: readonly number[], run: () => void) => { const made = document.createElement('button'); made.type = 'button'; made.ariaLabel = label; made.addEventListener('click', run); Object.assign(made.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` }); return made; };
     const key = (what: Exclude<Press, ''>, label: string, run: () => void) => { const made = button(label, press[what], run), set = (now: Press) => { this.down = now; this.still(); }; made.addEventListener('pointerdown', () => set(what)); for (const end of ['pointerup', 'pointercancel', 'pointerleave']) made.addEventListener(end, () => { if (this.down) set(''); }); return made; };
-    const [left, ...rest] = press.piece; this.pieces = files.map((x, i) => button('', [x + left, ...rest], () => this.touch(i)));
+    const [left, y, w, h] = press.piece;
+    // The phone floor spans 540 dots. Give every file its whole tile, including the gaps.
+    this.pieces = files.map((x, i) => button('', stage === PHONE ? [22 + i * 67.5, y, 67.5, h] : [x + left, y, w, h], () => this.touch(i)));
     const start = press.back[0] + press.back[2];
     this.save = button('Save lineup', [start, press.back[1], press.back[3], press.back[3]], () => void this.toggle());
     this.open = button('Lineups', [start, press.back[1], press.next[0] - start, press.back[3]], () => {

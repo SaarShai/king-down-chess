@@ -63,7 +63,7 @@ const PUZZLES = [
   P(['Paladins jump friendly pieces', 'Your Paladin jumps over your rook, captures and disappears'], 'a8', 'e8', 'end'),
   P(['Block the check with your Guard', 'Block the check with your Guard'], 'e7', 'f6', 'end'),
   P(['Maesters swap with friendly neighbours', 'Swap the Maester with your piece next to it'], 'a1', 'b1', 'end'),
-  P(['Your King shields pieces on his 4 sides', 'The piece in front of your king cannot be captured'], 'a4', 'e8', 'end'),
+  P(['Your King protects the piece ahead', 'The piece in front of your king cannot be captured'], 'a4', 'e8', 'end'),
   P(['Death Touch checks 2 ahead', 'Your king also attacks two squares ahead'], 'e5', 'e6', 'end'),
   P(['Haste lets a piece move twice', 'Haste moves one piece twice. No captures'], { use: 'Haste' }, 'e4', 'g5', 'f7', 'end'),
   P(['Ice Wall first, then move', 'Use Ice Wall to stop a capture, then move'], { use: 'Ice Wall' }, 'h5', 'h5', 'f7', 'end'),
@@ -255,7 +255,7 @@ async function puzzleOn(page, index, { why = '' } = {}) {
   await page.locator('.task-paper .task-goal', { hasText: new RegExp(`^Checkmate in ${steps.some(s => s.bot) ? 2 : 1}$`) }).waitFor({ state: why ? 'attached' : 'visible', timeout: 10_000 });
   await (why ? page.locator('.task-paper .task-words > .trap-why', { hasText: why })
     : page.locator('.task-paper .task-line:visible, .play-game[data-thin] .play-reader .play-instruction:visible').filter({ hasText: goal[page.viewportSize().width <= 375 ? 0 : 1] })).first().waitFor({ timeout: 10_000 });
-  if (why) assert.equal(await page.locator('.trap-why > span').evaluate(el => getComputedStyle(el, '::before').content), 'none', 'no extra words before the retry');
+  if (why) assert.equal(await page.locator('.task-words > .trap-why').evaluate(el => getComputedStyle(el, '::before').content), 'none', 'no extra words before the retry');
   if (why) assert.equal(await page.locator('.play-reader .play-instruction:visible').count(), 0, 'no prompt on the thin table');
   if (why) await taskWhole(page, `puzzle ${index + 1}, a wrong move`);
 }

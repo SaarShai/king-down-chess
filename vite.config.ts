@@ -114,7 +114,7 @@ function offlineBuild(): Plugin {
     configResolved(config) { publicDir = config.publicDir; root = config.root; outDir = resolve(root, config.build.outDir); },
     transformIndexHtml: { order: 'post', handler(_html, context) {
       if (context.path === '/early.html' && context.bundle) {
-        // The poster gets the first connection. The small player script loads signup after it.
+        // The page loads signup after the poster, independently of the trailer.
         const entry = Object.values(context.bundle).find(file => file.type === 'chunk' && file.facadeModuleId?.endsWith('/src/early/account.ts'));
         if (!entry) throw new Error('Missing early signup entry');
         return _html.replace('/src/early/account.ts', '/' + entry.fileName);

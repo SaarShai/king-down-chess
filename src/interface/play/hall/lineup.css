@@ -4,3 +4,14 @@
   & > button { all: unset; box-sizing: border-box; position: absolute; z-index: 1; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; &::before, &::after { content: none; } &:focus-visible { outline: 2px solid #fdf5dc; outline-offset: -2px; } }
 }
 :root:not(#_#_#_#_#_#_) .play-home[data-hall][data-lineup] > .hall-lineup > button[hidden] { display: none; }
+
+/* A phone with room for eight 44px tiles. Enlarge the floor, pieces and keys together,
+   anchored just above Play. The top of the stone row is at dot 785 in the painting. */
+@media (min-width: 354px) {
+  :root[data-hall-fit]:not(#_#_#_#_#_#_) .play-home[data-phone][data-lineup] > .hall-lineup {
+    position: absolute; inset: 0 0 auto; height: 930px; pointer-events: none;
+    transform-origin: 50% 100%; scale: max(1, .655 / var(--hall-k));
+    &::before { content: ''; position: absolute; inset: 785px 0 0; background: var(--place) 0 -785px / 585px 1266px no-repeat; }
+    & > button { pointer-events: auto; }
+  }
+}

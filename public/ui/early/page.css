@@ -113,6 +113,7 @@ footer a:hover { color: white; text-decoration-thickness: 2px }
 /* Reserve the full stack while discovery is pending. Hidden services leave no holes. */
 #welcome { margin-bottom: 18px; color: #ffe19c; font: 36px/40px Text18, sans-serif; text-wrap: balance }
 #welcome:focus { outline: none }
+#welcome[data-retry] { font: 18px/24px Text18, sans-serif }
 #ways { --key: 56px; --gap: 12px; position: relative }
 #options {
   display: flex; flex-direction: column; gap: var(--gap);
@@ -137,6 +138,7 @@ footer a:hover { color: white; text-decoration-thickness: 2px }
 #options #apple:hover { border-image-source: url(key-black-hover.png) }
 #ways[aria-busy=true] #options { visibility: hidden }
 #checking { position: absolute; width: 100%; top: 14px; color: #e8d6cd }
+#checking a { display: inline-flex; align-items: center; padding-inline: 6px }
 #ways[aria-busy=false] #checking, .gate:has(#notice:not(:empty)) #checking { display: none }
 #embedded { position: absolute; width: 100%; bottom: 12px; font-size: 16px; line-height: 20px }
 #notice:not(:empty) { padding-top: 6px }

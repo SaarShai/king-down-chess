@@ -20,13 +20,14 @@ const { outputFiles: [copy] } = await build({
       export { kingDisplayName } from './src/king-label.ts';
       export { M, parseSq } from './src/rules/engine.ts';
       export { Game } from './src/game.ts';
+      export { toFen } from './src/rules/setup.ts';
       export { DraftTurn } from './src/interface/play/turn.ts';
       export { gameJSON } from './src/screen/save.ts';
       export { rulesOf, snapshot } from './src/interface/play/saved.ts';`,
   },
   bundle: true, platform: 'node', format: 'esm', write: false, loader: { '.svg': 'text', '.webp': 'text', '.css': 'empty' },
 });
-const { text, panelText, pieces, homeText, sideText, SETTING_ORDER, POWER_NAME, kingDisplayName, M, parseSq, Game, DraftTurn, gameJSON, rulesOf, snapshot } =
+const { text, panelText, pieces, homeText, sideText, SETTING_ORDER, POWER_NAME, kingDisplayName, M, parseSq, Game, toFen, DraftTurn, gameJSON, rulesOf, snapshot } =
   await import('data:text/javascript;base64,' + Buffer.from(copy.contents).toString('base64'));
 
 const browser = await launch(), out = env('PLAYABLE_OUT');
@@ -187,10 +188,14 @@ async function panelRace(page, context, check, action, game, { preload = false, 
 // An online game with a power and four cards for each side. `answer` holds the game view; the page reads it at each request.
 const HAND = ['IceWall', 'Haste', 'Salvation', 'MirrorB'], ONLINE = '00000000-0000-4000-8000-0000000000aa';
 const onlineRules = rulesOf('both', [{ king: 'Spirit', power: 'HolyLight' }, { king: 'Shadow', power: 'DeathTouch' }], [HAND, HAND]);
+// A playing server view needs its engine identity and the legal turns of the displayed position.
+const onlineGame = new Game('RNBQKBNR', onlineRules);
+const onlineFen = toFen(onlineGame.pos);
+const onlineLegal = onlineGame.legal.map(move => onlineGame.context.toLan(onlineGame.pos, move));
 const onlineView = (extra = {}) => { const at = new Date().toISOString(); return { game_id: ONLINE, rating_policy: 'casual', revision: 7, created_at: at, server_now: at, abort_open: false, seat: 0, kind: 'friend', speed: 'daily', days_per_move: 3,
-  status: 'playing', turn: 0, action: 'ready', in_check: false, legal: [], last_commands: [], draw_offer: null, rematch_allowed: true, rematch_game_id: null, rematch_offer: null,
-  deadline_at: new Date(Date.now() + 2.5 * 864e5).toISOString(), fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', rules: onlineRules, kings: onlineRules.kings, hands: onlineRules.hands,
-  history: { initial_fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', actions: [] },
+  status: 'playing', turn: 0, action: 'ready', in_check: false, engine_fingerprint: 'menu-fixture', legal: onlineLegal, last_commands: [], draw_offer: null, rematch_allowed: true, rematch_game_id: null, rematch_offer: null,
+  deadline_at: new Date(Date.now() + 2.5 * 864e5).toISOString(), fen: onlineFen, rules: onlineRules, kings: onlineRules.kings, hands: onlineRules.hands,
+  history: { initial_fen: onlineFen, actions: [] },
   opponent: { handle: 'test-b', icon: 'frost', avatar: null, computer: false, deleted: false, last_seen_ms: 0 }, ...extra }; };
 async function openOnline(page, context, answer) {
   await signedIn(context, []);
