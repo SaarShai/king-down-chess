@@ -38,7 +38,7 @@ it('starts the clock of Solo Speed Play only after both opening turns', () => {
 it('keeps the army of the match before in a rematch with the Bot, and gives the player the other colour', () => {
   const rules = gameConfig('play').rules('pieces', [null, null], [[], []]), previous = new Game('QRNAKBBS', rules);
   previous.play(previous.legal[0]);
-  const scope: Record<string, any> = { game: previous, player: 0, cpu: () => 1, Game, toFen, DraftTurn: class { constructor(readonly game: Game) {} }, gameType: () => 'basic', rulesFor: () => rules, playedOptions: {}, draft: null };
+  const scope: Record<string, any> = { game: previous, player: 0, cpu: () => 1, Game, toFen, DraftTurn: class { constructor(readonly game: Game) {} }, gameType: () => 'basic', rulesOn: () => rules, playedOptions: {}, draft: null };
   runInNewContext(js(part('const previous = game;', 'draft = new DraftTurn(game);')), scope);
   expect(scope.game).not.toBe(previous);
   expect(scope.game.backRank).toBe('QRNAKBBS');

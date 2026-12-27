@@ -8,7 +8,7 @@ import { INVITE_NOTICES } from './invite-notices';
 import { inviteSchema, friendsSchema, invitationsSchema, type InvitationRow, type InvitationPage, type FriendsPage } from './protocol';
 import { diagnostic } from '../plugin/diagnostics';
 import { wireFen } from '../rules/wire-fen';
-import { buildSetup, RANKED_OPTIONS, defaultChoice, draw, seatChoicesNeeded, switches, setupAdmission, validateChoice } from './setup';
+import { buildSetup, startSetup, RANKED_OPTIONS, defaultChoice, draw, seatChoicesNeeded, switches, setupAdmission, validateChoice } from './setup';
 import type { HistoryPage, PlayerRecord } from './protocol';
 import { gameHistory, gameOutcome, opponentRating, playerRecord, recordResult } from './results';
 import { scheduleCount, type FunnelWriter } from '../diagnostics/funnel-server';
@@ -229,7 +229,7 @@ export class GameService {
   const { speed, days_per_move: days } = startKey(input), options = input.options ?? null;
   const seat: Seat = input.colour === 'black' ? 1 : input.colour === 'random' ? randomInt(2) as Seat : 0;
   const at = new Date(), solo = input.kind === 'solo';
-  const fresh = options ? draw(options, () => Math.random()) : null, drawn = fresh && army ? { ...fresh, army } : fresh, needs = options && Object.values(seatChoicesNeeded(options)).some(Boolean);
+  const drawn = options ? draw(options, () => Math.random(), army) : null, needs = options && Object.values(seatChoicesNeeded(options)).some(Boolean);
   const player = (s: Seat): Player => ({ seat: s, user_id: s === seat ? actor : null, computer: solo && s !== seat, handle_at_start: null, handle: null, power: 'none',
    choice: options ? defaultChoice(options, drawn!, s, Math.random, solo && s !== seat) : null, ready: !!options && (solo && s !== seat || !needs),
    action: 'waiting', turns_played: 0, draw_offers: 0, said: [], last_seen_at: s === seat ? at : null, last_seen_ms: s === seat ? 0 : null, last_surface: null, active: true, ended_at: null });
@@ -256,7 +256,7 @@ export class GameService {
  private async start(game: Game, at: Date): Promise<void> {
   if (game.options) {
    if (!game.engine_fingerprint || !game.setup_admission) fail('MATCH_INCOMPATIBLE', 409, 'This unfinished setup has no fixed game version.');
-   game.setup = buildSetup(game.options, { army: game.draw!, hand: game.deal! }, [game.players[0].choice!, game.players[1].choice!], game.setup_admission!);
+   game.setup = startSetup(game.options, { army: game.draw!, hand: game.deal! }, [game.players[0].choice!, game.players[1].choice!], game.setup_admission!);
   }
   let match;
   try {

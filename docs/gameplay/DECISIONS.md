@@ -5,6 +5,18 @@
 **Try** permits a test, not a rule change. **Ship** adopts the stated rule, method or content choice.
 Neither is a release receipt. A merge does not tell us which build a player has.
 
+## KD-2026-12-26-FIRST-TURN
+
+**26 December 2026 · Gameplay lead, reported · Try.** The launch brief asks for a new deal when White can give checkmate before Black plays. No direct wording from Saar was recorded.
+
+Control can let a Knight next to a Paladin give checkmate on the first turn. The dealer looks for an immediate checkmate after a move or a card and a move. A kept lineup gets fresh cards. Online this check runs before either seat chooses a king or rearranges the pieces. A custom pool can force the same hand, so the dealer retries at most 20 times. Saved positions play on unchanged.
+
+A scripted comparison of 22,000 Bot deals and 22,000 online deals found six immediate wins before and none after the original dealer repair.
+
+**27 December, the launch version.** Saar on the first-move checkmate: "let's resolve this". The check now also runs when both arranged lineups meet. New cards are dealt, and both lineups stay. When exactly four cards are chosen, new cards cannot help, so Black's lineup is drawn again.
+
+**Replaces** accepting the first card deal unconditionally. Cherry-picked from 62aa5d017 and b56ec9a3c with [rematch coverage](https://github.com/SaarShai/king-down-chess/blob/thousand/launch-2/src/match/first-turn.test.ts).
+
 ## KD-2026-12-26-PIXEL-ONLY
 
 **26 December 2026 · Saar · Ship.** “let's drop the paper graphics option from the build/version. we'll just have pixel art and focus on that from now on.”

@@ -125,11 +125,11 @@ it('leaves the loading board alone when the player taps the busy PLAY again', as
 });
 
 it('a rematch after a reload keeps the king of the Bot', async () => {
-  const p = page(), mine = { king: 'Holy', power: 'Mercy' }, bot = { king: 'Shadow', power: 'DeathTouch' }, rulesFor = vi.fn(() => ({}));
+  const p = page(), mine = { king: 'Holy', power: 'Mercy' }, bot = { king: 'Shadow', power: 'DeathTouch' }, rulesOn = vi.fn(() => ({}));
   // After a reload the stored options name the player's king alone.
-  Object.assign(p.at, { rulesFor, playedOptions: { king: mine }, game: { ...newGame(), rules: { kings: [mine, bot] } } });
+  Object.assign(p.at, { rulesOn, playedOptions: { king: mine }, game: { ...newGame(), backRank: 'QRNAKBBS', rules: { kings: [mine, bot] } } });
   p.boardCode.open(); void p.real.start(); await settle();
-  expect(rulesFor).toHaveBeenCalledExactlyOnceWith(soft, Math.random, { king: mine, opponentKing: bot }, 1);
+  expect(rulesOn).toHaveBeenCalledExactlyOnceWith('QRNAKBBS', soft, Math.random, { king: mine, opponentKing: bot }, 1);
 });
 
 it('forgets the scene when the player closes Settings and starts a match', async () => {

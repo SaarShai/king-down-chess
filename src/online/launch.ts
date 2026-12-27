@@ -9,7 +9,7 @@ import { matchesReplayedFen } from '../account-game/engine-identity';
 import { DEFAULT_RULES, parseKings, type KingChoice } from '../rules/rules';
 import { recordedRules } from '../rules/recorded';
 import { gameConfig } from '../rules/game-config';
-import { buildSetup, defaultChoice, draw } from '../match/setup';
+import { startSetup, defaultChoice, draw } from '../match/setup';
 import type { PlayerSettings } from '../plugin/settings';
 import type { CreateOptions, View } from '../match/protocol';
 import type { Client } from '../account/client';
@@ -24,7 +24,7 @@ function fresh(input: CreateOptions, previous?: View, king?: KingChoice | null):
   const deal = previous?.draw ? { army: previous.draw, hand: [...previous.deal ?? []] } : options ? draw(options, Math.random) : undefined;
   const choices = options && deal ? [0, 1].map(seat => previous?.choices?.[seat] ?? defaultChoice(options, deal, seat as 0 | 1, Math.random, true)) : undefined;
   if (choices && options?.kingPowers && king) choices[seat] = { ...choices[seat], king };
-  const setup: import('../match/index').MatchSetup = options && deal && choices ? buildSetup(options, deal, [choices[0], choices[1]]) : input.setup ?? {};
+  const setup: import('../match/index').MatchSetup = options && deal && choices ? startSetup(options, deal, [choices[0], choices[1]]) : input.setup ?? {};
   const kings = parseKings(setup.kings ?? 'none,none');
   // The match composition (src/rules/game-config.ts), over the default rules.
   const rules = gameConfig('match').baseRules(kings, setup.hand, setup.preset, { classic: setup.classic, defaults: true });

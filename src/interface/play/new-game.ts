@@ -6,6 +6,7 @@ import { Game } from '../../game';
 import { A, G, K, L, M, O, P, S, colorOf, typeOf, type Color, type PieceType, type Rules } from '../../rules/engine';
 import { FAIR_BAND_CARDS } from '../../content/cards';
 import { DEAL_CARDS, DOUBLE_KINDS, POOL_KINDS } from '../../match/setup';
+import { dealAgain, wonAtOnce } from '../../match/first-turn';
 import type { CardName, KingChoice } from '../../rules/rules';
 import { FIRST_DEAL } from '../../first-deal';
 import { PLAY_CONFIG, hasCards, hasPowers, rulesOf, type BoardStyle, type GameType, type Level } from './saved';
@@ -202,6 +203,13 @@ export function dealArmy(pool: readonly string[] = POOL_KINDS, random: () => num
   return PLAY_CONFIG.drawArmy(random, poolLetters(pool, seconds));
 }
 
+/** The kings and cards for an army that stays (a rematch, new cards on the shown army): never a deal that White wins on his first turn. No army: a match from a set position. */
+export const rulesOn = (back: string, ...deal: Parameters<typeof rulesFor>): Partial<Rules> =>
+  dealAgain(() => rulesFor(...deal), rules => !!back && hasCards(deal[0]) && wonAtOnce(back, rules));
+/** An army for kings and cards that stay, by the same rule. */
+const armyFor = (rules: Partial<Rules>, options: GameOptions, random: () => number): string =>
+  dealAgain(() => dealArmy(options.pool, random, options.seconds), back => !!rules.hands?.[0].length && wonAtOnce(back, rules));
+
 /** The accepted choices: the stored setup, the level of the save, the stored side choice. */
 export interface Choices { setup: GameType; level: Level; sideChoice: SideChoice; options?: GameOptions }
 export interface NewGameDraft extends Choices {
@@ -219,8 +227,8 @@ export interface NewGameDraft extends Choices {
 }
 export function createDraft(choices: Choices, random: () => number = Math.random, back?: string): NewGameDraft {
   const options = choices.options ?? DEFAULT_OPTIONS, player = resolveSide(choices.sideChoice);
-  const rules = rulesFor(choices.setup, random, options, player);
-  back ??= dealArmy(options.pool, random, options.seconds);
+  const rules = rulesOn(back ?? '', choices.setup, random, options, player);
+  back ??= armyFor(rules, options, random);
   return { ...choices, options, player, back, rules, game: new Game(back, rules) };
 }
 /**
@@ -238,8 +246,8 @@ export function changeDraft(draft: NewGameDraft, change: Partial<Choices>, rando
   const pool = now.pool.join() !== was.pool.join() || now.seconds?.join() !== was.seconds?.join();
   const changedKings = JSON.stringify([now.king, now.opponentKing]) !== JSON.stringify([was.king, was.opponentKing]);
   const deal = next.setup !== draft.setup || now.cardPool.join() !== was.cardPool.join() || changedKings || next.player !== draft.player && hasPowers(next.setup);
-  if (pool) next.back = dealArmy(now.pool, random, now.seconds);
-  if (deal) next.rules = rulesFor(next.setup, random, now, next.player);
+  if (deal) next.rules = pool ? rulesFor(next.setup, random, now, next.player) : rulesOn(next.back, next.setup, random, now, next.player);
+  if (pool) next.back = armyFor(next.rules, now, random);
   if (pool || deal) next.game = new Game(next.back, next.rules);
   return next;
 }
@@ -256,7 +264,7 @@ export function quickDraft(candidate: NewGameDraft, custom = customSetupEnabled(
 export function firstArmy(draft: NewGameDraft, first: boolean, random: () => number = Math.random): NewGameDraft {
   if (draft.fen) draft = changeDraft(draft, {}, random);
   const { pool, seconds } = draft.options, whole = poolLetters(pool, seconds) === poolLetters(POOL_KINDS);
-  const back = first && whole ? FIRST_DEAL : draft.back === FIRST_DEAL ? dealArmy(pool, random, seconds) : draft.back;
+  const back = first && whole ? FIRST_DEAL : draft.back === FIRST_DEAL ? armyFor(draft.rules, draft.options, random) : draft.back;
   return back === draft.back ? draft : { ...draft, back, game: new Game(back, draft.rules) };
 }
 /** The live game of an accepted candidate: the same army (or the fixed start), kings and hands, in a new Game. */
