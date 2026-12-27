@@ -9,9 +9,9 @@ afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); placed.mockReset(); 
 function match(top: number) {
   const frames: (() => void)[] = [], style = new Map<string, string>(), at = (name: string) => parseFloat(style.get(name) ?? '0');
   const any: object = new Proxy(() => {}, { get: (_t, key) => key === Symbol.toPrimitive ? () => 0 : any, set: () => true, apply: () => any });
-  const canvas = { getBoundingClientRect: () => { const x = 316 + at('--one-x'), y = top + at('--one-y'); return { x, y, width: 647, height: 635, bottom: y + 635 }; } };
+  const canvas = { clientHeight: 635, getBoundingClientRect: () => { const x = 316 + at('--one-x'), y = top + at('--one-y'); return { x, y, width: 647, height: 635, bottom: y + 635 }; } };
   const grid = {}, dataset: Record<string, string> = {};
-  const host = { dataset, matches: (s: string) => s === '.play-board-host', closest: () => null, getAnimations: () => [], querySelector: () => canvas, parentElement: { querySelector: () => grid },
+  const host = { clientHeight: 635, dataset, matches: (s: string) => s === '.play-board-host', closest: () => null, getAnimations: () => [], querySelector: () => canvas, parentElement: { querySelector: () => grid },
     style: { getPropertyValue: (k: string) => style.get(k) ?? '', setProperty: (k: string, v: string) => { style.set(k, v); }, removeProperty: (k: string) => { style.delete(k); } } };
   const game = { style: { getPropertyValue: () => '', setProperty: () => {} }, getAnimations: () => [], querySelectorAll: (s: string) => s.startsWith('.play-board-host') ? [host] : [] };
   const element = () => ({ getContext: () => any, toDataURL: () => '', style: {} });
@@ -20,7 +20,7 @@ function match(top: number) {
   vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => '2', translate: 'none', position: 'absolute', left: '0px', top: '0px', marginTop: '0px', marginRight: '0px', marginBottom: '0px', marginLeft: '0px' }));
   vi.stubGlobal('Image', class { decode() { return new Promise(() => {}); } }); vi.stubGlobal('devicePixelRatio', 1);
   vi.stubGlobal('requestAnimationFrame', (run: () => void) => frames.push(run));
-  return { grid, canvas, move: (y: number) => { top = y; }, next: () => { for (const run of frames.splice(0)) run(); } };
+  return { grid, canvas, host, move: (y: number) => { top = y; }, next: () => { for (const run of frames.splice(0)) run(); } };
 }
 
 it('places the tap squares again each time that the board moves onto whole pixels, and only then', async () => {
@@ -31,4 +31,5 @@ it('places the tap squares again each time that the board moves onto whole pixel
   wear(1); m.next(); expect(tops).toEqual([47]);
   m.move(47.6); wear(1); m.next(); expect(tops).toEqual([47, 48]);
   m.move(48); wear(1); m.next(); expect(tops).toEqual([47, 48, 48]); // the board stands well by itself now
+  m.host.clientHeight = 831; m.move(47.4); wear(1); m.next(); expect(tops).toEqual([47, 48, 48]); // its picture still has the old size: the new fit places them
 });

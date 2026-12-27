@@ -179,8 +179,13 @@ export const moved = (own: string[]): string => own.map((v, i) => `calc(${v} ${i
  * A part that moves by itself (`translate`) is left alone until it stands. A King who stands taller on his turn stands still, so he is put on the grid. Outer parts go first, because their contents move with them. */
 let one = 1, stand = 1, queued = 0;
 const PARTS = '.play-board-host, .rival-seat, .motion-king, .motion-glint, .crown-glint, .match-scroll, .foe-scroll, .play-power, .play-seat-ring, .play-result-body, .result-tools, .kd-paper-diorama, .kd-button, .opening-crown, [data-pxt], img[data-pxi], svg[data-ico]';
-/** The squares that take a tap were placed over the board before it moved here, and no size changes: they follow it now. */
-const follow = (part: Element): void => { const grid = part.matches('.play-board-host') && part.parentElement?.querySelector<HTMLElement>(':scope > .play-grid'); if (grid) placePaperGrid(grid); };
+/** The squares that take a tap were placed over the board before it moved here, and no size changes: they follow it now.
+ * While the board itself changes size, its picture still has the old one: the new fit places them then (main.ts). */
+const follow = (part: HTMLElement | SVGElement): void => {
+  if (!part.matches('.play-board-host')) return;
+  const canvas = part.querySelector('canvas'), grid = part.parentElement?.querySelector<HTMLElement>(':scope > .play-grid');
+  if (grid && canvas && Math.abs(canvas.clientHeight - part.clientHeight) <= 1) placePaperGrid(grid);
+};
 function settle(): void {
   queued = 0; const game = document.querySelector('.play-game'); if (!game || !worn) return; whenStill(game);
   // The wood of a tall window can start a little outside the glass.

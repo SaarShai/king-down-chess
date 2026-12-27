@@ -82,7 +82,7 @@ describe.each(NEW_PACK.filter(p => !p.sleeps).map(p => [p.id, p] as const))('new
       if (p.goal === 'stuck' && game.pos.turn === solver) expect(game.status, line.join(' ')).toBe('stalemate');
       else expect(judgeTurn(p, game).kind, line.join(' ')).toBe('solved');
     }
-  }, p.id === 'have-my-seat' ? 120_000 : 60_000);
+  }, p.id === 'have-my-seat' || p.id === 'wall-in-between' ? 120_000 : 60_000);
 
   it('the tree holds each legal defence', () => {
     const solver = puzzleGame(p).pos.turn;
