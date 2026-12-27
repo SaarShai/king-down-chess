@@ -79,6 +79,7 @@ function offlineBuild(): Plugin {
     apply: 'build',
     configResolved(config) { publicDir = config.publicDir; root = config.root; outDir = resolve(root, config.build.outDir); },
     transformIndexHtml: { order: 'post', handler(_html, context) {
+      if (context.path === '/early.html') return;
       if (context.path === '/next.html') return [{ tag: 'link', attrs: { rel: 'manifest', href: '/manifest.webmanifest' }, injectTo: 'head' }]; 
       // Start the offline cache after the board is ready.
       return [{ tag: 'script', injectTo: 'head', children: `if (['/', '/index.html'].includes(location.pathname) && 'serviceWorker' in navigator) addEventListener('load', async () => {
@@ -200,7 +201,7 @@ export default defineConfig(({ command }) => {
       if (/\/src\/render\/(?:tap\.ts|painted\/(?:character-runtime|piece-stills|fx-fallen|fx-melee)\.mjs)$/.test(id)) return 'render-shared';
       // These shared state helpers load together on home. Keep the board and search as lazy imports.
       if (/\/src\/(?:turn|screen\/save|account\/(?:local|sync)|ai\/skill)\.ts$/.test(id)) return 'local-state';
-    } }, input: { index: fileURLToPath(new URL('./index.html', import.meta.url)), next: fileURLToPath(new URL('./next.html', import.meta.url)), ...(process.env.KINGDOWN_TEST_PAGES === '1' ? { people: fileURLToPath(new URL('./people.html', import.meta.url)), moments: fileURLToPath(new URL('./moments.html', import.meta.url)), 'play-scenes': fileURLToPath(new URL('./play-scenes.html', import.meta.url)) } : {}) } } },
+    } }, input: { early: fileURLToPath(new URL('./early.html', import.meta.url)), index: fileURLToPath(new URL('./index.html', import.meta.url)), next: fileURLToPath(new URL('./next.html', import.meta.url)), ...(process.env.KINGDOWN_TEST_PAGES === '1' ? { people: fileURLToPath(new URL('./people.html', import.meta.url)), moments: fileURLToPath(new URL('./moments.html', import.meta.url)), 'play-scenes': fileURLToPath(new URL('./play-scenes.html', import.meta.url)) } : {}) } } },
   css: { postcss: { plugins: [sharedSeatSelectors()] } },
   plugins: [{ name: 'field-guide',
     resolveId(id) { if (id === 'virtual:field-guide') return '\0field-guide'; },
@@ -244,7 +245,7 @@ export default defineConfig(({ command }) => {
       const { dest, status } = siteRoute(host, path, path === '/join.html' || existsSync(resolve(site, '.' + path)));
       if (dest === '/join.html') { res.setHeader('Content-Type', 'text/html'); res.end(JOIN_PAGE); return; }
       if (!status && dest === path) return next();
-      if (!status && ['/index.html', '/next.html'].includes(dest)) { req.url = dest; return next(); }
+      if (!status && ['/index.html', '/next.html', '/early.html'].includes(dest)) { req.url = dest; return next(); }
       res.statusCode = 404; res.setHeader('Content-Type', 'text/html');
       res.end(readFileSync(resolve(site, 'next.html')));
     });

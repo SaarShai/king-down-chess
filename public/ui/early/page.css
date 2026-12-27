@@ -1,0 +1,103 @@
+@font-face { font-family: Text18; src: url(kd-text-18-regular.woff2); font-display: swap }
+@font-face { font-family: Text24; src: url(kd-text-24-regular.woff2); font-display: swap }
+@font-face { font-family: Title20; src: url(kd-title-20-bold.woff2); font-weight: 700; font-display: swap }
+@font-face { font-family: Title24; src: url(kd-title-24-bold.woff2); font-weight: 700; font-display: swap }
+
+* { box-sizing: border-box; margin: 0; image-rendering: pixelated }
+[hidden] { display: none !important }
+:root { background: #0e101d; color-scheme: dark; color: #fff3e0; text-align: center; font: 18px/24px Text18, sans-serif; font-kerning: none }
+main {
+  min-height: 100vh;
+  min-height: 100svh;
+  padding-block: max(12px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  justify-items: center;
+}
+header { padding: 0 12px; max-width: 100% }
+h1 { margin: auto; width: min(52vw, 76svh, 900px); aspect-ratio: 396/68 }
+picture, img { display: block; width: 100%; height: 100% }
+header p, .gate > p:first-child { font: 24px/30px Text24, sans-serif; text-wrap: balance }
+header p { margin: 10px 0 1svh }
+.cinema { position: relative; width: 100%; height: min(36vw, 56svh, 100svh - 334px); min-height: 180px; overflow: hidden }
+.cinema img { object-fit: cover; object-position: center bottom }
+.cinema::after { content: ''; position: absolute; bottom: -3px; left: 0; width: 100%; height: 10px; background: url(beam.webp) center top / 96px auto }
+.gate { padding: clamp(14px, 3.3svh, 48px) 12px 0; color: #ffe3a1; width: 100%; min-height: 180px }
+#welcome { margin-bottom: 14px }
+button, a { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; text-underline-offset: 5px; min-height: 44px }
+button { padding: 0 10px; margin: auto; display: block }
+:focus-visible { outline: 3px solid #ffe587; outline-offset: 3px }
+.quiet, .email-code button[type=button] { margin-top: 6px; text-decoration: underline; color: #f7dfd1 }
+.quiet:hover, footer a:hover, .email-code button[type=button]:hover { color: #fff; text-decoration-thickness: 2px }
+.gold, .email-code button[type=submit] {
+  display: grid; place-items: center; width: min(370px, 88vw, 100%); margin: auto;
+  min-height: 66px; padding: 10px 16px 16px; background: none;
+  color: #32140c; text-decoration: none;
+  border-image: url(bar.webp) 9 fill / 18px repeat;
+  font: 700 24px/28px Title24, serif;
+}
+.gold:active, .email-code button[type=submit]:active { border-image-source: url(bar-down.webp) }
+.gold:hover, .email-code button[type=submit]:hover { filter: brightness(1.1) }
+button:disabled { cursor: default }
+.status { color: #fff3e0; margin: auto; max-width: 32em; overflow-wrap: anywhere; text-wrap: balance }
+footer { padding: 32px 16px max(32px, env(safe-area-inset-bottom)); color: #dac9c4 }
+footer a { display: inline-flex; align-items: center; padding-inline: 14px }
+
+dialog { margin: auto; width: min(430px, 94vw); padding: 28px 20px 14px; border: 2px solid #ac8864; color: inherit; background: #161727 }
+dialog::backdrop { background: #080812db }
+h2 { color: #ffe3a1; font: 700 20px/26px Title20, serif }
+.email-code { margin: 18px 0 10px }
+.email-code label { display: block; overflow-wrap: anywhere; text-align: left }
+.email-code input { display: block; font: inherit; color: #fff; background: none; border: 0; border-image: url(slot.webp) 6 fill / 12px repeat; margin: 8px 0 16px; padding: 10px 14px; width: 100%; height: 52px }
+.email-code button[type=submit] { font: 700 20px/26px Title20, serif }
+body:has(dialog[open]) { overflow: hidden }
+video { position: absolute; inset: 0; width: 100%; height: 100%; background: #0e101d; object-fit: contain; image-rendering: auto }
+.controls { position: absolute; left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); bottom: 12px; display: flex; justify-content: space-between }
+.controls button { border-image: url(plate.webp) 7 fill / 14px repeat; padding: 0 14px 4px; min-width: 48px; height: 48px; margin: 0 }
+.playback::before { content: ''; display: block; width: 20px; height: 20px; background: #fff3e0; mask: url(play.webp) center/contain no-repeat }
+.playback.playing::before { mask-image: url(pause.webp) }
+
+@media (min-aspect-ratio: 16/9) {
+  .cinema { width: min(100%, 158svh); height: 55svh }
+}
+@media (max-aspect-ratio: 1/1) {
+  h1 { width: min(74vw, 34svh); aspect-ratio: 423/240 }
+  header p { margin: 12px 0 2svh }
+  .cinema { height: min(95vw, 44svh) }
+  .cinema img { object-fit: contain }
+  .gate { padding-top: 4svh }
+}
+@media (max-width: 700px), (max-height: 740px) {
+  header p { font: 18px/24px Text18, sans-serif }
+  .gold { font: 700 20px/24px Title20, serif; min-height: 60px }
+}
+@media (max-height: 740px) {
+  .gate { padding-top: 14px; min-height: 155px }
+  #welcome { margin-bottom: 8px }
+  header p { margin-block: 6px }
+}
+
+/* Home's crowned desktop title and the six cast sheets, eight cells across. */
+@font-face { font-family: Text32; src: url(kd-text-32-regular.woff2); font-display: swap }
+@media (aspect-ratio > 1/1) {
+  h1 { width: min(48vw, 68svh, 860px); aspect-ratio: auto }
+  h1::before { content: ''; display: block; margin: auto; width: 54%; aspect-ratio: 328/52; background: url(crest.webp) center/100% no-repeat }
+  h1 picture { aspect-ratio: 396/68 }
+  .cinema { height: min(36vw, 52svh, 100svh - 370px) }
+  .gate { padding-top: clamp(12px, 2.6svh, 40px) }
+}
+@media (min-width: 701px) and (min-height: 741px) {
+  #welcome { font: 32px/38px Text32, sans-serif }
+  .gold { width: min(420px, 88vw); min-height: 72px }
+}
+@media (max-height: 740px) and (aspect-ratio > 1/1) {
+  h1 { width: min(48vw, 58svh) }
+  .cinema { height: min(36vw, 49svh) }
+}
+.cast { display: grid; grid-template-columns: repeat(6, 1fr); max-width: 1152px; margin: auto; padding: 28px 8px 0 }
+.cast button { position: relative; width: 100%; padding: 0 0 8px; color: #ffe3a1 }
+.cast span { display: block; width: 100%; aspect-ratio: 4/3; overflow: hidden; pointer-events: none }
+.cast img { width: 800%; height: 500% }
+.cast button:is(:hover,:focus-visible) { text-decoration: underline; color: white }
+@media (max-width: 800px) { .cast { grid-template-columns: repeat(3, 1fr); max-width: 552px } }

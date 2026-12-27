@@ -21,7 +21,7 @@ const failure = (error: unknown, sending: boolean): string => {
 };
 
 /** Sign-in with a code sent by email: the address first, then the code. A new address makes a new account. */
-export function emailCodeForm(client: () => Promise<Pick<Client, 'sendEmailCode' | 'verifyEmailCode'>>, say: (words: string) => void, signedIn: () => void = () => {}): HTMLFormElement {
+export function emailCodeForm(client: () => Promise<Pick<Client, 'sendEmailCode' | 'verifyEmailCode'>>, say: (words: string) => void, signedIn: () => void = () => {}, sendLimit?: string): HTMLFormElement {
   const form = document.createElement('form'); form.className = 'email-code';
   const emailLabel = document.createElement('label'); emailLabel.textContent = 'Email';
   const email = document.createElement('input'); email.type = 'email'; email.name = 'email'; email.autocomplete = 'email'; email.required = true; emailLabel.append(email);
@@ -56,7 +56,8 @@ export function emailCodeForm(client: () => Promise<Pick<Client, 'sendEmailCode'
         code.value = ''; forgetEmailCode(); say(''); signedIn();
       }
     } catch (error) {
-      say(failure(error, sending));
+      const limited = sending && sendLimit && (error as { status?: number } | null)?.status === 429;
+      say(limited ? sendLimit : failure(error, sending));
       if (sending && lastSent) { sentTo = lastSent; show(); }
     }
     finally { busy(false); }

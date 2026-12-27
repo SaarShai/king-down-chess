@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e101d">
+  <meta name="referrer" content="no-referrer">
+  <title>King Down — Sign up for tonight</title>
+  <meta name="description" content="Chess, like it was never meant to be played. Sign up for King Down. The gates open tonight.">
+  <link rel="icon" href="/icons/crown-192.png">
+  <link rel="stylesheet" href="/ui/early/page.css">
+  <script defer src="/ui/early/film.js"></script>
+  <script type="module" src="/src/early/account.ts"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1><picture>
+        <source media="(max-aspect-ratio: 1/1)" srcset="/ui/early/crown.webp">
+        <img src="/ui/early/eclipse.webp" width="396" height="68" alt="King Down" fetchpriority="high">
+      </picture></h1>
+      <p>Chess, like it was never meant to be played.</p>
+    </header>
+    <div class="cinema" data-film="">
+      <picture>
+        <source media="(max-aspect-ratio: 1/1)" srcset="/ui/early/challenge.webp">
+        <img src="/ui/early/duel.webp" width="960" height="336" alt="A little Pawn raises a spear against the Shadow King on a chessboard under an eclipse." fetchpriority="high">
+      </picture>
+      <video aria-label="King Down trailer" muted playsinline preload="none" hidden></video>
+      <div class="controls" hidden>
+        <button class="playback" aria-label="Play trailer"></button>
+        <button class="sound" aria-pressed="false">Sound off</button>
+      </div>
+    </div>
+    <div class="gate" data-signup="off">
+      <p id="welcome" tabindex="-1">The gates open tonight.</p>
+      <div id="ways">
+        <button class="gold" id="google" disabled>Sign up with Google</button>
+        <button class="quiet" id="email" aria-haspopup="dialog" disabled>Use email instead</button>
+      </div>
+      <p class="status" id="notice" role="status"></p>
+      <noscript>Turn on JavaScript to sign up.</noscript>
+    </div>
+  </main>
+  <section class="cast" aria-label="Six new pieces. Choose one to see its move.">
+    <button data-duration="1582" data-pose="15" aria-label="Archer, draw her bow"><span><img alt="" loading="lazy" src="/ui/early/archer.webp"></span>Archer</button>
+    <button data-duration="1055" data-pose="19" aria-label="Beast, bite"><span><img alt="" loading="lazy" src="/ui/early/beast.webp"></span>Beast</button>
+    <button data-duration="733" data-pose="14" aria-label="Guard, strike with his shield"><span><img alt="" loading="lazy" src="/ui/early/guard.webp"></span>Guard</button>
+    <button data-duration="981" data-pose="16" aria-label="Maester, attack"><span><img alt="" loading="lazy" src="/ui/early/maester.webp"></span>Maester</button>
+    <button data-duration="1159" data-pose="13" aria-label="Ogre, push"><span><img alt="" loading="lazy" src="/ui/early/ogre.webp"></span>Ogre</button>
+    <button data-duration="1220" data-pose="19" aria-label="Paladin, swing his hammer"><span><img alt="" loading="lazy" src="/ui/early/paladin.webp"></span>Paladin</button>
+  </section>
+  <footer>
+    <p>Saar Shai makes King Down.</p>
+    <a href="/privacy.html">Privacy</a>
+    <a href="/support.html">Support</a>
+  </footer>
+  <dialog aria-labelledby="by-email">
+    <h2 id="by-email">Sign up by email</h2>
+    <p class="status" id="message" role="status"></p>
+    <button class="quiet" id="close">Back</button>
+  </dialog>
+</body>
+</html>

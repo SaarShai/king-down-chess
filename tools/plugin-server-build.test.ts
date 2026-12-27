@@ -153,7 +153,7 @@ it('gives a Muse build the Muse consent words and both connector builds the revi
 
 /** The production redirect of www.kingdown.dev (hand-over D10): page and search file paths only. */
 const www = {
-  src: '^/((?:|next\\.html|index\\.html|play(?:/.*)?|g/[^/]+/?|j/?|(?:terms|privacy|support|delete-data)\\.html|robots\\.txt|sitemap\\.xml))$',
+  src: '^/((?:|next\\.html|index\\.html|early(?:\\.html)?|play(?:/.*)?|g/[^/]+/?|j/?|(?:terms|privacy|support|delete-data)\\.html|robots\\.txt|sitemap\\.xml))$',
   has: [{ type: 'host', value: 'www.kingdown.dev' }], methods: ['GET', 'HEAD'], status: 308, headers: { Location: 'https://kingdown.dev/$1' },
 };
 it('gives the host routes of the time before the page route table, with and without the launch marker', () => {
@@ -192,7 +192,7 @@ it('sends the www pages to kingdown.dev in production and keeps the server, OAut
     // vercel-check.mjs refuses a well-known route on a parked tree.
     expect(www.src).not.toContain('well-known');
     const pattern = new RegExp(www.src);
-    for (const path of ['/', '/next.html', '/index.html', '/play', '/play/', '/play/settings', '/g/game', '/g/game/', '/j', '/j/', '/terms.html', '/privacy.html', '/support.html', '/delete-data.html', '/robots.txt', '/sitemap.xml']) expect(pattern.test(path), path).toBe(true);
+    for (const path of ['/', '/next.html', '/index.html', '/early', '/early.html', '/play', '/play/', '/play/settings', '/g/game', '/g/game/', '/j', '/j/', '/terms.html', '/privacy.html', '/support.html', '/delete-data.html', '/robots.txt', '/sitemap.xml']) expect(pattern.test(path), path).toBe(true);
     expect('/play/settings'.replace(pattern, www.headers.Location)).toBe('https://kingdown.dev/play/settings');
     expect('/'.replace(pattern, www.headers.Location)).toBe('https://kingdown.dev/');
     // Each path that the build sends to a function, and each file that is not a page, stays on the host.
@@ -243,7 +243,7 @@ it('writes the search files of each stage', async () => {
 it('routes each path in the Vite preview of a launch tree as the host does', () => {
   const site = mkdtempSync(join(tmpdir(), 'preview-routes-'));
   try {
-    for (const file of ['solo-launch.json', 'index.html', 'next.html', 'privacy.html']) writeFileSync(join(site, file), file);
+    for (const file of ['solo-launch.json', 'index.html', 'next.html', 'privacy.html', 'early.html']) writeFileSync(join(site, file), file);
     mkdirSync(join(site, 'assets')); writeFileSync(join(site, 'assets/main.js'), '');
     const plugin = (viteConfig({ command: 'serve', mode: 'development' }) as any).plugins.find((entry: any) => entry?.name === 'solo-launch-preview');
     let middleware: any;
@@ -262,11 +262,14 @@ it('routes each path in the Vite preview of a launch tree as the host does', () 
       return answer;
     };
     // The host serves the files of the tree and the join page that its build writes.
-    const host = { routes: vercelRoutes(site) }, files = new Set(['/index.html', '/next.html', '/privacy.html', '/assets/main.js', '/join.html']);
-    for (const path of ['/', '/play', '/play/', '/play/settings', '/playground', '/g/game', '/g/game/', '/g/a/b', '/j', '/j/', '/j/token', '/missing', '/next.html', '/index.html', '/join.html', '/privacy.html', '/assets/main.js', '/api/status', '/internal/tick', '/muse/mcp']) {
+    const host = { routes: vercelRoutes(site) }, files = new Set(['/index.html', '/next.html', '/privacy.html', '/early.html', '/assets/main.js', '/join.html']);
+    const early = siteRoute(host, '/early');
+    expect(early.dest).toBe('/early.html');
+    expect(early.headers).toHaveProperty('Content-Security-Policy');
+    for (const path of ['/', '/early', '/early.html', '/play', '/play/', '/play/settings', '/playground', '/g/game', '/g/game/', '/g/a/b', '/j', '/j/', '/j/token', '/missing', '/next.html', '/index.html', '/join.html', '/privacy.html', '/assets/main.js', '/api/status', '/internal/tick', '/muse/mcp']) {
       const { dest, status } = siteRoute(host, path, files.has(path));
       // The preview has no server: an /api, /internal or connector path answers as a missing file does.
-      const page = dest === path || ['/index.html', '/next.html', '/join.html'].includes(dest);
+      const page = dest === path || ['/index.html', '/next.html', '/early.html', '/join.html'].includes(dest);
       expect(preview(path), path).toEqual(page ? { dest, ...(status && { status }) } : { dest: '/next.html', status: 404 });
     }
   } finally { rmSync(site, { recursive: true, force: true }); }
