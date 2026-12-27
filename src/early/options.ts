@@ -1,7 +1,9 @@
 import type { SignInOption } from '../account/providers';
 
 export function embeddedBrowser(agent: string) {
-  return /Instagram|FBAN|FBAV|FB_IAB|FBIOS|FB4A|TikTok|musical_ly|BytedanceWebview|Aweme/i.test(agent);
+  // An Android web view names itself. A web view on an iPhone has no Safari token.
+  return /; wv\)/.test(agent) || /iPhone|iPad|iPod/.test(agent) && /Mobile\//.test(agent) && !/Safari\//.test(agent)
+    || /Instagram|FBAN|FBAV|FB_IAB|FBIOS|FB4A|TikTok|musical_ly|BytedanceWebview|Aweme/i.test(agent);
 }
 
 /** Keep the keyboard and visual order identical. A browser embedded in another app cannot open Google. */

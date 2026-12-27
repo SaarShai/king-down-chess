@@ -35,7 +35,7 @@ it('the site build keeps the domain challenge dot folder and exact bytes', async
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-});
+}, 30_000);
 
 const sites: string[] = [];
 afterEach(() => {

@@ -12,8 +12,8 @@
   <link rel="preload" as="font" type="font/woff2" crossorigin href="/ui/early/kd-text-18-regular.woff2">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="/ui/early/kd-text-24-regular.woff2">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="/ui/early/kd-title-24-bold.woff2">
-  <link rel="preload" as="image" fetchpriority="high" media="(max-width: 600px) and (max-aspect-ratio: 3/4)" href="/ui/early/portrait.webp">
-  <link rel="preload" as="image" fetchpriority="high" media="(max-width: 600px) and (min-aspect-ratio: 3001/4000)" href="/ui/early/phone.webp">
+  <link rel="preload" as="image" fetchpriority="high" media="(max-width: 600px) and (orientation: portrait)" href="/ui/early/portrait.webp">
+  <link rel="preload" as="image" fetchpriority="high" media="(max-width: 600px) and (orientation: landscape)" href="/ui/early/phone.webp">
   <link rel="preload" as="image" fetchpriority="high" media="(width > 600px)" href="/ui/early/desktop.webp">
   <link rel="stylesheet" href="/ui/early/page.css">
   <script defer fetchpriority="low" src="/ui/early/film.js"></script>
@@ -22,7 +22,7 @@
   <main>
     <div class="cinema" data-film="/ui/early/desktop.mp4" data-portrait="/ui/early/portrait.mp4" data-sound="/ui/early/sound.m4a">
       <picture>
-        <source media="(max-width: 600px) and (max-aspect-ratio: 3/4)" srcset="/ui/early/portrait.webp">
+        <source media="(max-width: 600px) and (orientation: portrait)" srcset="/ui/early/portrait.webp">
         <source media="(max-width: 600px)" srcset="/ui/early/phone.webp">
         <img src="/ui/early/desktop.webp" width="1920" height="1080" alt="Two kings face each other across an icy chessboard." fetchpriority="high">
       </picture>
@@ -41,7 +41,7 @@
     <div class="entry">
       <header>
         <h1><picture>
-          <source media="(max-width: 600px) and (max-aspect-ratio: 3/4)" srcset="/ui/early/eclipse.webp">
+          <source media="(max-width: 600px) and (orientation: portrait)" srcset="/ui/early/eclipse.webp">
           <source media="(max-width: 899px), (max-aspect-ratio: 1/1)" srcset="/ui/early/crown.webp">
           <img src="/ui/early/eclipse.webp" width="396" height="68" alt="King Down" fetchpriority="high">
         </picture></h1>

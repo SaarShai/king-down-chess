@@ -168,7 +168,7 @@ body:has(dialog[open]) { overflow: hidden }
 }
 
 /* Phones held upright play the portrait film. The first sign-up button stays in view below it. */
-@media (max-width: 600px) and (max-aspect-ratio: 3/4) {
+@media (max-width: 600px) and (orientation: portrait) {
   :root { --top: 12px }
   main { gap: 8px }
   .entry { display: contents }

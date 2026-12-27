@@ -18,7 +18,7 @@ if (entry) {
   const play = controls.querySelector('.playback');
   const sound = controls.querySelector('.sound');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  const portrait = matchMedia('(max-width: 600px) and (max-aspect-ratio: 3/4)'); // Same condition as page.css and early.html.
+  const portrait = matchMedia('(max-width: 600px) and (orientation: portrait)'); // Same condition as page.css and early.html.
   const track = new Audio();
   track.preload = 'none';
   const preference = 'kingdown.trailer-muted';
@@ -115,6 +115,7 @@ if (entry) {
   portrait.addEventListener('change', () => {
     if (!video.hasAttribute('src')) return;
     const time = video.currentTime, playing = !video.paused;
+    video.hidden = true; // The poster of the new shape shows until the film plays.
     video.removeAttribute('poster');
     video.src = portrait.matches ? frame.dataset.portrait : frame.dataset.film;
     video.currentTime = time;

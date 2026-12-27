@@ -119,7 +119,7 @@ test('the website policy names Meta as a recipient of the Muse connector, and Mu
 // supabase/migrations/0025_opponent_avatar.sql). The new path comes first; the old /play path stays second.
 test('the published policy says what other players see on kingdown.dev and where the picture loads from', () => {
  const policy = readFileSync('tools/solo-launch/privacy.html', 'utf8'), text = policy.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
- expect(policy).toContain('Last updated: 9 December 2026');
+ expect(policy).toContain('Last updated: 27 December 2026');
  expect(text).toContain('On kingdown.dev, other players see your game name, the picture from your sign-in service (or your initial if there is none) and the games you play with them.');
  expect(text).toContain('It loads from your sign-in service\'s servers also when they see it, so that service can see when it is shown.');
  expect(text).toContain('With an email code there is no picture.');

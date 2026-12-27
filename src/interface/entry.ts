@@ -31,14 +31,14 @@ window.addEventListener('unhandledrejection', event => {
   showRecovery();
 });
 try {
+  // An early signup also finishes in a browser that is too old for the game.
+  if (earlyReturn(location.href, { getItem: key => sessionStorage.getItem(key) })) {
+    await finishEarly();
+    boot.kdBooted = true;
   // public/browser-support.js sets this flag before the page loads its modules.
-  if ((window as Window & { kingdownSupported?: boolean }).kingdownSupported !== false) {
-    if (earlyReturn(location.href, { getItem: key => sessionStorage.getItem(key) })) {
-      await finishEarly();
-    } else {
-      const { startPlatform } = await import('./platform');
-      await startPlatform();
-    }
+  } else if ((window as Window & { kingdownSupported?: boolean }).kingdownSupported !== false) {
+    const { startPlatform } = await import('./platform');
+    await startPlatform();
     boot.kdBooted = true;
   }
 } catch { boot.kdBootFault?.(); }
