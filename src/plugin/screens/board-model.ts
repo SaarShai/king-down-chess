@@ -66,7 +66,7 @@ export function sendActions(steps: readonly BoardMove[], pos: Position, seat: Co
 }
 
 export function draftChoices(view: View, pos: Position, steps: readonly BoardMove[], context: GameRules = new GameRules(recordedRules(view.rules)), preview?: DraftPosition): { lan: string; move: Move }[] {
-  if (draftTurn(steps, pos, 'computer', view.seat, context, preview).waits) return [];
+  if (view.status !== 'playing' || draftTurn(steps, pos, 'computer', view.seat, context, preview).waits) return [];
   if (preview) return preview.moves;
   return context.legalMoves(pos).map(move => ({ lan: toLan(pos, move), move })).filter(({ lan }) => steps.length > 0 || view.legal.includes(lan));
 }
@@ -223,9 +223,9 @@ export const REPORT_REASONS: Record<ReportCategory, string> = {
   offensive_handle: 'Offensive handle', harassment: 'Harassment', child_safety_or_illegal: 'Child safety or illegal content', other: 'Other',
 };
 /** The kingdown_report arguments: a handle report for an offensive handle, else a player report. */
-export function reportArgs(view: View, category: ReportCategory, note: string) {
-  const text = note.trim();
-  return { game_id: view.game_id, target: category === 'offensive_handle' ? 'handle' : 'player', category, ...text && { note: text } };
+export function reportArgs(view: View, reason: ReportCategory | 'intimate', note: string) {
+  const text = note.trim(), intimate = reason === 'intimate'; // an intimate picture is child safety or illegal content, with 48 hours to act
+  return { game_id: view.game_id, target: reason === 'offensive_handle' ? 'handle' : 'player', category: intimate ? 'child_safety_or_illegal' : reason, ...intimate && { intimate_image: true }, ...text && { note: text } };
 }
 /** The line after a sent report; a refused report throws its error text. */
 export function reportReply(result: ToolResult) {

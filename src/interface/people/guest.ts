@@ -39,10 +39,10 @@ export function closeKeepLine(storage: Pick<Storage, 'getItem' | 'setItem'>, gam
 export type ClaimOutcome = { ok: true; games: string[]; game?: string } | { ok: false; code: ErrorCode | 'NO_SEAT' | 'PENDING_COMMAND' | 'CLAIM_ACCOUNT'; message: string };
 /** The line after a claim. HANDLE_NEEDED has no line: the page opens the name sheet and claims again. */
 export function claimLine(outcome: ClaimOutcome): string {
-  if (outcome.ok) return outcome.games.length ? guestText.saved : 'There were no games to move to your account.';
+  if (outcome.ok) return outcome.games.length ? guestText.saved : 'There was no match to move to your account.';
   switch (outcome.code) {
-    case 'CLAIM_ACCOUNT': return 'Sign in to the account that started saving this seat.';
-    case 'PENDING_COMMAND': return 'Check the pending move on your account or guest board, then keep your game.';
+    case 'CLAIM_ACCOUNT': return 'Sign in with the account you used before.';
+    case 'PENDING_COMMAND': return 'A turn is still being sent. Check it first, then keep this match.';
     case 'OWN_GAME': return guestText.ownGame;
     case 'SEAT_CLAIMED': return guestText.claimed;
     case 'SEAT_INVALID': return guestText.expired;
@@ -66,15 +66,20 @@ export function guestRecovery({ auth, signedIn, guestGame, lost, holds }: { auth
   if (!signedIn) return lost ? 'seat-lost' : guestGame ? 'guest-auth' : 'main';
   return !guestGame ? 'main' : holds ? 'guest-auth' : 'reopen';
 }
-/** Player options (report, block): only when both sides are accounts. The server has no report or block for a guest seat. */
-export const safetyShown = (view: View, guestViewer: boolean) => humanOpponent(view) && !view.opponent?.guest && !guestViewer;
+/** Player options: an account can report each person, and block one with an account. A guest viewer has no account to report with (Support takes an email). */
+export const safetyShown = (view: View, guestViewer: boolean) => humanOpponent(view) && !guestViewer;
+/** The other player has an account, so this player can ask to be friends. */
+export const accountOpponent = (view: View) => humanOpponent(view) && !view.opponent?.guest && !!view.opponent?.handle;
+/** What the options name: the game, and that its other player is a guest, whom nobody can block. */
+export const safetyTarget = (view: View) => ({ game_id: view.game_id, ...(view.opponent?.guest && { guest: true as const }) });
 /** "Challenge a friend" shows on the website, in a person game, when guests can join (or the viewer is a guest). Else main's "New game". */
 export function challengeOffered({ app, kind, guest, join }: { app: boolean; kind: View['kind'] | undefined; guest: boolean; join: boolean }): boolean {
   return !app && !!kind && kind !== 'solo' && (guest || join);
 }
-/** The plates of the person-game result card, in order. `challenge` sits in the slot of main's `new-game`. */
-export type PersonPlate = 'accept' | 'decline' | 'open' | 'rematch' | 'options' | 'challenge' | 'new-game' | 'home';
-export function personCardPlates(rematch: Rematch, { human, challenge }: { human: boolean; challenge: boolean }): PersonPlate[] {
+/** The plates of the person-game result card, in order. `challenge` sits in the slot of main's `new-game`. Menu holds Report and Block. */
+export type PersonPlate = 'accept' | 'decline' | 'open' | 'rematch' | 'challenge' | 'new-game' | 'friend' | 'home';
+/** `friend`: the other player has an account and is not a friend yet (docs/specs/friends). */
+export function personCardPlates(rematch: Rematch, { challenge, friend = false }: { challenge: boolean; friend?: boolean }): PersonPlate[] {
   const first: PersonPlate[] = rematch === 'theirs' ? ['accept', 'decline'] : rematch === 'accepted' ? ['open'] : rematch !== 'mine' && rematch !== 'closed' ? ['rematch'] : [];
-  return [...first, ...(human ? ['options' as const] : []), challenge ? 'challenge' : 'new-game', 'home'];
+  return [...first, challenge ? 'challenge' : 'new-game', ...friend ? ['friend' as const] : [], 'home'];
 }

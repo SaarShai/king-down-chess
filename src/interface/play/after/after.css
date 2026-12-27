@@ -1,0 +1,10 @@
+/* THE PAGES AFTER THE MATCH (end.ts), a part of the sword: only the places of its buttons. A long middle way takes room from its neighbours, and without one the two others share the paper (`waysOf`). */
+:root:not(#_#_#_#_#_#_#_#_#_#_) .play-game[data-bar][data-sword][data-ends]:not([data-ends=phone])[data-ways=long] {
+  --s-to-home-w: 106px !important; --s-to-past-x: calc(var(--s-to-home-x) + 108px) !important; --s-to-past-w: 220px !important; --s-to-share-x: calc(var(--s-to-home-x) + 330px) !important; --s-to-share-w: 96px !important;
+}
+:root:not(#_#_#_#_#_#_#_#_#_#_) .play-game[data-bar][data-sword][data-ends]:not([data-ends=phone])[data-ways=two] { --s-to-home-w: 208px !important; --s-to-share-x: calc(var(--s-to-home-x) + 216px) !important; --s-to-share-w: 208px !important; }
+/* After a loss the land behind the board grows cool and quiet with it (end.ts). */
+.play-game[data-sword] > .kd-land { transition: filter .64s steps(8); }
+.play-game[data-sword][data-ends]:has(.play-result[data-outcome=loss]) > .kd-land { filter: saturate(.39) brightness(.65); }
+.play-game[data-sword][data-ends]:has(.play-result[data-outcome=draw]) > .kd-land { filter: saturate(.78) brightness(.87); }
+@media (prefers-reduced-motion: reduce) { .play-game[data-sword] > .kd-land { transition: none; } }

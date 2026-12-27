@@ -138,7 +138,7 @@ Kings' powers and card mode are shipped game modes (●, with the official readi
 | Item | Source | Type | Uses (king) | Turn cost | Captures | Targets | Duration |
 |---|---|---|---|---|---|---|---|
 | Freeze | both ● / ◐ | mark | 1 (printed 2) | then make the move (printed: the turn's move) | never | an enemy piece or pawn, not the king | opponent's next turn |
-| Ice Wall | both ● / ◐ | mark | 2 | then make the move (printed: the turn's move) | never | an own piece or pawn, not the king | opponent's next turn |
+| Ice Wall | both ● / ◐ | mark | 1 | then make the move (printed: the turn's move) | never | an own piece or pawn, not the king | opponent's next turn |
 | Strike | both ● / ◐ | special move: as a queen | 1 | is the turn's move | never (printed: may) | an own piece, not the king or a pawn (printed: pawns too) | instant |
 | Haste | both ● / ◐ | extra move: the same piece | 1 | extra move | never (printed: may) | an own piece, the king included | instant |
 | Flight | both ● / ◐ | special move: to an empty square of the own half | 1 | is the turn's move | never | an own piece or pawn, not the king | instant |
@@ -188,6 +188,15 @@ A deal skips March when a king can use March and four other cards remain. The Ma
 A push or swap cannot put a pawn on rank 1 or 8. A Guard obeys its landing rule when it swaps, is pushed or uses Strike.
 A Paladin that captures a non-pawn leaves the board. This includes card captures and captures with a king power. A pawn capture keeps the Paladin on the board under the stock rules.
 A Strike that has the same board effect as an ordinary move uses the ordinary move.
+
+**Power trials**
+
+These choices stay off in ordinary games. They apply to the named king power. Test each alternative separately.
+
+- Freeze. Use `freezeQuiet` for a move without a capture, or set `freezeHalf` to `home` or `away` for a target on that half of the board.
+- Sacrifice. Use `sacrificeHome` for a pawn on the king's own half or `sacrificeNoQueen` to exclude a lost Queen. The earlier `sacrificeBehind` counts pieces other than kings and pawns.
+- March. Set `marchStep` to `three` for up to three clear squares, `jump` to jump one piece or `diagonal` to step to an empty forward diagonal. These moves preserve pawn attacks and lineup promotion.
+- Mercy. With `mercyCaptures` the king can capture an adjacent enemy. Test `mercyAuraPawns` with or without `mercyAuraOrtho` to block only pawn captures on four sides or all eight squares. Disable `mercyAura` to test no shelter.
 
 ### C.3 Ideas: the 2014 cards not built (2026-10-06)
 

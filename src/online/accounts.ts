@@ -3,9 +3,10 @@
  * (the runtime role). The actor is a verified user ID, never input; other input is `unknown` and checked here. */
 import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
-import { CHALLENGE_FROM, handleProblem, ICONS, NOTIFY_DEFAULTS, ONLINE_VISIBLE_TO, RENAME_DAYS, type MyProfile, type NotifyKind, type NotifyPrefs, type AccountNotice, type AccountNotices } from '../account/profile';
+import { CHALLENGE_FROM, newHandleProblem, ICONS, NOTIFY_DEFAULTS, ONLINE_VISIBLE_TO, RENAME_DAYS, type MyProfile, type NotifyKind, type NotifyPrefs, type AccountNotice, type AccountNotices } from '../account/profile';
+import { INVITE_NOTICES, TOO_MANY_TRIES } from '../match/invite-notices';
 import { fail, id, parse } from '../match/service';
-import type { PostgresMatchStore } from '../match/store';
+import { HAS_FRIENDS, REQUEST_DAYS, type PostgresMatchStore } from '../match/store';
 
 const DAY = 86_400_000;
 /** A decimal PostgreSQL bigint, kept as text so IDs above Number.MAX_SAFE_INTEGER stay exact. */
@@ -21,17 +22,31 @@ const settingsSchema = z.strictObject({
 /** One other player: by handle, by a game you share with them, or by user ID. */
 export const targetSchema = { handle: z.string().max(40).optional(), game_id: z.string().optional(), user_id: z.string().optional() };
 const relationSchema = z.strictObject({ kind: z.enum(['follow', 'block']), ...targetSchema });
+type Target = { handle?: string; game_id?: string; user_id?: string };
+/** SQL: the rows of relations between $1 and $2, both ways. */
+const PAIR = 'user_id=$1 and other_id=$2 or user_id=$2 and other_id=$1';
+/** A player has at most this many requests with no answer. A refused, blocked or withdrawn one counts until its 30 days end, so that the number tells nothing. */
+const OPEN_REQUESTS = 20;
 const channels = z.strictObject({ email: z.boolean(), push: z.boolean() }).partial();
 const prefsSchema = z.partialRecord(z.enum(Object.keys(NOTIFY_DEFAULTS) as [NotifyKind, ...NotifyKind[]]), channels);
 
+/** SQL: the name of the other player `p` in a row `r` of relations; none when that player blocks the reader. */
+export const knownName = "case when not exists(select from public.relations b where b.user_id=r.other_id and b.other_id=r.user_id and b.kind='block') then p.handle end as handle";
 /** The user ID of the one player that `target` names; never the actor. A game names your opponent in it. */
-export async function who(client: Client, actor: string, target: { handle?: string; game_id?: string; user_id?: string }): Promise<string> {
+export async function who(client: Client, actor: string, target: Target): Promise<string> {
   if ([target.handle, target.game_id, target.user_id].filter(value => value !== undefined).length !== 1) fail('INVALID_INPUT', 400, 'Name one player: a handle, a game or a user ID');
   const result = target.handle !== undefined ? await client.query('select id from public.profiles where handle=$1', [target.handle.trim().toLowerCase()])
     : target.game_id !== undefined ? await client.query('select op.user_id as id from public.game_players me join public.game_players op on op.game_id=me.game_id and op.seat<>me.seat where me.game_id=$1 and me.user_id=$2', [id(target.game_id), actor])
     : await client.query('select id from public.profiles where id=$1', [id(target.user_id)]);
   const other: string = result.rows[0]?.id ?? fail('NOT_FOUND', 404, 'Player not found');
   return other === actor ? fail('INVALID_INPUT', 400, 'Name another player') : other;
+}
+/** `who` for a block and a report. The limit of names never stops one; only names that nobody has count (`missTry`). */
+export async function whoToStop(store: PostgresMatchStore, actor: string, target: Target): Promise<string> {
+  if (target.handle === undefined) return who(store.pool, actor, target);
+  await store.missTry(actor);
+  try { return await who(store.pool, actor, target); }
+  catch (error) { if ((error as { code?: string }).code === 'NOT_FOUND') await store.missTry(actor, true); throw error; }
 }
 
 export class AccountService {
@@ -67,11 +82,12 @@ export class AccountService {
    * Migration 0008 keeps every old handle reserved and refuses a reserved one. */
   async setHandle(actor: string, input: unknown): Promise<MyProfile> {
     actor = id(actor); const handle = parse(z.strictObject({ handle: z.string().max(40) }), input).handle.trim().toLowerCase();
-    const problem = handleProblem(handle); if (problem) fail('INVALID_INPUT', 400, problem);
+    const problem = newHandleProblem(handle);
     return this.store.transaction(async client => {
       await this.store.lockAccounts(client, [actor]);
       const row = (await client.query('select handle,handle_changed_at from public.profiles where id=$1 for update', [actor])).rows[0] ?? fail('NOT_FOUND', 404, 'Profile not found');
-      if (row.handle === handle) return this.profile(actor, client);
+      if (row.handle === handle) return this.profile(actor, client); // a name from before the newer rules stays
+      if (problem) fail('INVALID_INPUT', 400, problem);
       if (row.handle && row.handle_changed_at > new Date(Date.now() - RENAME_DAYS * DAY)) fail('NOT_ALLOWED', 409, `You can change your handle once in ${RENAME_DAYS} days`);
       try { await client.query('update public.profiles set handle=$2,handle_changed_at=case when handle is null then handle_changed_at else now() end where id=$1', [actor, handle]); }
       catch (error) { if ((error as { code?: string }).code === '23505') fail('HANDLE_TAKEN', 409, 'This handle is taken'); throw error; }
@@ -88,29 +104,104 @@ export class AccountService {
     });
     return this.profile(actor);
   }
-  /** Follow or block. A block also ends the follows both ways; a follow across a block is refused. A block is not secret
-   * (as on most game sites): the blocked player's follow leaves their own list, so a silent 204 here would not hide it. */
-  async relate(actor: string, input: unknown): Promise<void> {
-    actor = id(actor); const { kind, ...target } = parse(relationSchema, input);
+  /** `follow` asks a player to be friends, or accepts their request: two follows are a friendship. `decline` is "Not now";
+   * only the player who said it may ever learn of it. `block` ends a friendship and every open request. A player who
+   * blocks and a player who takes no invites give the same refusal. A request that ends without an answer leaves a private
+   * 'withdrawn' with its first time: the same player can ask again, and never as a new request. */
+  async relate(actor: string, input: unknown): Promise<{ state: 'friend' | 'asked' } | void> {
+    actor = id(actor); const { kind, ...target } = parse(relationSchema.extend({ kind: z.enum(['follow', 'block', 'decline']) }), input);
+    if (target.handle !== undefined) await this.store.friendTry(actor, kind !== 'block'); // one counter with the friend search
+    if (kind !== 'block' && !await this.store.hasFriends()) {
+      if (kind === 'decline') fail('UNAVAILABLE', 503, 'Friends are unavailable.');
+      // The single follow of an older client stays a single follow, with its empty reply.
+      return this.store.transaction(async client => {
+        const other = await who(client, actor, target);
+        await this.store.lockAccounts(client, [actor, other]);
+        if (!await this.store.unblocked(client, actor, other)) fail('NOT_ALLOWED', 409, 'You cannot follow this player');
+        await client.query("insert into public.relations(user_id,other_id,kind) values($1,$2,'follow') on conflict do nothing", [actor, other]);
+      });
+    }
+    if (kind === 'follow') return this.befriend(actor, target);
+    const known = kind === 'block' ? { user_id: await whoToStop(this.store, actor, target) } : target;
     await this.store.transaction(async client => {
-      const other = await who(client, actor, target), pair = 'user_id=$1 and other_id=$2 or user_id=$2 and other_id=$1';
+      const other = await who(client, actor, known);
       await this.store.lockAccounts(client, [actor, other]);
-      if (kind === 'block') await client.query(`delete from public.relations where kind='follow' and (${pair})`, [actor, other]);
-      else if ((await client.query(`select from public.relations where kind='block' and (${pair})`, [actor, other])).rowCount) fail('NOT_ALLOWED', 409, 'You cannot follow this player');
-      await client.query('insert into public.relations(user_id,other_id,kind) values($1,$2,$3) on conflict do nothing', [actor, other, kind]);
+      if (kind === 'decline') return this.decline(client, actor, other);
+      if (!await this.friends(client, actor, other)) for (const [from, to] of [[actor, other], [other, actor]]) await this.withdraw(client, from, to);
+      await client.query(`delete from public.relations where kind='follow' and (${PAIR})`, [actor, other]);
+      await client.query("insert into public.relations(user_id,other_id,kind) values($1,$2,'block') on conflict do nothing", [actor, other]);
     });
   }
+  private async befriend(actor: string, target: Target): Promise<{ state: 'friend' | 'asked' }> {
+    const pool = this.store.pool, known = await who(pool, actor, target);
+    // Counts first, on its own commit, so that a refused one counts too.
+    if (!await this.store.askIsFree(actor, known)) await this.store.askTry(actor);
+    return this.store.transaction(async client => {
+      await this.store.lockAccounts(client, [actor, known]);
+      const other = await who(client, actor, { user_id: known }); // a deletion takes the same lock
+      if (!(await client.query('select handle from public.profiles where id=$1', [actor])).rows[0]?.handle) fail('HANDLE_NEEDED', 409, 'Pick a handle before you play another person');
+      if (!await this.store.unblocked(client, actor, other)) fail('FORBIDDEN', 403, INVITE_NOTICES.permission);
+      // An old request with no answer never makes a friendship.
+      await client.query(`delete from public.relations r where kind in ('follow','withdrawn') and (${PAIR}) and created_at<=now()-interval '${REQUEST_DAYS} days'
+        and not exists(select from public.relations back where back.user_id=r.other_id and back.other_id=r.user_id and back.kind='follow')`, [actor, other]);
+      const [mine, theirs] = [await this.asked(client, actor, other), await this.asked(client, other, actor)];
+      if (!theirs) {
+        if (!await this.store.takesInvites(client, other)) fail('FORBIDDEN', 403, INVITE_NOTICES.permission);
+        if (mine) return { state: 'asked' };
+        const open = (await client.query(`select count(*)::int as n from public.relations r where user_id=$1 and other_id<>$2 and created_at>now()-interval '${REQUEST_DAYS} days'
+          and (kind='withdrawn' or kind='follow' and not exists(select from public.relations back where back.user_id=r.other_id and back.other_id=$1 and back.kind='follow'))`, [actor, other])).rows[0].n;
+        if (open >= OPEN_REQUESTS) fail('RATE_LIMITED', 429, TOO_MANY_TRIES);
+      }
+      // The same request again keeps its first time: it does not come back to the top of their list, and its 30 days end.
+      await client.query(`insert into public.relations(user_id,other_id,kind,created_at)
+        select $1,$2,'follow',coalesce((select created_at from public.relations where user_id=$1 and other_id=$2 and kind='withdrawn' and not $3),now()) on conflict do nothing`, [actor, other, theirs]);
+      await client.query("delete from public.relations where user_id=$1 and other_id=$2 and kind in ('decline','withdrawn')", [actor, other]);
+      if (theirs) await client.query("delete from public.relations where user_id=$2 and other_id=$1 and kind in ('decline','withdrawn')", [actor, other]);
+      return { state: theirs ? 'friend' : 'asked' };
+    });
+  }
+  /** `from` follows `to`. */
+  private async asked(client: Client, from: string, to: string): Promise<boolean> {
+    return !!(await client.query("select from public.relations where user_id=$1 and other_id=$2 and kind='follow'", [from, to])).rowCount;
+  }
+  private async friends(client: Client, one: string, two: string): Promise<boolean> { return await this.asked(client, one, two) && await this.asked(client, two, one); }
+  /** Ends the request of `from`, and keeps its first time for `befriend`. No request: nothing. A database before 0038 has no
+   * 'withdrawn': there the request only ends, so that a block always works. */
+  private async withdraw(client: PoolClient, from: string, to: string): Promise<void> {
+    await client.query(`insert into public.relations(user_id,other_id,kind,created_at) select user_id,other_id,'withdrawn',created_at from public.relations
+      where user_id=$1 and other_id=$2 and kind='follow' and created_at>now()-interval '${REQUEST_DAYS} days'
+        and to_regclass('public.friend_tries') is not null on conflict do nothing`, [from, to]);
+    await client.query("delete from public.relations where user_id=$1 and other_id=$2 and kind='follow'", [from, to]);
+  }
+  /** Hides the other player's requests for a time. The answer stands also when the request ended before it came; only a friend is not refused. */
+  private async decline(client: PoolClient, actor: string, other: string): Promise<void> {
+    if (!await this.friends(client, actor, other)) await this.hide(client, actor, other);
+  }
+  /** The time of a refusal starts again: this role may not update a row, so it writes a new one. */
+  private async hide(client: PoolClient, actor: string, other: string): Promise<void> {
+    await client.query("delete from public.relations where user_id=$1 and other_id=$2 and kind='decline'", [actor, other]);
+    await client.query("insert into public.relations(user_id,other_id,kind) values($1,$2,'decline')", [actor, other]);
+  }
+  /** Ends a friendship on both sides, and hides the other player's next request for a time: they are not told. Without a
+   * friendship it takes back the actor's own request only. Or it ends the actor's block; that brings nothing back. */
   async unrelate(actor: string, input: unknown): Promise<void> {
     actor = id(actor); const { kind, ...target } = parse(relationSchema, input);
+    if (target.handle !== undefined) await this.store.friendTry(actor, true);
     await this.store.transaction(async client => {
       const other = await who(client, actor, target);
       await this.store.lockAccounts(client, [actor, other]);
-      await client.query('delete from public.relations where user_id=$1 and other_id=$2 and kind=$3', [actor, other, kind]);
+      if (kind === 'block' || !await this.store.hasFriends(client)) {
+        await client.query("delete from public.relations where user_id=$1 and other_id=$2 and kind=$3", [actor, other, kind]); return;
+      }
+      if (!await this.friends(client, actor, other)) return this.withdraw(client, actor, other);
+      await client.query(`delete from public.relations where kind='follow' and (${PAIR})`, [actor, other]);
+      await this.hide(client, actor, other);
     });
   }
-  /** The actor's own follows and blocks. Nobody sees another player's lists (record of measures, M05). */
+  /** The actor's own friends (`follow`) and blocks. An open request, a "Not now" and a withdrawn request are not in it: a refused
+   * player must not read a new name here. Nobody sees another player's lists (record of measures, M05). */
   async relations(actor: string): Promise<{ kind: 'follow' | 'block'; user_id: string; handle: string | null; created_at: string }[]> {
-    const result = await this.store.pool.query('select r.kind,r.other_id as user_id,p.handle,r.created_at from public.relations r left join public.profiles p on p.id=r.other_id where r.user_id=$1 order by r.created_at desc limit 1000', [id(actor)]);
+    const result = await this.store.pool.query(`select r.kind,r.other_id as user_id,${knownName},r.created_at from public.relations r left join public.profiles p on p.id=r.other_id where r.user_id=$1 and (r.kind='block' or r.kind='follow' and (not (${HAS_FRIENDS}) or exists(select from public.relations back where back.user_id=r.other_id and back.other_id=$1 and back.kind='follow'))) order by r.created_at desc limit 1000`, [id(actor)]);
     return result.rows.map(row => ({ ...row, created_at: row.created_at.toISOString() }));
   }
   /** Asks for the deletion after a 7-day grace; a second request keeps the first date. A sign-in or `cancelDeletion` stops it.

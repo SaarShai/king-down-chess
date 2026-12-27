@@ -104,8 +104,8 @@ describe("today's result to share", () => {
   };
 
   it('says won, lost or drew against the bot', () => {
-    expect(shareResultText(base)).toBe('King Down daily 2026-10-08 (RNBQKBNR): won in 23 moves against Bot Brain (club). https://kingdown.dev/');
-    expect(shareResultText({ ...base, sides: ['ai', 'human'] })).toMatch(/: lost in 23 moves against Bot Brain \(club\)\. /);
+    expect(shareResultText(base)).toBe('King Down daily 2026-10-08 (RNBQKBNR): won in 23 moves against Club Bot. https://kingdown.dev/');
+    expect(shareResultText({ ...base, sides: ['ai', 'human'] })).toMatch(/: lost in 23 moves against Club Bot\. /);
     expect(shareResultText({ ...base, resigned: 0, status: 'playing' })).toMatch(/: lost in /);
     expect(shareResultText({ ...base, status: 'stalemate', result: 'Draw by stalemate.', moves: 1 })).toMatch(/: drew in 1 move against /);
   });
@@ -123,9 +123,9 @@ describe('the moment preview under the pointer', () => {
 
   it('shows the moment of the one move that a tap finishes, and marks it as not yet seen', () => {
     const seen = new Set<string>();
-    expect(previewText(pos, [pass], seen, 'said')).toBe('End the turn without the second move.');
+    expect(previewText(pos, [pass], seen, 'said')).toBe('End the turn here.');
     expect(seen.size).toBe(0);
-    expect(momentText(pos, pass, seen)).toBe('The hasted piece stayed put.');
+    expect(momentText(pos, pass, seen)).toBe('The turn ended.');
   });
 
   it('keeps the last line said for no move, two moves, or a move with no moment', () => {

@@ -50,7 +50,8 @@ export class Game {
   }
 
   /** Start from an arbitrary position (FEN via ?fen=… for testing and sharing). */
-  load(pos: Position): void {
+  load(pos: Position, rules?: Partial<Rules>): void {
+    if (rules) this.owned = new GameRules(rules);
     this.lifetime = {};
     this.backRank = '';
     this.pos = pos;

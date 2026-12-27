@@ -7,7 +7,7 @@ export const targetOf = (move: Move) => move.shove?.from ?? (move.from === move.
 export const armKey = (move: Move): string | null => move.via ?? move.power ?? null;
 /** A move with one square only: a mark, a pawn change, a returned piece, a quake. */
 export const isDirect = (move: Move) => move.from === move.to && !move.captures.length && !move.pass;
-/** Sky Lift and Morph trade two own pieces: one engine move, but a tap on either piece starts it (plugin repair fcde7a5eb). */
+/** Lift and Morph trade two friendly pieces: one engine move, but a tap on either piece starts it (plugin repair fcde7a5eb). */
 const symmetric = (move: Move) => !!move.swap && (move.power === 'skylift' || move.power === 'morphs');
 
 /**
@@ -73,7 +73,11 @@ export class DraftTurn {
     return this.choices.filter(m => m.from === source && !m.pass && (this.armed ? armKey(m) === this.armed : !armKey(m)));
   }
   targets(source: number): number[] { return [...new Set(this.options(source).map(m => this.keyOf(m)))]; }
-  at(source: number, target: number): Move[] { return this.options(source).filter(m => this.keyOf(m) === target); }
+  /** The actions of a tap on `target`. The arrows of a push lie on the free square behind the pushed piece, so a tap there pushes. */
+  at(source: number, target: number): Move[] {
+    const options = this.options(source), here = options.filter(m => this.keyOf(m) === target);
+    return here.length ? here : options.filter(m => m.shove?.to === target);
+  }
   stage(choice: Move): void {
     const move = this.legal.find(m => m === choice || symmetric(m) && m.from === choice.to && m.to === choice.from && armKey(m) === armKey(choice));
     if (!this.open || !move) throw new Error('The action is not available.');

@@ -1,0 +1,5 @@
+/* Your lineup before the castle (lineup.ts): one canvas with the row and the words, and buttons above it. */
+:root:not(#_#_#_#_#_#_) .play-home[data-hall][data-lineup] > .hall-lineup {
+  & > canvas { position: absolute; left: 0; pointer-events: none; image-rendering: pixelated; }
+  & > button { all: unset; box-sizing: border-box; position: absolute; z-index: 1; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; &::before, &::after { content: none; } &:focus-visible { outline: 2px solid #fdf5dc; outline-offset: -2px; } }
+}

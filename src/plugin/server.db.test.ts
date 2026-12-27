@@ -19,7 +19,7 @@ const SUMMARY = [ 'rating_policy', 'screen', 'colour', 'days_per_move', 'deadlin
 suite('ChatGPT tools on PostgreSQL', () => {
  // Every transaction on readOnly is read-only: any write fails (25006), so a tool that succeeds on it wrote nothing.
  let admin: pg.Pool, readOnly: pg.Pool;
- const users: string[] = [], closers: (() => Promise<void>)[] = [], tag = randomUUID().slice(0, 6);
+ const users: string[] = [], closers: (() => Promise<void>)[] = [], tag = randomUUID().replace(/\d/g, d => 'ghijkmnopq'[+d]).slice(0, 6);
  const rows = async (sql: string, params: unknown[] = []) => (await admin.query(sql, params)).rows;
  async function user(name: string) {
   const id = randomUUID(); users.push(id);
@@ -453,6 +453,17 @@ suite('ChatGPT tools on PostgreSQL', () => {
   for (const input of [{ online_visible_to: true }, { online_visible_to: 'friends' }, { show_online: true }]) expect((await host.call('kingdown_settings', input))._meta.code).toBe('INVALID_INPUT');
  });
 
+ it('keeps friend requests out of the friends tool: same input, same list', async () => {
+  const [a, b] = [await user('app-a'), await user('app-b')], app = await connect(a);
+  await admin.query("insert into public.relations(user_id,other_id,kind) values($1,$2,'follow'),($2,$1,'follow')", [a, b]);
+  const tool = (await app.client.listTools()).tools.find(t => t.name === 'kingdown_friends')!;
+  expect(Object.keys(tool.inputSchema.properties!).sort()).toEqual(['after', 'handle', 'limit']);
+  const { friends, next_after, ...rest } = (await app.ok('kingdown_friends'))._meta;
+  expect(friends.map((f: object) => Object.keys(f).sort())).toEqual([['handle', 'icon', 'source', 'user_id']]);
+  expect([next_after, rest.requests]).toEqual([null, undefined]);
+  expect((await app.call('kingdown_friends', { mine: '1' })).isError).toBe(true);
+ });
+
  it('blocks and unblocks through account relations, Find, joins and hidden messages', async () => {
   const [a,b] = [await user('block-a'), await user('block-b')], host = await connect(a), guest = await connect(b);
   const options = { ...DEFAULT_OPTIONS, arrangement: false, kingPowers: false, cards: false };
@@ -532,12 +543,12 @@ suite('ChatGPT tools on PostgreSQL', () => {
   }
  });
 
- it('keeps old blocks reachable after 1000 newer follows and pages every block', async () => {
+ it('keeps old blocks reachable after 1000 newer friends and pages every block', async () => {
   const a = await user('paged-blocks'), host = await connect(a), targets = Array.from({length:1052},()=>randomUUID()).sort();
   users.push(...targets);
   await admin.query('insert into auth.users(id) select unnest($1::uuid[])',[targets]);
   await admin.query("insert into public.relations(user_id,other_id,kind,created_at) select $1,id,'block',now()-interval '1 day' from unnest($2::uuid[]) id",[a,targets.slice(0,52)]);
-  await admin.query("insert into public.relations(user_id,other_id,kind) select $1,id,'follow' from unnest($2::uuid[]) id",[a,targets.slice(52)]);
+  await admin.query("insert into public.relations(user_id,other_id,kind) select $1,id,'follow' from unnest($2::uuid[]) id union all select id,$1,'follow' from unnest($2::uuid[]) id",[a,targets.slice(52)]);
   const first = (await host.ok('kingdown_profile'))._meta;
   expect(first.blocks.map((row:any)=>row.user_id)).toEqual(targets.slice(0,50));
   expect(first.next_blocks_after).toBe(targets[49]);
@@ -610,7 +621,7 @@ suite('ChatGPT tools on PostgreSQL', () => {
   expect((await reader.call('kingdown_settings', { symbols_only: false }))._meta.code).toBe('INTERNAL_ERROR');
  });
 
- it('checks a handle without a write and exposes the record and history only in profile metadata', async () => {
+ it('checks a handle without a write to the account and exposes the record and history only in profile metadata', async () => {
   const actor = await user('profile'), player = await connect(actor), reader = await connect(actor, readOnly);
   await admin.query('update public.profiles set handle=null where id=$1', [actor]);
   const handle = `picked-${tag}`;
@@ -623,6 +634,10 @@ suite('ChatGPT tools on PostgreSQL', () => {
   expect(await rows('select updated_at from public.profiles where id=$1',[actor])).toEqual(before);
   expect((await reader.ok('kingdown_handle', { handle, check: true })).structuredContent).toEqual({ available: true });
   expect((await player.call('kingdown_handle', { handle: 'ab', check: true }))._meta.code).toBe('INVALID_INPUT');
+  const checker = await connect(await user('checks'), readOnly), codes = new Set<string | undefined>();
+  // 60 checks a minute: 122 in a row pass the limit also when the minute changes one time in between.
+  for (let i = 0; i < 122; i++) codes.add((await checker.call('kingdown_handle', { handle: `free-${tag}`, check: true }))._meta.code);
+  expect([...codes].sort()).toEqual(['RATE_LIMITED', undefined]);
   expect((await player.call('kingdown_handle', { icon: 'photo' })).isError).toBe(true);
   const other = await connect(await user('profile-other'));
   expect((await other.call('kingdown_handle', { handle, check: true }))._meta.code).toBe('HANDLE_TAKEN');

@@ -60,6 +60,7 @@ describe('released card playback uses real engine frames', () => {
       const walks = walkAction(context, pos, move) !== null;
       if (move.power || pos.haste !== undefined || pos.marks?.[pos.turn]?.all) expect(effect === null).toBe(walks);
       if (effect) {
+        expect(Number.isFinite(effect.duration) && effect.duration > 0, fixture.id).toBe(true);
         const original = new Uint8Array(pos.board);
         expect(effect.position(0).board).toEqual(pos.board);
         for (const t of [.23, .36, .5, .62, .84, 1]) effect.position(t);

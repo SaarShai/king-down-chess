@@ -1,0 +1,11 @@
+/* The buttons of the strip on the scroll (lineup.ts gives their places and draws them). They lie above the scroll of the match, which rests while the lineup is chosen. */
+:root:not(#_#_#_#_#_#_#_#_#_) .play-game > .lineup-strip {
+  & > * { position: absolute; z-index: 3; box-sizing: border-box; margin: 0; padding: 0; min-width: 0; }
+  & > .lineup-name { opacity: 0; pointer-events: none; overflow: hidden; white-space: nowrap; }
+  & > button { border: 0; background: none; box-shadow: none; outline: 0; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; &:focus-visible { outline: 2px solid #7a4a2c; outline-offset: -3px; border-radius: 4px; } }
+}
+/* Its buttons have a place only on the scroll of the sword. */
+:root:not(#_#_#_#_#_#_#_#_#_) .play-game > .lineup-strip { display: none; }
+:root:not(#_#_#_#_#_#_#_#_#_) .play-game[data-sword] > .lineup-strip[data-open]:not([hidden]) { display: contents; }
+/* The list of moves is empty then, and its button would lie above these. */
+:root:not(#_#_#_#_#_#_#_#_#_) .play-game[data-sword][data-choosing] > .match-scroll { visibility: hidden !important; & * { visibility: hidden !important; } }

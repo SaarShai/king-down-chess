@@ -6,12 +6,14 @@
 // Each page keeps its own words where the two differ.
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
+import { DECLINE_DAYS, REQUEST_DAYS } from '../src/match/store';
 
-const pages = [
+const pages: { file: string; counters: string; deletion: string; friends?: string }[] = [
  { file: 'public/privacy.html', counters: 'how many new games, new boards, computer turns and reports you asked for on the website or in the ChatGPT app', deletion: 'badges, alerts and games against the computer' },
- { file: 'tools/solo-launch/privacy.html', counters: 'how many new games, new boards, computer turns, draft previews and reports you asked for on the website or through a connector', deletion: 'old progress data, alerts and games against the computer' },
+ { file: 'tools/solo-launch/privacy.html', counters: 'how many new games, new boards, Bot turns, draft previews and reports you asked for on the website or through a connector', deletion: 'old progress data, alerts and games against the Bot',
+  friends: 'Where kingdown.dev offers friends, two players who both agreed follow each other, so friends get each other\'s time. If you have no friends, Friends only shows your time to nobody.' },
 ];
-describe.each(pages)('$file', ({ file, counters, deletion }) => {
+describe.each(pages)('$file', ({ file, counters, deletion, friends }) => {
 const policy = readFileSync(file, 'utf8'), text = policy.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
 
 test('the policy gives each cleanup period of the daily job', () => {
@@ -19,6 +21,9 @@ test('the policy gives each cleanup period of the daily job', () => {
  const periods = [...new Set([...job.matchAll(/interval '(\d+ (?:days|months))'/g)].map(match => match[1]))].sort();
  expect(periods).toEqual(['12 months', '30 days', '7 days']);
  for (const period of periods) expect(text, period).toContain(`${period}`);
+ // Friends: the job takes its two periods from the rules of the requests.
+ expect(job).toContain('${REQUEST_DAYS} days'); expect(job).toContain('${DECLINE_DAYS} days');
+ expect(text).toContain(`a request to be friends after ${REQUEST_DAYS} days without a yes, and a "Not now" to such a request after ${DECLINE_DAYS} days`);
 });
 
 test('the policy names the online control as Settings shows it, says the default applies, and names OpenAI', () => {
@@ -29,7 +34,9 @@ test('the policy names the online control as Settings shows it, says the default
  expect(text).toContain('Friends only is the default: only a player who follows you and whom you follow gets your time');
  expect(text).toContain('Nobody hides it from all opponents');
  const limit = 'King Down has no way to follow a player yet, so Friends only shows your time to nobody for now.';
- for (const source of [text, html, readFileSync('docs/submission/review-notes.md', 'utf8')]) expect(source).toContain(limit);
+ // The older pages keep this sentence until friends are on (docs/specs/friends/README.md, "Before the switch goes on").
+ for (const source of [html, readFileSync('docs/submission/review-notes.md', 'utf8')]) expect(source).toContain(limit);
+ expect(text).toContain(friends ?? limit);
  expect(text).not.toContain('off by default');
  expect(text).toContain('the default applies, and no setting stops it');
  expect(text).toContain('OpenAI receives what the app sends to ChatGPT');
@@ -38,8 +45,9 @@ test('the policy names the online control as Settings shows it, says the default
 test('the policy names each try counter that the server keeps for an account', () => {
  const migrations = readdirSync('supabase/migrations').map(file => readFileSync(`supabase/migrations/${file}`, 'utf8')).join('\n');
  // A new counter fails here: add it to the list in both privacy pages, then here.
- expect([...migrations.matchAll(/create table if not exists public\.(\w+_tries)/g)].map(match => match[1]).sort()).toEqual(['invite_code_tries', 'plugin_tool_tries']);
+ expect([...migrations.matchAll(/create table if not exists public\.(\w+_tries)/g)].map(match => match[1]).sort()).toEqual(['friend_tries', 'invite_code_tries', 'plugin_tool_tries']);
  expect(text).toContain('how many invitation codes you tried in the last hour');
+ expect(text).toContain('how many players you asked to be friends, and how many whole player names you looked up, in the last day');
  // The website API uses the same counter (src/api/http.ts toolTry).
  expect(text).toContain(counters);
 });
@@ -116,16 +124,19 @@ test('the website policy names Meta as a recipient of the Muse connector, and Mu
 });
 
 // The published page (tools/solo-launch/privacy.html) names what the new page shows (main.ts, safety.ts,
-// supabase/migrations/0025_opponent_avatar.sql). The new path comes first; the old /play path stays second.
-test('the published policy says what other players see on kingdown.dev and where the picture loads from', () => {
+// src/account/profile.ts figureOf). The new path comes first; the old /play path stays second.
+test('the published policy says what other players see on kingdown.dev, and that no page shows the sign-in picture', () => {
  const policy = readFileSync('tools/solo-launch/privacy.html', 'utf8'), text = policy.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
- expect(policy).toContain('Last updated: 9 December 2026');
- expect(text).toContain('On kingdown.dev, other players see your game name, the picture from your sign-in service (or your initial if there is none) and the games you play with them.');
- expect(text).toContain('It loads from your sign-in service\'s servers also when they see it, so that service can see when it is shown.');
- expect(text).toContain('With an email code there is no picture.');
+ expect(policy).toContain('Last updated: 27 December 2026');
+ expect(text).toContain('On kingdown.dev, other players see your game name, your picture and the games you play with them. Your picture is always a figure from the game. When you are signed in, you can choose another figure in Settings.');
+ // src/account/profile.test.ts holds the code to this: no page and no answer reads the photo.
+ for (const page of [policy, readFileSync('public/privacy.html', 'utf8')]) {
+  expect(page).toContain('The game never shows the picture from your sign-in service, not to other players and not to you.');
+  expect(page).not.toContain('The picture loads from');
+ }
  expect(text).toContain('The game does not copy the provider name or photo to a new profile.');
  expect(text.indexOf('In a game against a person on kingdown.dev or at /play, open Menu and select Block player')).toBeGreaterThan(-1);
- expect(text.indexOf('On kingdown.dev, Account & settings has Blocked players, with Unblock for each player')).toBeLessThan(text.indexOf('At /play, Profile also lists blocked players'));
+ expect(text.indexOf('On kingdown.dev, Settings has Blocked players under Account, with Unblock for each player')).toBeLessThan(text.indexOf('At /play, Profile also lists blocked players'));
  expect(text.indexOf('To play a person, sign in on kingdown.dev')).toBeLessThan(text.indexOf('The older online game at /play'));
 });
 
@@ -139,4 +150,7 @@ test('the published policy covers the guest credential, seat expiry and daily in
  for (const words of ['/api/f', 'kingdown.funnel.v1', 'anonymous daily totals', 'at most once a day', 'That list stays on your device.']) {
   expect(counts).toContain(words);
  }
+ // The landing sends its beacon only when the status reply says counting is on (main.ts, route 'join': guest.counts()).
+ expect(counts).toContain('While counting is on and you open a friend link on the website, the browser sends a short message');
+ expect(counts).not.toContain('while counting is off');
 });

@@ -16,7 +16,7 @@ import { cardDiagram } from '../card-diagram';
  */
 import './ground.css';
 import { BLACK, HISTORY_WHENS, K, KINGS, NAMES as PIECE, P, T, USES_RULE, WHITE, colorOf, file, isMarkTag, parseSq, piece, rank, sq, sqName, typeOf, type CardName, type KingName, type Move, type PieceType, type Position, type PowerName } from '../rules/engine';
-import { POWER_NAME, cardText, coinState, coinWords, powerText } from '../powers-ui';
+import { POWER_NAME, cardText, coinState, coinWords, powerText, webWords } from '../powers-ui';
 import { coinRow } from '../ui/coin';
 import { pieceIcon } from '../piece-icons';
 import { pieceArt } from '../ui/guide';
@@ -71,10 +71,10 @@ const LAY: readonly CardName[] = ['Freeze', 'IceWall', 'Leap', 'March', 'Mimic',
 const WAIT_POWERS = 'Powers wait: a rule of this piece counts moves or cards.', WAIT_CARDS = 'Cards wait: a rule of this piece counts moves or cards.';
 const cardArt = (c: CardName): string => `${import.meta.env.BASE_URL}ui/cards/${ART.includes(c) ? c.toLowerCase() : 'back'}.webp`;
 const cardFace = (c: CardName): string => ART.includes(c) ? `<img class="art" src="${cardArt(c)}" alt="">` : `<span class="art">${cardPicture(c)}</span>`;
-/** "Ice Wall", "Sky Lift", "Spawn K2". */
-const cardName = (c: CardName): string => (c in USES_RULE ? POWER_NAME[c as PowerName] : c.replace(/([a-z])([A-Z0-9])/g, '$1 $2'));
+/** "Ice Wall", "Lift", "Spawn K2". */
+const cardName = (c: CardName): string => c === 'SkyLift' ? 'Lift' : (c in USES_RULE ? POWER_NAME[c as PowerName] : c.replace(/([a-z])([A-Z0-9])/g, '$1 $2'));
 /** A card's sentence in the web's words (powerText's webWords). */
-const cardWords = (c: CardName): string => cap(cardText(c, cardRules(c)).replace(/captur(ed|es|e)/g, (_, e: string) => ({ ed: 'taken', es: 'takes', e: 'take' })[e]!));
+const cardWords = (c: CardName): string => cap(webWords(cardText(c, cardRules(c))));
 const ROMAN = ['I', 'II', 'III'];
 /** The Mirror tool's words for each "Paint on" (renderTools, proving-ground.html:1287). */
 const MIRROR: Record<PaintOn, string> = { lr: 'Mirror', all: 'All 8', one: 'One' };

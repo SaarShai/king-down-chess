@@ -45,6 +45,12 @@ suite('matchmaking through PostgreSQL', () => {
   await withRoleLock(own.href, () => admin.query(`drop owned by ${role}; drop role ${role}`));
   await admin.end();
  });
+ it('refuses a second open table of one player', async () => {
+  const mine = await service.create(users[0], { kind: 'random', options: DEFAULT_OPTIONS });
+  await expect(service.create(users[0], { kind: 'random', options: DEFAULT_OPTIONS })).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
+  await service.cancel(users[0], mine.game_id);
+  expect(await service.create(users[0], { kind: 'random', options: DEFAULT_OPTIONS })).toMatchObject({ status: 'waiting' });
+ });
  it('lists other open random games oldest first with their features, handle and picture', async () => {
   const old = await service.create(users[1], { kind: 'random', options: DEFAULT_OPTIONS, colour: 'black' });
   const options = { ...DEFAULT_OPTIONS, kingPowers: true };
@@ -342,7 +348,7 @@ suite('matchmaking through PostgreSQL', () => {
   expect(await service.inbox(actor)).toEqual([]);
   expect((await plugin.lobby(actor)).games.map(g => g.game_id)).toEqual([game.game_id]);
   expect(await plugin.create(actor, { kind: 'solo', options: DEFAULT_OPTIONS })).toMatchObject({ kind: 'solo', status: 'setup' });
-  await new AccountService(new PostgresMatchStore(runtime)).setHandle(actor, { handle: `new-${actor.slice(0, 8)}` });
+  await new AccountService(new PostgresMatchStore(runtime)).setHandle(actor, { handle: `new-${actor.replace(/\d/g, d => 'ghijkmnopq'[+d]).slice(0, 8)}` });
   expect(await plugin.accept(actor, game.game_id, 'casual')).toMatchObject({ game_id: game.game_id, status: 'setup' });
  });
  it('counts distinct players seen in 10 minutes and returns the count only at 10 or more', async () => {

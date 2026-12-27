@@ -4,7 +4,8 @@ import { A, TAG_POWER, sqName, typeOf, type Color, type Move, type Position, typ
 
 const powerName = (tag: PowerTag): string => {
   const card = TAG_POWER[tag];
-  return POWER_NAME[card as PowerName] ?? card.replace(/(?:B|K2?|[PS]|2)$/, '').replace(/([a-z])([A-Z])/g, '$1 $2');
+  if (card === 'SkyLift') return 'Lift';
+  return POWER_NAME[card as PowerName] ?? card.replace(/(?:B|K2?|[PS]|2)$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace('Earth Quake', 'Earthquake');
 };
 
 type PieceNames = Pick<Game['context'], 'nameOf' | 'aName' | 'theName'>;
@@ -36,6 +37,7 @@ export function previouslyTurn(history: Readonly<Game['history']>, side: Color, 
     : move.drop ? `their ${name} ${move.power === 'salvation' ? 'returned' : 'entered'} on ${sqName(move.to)}.`
     : move.shove ? `their ${name} shoved your ${victim(move.shove.from)}.`
     : move.swap ? `their ${name} swapped places.`
+    : move.power === 'giftring' ? `they gave you their ${name} on ${sqName(move.to)}.`
     : move.power === 'freeze' ? `they froze your ${victim(move.to)}.`
     : move.power === 'ward' ? `they shielded their ${victim(move.to)}.`
     : move.promo && move.from === move.to ? `their ${name} became ${names.aName(move.promo)}.`
@@ -61,6 +63,7 @@ export function previouslyTurn(history: Readonly<Game['history']>, side: Color, 
 function compactPly(pos: Position, m: Move, continued: boolean, names: PieceNames): string {
   const name = names.nameOf(m.drop ?? typeOf(pos.board[m.from])), subject = continued ? '' : `${name} ${sqName(m.from)} `;
   let words = m.pass ? 'end turn'
+    : m.power === 'giftring' ? `Gift Ring on ${sqName(m.to)}`
     : m.power === 'freeze' ? `Freeze on ${sqName(m.to)}`
     : m.power === 'ward' ? `Ice Wall on ${sqName(m.to)}`
     : m.power === 'sacrifice' ? `Sacrifice on ${sqName(m.from)} for ${names.nameOf(m.promo!)}`

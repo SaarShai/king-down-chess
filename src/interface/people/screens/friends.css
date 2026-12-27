@@ -1,0 +1,42 @@
+/* The page "Play a friend" (friends.ts). Every part has a fixed place: only the box of friends scrolls. */
+/* --button is the height of a button here, in both looks. A row holds one button and its own edge. */
+.friend-page { --button: 50px; --row: 68px; display: grid; gap: var(--space-3); min-inline-size: 0; }
+.friend-page [hidden] { display: none; }
+/* A busy control keeps its size: the reason is for a screen reader. */
+.friend-page .kd-button:has(.kd-reason) { flex-direction: row; }
+.friend-page .kd-reason { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+.friend-page .people-row { min-block-size: var(--row); inline-size: 100%; box-sizing: border-box; }
+.friend-line { color: var(--text-muted); }
+/* A request and its two answers. The place stays when the request goes; its result and "Next request" stand in the row above the two answers. */
+.friend-asks { display: grid; gap: var(--space-2); align-content: start; min-block-size: calc(var(--row) + var(--button) + var(--space-2)); }
+.friend-asks .people-row { border: 0; }
+.friend-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.friend-page .friend-news { flex: 1; min-inline-size: 0; margin: 0; }
+.friend-asks .people-row > .kd-button { flex: none; }
+.friend-head { display: flex; align-items: center; justify-content: space-between; min-block-size: var(--target-min); margin-block-end: calc(-1 * var(--space-2)); }
+.friend-page .friend-head h3 { margin: 0; }
+/* With no friends the heading has nothing to name, and with none in view there is nothing to edit. Their places stay, so that nothing moves. */
+.friend-head[data-empty] { visibility: hidden; }
+.friend-head [data-away] { visibility: hidden; }
+/* Three rows and a half: the half row says that there is more. */
+.friend-box { block-size: calc(3.5 * var(--row) + 3 * var(--space-2)); overflow-y: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: var(--space-2); }
+.friend-box:is([data-state=none], [data-state=failed]) { align-content: center; justify-items: center; text-align: center; gap: var(--space-3); overflow: visible; }
+.friend-page .friend-row.kd-button { justify-content: flex-start; text-align: start; min-block-size: var(--row); }
+.friend-page .friend-row.kd-button > [data-button-label] { flex: none; color: var(--honey, var(--info)); }
+.friend-loading { opacity: .45; }
+.friend-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--space-2); }
+.friend-search input { inline-size: 100%; box-sizing: border-box; font-size: max(16px, 1rem); }
+/* "Searching…" fits in the place of "Search". */
+.friend-search .friend-go { min-inline-size: 7.4rem; min-block-size: var(--button); }
+.friend-answer { min-block-size: var(--row); display: grid; align-items: center; }
+.friend-answer .people-status { margin: 0; }
+.friend-done { flex: none; color: var(--text-muted); padding-inline: var(--space-3); }
+/* A low screen: fewer rows, so that the search and the link stay near. A request takes the place of one more. */
+@media (max-height: 760px) { .friend-box { block-size: calc(2.5 * var(--row) + 2 * var(--space-2)); } }
+@media (max-height: 700px) { .friend-asks:not([hidden]) ~ .friend-box { block-size: calc(1.5 * var(--row) + var(--space-2)); } }
+/* "Invites and friend requests" in Settings: a row of its own, as the other switches. The state has no words before the server has answered. */
+.settings-account > .account-invites { flex: 0 0 100%; box-sizing: border-box; }
+.settings-account > .account-invites .kd-switch-copy strong { color: var(--parchment, inherit); font: 400 1.07rem/1.18 var(--font-reading); }
+.account-invites[data-unknown] .kd-switch-indicator { visibility: hidden; }
+/* "Add friend" on the card of a match: the paper keeps its rows while the server answers. */
+.play-result-friend .kd-reason { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }

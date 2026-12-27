@@ -1,0 +1,14 @@
+/* These five small cards have a picture of their own in the hand (card-front.ts): a card in the finger is the same card. */
+:root[data-cards=new] .play-game > .card-carried > img {
+  margin: 0 !important; object-fit: none !important; /* an older picture stands in the middle, in its own size */
+  &[src*='/card-leap.'] { content: url('/ui/lands/hand/leap.webp'); }
+  &[src*='/card-skylift.'] { content: url('/ui/lands/hand/skylift.webp'); }
+  &[src*='/card-icewall.'] { content: url('/ui/lands/hand/icewall.webp'); }
+  &[src*='/card-march.'] { content: url('/ui/lands/hand/march.webp'); }
+  &[src*='/card-freeze.'] { content: url('/ui/lands/hand/freeze-hand.webp'); }
+}
+/* The frame of the keys lies round the picture of a card and never crosses its name. The card in front has its gold light instead. */
+:root:not(#_#_#_#_#_#_#_#_#_#_) .play-game[data-sword=hand] > .play-own > .play-hand > .play-card:focus-visible {
+  position: relative; outline: 0 !important;
+  &:not([aria-pressed=true])::after { content: '' !important; position: absolute; inset: 6px 5px 21px; display: block; background: none; border: 0; outline: 2px solid #ffe7a8; pointer-events: none; }
+}

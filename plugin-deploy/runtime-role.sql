@@ -233,3 +233,10 @@ create policy kingdown_plugin_runtime on public.guest_budget for all to kingdown
 grant update (guest_id) on public.game_players to kingdown_plugin_runtime;
 grant update (used_by_guest) on public.game_invites to kingdown_plugin_runtime;
 commit;
+
+-- 18. Friend request and name lookup counters (0038). Browser roles have no access.
+begin;
+grant select, insert (user_id, purpose), update (window_start, tries) on public.friend_tries to kingdown_plugin_runtime;
+drop policy if exists kingdown_plugin_runtime on public.friend_tries;
+create policy kingdown_plugin_runtime on public.friend_tries for all to kingdown_plugin_runtime using (true) with check (true);
+commit;

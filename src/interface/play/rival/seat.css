@@ -1,0 +1,268 @@
+/* The sword guard meets the brass rule. All the action stays in the existing opponent strip. */
+.play-game[data-rival] .play-opp { isolation: isolate; }
+.play-game[data-rival] .play-wordmark { display: none; }
+.play-game[data-rival] .play-opponent-group { position: static; }
+.play-game[data-rival] .play-opp .play-seat-ring {
+  display: block; position: absolute; left: 50%; top: 50%; translate: -50% -50%; visibility: hidden; pointer-events: none;
+}
+.play-game[data-rival] .play-opp .play-opponent-name {
+  font: 700 clamp(.88rem, 4.1cqw, 1.11rem)/1.17 var(--font-title);
+  color: #ffe5ac; letter-spacing: .005em;
+}
+.play-game[data-rival] .play-opp .opponent-clock { margin-top: 3px; }
+.play-game[data-rival] .play-opponent-group > strong { position: relative; pointer-events: none; }
+.play-game[data-rival] .play-opp .play-store { display: none; }
+.play-game[data-rival][data-form=wide] .play-opp .play-opponent-name {
+  width: min-content; overflow: visible; white-space: normal; line-height: 1.06; font-size: min(4.6cqw, 19px);
+}
+.play-game[data-rival][data-form=wide] .play-opponent-group > strong {
+  text-shadow: 0 1px 3px #071c22;
+}
+.play-game[data-rival][data-form=wide] .play-opp::before { content: none; }
+.play-game[data-rival][data-form=wide] .play-opp::after {
+  background: linear-gradient(90deg, #e6d6a917, #f5c682a6 40%, transparent 41% 59%, #f5c682a6 60%, #e6d6a917);
+}
+.play-game:not([data-rival]) .rival-seat { visibility: hidden; }
+/* A narrow rail can leave just 76px for the Bot's turn. Keep the word whole. */
+.play-game[data-rival] .play-turn-buttons [data-turn-state=wait] { container: rival-wait / inline-size; }
+@container rival-wait (width < 5em) {
+  .play-game[data-rival] .play-turn [data-turn-state=wait] .play-wait-dots[data-step] { display: none; }
+}
+
+/* The piece receives the light. Fade only the rail beyond the board, never the board or its sun. */
+.play-game > .rival-shade {
+  position: absolute; pointer-events: none; opacity: 0; z-index: 5;
+  inset: 0 0 auto; height: var(--board-y);
+  background: radial-gradient(ellipse 60% 97% at 50% 6%,#0207158f 15%, #03071643 73%, transparent);
+}
+.play-game[data-layout=wide] > .rival-shade {
+  left: calc(var(--board-x) + var(--board)); height: 100%;
+  background: radial-gradient(ellipse 75% 52% at 52% 8%, #03071367 12%, transparent 78%),
+    linear-gradient(#0206113b 15%, #02061132 50%, #02061122 84%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 24%);
+}
+.rival-seat {
+  --size: min(31cqw, 126px, var(--rail-top) + var(--opp) - 6px);
+  --shine: #ce63ff;
+  position: absolute; bottom: -3px; left: 50%; translate: -50% 0;
+  /* The clear border gives the smoke and the aura their room inside the mask: Safari has no `mask-clip: no-clip` and cut
+     them at the king's own box. The parts sit in the padding box, so their places do not change. */
+  box-sizing: content-box; border: solid transparent; border-width: calc(var(--size) * .3) calc(var(--size) * .64) 0;
+  clip-path: inset(0);
+  mask-image: linear-gradient(#000 calc(100% - var(--size) * .1), transparent);
+  width: var(--size); height: var(--size); z-index: -1; pointer-events: none; user-select: none;
+}
+[data-form=wide] .rival-seat {
+  --size: min(55cqw, 250px, var(--rail-top) + var(--opp) - 9px);
+  bottom: -11px;
+}
+.rival-seat span, .rival-seat img { display: block; position: absolute; inset: 0; }
+.rival-seat img { width: 100%; height: auto; }
+.rival-seat::before, .rival-aura {
+  content: ''; position: absolute; inset: -15% -48% 0;
+  background: radial-gradient(ellipse closest-side at 50% 55%, #9e57bd 0%,#632d8774 44%, #260e394a 74%,transparent);
+}
+.rival-seat .rival-aura {
+  inset: -7% -46% -7%;
+  background: radial-gradient(ellipse closest-side at 50% 55%,#ffefdf 15%,var(--shine) 48%, transparent);
+  opacity: 0;
+}
+.rival-seat .rival-smoke { opacity: .34; }
+.rival-seat[data-active] .rival-stance { transform: translateY(2%) scale(1.04); }
+.rival-seat .rival-mist {
+  inset: 8% auto auto -37%; width: 89%; height: 86%; transform-origin: 91% 86%;
+  animation: rival-drift 6.2s ease-in-out infinite alternate;
+}
+.rival-seat[data-pose=shadow] .rival-mist { background: url('/ui/rival/wisp.webp') 50% 50% / contain no-repeat; }
+.rival-seat .rival-mist + .rival-mist {
+  inset: 18% -30% auto auto; scale: -1 1; transform-origin: 50% 85%;
+  width: 74%; height: 81%; animation-delay: -4.5s; animation-duration: 7.3s;
+}
+.rival-seat .rival-stance, .rival-seat .rival-breath { transform-origin: 50% 96%; }
+.rival-seat .rival-breath { animation: rival-breathe 4.8s ease-in-out infinite alternate; }
+.rival-seat .rival-armour {
+  inset: 18% 3.8% auto -.8%; aspect-ratio: 476 / 448;
+  mask-image: linear-gradient(#000 76%, #000d 84%, transparent 92%);
+}
+.rival-seat .rival-grip {
+  clip-path: polygon(39% 57%, 51% 49%, 54% 49%, 63% 54%, 64% 61%, 68% 64%, 64% 74%, 54% 76%, 43% 73%, 39% 68%);
+  transform-origin: 52% 80%;
+}
+.rival-seat .rival-neck {
+  --look: 0; --dip: 0;
+  inset: -1.5% auto auto 28.5%; width: 43%; aspect-ratio: 200 / 260; transform-origin: 50% 85%;
+  transform: perspective(175px) translate(calc(7% * var(--look)), calc(6% * var(--dip))) rotateZ(calc(5deg * var(--look))) rotateY(calc(24deg * var(--look))) rotateX(calc(-10deg * var(--dip)));
+  transition: transform .32s cubic-bezier(.3,.7,.35,1);
+}
+.rival-seat .rival-face { transform-origin: 50% 82%; }
+.rival-seat .rival-eyes {
+  inset: 54.3% 22% 38.7%; translate: calc(4% * var(--look)) calc(17% * var(--dip)); transition: translate .14s;
+}
+.rival-seat .rival-eye {
+  inset: 50% auto auto 7%; translate: 0 -50%; width: 33%; height: 53%; min-height: 2px;
+  background: #fffcff; rotate: 24deg; border-radius: 10% 85%;
+  box-shadow: 0 0 1px white, 0 0 3px 1px var(--shine), 0 0 8px 2px var(--shine);
+}
+.rival-seat .rival-eye + .rival-eye { left: auto; right: 7%; rotate: -24deg; border-radius: 85% 10%; }
+.rival-seat .rival-flare {
+  inset: 55.4% -48% 37.4%; opacity: 0;
+  background: radial-gradient(ellipse closest-side, white 3%, var(--shine) 25%, transparent 100%);
+}
+.rival-seat[data-check=player] .rival-face { transform: translateY(-5%); }
+.rival-seat[data-check=player] .rival-eye { height: 30%; }
+.rival-seat[data-check=rival] .rival-aura { opacity: .08; }
+.rival-seat:is([data-hidden], [data-check=player]) span { animation-play-state: paused; }
+@keyframes rival-breathe { from { transform: scale(1); } to { transform: scale(1.013, 1.027); } }
+@keyframes rival-drift {
+  from { transform: rotate(-8deg) scale(.91); opacity: .45; }
+  to { transform: translate(-5%, -8%) rotate(5deg) scale(1.06); opacity: 1; }
+}
+@container opponent (width < 345px) {
+  .play-game[data-rival] .play-opp .play-opponent-name { font: 700 1.04rem/1.05 var(--font-reading); }
+  .rival-seat { --size: min(29cqw, var(--rail-top) + var(--opp) - 6px); }
+}
+@container opponent (width < 285px) {
+  .play-game[data-rival] .play-opp .play-opponent-name { font-size: .94rem; }
+  .play-game[data-rival] .play-opp .opponent-clock { font-size: .84rem; }
+  .play-game .play-opp .rival-seat { --size: min(21cqw, var(--rail-top) + var(--opp) - 6px); left: 49%; bottom: 0; }
+}
+:root[data-board-style=pixel] .rival-seat .rival-smoke, [data-symbols] .rival-seat .rival-smoke { display: none; }
+.rival-seat .rival-bust { display: none; }
+:root[data-board-style=pixel] .rival-seat { mask-image: none; }
+/* 112 art pixels. The last rows leave in three even steps, so the bust does not end in a hard cut. */
+:root[data-board-style=pixel] .rival-seat .rival-bust { display: block; inset: auto 0 0;
+  mask-image: linear-gradient(#000 calc(100% * 100 / 112), #000b 0 calc(100% * 104 / 112), #0007 0 calc(100% * 108 / 112), #0003 0); }
+:root[data-board-style=pixel] .play-game:has(.play-result[data-outcome=win]) .rival-bust { content: var(--bare, normal); }
+:root[data-board-style=pixel] .rival-seat .rival-stance { display: none; }
+:is([data-board-style=pixel],[data-symbols],[data-motion=reduce]) .rival-seat span { animation: none; transition: none; }
+:is([data-board-style=pixel],[data-symbols],[data-motion=reduce]) .rival-seat .rival-neck { transform: none; }
+:is([data-board-style=pixel],[data-symbols],[data-motion=reduce]) .rival-seat .rival-stance { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .rival-seat span { animation: none; transition: none; }
+  .rival-seat .rival-neck, .rival-seat[data-active] .rival-stance { transform: none; }
+  .play-game > .rival-shade { display: none; }
+}
+
+/* Each painting places the sword at the same pivot. The fingertip leads the stroke. */
+.rival-seat .rival-command {
+  inset: 0 0 auto; opacity: 0; aspect-ratio: 288 / 277; transform-origin: 60% 83%;
+}
+.rival-command img:first-child { mask-image: linear-gradient(50deg, transparent 32%, #000 40%), linear-gradient(90deg, transparent 37%, #000 43%); }
+.rival-command img + img { mask-image: linear-gradient(50deg, #000 39%, transparent 48%); transform-origin: 32% 37%;
+  clip-path: polygon(0 0, 53% 0, 53% 40%, 46% 55%, 42% 65%, 39% 80%, 40% 100%, 0 100%); }
+.rival-seat .rival-command[data-right] { scale: -1 1; transform-origin: center 83%; }
+[data-form=wide] .rival-seat .rival-command {
+  inset: 1% auto auto -44%; width: 150%; aspect-ratio: 3 / 2; transform-origin: 65% 90%;
+}
+[data-form=wide] .rival-command img:first-child { mask-image: linear-gradient(90deg, transparent 29%, #000 40%); }
+[data-form=wide] .rival-command img + img { mask-image: linear-gradient(90deg, #000 38%, transparent 46%); transform-origin: 41% 51%;
+  clip-path: polygon(0 0, 100% 0, 100% 82%, 36% 83%, 23% 65%, 0 63%); }
+.rival-seat .rival-command .rival-eyes { inset: 31% 31% 65.5% 49%; translate: none; }
+[data-form=wide] .rival-seat .rival-command .rival-eyes { inset: 28.6% 31.5% 67.9% 55.5%; rotate: 9deg; }
+.rival-pin, .rival-quill { position: absolute; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; }
+.rival-pin { z-index: 5; width: 1px; height: 1px; }
+.rival-quill { opacity: 0; }
+.rival-order {
+  position: absolute; pointer-events: none; z-index: 4; left: 0; top: 0;
+  width: 1px; height: 1px; opacity: 0;
+}
+.rival-order svg { position: absolute; inset: 0; width: 1px; height: 1px; overflow: visible; }
+.rival-order path { fill: #f3daffed; }
+.rival-order path:first-child { fill: none; stroke: #bc44fa4d; stroke-linejoin: round; stroke-width: 4; }
+.rival-order span {
+  position: absolute; translate: -50% -50%;
+  width: clamp(24px, var(--board) * .072, 52px); aspect-ratio: 1;
+  background: radial-gradient(closest-side, white 3%, #fad9ff 12%, #d26aff9e 42%, transparent);
+}
+.rival-order span::before {
+  content: ''; position: absolute; inset: 13%;
+  clip-path: polygon(50% 0, 56% 43%, 97% 50%, 56% 57%, 50% 100%, 44% 57%, 3% 50%, 44% 43%);
+  background: #fff5ff;
+}
+
+/* The Spirit King folds his hands under his beard. Keep his gaze inside the black opening. */
+[data-rival=spirit] .rival-seat { --shine: #ffab37; }
+[data-rival=flame] .rival-seat { --shine: #ff6336; }
+[data-rival=mud] .rival-seat { --shine: #f9af6d; }
+[data-rival=frost] .rival-seat { --shine: #6adfff; }
+[data-rival=stratus] .rival-seat { --shine: #ffb634; }
+.play-game[data-rival]:not([data-rival=shadow]) .rival-seat::before {
+  background: radial-gradient(ellipse closest-side at 50% 55%, var(--shine), transparent 92%); opacity: .4;
+}
+.play-game[data-rival]:not([data-rival=shadow]) .rival-mist {
+  inset: -43% -44% -15%; width: auto; height: auto; transform-origin: center;
+  background: repeating-conic-gradient(from -32deg, transparent 0deg 6deg, var(--shine) 9deg, transparent 13deg 24deg);
+  mask-image: radial-gradient(closest-side, #000 30%, transparent);
+}
+.play-game[data-rival]:not([data-rival=shadow]) .rival-mist + .rival-mist { display: none; }
+.play-game[data-rival] .rival-seat[data-check=player] { --shine: #a2f7ff; }
+.play-game[data-rival] .rival-seat[data-check=rival] { --shine: #ff6e57; }
+.rival-seat[data-pose=ivory] .rival-armour {
+  inset: 23% 0 auto; aspect-ratio: 480 / 378; mask-image: none;
+}
+.rival-seat[data-pose=ivory] .rival-grip {
+  clip-path: polygon(27% 100%, 34% 70%, 66% 70%, 74% 100%); transform-origin: 50% 100%;
+}
+.rival-seat[data-pose=ivory] .rival-neck { inset: -1% auto auto 32.8%; width: 34.4%; aspect-ratio: 164 / 410; transform-origin: 50% 42%; }
+.rival-seat[data-pose=ivory] .rival-face { transform-origin: 50% 40%; }
+.rival-seat[data-pose=ivory] .rival-eyes { inset: 28.9% 32.5% 68.2%; }
+.rival-seat[data-pose=ivory] .rival-flare { inset: 28% -28% 67%; }
+.rival-seat[data-pose=ivory] .rival-eye { rotate: 14deg; }
+.rival-seat[data-pose=ivory] .rival-eye + .rival-eye { rotate: -14deg; }
+.rival-seat[data-pose=ivory] .rival-command .rival-eyes { inset: 31% 33% 65% 55.6%; rotate: 4deg; }
+[data-form=wide] .rival-seat[data-pose=ivory] .rival-command .rival-eyes { inset: 28.3% 34% 68.9% 58.4%; rotate: 7deg; }
+[data-form=wide] .rival-seat[data-pose=ivory] .rival-command img + img {
+  mask-image: linear-gradient(90deg, #000 34%, transparent 46%), linear-gradient(#000 55%, transparent 78%);
+  mask-composite: intersect; clip-path: none;
+}
+.play-game:not([data-form=wide]) .rival-seat[data-pose=ivory] .rival-command { aspect-ratio: 288 / 281; }
+.play-game:not([data-form=wide]) .rival-seat[data-pose=ivory] .rival-command img + img { transform-origin: 30% 37%; }
+[data-rival=spirit] .rival-order path { fill: #fff7c5; }
+[data-rival=spirit] .rival-order path:first-child { fill: none; stroke: #ffa22463; }
+[data-rival=spirit] .rival-order span { background: radial-gradient(closest-side, white 3%, #fff3ae 12%, #ff992ba8 42%, transparent); }
+
+/* A king's power belongs under his name. Preserve the original button and the space for his cards. */
+.play-game[data-rival] .play-opponent-group:has(.play-power) > strong {
+  position: absolute; bottom: 44px; left: 0; width: max-content;
+}
+.play-game[data-rival] .play-opponent-group:has(.play-power) .play-opponent-name {
+  width: max-content; font-size: clamp(15px, 4.1cqw, 17px); white-space: nowrap;
+}
+.play-game[data-rival] .play-opp .play-power {
+  position: absolute; bottom: 0; left: 0; padding: 0; gap: 5px;
+  justify-content: start; text-align: left; min-height: 44px;
+}
+.play-game[data-rival] .play-opp .play-power-copy {
+  position: static; display: grid; justify-items: start; width: auto; height: auto; overflow: visible; clip-path: none;
+}
+.play-game[data-rival] .play-opp .play-power-coin { display: grid; width: 24px; height: 24px; }
+.play-game[data-rival] .play-opp .play-power-coin:has(.play-power-notch:nth-child(3)) { margin-right: 8px; }
+.play-game[data-rival] .play-opp .play-power [data-button-label] { font-size: 15px; }
+.play-game[data-rival] .play-opp .play-rival-cards { margin-left: auto; }
+.play-game[data-rival][data-form=wide] .play-opponent-group:has(.play-power) .play-opponent-name {
+  font: 700 clamp(14px, 4.1cqw, 18px)/1.1 var(--font-reading);
+}
+.play-game[data-rival][data-form=wide] .play-opp:has(.play-power) .rival-seat { left: 52%; }
+/* Reserve the width of Death Touch or Holy Light beside the shoulder, even on a tall desk. */
+@container opponent (width >= 345px) {
+  .play-game:is([data-rival=shadow],[data-rival=spirit])[data-form=wide] .play-opp:has(.play-power) .rival-seat {
+    left: clamp(52%, 27.5cqw + 111px, 59%);
+  }
+}
+.play-game[data-rival][data-form=wide] .play-opp .play-power-coin { width: 22px; height: 22px; }
+.play-game[data-rival][data-form=tall] .play-opponent-group:has(.play-power) > strong { bottom: 40px; }
+/* The board can leave just six pixels above the row. Show difficulty only when a whole line fits. */
+.play-game[data-rival][data-form=tall] .play-opponent-group:has(.play-power) .opponent-clock {
+  margin-top: 0; max-height: 0;
+}
+/* A round() with a variable in it fails late, as no limit at all. Ask first: Chrome before 125 keeps the line hidden. */
+@supports (max-height: round(down, 27px, 26px)) {
+  .play-game[data-rival][data-form=tall] .play-opponent-group:has(.play-power) .opponent-clock { max-height: round(down, var(--rail-top), 26px); }
+}
+.play-game[data-rival][data-form=compact] .play-opponent-group:has(.play-power) > strong { bottom: 30px; }
+.play-game[data-rival][data-form=compact] .play-opponent-group:has(.play-power) .opponent-clock { display: none; }
+.play-game[data-rival][data-form=compact] .play-opp .play-power { align-items: end; }
+.play-game[data-rival][data-form=compact] .play-opp .play-power-copy > :where([data-button-label], small) { line-height: 1; font-size: 14px; }
+@container opponent (width < 345px) {
+  .play-game[data-rival] .play-opp .play-power-coin { display: none; }
+}

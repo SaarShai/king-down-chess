@@ -26,9 +26,9 @@ describe('emitted commands', () => {
 
   it('passes every balanced power reading as a rule flag that tournament.ts parses', () => {
     const flags = ruleFlags();
-    expect(flags).toHaveLength(19);
+    expect(flags).toHaveLength(20);
     for (const fl of flags) expect(() => parseRule(fl.slice('--rule '.length))).not.toThrow();
-    for (const args of kaggleRuns(text)) expect(args.filter(a => a === '--rule')).toHaveLength(19);
+    for (const args of kaggleRuns(text)) expect(args.filter(a => a === '--rule')).toHaveLength(20);
   });
 
   it('deals cards4 from the eleven fair-band cards, and the pairs run names all 55 hands', () => {

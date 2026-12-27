@@ -1,0 +1,128 @@
+/* The scrolls of a match (scroll.ts): paper between two rods. layout.ts gives the places (--t-foe-*, --t-log-*), so
+   nothing else moves when a scroll opens. The scroll of the newest move is gold, the other one is pale. */
+.match-scroll, .foe-scroll {
+  --ink-1: #33170e; --ink-2: #7a4a2c; --ink-red: #a32c17; --paper-1: #fce6c9; --paper-2: #efd3ab; --new: #f9d47f; --rod: 10px; --say: min(1.12rem, 18px); --say-long: min(1rem, 16px); --face-w: 44px; --face-h: 52px;
+  all: unset; position: absolute; box-sizing: border-box; color: var(--ink-1); font: 700 var(--say)/1.15 var(--font-reading); pointer-events: auto; cursor: pointer;
+  -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none;
+}
+.match-scroll { z-index: 8; left: var(--t-log-x); top: var(--t-log-y); width: var(--t-log-w); height: var(--t-log-h); transition: height .2s cubic-bezier(.2, .8, .3, 1); }
+/* The moves lie over your scroll and your cards. Whole rows only, three at least: the paper stands on the lower edge of its place, and what is left over stays wood. */
+.match-scroll[data-open] {
+  --row: max(var(--t-row), min(44px, (var(--t-open) - 2 * var(--rod)) / 3)); --high: calc(round(down, var(--t-open) - 2 * var(--rod) + 1px, var(--row)) + 2 * var(--rod));
+  left: var(--t-list-x); top: calc(var(--t-list-y) + var(--t-open) - var(--high)); width: var(--t-list-w); height: var(--high);
+}
+/* A board that leaves it a low place gives it thin rods, so its line stays whole. */
+.foe-scroll { container: foe / size; z-index: 1; left: var(--t-foe-x); top: var(--t-foe-y); width: var(--t-foe-w); height: var(--t-foe-h); display: flex; align-items: center; gap: 8px; padding: var(--rod) 12px; --rod: clamp(3px, (var(--t-foe-h) - 22px) / 2, 8px); --say: min(1.12rem, 18px, var(--t-foe-h) - 2 * var(--rod) - 3px); }
+/* The smallest phone has no room for a second line there. */
+@container foe (max-height: 28px) and (max-width: 330px) { .scroll-why { display: none; } .scroll-words:has(> .scroll-why) { font-size: var(--say); } }
+.foe-scroll[data-empty] { visibility: hidden; }
+.match-scroll::before, .foe-scroll::before { content: ''; position: absolute; z-index: -1; inset: calc(var(--rod) - 2px) 0; background: var(--paper-1); border: solid var(--ink-1); border-width: 0 2px; }
+.foe-scroll[data-new]::before, .match-scroll[data-new]:not([data-open])::before { background: var(--new); }
+.scroll-rod { position: absolute; left: -4px; right: -4px; top: 0; height: var(--rod); box-sizing: border-box; pointer-events: none; border-radius: 4px; border: 1px solid var(--ink-1); background: linear-gradient(90deg, #eea930 7px, #33170e 7px 8px, #0000 8px calc(100% - 8px), #33170e calc(100% - 8px) calc(100% - 7px), #eea930 calc(100% - 7px)), linear-gradient(#fff6e6, #f1d6b0 55%, #c18f62); }
+.scroll-rod:last-child { top: auto; bottom: 0; }
+.scroll-head { position: absolute; inset: var(--rod) 0; }
+.scroll-mine { height: 100%; box-sizing: border-box; padding-inline: 12px 34px; display: flex; align-items: center; gap: 10px; }
+/* The whole paper is the button that opens the moves; the small arrow points where they roll out. */
+.scroll-toggle { all: unset; position: absolute; inset: 0; cursor: pointer; }
+.scroll-toggle::before { content: ''; position: absolute; right: 14px; top: calc(50% - 3px); box-sizing: border-box; width: 10px; height: 10px; border: solid var(--ink-2); border-width: 3px 0 0 3px; rotate: 45deg; }
+.scroll-toggle:disabled { cursor: default; &::before { content: none; } }
+/* Many words stand in two lines, never cut; more words are smaller. */
+.scroll-words { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.08; text-wrap: balance; }
+.scroll-words b { color: var(--ink-red); }
+:is(.scroll-why, .scroll-said) { font-weight: 500; }
+.scroll-words[data-long] { font-size: var(--say-long); }
+.scroll-words[data-long=very] { font-size: calc(var(--say-long) - 1.5px); line-height: 1.02; }
+.scroll-none { color: var(--ink-2); }
+:is(.match-scroll, .foe-scroll) img { flex: none; width: var(--face-w); height: var(--face-h); align-self: end; max-height: 100%; object-fit: cover; object-position: 50% 0; --pxk: 1; }
+/* His scroll is low: the figure is small there, and whole. It stands before the rods. */
+.foe-scroll > img { position: relative; z-index: 1; align-self: center; width: 28px; height: min(42px, var(--t-foe-h) - 4px); max-height: none; margin-block: -10px; object-fit: contain; object-position: 50% 50%; --pxk: initial; }
+
+/* ALL MOVES: one on each line, the last one gold. */
+.scroll-log { visibility: hidden; position: absolute; inset: var(--rod) 2px; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: var(--row, 44px); align-content: start; overflow: hidden auto; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #c18f62 #0000; --face-w: 40px; --face-h: calc(var(--row, 44px) - 2px); }
+.scroll-move { all: unset; grid-column: 1; scroll-snap-align: start; box-sizing: border-box; min-width: 0; padding-inline: 12px; display: flex; align-items: center; gap: 10px; cursor: pointer; overflow: hidden; }
+.scroll-move[data-side=theirs] { background: var(--paper-2); }
+.scroll-move .scroll-words { font-size: min(1.06rem, 17px); }
+.scroll-move .scroll-words[data-long] { font-size: min(.94rem, 15px); }
+.scroll-move .scroll-words[data-long=very] { font-size: min(.88rem, 14px); }
+@media (hover: hover) { .scroll-move:hover { box-shadow: inset 4px 0 var(--ink-2); } }
+.scroll-move[aria-current=step] { background: var(--new); }
+.scroll-move[data-later] { opacity: .5; }
+/* The play sign at the end of his last line: the reply once more. */
+.scroll-replay { all: unset; position: relative; z-index: 1; grid-column: 1; justify-self: end; width: 48px; display: grid; place-items: center; cursor: pointer; color: var(--ink-2); & .table-icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } }
+.scroll-replay[hidden] { display: none; }
+.scroll-move:has(+ .scroll-replay:not([hidden])) { padding-inline-end: 48px; }
+:is(.scroll-move, .scroll-toggle, .scroll-replay):focus-visible { outline: 2px solid #7c1a0d; outline-offset: -3px; }
+.foe-scroll:focus-visible { outline: 3px solid #fff2d8; outline-offset: 3px; }
+.match-scroll[data-open] { & .scroll-log { visibility: inherit; } & :is(.scroll-head, .scroll-toggle) { display: none; } }
+/* Your king is seen whole or not at all: where the open list (its height is --high above) leaves only the tips of his crown, he waits behind it. */
+.play-game[data-scroll-open]:is([data-layout=portrait], [data-form=compact]) > .play-own > .own-bust {
+  --rods: 20px; --row: max(var(--t-row), min(44px, (var(--t-open) - var(--rods)) / 3)); --high: calc(round(down, var(--t-open) - var(--rods) + 1px, var(--row)) + var(--rods));
+  max-height: max(0px, (var(--t-list-y) + var(--t-open) - var(--high) - var(--t-bust-y) - 60px) * 999);
+}
+.play-game[data-scroll-open][data-form=compact] > .play-own > .own-bust { --rods: 12px; }
+/* Other words lie on your scroll (oak/say.css): a press on them still opens the moves, the small arrow waits.
+   Words with a film sign speak about one thing: there the whole paper is that sign. */
+:root:not(#_#_#_#_#_#_) .play-game[data-says=words] > .match-scroll:not([data-open]) > .scroll-toggle { visibility: inherit; &::before { visibility: hidden; } }
+:root:not(#_#_#_#_#_#_) .play-game[data-says=words] > .play-reader .play-clip::after { inset: -13px -12px calc(37px - var(--t-log-h)) calc(36px - var(--t-log-w)); }
+/* `inherit`, never `visible`: the match waits hidden behind Home while it loads, and a visible part would show through. */
+/* Against a person: your time alone is no sentence (data-time, main.ts). Your last move stays, and the time stands at the end of its line. */
+:root:not(#_#_#_#_#_#_) .play-game[data-time] > .play-reader .turn-clock { display: grid; column-gap: 6px; }
+:root:not(#_#_#_#_#_#_) .play-game[data-time][data-says=words] > .play-reader:has(.play-clip) .turn-clock { margin-inline-end: 30px; } /* the film sign has the corner */
+:root:not(#_#_#_#_#_#_) .play-game[data-time][data-says=scroll]:not([data-scroll-open], [data-looking]) {
+  & > .play-reader { visibility: inherit; & > :not(.play-detail, .guest-keep) { visibility: hidden; } }
+  & > .play-reader .turn-clock { position: absolute; top: 50%; right: 36px; translate: 0 -50%; margin: 0; }
+  & > .match-scroll .scroll-mine { padding-inline-end: 148px; }
+  & > .match-scroll .scroll-mine > .scroll-words[data-long] { font-size: min(.82rem, 13px); line-height: 1.12; -webkit-line-clamp: 3; }
+  &[data-form=compact] { & > .match-scroll .scroll-mine { padding-inline-end: 90px; & > img { display: none; } } & > .play-reader .turn-clock .table-icon { display: none; } }
+}
+.match-scroll[data-empty] { cursor: default; }
+.play-game[data-form=compact] :is(.match-scroll, .foe-scroll) { --rod: 6px; --say: min(1rem, 16px); --say-long: min(.88rem, 14px); }
+.play-game[data-form=compact] .match-scroll { --face-w: 38px; }
+.play-game[data-form=compact] .foe-scroll { --rod: 4px; }
+.play-game[data-form=wide] :is(.match-scroll, .foe-scroll) { --say: min(1.25rem, 20px); --say-long: min(1.06rem, 17px); }
+.play-game:is([data-reading=result], [data-seal], [data-state=arrange], [data-state=arrange-wait], [data-state=choice]) :is(.match-scroll, .scroll-foot), .play-game:not([data-log]) :is(.match-scroll, .foe-scroll, .scroll-foot) { display: none; }
+
+/* THE FOOT (scroll.ts): Look back at rest; Earlier, Later and Now in the past; Close beside the list. data-back on .play-game tells which. */
+:root:not(#_#_#_#_#_) .play-game > .scroll-foot {
+  position: absolute; inset: 0; z-index: 6; width: auto; height: auto; display: block; margin: 0; padding: 0; pointer-events: none;
+  & > .kd-button {
+    position: absolute; display: inline-flex; margin: 0; min-width: 0; min-height: 0; translate: none; transition: none; pointer-events: auto; flex-direction: row; justify-content: center; gap: 8px; padding-inline: 6px; white-space: nowrap;
+    top: var(--t-undo-y); height: var(--t-undo-h); font-size: min(1.1rem, 19px); --later: clamp(84px, var(--t-end-w) * .4, 136px);
+    & [data-button-label] { white-space: nowrap; width: auto; position: static; }
+    & .table-icon { flex: none; width: 19px; height: 19px; }
+    &:disabled { opacity: .45; cursor: default; }
+    &[hidden] { display: none; }
+  }
+  & > .foot-first { left: var(--t-undo-x); width: var(--t-undo-w); }
+  & > .foot-later { left: var(--t-end-x); width: var(--later); }
+  & > .foot-now { left: calc(var(--t-end-x) + var(--later) + 8px); width: calc(var(--t-end-w) - var(--later) - 8px); font-size: min(1.4rem, 26px); }
+}
+:root:not(#_#_#_#_#_) .play-game[data-form=compact] > .scroll-foot > .kd-button { gap: 5px; padding-inline: 2px; &:not(.foot-now) { font-size: min(1rem, 17px); } & .table-icon { width: 16px; height: 16px; } }
+@media (max-width: 345px), (max-width: 740px) and (max-height: 420px) { :root:not(#_#_#_#_#_) .play-game > .scroll-foot[data-mode=rest] > .foot-first .table-icon { display: none; } }
+/* The buttons of a notice stand there (oak/say.css). */
+:root:not(#_#_#_#_#_) .play-game[data-back=rest][data-notice]:not([data-notice='0']) > .scroll-foot > .foot-first { visibility: hidden; }
+/* The list and the past have the foot alone. */
+:root:not(#_#_#_#_#_) .play-game:is([data-back=list], [data-back=past]) > .play-turn { visibility: hidden; & * { visibility: hidden; } }
+
+/* The past has no colour: a grey glass lies over the board and the sky (a blend, because Safari's engine draws no backdrop filter here). Holes in it (main.ts) leave the move in colour. */
+.past-veil { position: absolute; inset: 0; bottom: auto; height: var(--t-top); z-index: 1; pointer-events: none; opacity: 0; visibility: hidden; background: #857d74; mix-blend-mode: color; transition: opacity .2s, visibility .2s; }
+.past-shade { background: #14100ccc; mix-blend-mode: normal; }
+.play-game[data-looking] { & .past-veil { opacity: 1; visibility: inherit; } & .past-shade { opacity: .28; } & .turn-guides { visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .match-scroll, .past-veil { transition: none; } }
+:root[data-motion=reduce] :is(.match-scroll, .past-veil) { transition: none; }
+/* Forced colours keep the plain table, which has no place for the scrolls and your king (main.ts leaves the scrolls out). */
+@media (forced-colors: active) { .play-game :is(.match-scroll, .foe-scroll, .own-bust) { display: none; } }
+
+/* Beside the board the glass ends where the player's side begins; on a phone on its side the wood is as high as the window. */
+.play-game[data-layout=wide] .past-veil { height: 100%; }
+
+/* Pixel: the same scrolls on the grid of the board. */
+:root:not(#_#_#_)[data-gui=pixel] {
+  & .scroll-rod { border: 0; background:
+    linear-gradient(90deg, var(--ink-1) 0 var(--u), #0000 0 calc(4 * var(--u)), var(--ink-1) 0 calc(5 * var(--u)), #0000 0 calc(100% - 5 * var(--u)), var(--ink-1) 0 calc(100% - 4 * var(--u)), #0000 0 calc(100% - var(--u)), var(--ink-1) 0),
+    linear-gradient(var(--ink-1) 0 0) 0 0 / 100% var(--u) no-repeat, linear-gradient(var(--ink-1) 0 0) 0 100% / 100% var(--u) no-repeat,
+    linear-gradient(#ffe48a 0 calc(2 * var(--u)), #eea930 0 calc(3 * var(--u)), #a8601c 0) 0 0 / calc(4 * var(--u)) 100% no-repeat, linear-gradient(#ffe48a 0 calc(2 * var(--u)), #eea930 0 calc(3 * var(--u)), #a8601c 0) 100% 0 / calc(4 * var(--u)) 100% no-repeat,
+    linear-gradient(#fff6e6 0 calc(2 * var(--u)), #f1d6b0 0 calc(3 * var(--u)), #c18f62 0); }
+  & .scroll-toggle::before { border: 0; rotate: none; right: 12px; top: calc(50% - 3 * var(--u)); width: calc(9 * var(--u)); height: calc(6 * var(--u)); background: url('../../pixel/parts/scroll-down.webp') 50% / 100% 100% no-repeat; scale: 1 -1; }
+  & :is(.match-scroll, .foe-scroll) img { image-rendering: pixelated; }
+}

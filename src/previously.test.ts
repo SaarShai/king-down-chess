@@ -56,7 +56,7 @@ describe('Previously', () => {
 
   it.each([
     [{ from: 8, to: 8, captures: [], power: 'morph', promo: A }, 'their pawn became an archer.', 'Pawn a2 becomes archer with Morph.'],
-    [{ from: 4, to: 4, captures: [], power: 'quake', pushes: [{ from: 8, to: 16 }] }, 'they pushed a pawn with Earth Quake.', 'Pushes pawn a2 to a3 with Earth Quake.'],
+    [{ from: 4, to: 4, captures: [], power: 'quake', pushes: [{ from: 8, to: 16 }] }, 'they pushed a pawn with Earthquake.', 'Pushes pawn a2 to a3 with Earthquake.'],
     [{ from: 4, to: 4, captures: [], power: 'growthb' }, 'they drew a card with Growth.', 'King e1 uses Growth.'],
     [{ from: 4, to: 4, captures: [], power: 'firestarter' }, 'their king used Fire Starter.', 'King e1 uses Fire Starter.'],
     [{ from: 16, to: 16, captures: [], power: 'spawnk2', drop: P, drop2: 17 }, 'their pawn entered on a3.', 'Pawn enters on a3 and b3 with Spawn.'],
@@ -69,7 +69,7 @@ describe('Previously', () => {
   it('uses an before a pushed ogre', () => {
     const pos = fromFen('4k3/8/8/8/8/8/O7/4K3 w - - 0 1');
     const move: Move = { from: 4, to: 4, captures: [], power: 'quake', pushes: [{ from: 8, to: 16 }] };
-    expect(previouslyTurn([{ pos, move, lan: '' }], 1, names)?.line).toBe('they pushed an ogre with Earth Quake.');
+    expect(previouslyTurn([{ pos, move, lan: '' }], 1, names)?.line).toBe('they pushed an ogre with Earthquake.');
   });
 
   it('summarizes a link that starts with a held turn and a pass', () => {
@@ -237,7 +237,7 @@ it('keeps owned designed names and articles without changing ambient rules', () 
       [pos, { from: 48, to: 48, captures: [], promo: T, power: 'morphp' }, 'their pawn became Owned Ward.', 'Pawn a7 becomes Owned Ward with Morph.'],
       [pos, { from: 8, to: 8, captures: [], power: 'rescue' }, 'they marked Owned Ward again.', 'Rescue puts the mark on Owned Ward on a2 again.'],
       [pos, { from: 48, to: 48, captures: [], promo: T, power: 'sacrifice' }, 'they traded a pawn for Owned Ward.', 'Sacrifice on a7 for Owned Ward.'],
-      [pos, { from: 0, to: 0, captures: [], power: 'quake', pushes: [{ from: 8, to: 16 }] }, 'they pushed Owned Ward with Earth Quake.', 'Pushes Owned Ward a2 to a3 with Earth Quake.'],
+      [pos, { from: 0, to: 0, captures: [], power: 'quake', pushes: [{ from: 8, to: 16 }] }, 'they pushed Owned Ward with Earthquake.', 'Pushes Owned Ward a2 to a3 with Earthquake.'],
     ] satisfies [typeof pos, Move, string, string][]) {
       expect(previouslyTurn([{ pos: position, move, lan: '' }], 1, context)).toMatchObject({ line, detail });
     }

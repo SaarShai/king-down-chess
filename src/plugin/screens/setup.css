@@ -78,9 +78,10 @@ label.check.pick.locked input:disabled { background-color: var(--stone-500); bor
 /* The focus ring marks the visible check, not the clear hit area. */
 #app-root #setup-card-pool label.card-use:has(input:focus) { outline: none; box-shadow: none !important; }
 .setup-card:has(input:checked) .card-face { border-color: var(--stone-700); transform: translateY(-3px); }
-@container (max-width: 360px) { #setup-card-pool { max-height: 240px; } }
+/* The longest name is one word (Earthquake): on a small tile its letters get smaller, so it stays whole. */
+@container (max-width: 360px) { #setup-card-pool { max-height: 240px; } #setup-card-pool .cf-text b { font-size: min(var(--fs-md), 5.9cqi); letter-spacing: 0; } }
 /* At 200% zoom one column keeps each name whole. */
-@container (max-width: 260px) { #setup-card-pool { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 260px) { #setup-card-pool { grid-template-columns: minmax(0, 1fr); } #setup-card-pool .cf-text b { font-size: min(var(--fs-md), 10cqi); } }
 
 .section-head .grow { overflow-wrap: anywhere; }
 body[data-touch='true'] #setup-card-pool .card-use { width: 48px; height: 48px; min-height: 48px; }

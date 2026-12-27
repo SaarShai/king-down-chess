@@ -42,6 +42,8 @@ const power = (name: string, tag: string): void => {
 };
 for (const p of Object.keys(POWER_NAME) as PowerName[]) if (POWER_TAG[p]) power(POWER_NAME[p], POWER_TAG[p]!);
 for (const [tag, card] of Object.entries(TAG_POWER)) power(cardName(card), tag);
+power('use lift', 'skylift');
+power('sky lift', 'skylift'); // Earlier spoken name, accepted as input only.
 power(cardName('Mirror'), 'mirror'); power(cardName('MirrorB'), 'mirror');
 
 const SAN = /^([KQRBNALGMSOCVT])?([a-h][1-8]|[a-h]|[1-8])?(-|x|:|\*|<>|>)?([a-h][1-8])(?:=?([QRBNALGMSOCVT]))?[+#]?$/;

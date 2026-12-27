@@ -10,13 +10,14 @@ function storage(values: Record<string, string>) {
   return { length: keys.length, key: (i: number) => keys[i] ?? null, getItem: (key: string) => values[key] ?? null };
 }
 it('shows the exact notice to a returning player once and leaves old bytes intact', () => {
-  expect(RETURN_NOTICE).toBe('Lessons, Workshop and badges are away for now. Your data stays on this device.');
+  expect(RETURN_NOTICE).toBe('Workshop and badges are away for now. Your data stays on this device.');
   const values = { 'kingdown.workshop': 'old designs', 'kingdown.lessons': 'old progress', 'kingdown.save': 'old game' };
   expect(returningPlayer(storage(values))).toBe(true);
   expect(returningPlayer(storage({ ...values, [NOTICE_KEY]: '1' }))).toBe(false);
   expect(values).toEqual({ 'kingdown.workshop': 'old designs', 'kingdown.lessons': 'old progress', 'kingdown.save': 'old game' });
   expect(returningPlayer(storage({}))).toBe(false);
   expect(returningPlayer(storage({ unrelated: 'value' }))).toBe(false);
+  expect(returningPlayer(storage({ 'kingdown.home-place': 'c' }))).toBe(false); // written by next.html at the first visit
 });
 it.each(['army', 'fen', 'moves', 'design'])('identifies the old %s game link before a new game loads', key => {
   expect(launchRoute(new URL(`https://game.test/?${key}=old`))).toBe('old-link');

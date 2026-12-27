@@ -1,0 +1,13 @@
+.crown-rest { position: absolute; translate: -50% -50%; }
+.crown-ending .crown-rest .crown-dawn {
+  inset: -68% -30%;
+  background: radial-gradient(ellipse closest-side, #235579 10%, #071628e6 55%, transparent);
+}
+[data-quiet=resign] .crown-rest .crown-dawn {
+  background: radial-gradient(ellipse closest-side, #784c36, #1e1019e6 55%, transparent);
+}
+.crown-peace { position: relative; }
+.crown-peace .crown-crest { margin: 0; padding: 0; }
+.crown-peace .crown-glint { --spark: #8cecffb0; top: 28.5%; width: 26%; }
+.crown-peace [data-crest=yielded] > span { font-size: 10.8cqw; letter-spacing: .02em; }
+.crown-peace [data-crest=yielded] .crown-glint { top: 26%; --spark: #ffc45ab0; }

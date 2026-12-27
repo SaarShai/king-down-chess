@@ -557,6 +557,9 @@ export async function shareGauntletResult(s: GauntletShareSummary, env: Gauntlet
   return sharePicture(formatGauntletShareText(s), gauntletShareFilename(s), env.card ?? (() => renderGauntletShareCard(s, env.render)), env);
 }
 
+/** No picture: the text with its link goes alone. The drawn sheet has the look of Paper, and the game has only Pixel (owner, 26 December). A Pixel picture follows. */
+export const WORDS_ONLY: GauntletShareCard = { canvas: null, blob: null, text: '', filename: '' };
+
 /** Share a text and its picture (see `shareGauntletResult`): `card` gives the picture. Never throws. */
 export async function sharePicture(text: string, filename: string, card: GauntletShareCard | Promise<GauntletShareCard> | (() => Promise<GauntletShareCard>), env: Omit<GauntletShareEnv, 'card' | 'render'> = defaultEnv()): Promise<GauntletShareResult> {
   const title = 'King Down';

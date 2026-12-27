@@ -191,7 +191,7 @@ describe('rules edge cases: what the engine does and the documents say', () => {
     expect(from(fromFen('4r1k1/8/8/8/8/8/4N3/4K3 w - - 0 1'), 'N')).toEqual([]);
   });
 
-  it('T15 Sky Lift: pairs of two kinds, no frozen piece, check, the count', () => {
+  it('T15 Lift: pairs of two kinds, no frozen piece, check, the count', () => {
     official([null, null], [['SkyLift'], ['Freeze']]);
     const lifts = (pos: Position): string[] => from(pos, '!K');
     expect(lifts(fromFen('4k3/8/8/8/8/8/8/AGLK1MSO w - - 0 1'))).toHaveLength(15);

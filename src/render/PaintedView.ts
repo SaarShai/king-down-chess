@@ -301,7 +301,7 @@ export class PaintedView implements BoardView {
         if (completed && this.card === card) {
           this.stateEffects.sync(this.context, card.after, this.time, this.motion() && !document.hidden);
           // The card already reveals its new material; its persistent hold must not start again.
-          if (m.power === 'freeze' || m.power === 'ward' || m.power === 'firewall') this.stateEffects.settleMark(pos.turn);
+          if (m.power === 'freeze' || m.power === 'giftring' || m.power === 'ward' || m.power === 'firewall') this.stateEffects.settleMark(pos.turn);
         }
       } finally {
         if (this.card === card) this.card = null;
@@ -312,7 +312,7 @@ export class PaintedView implements BoardView {
     if (this.pace === 'off') return;
     // Marks, passes, replacements and area pushes have no single-piece motion.
     // The caller syncs the resulting board after this resolves.
-    if (m.pass || m.drop !== undefined || m.power === 'freeze' || m.power === 'ward' || m.power === 'sacrifice' || m.pushes) return;
+    if (m.pass || m.drop !== undefined || m.power === 'freeze' || m.power === 'giftring' || m.power === 'ward' || m.power === 'sacrifice' || m.pushes) return;
     // The scene scales duration; the caller gives playback speed.
     const moving = new Set([m.from, m.to, ...m.captures, ...(m.shove ? [m.shove.from, m.shove.to] : []), ...(m.castle ? [m.castle.from, m.castle.to] : [])]);
     this.moveSquares = moving;
@@ -428,7 +428,7 @@ export class PaintedView implements BoardView {
   /** After skipping playback, discard history before another game's first position. */
   resetEffects(): void { this.tail = null; this.stateEffects.dispose(); this.cardStates.dispose(); this.skippedMark = undefined; this.scene.resetKingEffects(); }
   skip(options: { keepStates?: boolean } = {}): void {
-    if (this.card && ['freeze', 'ward', 'firewall'].includes(this.card.move.power ?? '')) this.skippedMark = { after: this.card.after, owner: this.card.before.turn };
+    if (this.card && ['freeze', 'giftring', 'ward', 'firewall'].includes(this.card.move.power ?? '')) this.skippedMark = { after: this.card.after, owner: this.card.before.turn };
     this.card = null;
     this.reveal = null;
     this.tail = null;

@@ -17,10 +17,10 @@ export interface ShelfPiece {
 const LINES: Record<string, string> = {
   Archer: 'Shoots without moving',
   Beast: `Up to ${DEFAULT_RULES.beastChainMax} captures per turn`,
-  Maester: 'Swaps with a friend',
-  Ogre: 'Shoves a neighbour',
-  Guard: DEFAULT_RULES.guardImmune ? 'Only a king takes it' : 'Blocks the enemy',
-  Paladin: DEFAULT_RULES.paladinJumpsFriends ? 'Jumps over its own pieces' : 'Moves like a queen',
+  Maester: 'Swaps nearby',
+  Ogre: 'Pushes a neighbour',
+  Guard: DEFAULT_RULES.guardImmune ? 'Only a King captures' : 'Blocks the enemy',
+  Paladin: DEFAULT_RULES.paladinJumpsFriends ? 'Jumps friendly pieces' : 'Moves like a queen',
 };
 
 /** Saved lesson names set the shelf state; the shelf and boards keep one order. */

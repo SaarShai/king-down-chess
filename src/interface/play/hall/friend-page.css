@@ -1,0 +1,25 @@
+/* Another window than that of the picture (fitOf in asked.ts). */
+:root[data-hall-fit]:not(#_#_#_#_#_#_) .setup-table[data-painted] {
+  & > .friend-page {
+    inset: var(--hall-y) auto auto var(--hall-x); zoom: var(--hall-k); overflow: visible;
+    &::before { content: ''; position: absolute; z-index: -1; left: calc(-40px - var(--hall-x)); top: calc(-40px - var(--hall-y)); width: calc(80px + var(--hall-w)); height: calc(80px + var(--hall-h)); background: var(--around) 50% / cover no-repeat; image-rendering: auto; }
+  }
+}
+:root[data-hall-soft]:not(#_#_#_#_#_#_) .setup-table[data-painted] > .friend-page > canvas { image-rendering: auto; }
+/* Play a friend beside the hall (friend-page.ts). One canvas shows the page, and the clear buttons above it press those of the plain page below. The lists and the sign-in open above both. */
+:root:not(#_#_#_#_#_#_) .setup-table[data-painted] {
+  background: #121121;
+  &::before, &::after { content: none; }
+  & > :is(.setup-head, .setup-body, .setup-foot) { visibility: hidden; }
+  & > .setup-overlay { z-index: 2; }
+  &[data-king] > .setup-overlay { visibility: hidden; }
+  & > .friend-page { position: absolute; z-index: 1; inset: 0 auto auto 0; width: 718px; height: 937px; overflow: hidden; image-rendering: pixelated; }
+  & > .friend-page > canvas { position: absolute; inset: 0; width: 718px; height: 937px; display: block; image-rendering: pixelated; }
+  /* The phone: 585 dots are 390 px. */
+  & > .friend-page[data-phone] { width: 585px; height: 1266px; zoom: var(--hall-k, calc(2 / 3)); & > canvas { width: 585px; height: 1266px; } & [data-key]:focus-visible { outline-width: 3px; } }
+  & [data-key] {
+    all: unset; position: absolute; box-sizing: border-box; display: block; overflow: hidden; color: transparent; font-size: 1px; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+    &::before, &::after { content: none; }
+    &:focus-visible { outline: 2px solid #fdf5dc; outline-offset: 2px; box-shadow: none !important; }
+  }
+}

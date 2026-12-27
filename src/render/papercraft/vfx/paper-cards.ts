@@ -1,10 +1,10 @@
-// The 21 released cards (src/content/cards.ts) as paper, as data: each card is a skin of a King base
+// The released cards (src/content/cards.ts) as paper, as data: each card is a skin of a King base
 // (paper-king-powers.ts) or of paper-burst, so it keeps their clock (cast 0, impact 260, no lead) and needs only the
 // 'target' / 'impact' / 'victimFoot' / 'above' anchors. Every card adds a 'deal' track: torn cardstock bits that rise
 // off the target as the card is played, so a card reads apart from the same King power.
 //
 // resolveActionVfxId() maps any card, power tag, King design or capturing piece to its timeline id, deterministically.
-import { RELEASED_CARDS, type ReleasedCardId } from '../../../content/cards';
+import { CARD_CATALOG, type ReleasedCardId } from '../../../content/cards';
 import { TAG_POWER } from '../../../rules/engine';
 import type { PaperTimelineSpec, PaperTrack } from './PaperVfx';
 import { KING_DESIGN_TIMELINE, KING_POWER_TIMELINE, PIECE_CAPTURE_TIMELINE, POWER_MOMENT_TIMELINE } from './paper-king-powers';
@@ -22,10 +22,12 @@ export const CARD_PAPER_TIMELINE = {
   Sacrifice: 'card-sacrifice', March: 'card-march', Leap: 'card-leap', Salvation: 'card-salvation', MirrorB: 'card-mirrorb',
   Firewall: 'card-firewall', EarthQuake: 'card-earthquake', Burn: 'card-burn', FireStarter: 'card-firestarter',
   Control: 'card-control', Rally: 'card-rally', MorphP: 'card-morphp', Mimic: 'card-mimic', Vault: 'card-vault',
-  Curse: 'card-curse', SkyLift: 'card-skylift',
+  Curse: 'card-curse', SkyLift: 'card-skylift', GiftRing: 'card-giftring', CrashLanding: 'card-crashlanding',
 } as const satisfies Record<ReleasedCardId, string>;
 
 const SPECS: Record<ReleasedCardId, PaperTimelineSpec> = {
+  CrashLanding: { id: CARD_PAPER_TIMELINE.CrashLanding, extends: 'paper-burst', tracks: [deal('#d9cdf6')] },
+  GiftRing: { id: CARD_PAPER_TIMELINE.GiftRing, extends: 'king-frost', tracks: [deal('#9fc7d9')] },
   // ---- Frost
   Freeze: {
     id: CARD_PAPER_TIMELINE.Freeze, extends: 'king-frost',
@@ -190,8 +192,8 @@ const SPECS: Record<ReleasedCardId, PaperTimelineSpec> = {
   },
 };
 
-/** The 21 card timelines, in the released deal order. */
-export const PAPER_CARD_TIMELINES: readonly PaperTimelineSpec[] = RELEASED_CARDS.map((c) => SPECS[c.id]);
+/** The card timelines, in the released deal order. */
+export const PAPER_CARD_TIMELINES: readonly PaperTimelineSpec[] = CARD_CATALOG.map((c) => SPECS[c.id]);
 
 const has = <T extends object>(o: T, k: string): k is Extract<keyof T, string> => Object.prototype.hasOwnProperty.call(o, k);
 

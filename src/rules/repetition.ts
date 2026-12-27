@@ -3,7 +3,7 @@
  * card-unlock delay (`Rules.fromMove`), the exact resource row and, at a process boundary, the board ranks.
  * Game repetition and the search compare this, not the 52-bit `positionKey` fingerprint.
  */
-import { BLACK, HAND_MAX, canSpend, cardAt, drawsOnLost, handOf, heldCount, moveNumber, powerOf, powerUses, returnable, tracksLast, type Color, type Position } from './engine';
+import { promotionMask, BLACK, HAND_MAX, canSpend, cardAt, drawsOnLost, handOf, heldCount, moveNumber, powerOf, powerUses, returnable, tracksLast, type Color, type Position } from './engine';
 import { ALL_CARDS, RULES, type CardName } from './rules';
 import { beastRunIndex, epForKey } from './position-key';
 
@@ -40,7 +40,10 @@ export const stateFlags = (castle: number, ep: number, haste: number, free: bool
 
 const MARK_BASE = 8;
 export const STOCK_BASE = 12;
-export const ACCESS_SIZE = STOCK_BASE + 32;
+const PROMOTION_BASE = STOCK_BASE + 32;
+// Append two 32-bit masks per side. Old wire keys omit trailing zeroes.
+const RING_BASE = PROMOTION_BASE + 2;
+export const ACCESS_SIZE = RING_BASE + 4;
 /** Two rows of resource access (`sideAccess`, `markAccess`) are equal. */
 export function sameAccess(a: Float64Array, b: Float64Array): boolean {
   if (a === b) return true;
@@ -48,13 +51,17 @@ export function sameAccess(a: Float64Array, b: Float64Array): boolean {
   return true;
 }
 const cardNumber = (name?: CardName): number => name ? ALL_CARDS.indexOf(name) + 1 : 0;
-export function markAccess(row: Float64Array, side: number, square: number, left: number, ward: boolean, all: boolean): void {
+export function markAccess(row: Float64Array, side: number, square: number, left: number, ward: boolean, all: boolean, ring?: readonly number[]): void {
+  const base = RING_BASE + side * 2;
+  row[base] = row[base + 1] = 0;
+  if (ring) for (const sq of ring) row[base + (sq >> 5)] += 2 ** (sq & 31);
   row[MARK_BASE + side * 2] = square < 0 ? 0 : square + 1 + 64 * Number(ward) + 128 * Number(all);
   row[MARK_BASE + side * 2 + 1] = square < 0 ? 0 : left;
 }
 export function sideAccess(row: Float64Array, side: Color, used: number, drawn: number, waiting: number,
   last: CardName | undefined, lost: ArrayLike<number> | undefined): void {
   row[side] = handOf(side).length || powerUses(side) > 0 ? used : 0;
+  row[PROMOTION_BASE + side] = promotionMask(side);
   row[2 + side] = drawn;
   row[4 + side] = waiting;
   row[6 + side] = tracksLast() ? cardNumber(last) : 0;
@@ -144,7 +151,7 @@ export function repetitionIdentity(pos: Position): string {
   for (let side = 0; side < 2; side++) {
     const c = side as Color, mark = pos.marks?.[c];
     sideAccess(row, c, pos.used?.[c] ?? 0, pos.drawn?.[c] ?? 0, pos.waiting?.[c] ?? 0, pos.last?.[c], pos.lost);
-    markAccess(row, c, mark?.sq ?? -1, mark?.left ?? 1, !!mark?.ward, !!mark?.all);
+    markAccess(row, c, mark?.sq ?? -1, mark?.left ?? 1, !!mark?.ward, !!mark?.all, mark?.ring);
   }
   const move = moveNumber(pos);
   // `secondPlayerDoubleFirstTurn`: 1 at full move 1, 2 once Black has made the first of its two opening moves (`Position.doubled`).

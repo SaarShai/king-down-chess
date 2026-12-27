@@ -99,7 +99,7 @@ it('G3: the maester holds a swap with its own rook, by tap and by keyboard', asy
   } finally { await page.close(); }
 });
 
-it('G3: an armed Sky Lift card holds a swap of two own pieces, and Cancel ends it', async () => {
+it('G3: an armed Lift card holds a swap of two own pieces, and Cancel ends it', async () => {
   const fen = '7k/8/8/8/2RM4/8/8/K7 w - - 0 1', rules: Partial<Rules> = { hands: [['SkyLift'], []] };
   const base = view(fen, rules), page = await open(base), frame = page.frameLocator('iframe');
   setRules(rules); const pre = fromFen(fen), swap = legalMoves(pre).find(m => m.power === 'skylift')!;

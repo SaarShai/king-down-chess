@@ -1,0 +1,137 @@
+/* The bar below a painted board (bar.ts gives the places, --b-*). A trial with &bar=c. Every plate is the picture that the match has today (--px-*, onepixel/wear.ts): new ones go in there, and nothing here has a colour of its own but the letters on the scenery. */
+.play-game[data-bar] {
+  --t-log-x: var(--b-log-x) !important; --t-log-y: var(--b-log-y) !important; --t-log-w: var(--b-log-w) !important; --t-log-h: var(--b-log-h) !important; --t-shut: var(--b-log-h) !important;
+  --t-power-x: var(--b-power-x) !important; --t-power-y: var(--b-power-y) !important; --t-power-w: var(--b-power-w) !important; --t-power-h: var(--b-power-h) !important;
+  --t-hand-x: var(--b-hand-x) !important; --t-hand-y: var(--b-hand-y) !important; --t-hand-w: var(--b-hand-w) !important; --t-hand-h: var(--b-hand-h) !important;
+  --t-undo-x: var(--b-undo-x) !important; --t-undo-y: var(--b-undo-y) !important; --t-undo-w: var(--b-undo-w) !important; --t-undo-h: var(--b-undo-h) !important;
+  --t-end-x: var(--b-end-x) !important; --t-end-y: var(--b-end-y) !important; --t-end-w: var(--b-end-w) !important; --t-end-h: var(--b-end-h) !important;
+  --t-wait-x: var(--b-undo-x) !important; --t-wait-y: var(--b-undo-y) !important; --t-wait-w: calc(var(--b-end-x) + var(--b-end-w) - var(--b-undo-x)) !important; --t-wait-h: var(--b-undo-h) !important;
+  --t-list-x: var(--b-list-x) !important; --t-list-y: var(--b-list-y) !important; --t-list-w: var(--b-list-w) !important; --t-list-h: var(--b-list-h) !important; --t-open: var(--b-list-h) !important;
+  --t-first-x: var(--b-log-x) !important; --t-first-y: var(--b-log-y) !important; --t-first-w: var(--b-log-w) !important; --t-first-h: var(--b-log-h) !important;
+  --t-after-x: var(--b-undo-x) !important; --t-after-w: calc(var(--b-end-x) + var(--b-end-w) - var(--b-undo-x)) !important; --t-after-h: calc(var(--after, 86) * var(--b-dot)) !important; --t-after-y: calc(var(--b-undo-y) - var(--b-gap) - var(--after, 86) * var(--b-dot)) !important;
+  --t-clock-w: 84px !important; --t-clock-h: 28px !important; --t-clock-x: calc(var(--b-name-x) + (var(--b-name-w) - 84px) / 2) !important; --t-clock-y: calc(var(--b-name-y) + (var(--b-name-h) - 28px) / 2) !important;
+  --t-pile-x: var(--b-band-x) !important; --t-pile-y: var(--b-band-y) !important; --t-pile-h: var(--b-band-h) !important; --t-pile-w: calc(142 * var(--b-dot)) !important;
+  --t-top: var(--b-top) !important;
+}
+/* The scroll with Look back and Share, after the match. */
+.play-game[data-bar^='718x937'] { --after: 72; }
+.play-game[data-bar^='585x1266'] { --after: 104; }
+/* His name beside the large King, as on the board without cards. */
+.play-game[data-bar^='718x937'] { --t-name-x: 196px !important; --t-foe-x: 196px !important; --t-foe-w: 510px !important; --t-foe-h: 60px !important; }
+.play-game[data-bar='718x937'] { --t-name-w: 408px !important; }
+.play-game[data-bar='718x937-hand'] { --t-name-w: 358px !important; }
+
+:root:not(#_#_#_#_#_#_#_#_) .play-game[data-bar] {
+  /* YOUR KING */
+  & > .play-own > :is(.own-bust, .motion-king) { visibility: hidden; }
+  & > .kd-seat { position: absolute; z-index: 1; max-width: none; pointer-events: none; image-rendering: pixelated; -webkit-user-select: none; user-select: none; }
+  & > .kd-seat:not([data-pose=awake]), &[data-tray=wait] > .kd-seat:not([data-pose=rest]), &:has(> .play-own .play-seat-ring[data-check=true]) > .kd-seat:not([data-pose=check]) { visibility: hidden; }
+  &[data-tray=wait] > .kd-seat[data-pose=rest], &:has(> .play-own .play-seat-ring[data-check=true]) > .kd-seat[data-pose=check] { visibility: inherit; }
+  &[data-tray=wait]:has(> .play-own .play-seat-ring[data-check=true]) > .kd-seat[data-pose=rest] { visibility: hidden; }
+  &:is([data-moment], [data-state=result]) > :is(.kd-seat, .kd-seat-name) { visibility: hidden; }
+  & > .kd-seat-name { position: absolute; z-index: 1; left: var(--b-name-x); top: var(--b-name-y); width: var(--b-name-w); height: var(--b-name-h); display: grid; place-content: center; background: #33170e; box-shadow: 0 0 0 var(--b-dot) #1c131c; font: 700 min(1.125rem, 18px)/1 var(--font-reading); color: #fff2d8; white-space: nowrap; pointer-events: none; }
+  &:not([data-bar^='718']) > .kd-seat-name { font-size: min(1rem, 16px); }
+  /* The plate wakes with its King: a light edge and bright letters for the one whose turn it is. The edge is a shadow, so nothing moves. */
+  --plate-on: 0 0 0 calc(2 * var(--b-dot)) #ffe7a8, 0 0 0 calc(3 * var(--b-dot)) #1c131c; --plate-off: 0 0 0 calc(2 * var(--b-dot)) #1c131c;
+  & .play-opponent-group > strong > .play-opponent-name { align-self: flex-start; width: max-content; padding: 5px 9px; margin-left: -9px; max-width: calc(100% + 9px); white-space: nowrap !important; background: #33170e; text-shadow: none !important; overflow: clip; overflow-clip-margin: 0px; color: #b9a996 !important; box-shadow: var(--plate-off) !important; }
+  &[data-tray=wait]:not([data-state=result]) .play-opponent-group > strong > .play-opponent-name { color: #fff2d8 !important; box-shadow: var(--plate-on) !important; }
+  & > :is(.kd-seat-name, .play-clock) { box-shadow: var(--plate-on) !important; }
+  &[data-tray=wait] > :is(.kd-seat-name, .play-clock) { box-shadow: var(--plate-off) !important; }
+  &[data-tray=wait] > .kd-seat-name { color: #b9a996; }
+  &:has(> .play-clock) > .kd-seat-name { display: none; }
+
+  /* The name of the power stands on the same dark strip, so that it reads on every scenery. */
+  & > .play-own > .play-power { background: linear-gradient(#33170e 0 0) 100% 50% / calc(100% - 22 * var(--b-dot)) calc(32 * var(--b-dot)) no-repeat; }
+
+  /* THE OTHER KING: dull while you think, and on his turn in his own colours with an edge of light. A stand-in until each large King has his own sign. No edge at his foot, where the board cuts him. */
+  &:not([data-moment], [data-state=result]) .rival-seat { filter: brightness(.58) saturate(.7); }
+  &[data-tray=wait]:not([data-moment], [data-state=result]) .rival-seat { filter: drop-shadow(var(--b-dot) 0 #fff2d4) drop-shadow(calc(-1 * var(--b-dot)) 0 #fff2d4) drop-shadow(0 calc(-1 * var(--b-dot)) #fff2d4) drop-shadow(var(--b-dot) 0 #fff2d4) drop-shadow(calc(-1 * var(--b-dot)) 0 #fff2d4) drop-shadow(0 calc(-1 * var(--b-dot)) #fff2d4) drop-shadow(var(--b-dot) 0 #1c131c) drop-shadow(calc(-1 * var(--b-dot)) 0 #1c131c) drop-shadow(0 calc(-1 * var(--b-dot)) #1c131c); }
+
+  /* Whose turn it is shows on the Kings. The line stays for listeners. */
+  & > .play-foot { left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* A card or a power is chosen: the paper says the next step, and Cancel stands beside it. The rule stays behind the film sign and for listeners. */
+  &[data-armed]:not([data-armed='']) {
+    & > .play-foot:not([hidden]) { z-index: 10; left: calc(var(--t-log-x) + 18px); top: var(--t-log-y); width: calc(var(--t-log-w) - 62px); height: var(--t-log-h); overflow: visible; clip-path: none; white-space: normal; place-content: center start; text-align: left; color: #33170e; font: 700 min(1rem, 16px)/1.12 var(--font-reading); }
+    &:has(> .play-foot:not([hidden])) > .play-reader .play-narr-copy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    & > .play-turn > .play-turn-slip > .play-cancel-armed { left: var(--b-back-x); top: var(--b-back-y); width: var(--b-back-w); height: var(--b-back-h); }
+  }
+  /* A small phone shows the name of the power too: there is room for it here. */
+  &[data-disc] > .play-own > .play-power .play-power-copy { position: static; clip-path: none; }
+  & > .play-reader:not([data-floating=true]) > .guest-keep { left: calc(var(--b-keep-x) - var(--read-x, var(--t-log-x))); top: calc(var(--b-keep-y) - var(--read-y, var(--t-log-y))); width: var(--b-keep-w); height: var(--b-keep-h); display: flex; align-items: center; gap: 8px; background: #33170e; border: 0; padding: 0 0 0 10px; margin: 0; }
+  & > .scroll-foot[data-mode=rest] > .foot-first, & > .scroll-foot[data-mode=list] > .foot-first { left: var(--b-back-x); top: var(--b-back-y); width: var(--b-back-w); height: var(--b-back-h); }
+
+  /* Letters of today, one step smaller where the paper is lower than the old one. */
+  & > .play-reader:not([data-floating=true]) { --name: min(1rem, 16px); --say: min(1rem, 16px); &:not([data-fit='0']) { --say: min(.875rem, 14px); } &:is([data-fit='2'], [data-fit='3'], [data-fit='4']) { --name: var(--say); } }
+
+  /* YOUR SCROLL: his last move and yours */
+  & .kd-moves[data-key=none] { display: flex !important; align-items: center; padding-left: 8px; }
+  & .scroll-mine { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  & .kd-moves { position: absolute; inset: var(--rod) 38px var(--rod) 10px; display: grid; grid-auto-rows: minmax(0, 1fr); pointer-events: none; & > span { min-width: 0; display: flex; align-items: center; gap: 6px; } & > span > span { min-width: 0; line-height: 1.08; }
+    & img { flex: none; width: 28px; height: 32px; object-fit: contain; object-position: 50% 100%; --pxk: initial; align-self: center; margin-block: -6px; } }
+  &:is([data-scroll-open], [data-says=words]) .kd-moves { visibility: hidden; }
+  /* Under the frame of the board there is one line for power, scroll and Look back: there the two moves stand side by side between upright rods. */
+  &[data-bar='718x937-hand'] > .match-scroll:not([data-open]) {
+    & .kd-moves { inset: 2px 30px 2px 14px; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); grid-template-rows: 100%; column-gap: 8px; font-size: min(1rem, 16px); & > span { gap: 4px; } & [data-long] { font-size: min(.875rem, 14px); } }
+    &::before { inset: 3px calc(var(--rod) - 2px); }
+    & .scroll-toggle::before { right: 14px; }
+  }
+  /* Words take the place of Look back too, when it is not there, and a long rule also the place of the power. */
+  &[data-bar='718x937-hand'] {
+    &[data-says=words]:not([data-back=rest], [data-tray=seal], [data-armed]:not([data-armed=''])) { --t-log-w: calc(var(--b-back-x) + var(--b-back-w) - var(--b-log-x)) !important; }
+    &[data-says=words]:not([data-tray=seal], [data-armed]:not([data-armed=''])):has(> .play-reader:is([data-fit='3'], [data-fit='4'])) { --t-log-x: var(--b-power-x) !important; --t-log-w: calc(var(--b-back-x) + var(--b-back-w) - var(--b-power-x)) !important; & > .play-own > .play-power { visibility: hidden; } }
+    &[data-armed]:not([data-armed='']) { --t-log-x: var(--b-power-x) !important; --t-log-w: calc(var(--b-back-x) - var(--b-gap) - 2px - var(--b-power-x)) !important; & > .play-own > .play-power { visibility: hidden; } }
+    & > .play-reader:not([data-floating=true]) { --rod: 2px; padding-inline: 20px; }
+  }
+
+  /* A figure that is higher than its line shows its head, not its feet. */
+  & :is(.scroll-log img, .play-reader .play-art) { object-position: 50% 0 !important; }
+
+  /* YOUR CARDS */
+  & > .play-own > .play-hand { grid-auto-columns: minmax(0, calc((100% - 3 * var(--b-gap)) / 4)); gap: var(--b-gap);
+    & > .play-card > img { height: calc(100% - 31px); --pxk: var(--b-dot); }
+    & > .play-card [data-button-label] > span { font-weight: 700 !important; }
+  }
+  /* The new pictures after Saar's own paintings, 168 x 84 dots, the middle of each in view. He said yes to these two on 26 December; the others follow. */
+  &:not([data-folded]) > .play-own > .play-hand > .play-card > img:is([src*='card-salvation.'], [src*='card-strike.']) { content: image-set(var(--new) 1x); object-fit: none; object-position: 50% 50%; inset: calc(5 * var(--b-dot)) auto auto calc(5 * var(--b-dot)); width: calc(100% - 10 * var(--b-dot)) !important; height: calc(100% - 31px - 5 * var(--b-dot)) !important; margin: 0 !important; clip-path: none !important; }
+  &:not([data-folded], [data-bar^='718']) > .play-own > .play-hand > .play-card > img:is([src*='card-salvation.'], [src*='card-strike.']) { content: image-set(var(--new) 1.5x); }
+  /* These pictures are dark by themselves. What tells that a card can be played is its light paper and rim; a picture that rests loses its colour, not its light. */
+  & > .play-own > .play-hand > .play-card:is([data-not-now=true], [data-spent=true]) > img:is([src*='card-salvation.'], [src*='card-strike.']) { filter: grayscale(.85) brightness(.85) !important; }
+  & .play-hand > .play-card > img[src*='card-salvation.'] { --new: url('/ui/lands/hand/salvation.webp'); }
+  & .play-hand > .play-card > img[src*='card-strike.'] { --new: url('/ui/lands/hand/strike.webp'); }
+  /* A long name on a phone: all four names are one step smaller, so that they stay one set. */
+  &:not([data-bar^='718']) > .play-own > .play-hand:has(> .play-card[data-long]) > .play-card [data-button-label] > span { font-size: min(.875rem, 14px) !important; }
+  &:is([data-back=past], [data-back=list]) > .play-own > .play-hand { visibility: hidden; }
+  /* A move waits: the cards lie as a pile at the left end of the strip, the words beside them, and Undo and End turn below. */
+  &[data-bar$=hand]:is([data-tray=seal], [data-watching], [data-notice]:not([data-notice='0'])) {
+    &[data-folded] > .play-own > .play-hand { display: flex; gap: 0; --pile: calc(46 * var(--b-dot)); --high: var(--b-band-h);
+      &::before { content: ''; position: absolute; inset: -8px 0; }
+      & > .play-card { min-width: 0; min-height: 0; width: var(--pile); height: var(--high); margin: 0 calc(32 * var(--b-dot) - var(--pile)) 0 0; & > img { content: var(--small); inset: calc(3 * var(--b-dot)) auto auto calc(3 * var(--b-dot)); width: calc(100% - 6 * var(--b-dot)); height: calc(100% - 6 * var(--b-dot)); margin: 0; clip-path: none; object-fit: none; object-position: 50% 50%; } & [data-button-label] { display: none; } } }
+    /* The opened pile lies over power and scroll: the two buttons keep their place. */
+    &:not([data-folded]) { --t-hand-x: var(--b-undo-x) !important; --t-hand-y: var(--b-power-y) !important; --t-hand-w: var(--t-wait-w) !important; --t-hand-h: calc(var(--b-undo-y) - var(--b-power-y) - var(--b-gap)) !important;
+      & > :is(.match-scroll, .scroll-foot, .play-reader), & > .play-own > .play-power { visibility: hidden; & * { visibility: hidden; } } }
+    /* On a phone they lie in two rows, at the right: your King, his name and the clock stay in view. */
+    &:not([data-bar^='718'], [data-folded]) { --t-hand-x: var(--b-list-x) !important; --t-hand-y: var(--b-log-y) !important; --t-hand-w: var(--b-list-w) !important; --t-hand-h: calc(var(--b-undo-y) - var(--b-log-y) - var(--b-gap)) !important;
+      & > .play-own > .play-hand { grid-auto-flow: row; grid-template-columns: repeat(2, calc(136 * var(--b-dot))); grid-auto-rows: minmax(0, 1fr); justify-content: center; } }
+    & > .play-reader:not([data-floating=true]) { --read-x: calc(var(--b-band-x) + 148 * var(--b-dot)); --read-y: var(--b-band-y); left: var(--read-x); top: var(--read-y); width: calc(var(--b-band-w) - (148 * var(--b-dot))); height: var(--b-band-h); --rod: 2px; --t-log-h: var(--b-band-h); padding-inline: 10px; background: #33170e; --ink: #ffe7a8; --say: min(1rem, 16px); --name: var(--say); & .play-art { display: none; } }
+    &[data-loss] > .play-reader:not([data-floating=true]) { background: #6b1a12; --ink: #fff2d8; & .play-narr-copy > .play-headline:not(:only-child) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } } /* the threat alone: you see the move on the board */
+    & .kd-moves { visibility: inherit; }
+    &[data-says=words] > .match-scroll::before { background: var(--paper-1); }
+    /* On a phone a threat needs two lines: it stands on the paper, for that moment in the place of the last moves. So do the words of the first move, which has none before it. */
+    &[data-says=words]:is([data-loss]:not([data-bar^='718']), :not([data-loss]):has(.kd-moves[data-key=none])) {
+      & .kd-moves { visibility: hidden; }
+      & > .play-reader:not([data-floating=true]) { --read-x: var(--t-log-x); --read-y: var(--t-log-y); width: var(--t-log-w); height: var(--b-log-h); --t-log-h: var(--b-log-h); --rod: 6px; padding-inline: 18px; background: none; --ink: #1c131c; }
+      &[data-loss] { & > .match-scroll::before { background: #ffcfb8; } & > .play-reader:not([data-floating=true]) { --ink: #8c1a0c; } }
+    }
+  }
+
+  /* The scroll above belongs to his cards and his power now: his last move stands on yours. */
+  &:not([data-says=theirs]) .foe-scroll { visibility: hidden; & * { visibility: hidden; } }
+}
+
+/* A LARGE SCREEN: the board in the middle, the bar below it, and the place goes on to both sides. The King opposite stands beside the far left corner of the board, his cards and Menu at the right. */
+.play-game[data-broad] {
+  --board: var(--drawn-b) !important; --board-x: var(--drawn-x) !important;
+  --t-face-x: 120px !important; --t-face-y: 60px !important; --t-name-x: 24px !important; --t-name-y: 12px !important; --t-name-w: 300px !important; --t-foe-x: 24px !important; --t-foe-y: 260px !important; --t-foe-w: 300px !important; --t-foe-h: 92px !important;
+  --t-menu-x: calc(100vw - 56px) !important; --t-menu-y: 12px !important; --t-medal-x: calc(100vw - 108px) !important; --t-medal-y: 12px !important; --t-cards-x: calc(100vw - 164px) !important; --t-cards-y: 12px !important;
+  --t-verdict-x: calc(50vw - 255px) !important; --t-verdict-y: 4px !important; --t-verdict-w: 510px !important; --t-verdict-h: 84px !important;
+}

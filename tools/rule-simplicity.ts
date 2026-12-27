@@ -36,7 +36,7 @@ const DEFAULT: Rule[] = [
   { id: 'archer_shots', status: 'shipped', text: 'The archer shoots the four diagonal neighbours and, on each forward diagonal, the square two steps away.' },
   { id: 'beast_chain', status: 'shipped', text: 'The Beast can capture next to it from each new square, up to 3 times in one turn.' },
   { id: 'one_guard', status: 'shipped', text: 'Each army has at most one guard.' },
-  { id: 'promotion', status: 'shipped', text: 'Pawns promote to queen, rook, bishop or knight.' },
+  { id: 'promotion', status: 'shipped', text: 'On the last row a pawn becomes any piece from your lineup, except the king.' },
   { id: 'ogre', status: 'lab', text: 'The ogre may, instead of moving, shove one adjacent piece one square straight away from itself onto an empty square; kings cannot be shoved.' },
   { id: 'catapult', status: 'lab', text: 'The catapult captures by lobbing along a rank or file: the first piece in the line must be an enemy, and the catapult takes the first piece beyond it, at any distance, landing on that square.' },
   { id: 'squire', status: 'proposed', text: 'The squire begins in hand and may be placed on any empty home-rank square instead of moving, including to block a check.' },

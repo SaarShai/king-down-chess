@@ -13,7 +13,7 @@ const status = () => ({ textContent: '' }) as HTMLElement;
 
 it('names each enabled rule in the full invite', () => {
   const link = 'https://kingdown.dev/j#K7QX2M';
-  expect(inviteText(link, { ...DEFAULT_OPTIONS, fairy: true, arrangement: true, classic: true, cards: true, kingPowers: true })).toBe(`Join my King Down game: ${link} Rules: Fairy pieces, First rank sorting: Player, Classic chess, Cards, King powers.`);
+  expect(inviteText(link, { ...DEFAULT_OPTIONS, fairy: true, arrangement: true, classic: true, cards: true, kingPowers: true })).toBe(`Join my King Down game: ${link} Rules: Fairy pieces, Lineup order: Manual, Classic chess, Cards, King powers.`);
   expect(inviteText(link, { ...DEFAULT_OPTIONS, fairy: false, arrangement: false, classic: true, cards: false, kingPowers: false })).toBe(`Join my King Down game: ${link} Rules: Classic chess.`);
   expect(inviteText(link, null)).toBe(`Join my King Down game: ${link} Rules: Standard pieces.`);
 });

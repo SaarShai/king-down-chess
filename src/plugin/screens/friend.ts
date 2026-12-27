@@ -3,7 +3,7 @@ import { call, client, memory, navigate, renderGameRows, routeView, queue, send,
 import { art } from '../../account-game/art';
 import { formatDate } from '../../account-game/games-list';
 import { friendInvites as codes, inviteLink, sendInvite } from '../invite';
-import { ICONS, type Icon } from '../../account/profile';
+import { figureOf, ICONS } from '../../account/profile';
 import type { View } from '../../match/protocol';
 import './lobby.css';
 import { errorText } from '../../account-game/types';
@@ -12,10 +12,9 @@ import { inviteCopied } from '../../ui/object-motion';
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id)! as T;
 /** After Cancel: drop the game's invite and go to Play. A retried Cancel runs it as its continuation. */
 export function finishCancel(next: View) { codes.delete(next.game_id); navigate('play'); return Promise.resolve(); }
-export function portrait(key: Icon | null | undefined, big = false) {
+export function portrait(player: { icon?: string | null; handle?: string | null } | null | undefined, big = false) {
   const span = document.createElement('span'); span.className = `portrait${big ? ' big' : ''}`;
-  key = key && Object.hasOwn(ICONS, key) ? key : 'spirit';
-  const img = document.createElement('img'); img.src = art(ICONS[key]); img.alt = ''; span.append(img);
+  const img = document.createElement('img'); img.src = art(ICONS[figureOf(player?.icon, player?.handle)]); img.alt = ''; span.append(img);
   return span;
 }
 export function row(title: string, lead: HTMLElement | string, line: (string | Node)[], tag: 'div' | 'button' = 'div') {

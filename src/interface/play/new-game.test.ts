@@ -1,6 +1,7 @@
 import { mulberry32 } from '../../sim/rng';
 import { expect, it } from 'vitest';
-import { armyTypes, randomKing, rollBotKing, cardLocked, selectCard, selectPiece, onlinePanelOptions, singleKinds, DOUBLE_KINDS, changeDraft, createDraft, dealArmy, kingChoices, mvpOptions, mvpPanel, poolLetters, poolLocked, levelKey, readPanel, restorePanel, shownKing, readOptions, rulesFor, startOf, DEFAULT_OPTIONS, FAIR_BAND_CARDS, gauntletEnabled, customSetupEnabled, type Choices } from './new-game';
+import { armyTypes, randomKing, rollBotKing, cardLocked, selectCard, selectPiece, onlinePanelOptions, singleKinds, DOUBLE_KINDS, changeDraft, createDraft, dealArmy, kingChoices, mvpOptions, mvpPanel, poolLetters, poolLocked, levelKey, readPanel, restorePanel, shownKing, readOptions, rulesFor, startOf, DEFAULT_OPTIONS, FAIR_BAND_CARDS, gauntletEnabled, customSetupEnabled, firstArmy, quickDraft, type Choices } from './new-game';
+import { FIRST_DEAL } from '../../first-deal';
 import { gameType } from './saved';
 import { DEAL_CARDS } from '../../match/setup';
 import { A, G, K, M, N, O, P, R, colorOf } from '../../rules/engine';
@@ -237,7 +238,8 @@ it('default MVP resets gated power-user options and custom panel deals without ?
     king,
     opponentKing: { king: 'Frost', power: 'IceWall' } as const,
   };
-  expect(mvpOptions(custom, false)).toEqual({ ...DEFAULT_OPTIONS, king });
+  // Home names both kings and keeps the last choice of each.
+  expect(mvpOptions(custom, false)).toEqual({ ...DEFAULT_OPTIONS, king, opponentKing: custom.opponentKing });
   expect(mvpOptions(custom, true)).toEqual(custom);
 
   const draft = createDraft(choices({ setup: 'both', options: custom }));
@@ -319,7 +321,7 @@ it('owner decision 2026-11-29: a default Cards game deals only fair-band cards (
   const pieces = createDraft(choices({ setup: 'pieces', options: stale }), seeded(3));
   const on = changeDraft(pieces, { setup: 'cards', options: { ...stale, cardPool: FAIR_BAND_CARDS } }, seeded(4));
   for (const card of on.rules.hands![0]) expect(FAIR_BAND_CARDS).toContain(card);
-});
+}, 60_000); // Each of the 120 hands now includes a first-turn check.
 
 it('owner decision 2026-11-29: ?custom=1 keeps every released card selectable and dealable', () => {
   let pool: readonly CardName[] = FAIR_BAND_CARDS;
@@ -350,8 +352,14 @@ it('owner decision 2026-11-29: a stale panel memory with the old pool or old car
   for (const card of restorePanel(normal).rules.hands![0]) expect(FAIR_BAND_CARDS).toContain(card);
 });
 
-it('owner decision 2026-11-29: with Powers on and no ?custom=1, the bot king is random and a stale opponent king has no effect', () => {
-  const stale = mvpOptions(readOptions({ ...DEFAULT_OPTIONS, opponentKing: { king: 'Frost', power: 'IceWall' } }), false);
+it('the king that the player chose for the Bot plays, and a Bot without a chosen king gets a random one', () => {
+  const frost = { king: 'Frost', power: 'IceWall' } as const;
+  const chosen = mvpOptions(readOptions({ ...DEFAULT_OPTIONS, opponentKing: frost }), false);
+  for (const sideChoice of ['light', 'dark'] as const) for (let seed = 1; seed <= 10; seed++) {
+    const draft = createDraft(choices({ setup: 'powers', sideChoice, options: chosen }), seeded(seed));
+    expect(draft.rules.kings![draft.player ^ 1]).toEqual(frost);
+  }
+  const stale = mvpOptions(readOptions(DEFAULT_OPTIONS), false);
   expect(stale.opponentKing).toBeUndefined();
   for (const setup of ['powers', 'both'] as const) for (const sideChoice of ['light', 'dark'] as const) {
     const legal = kingChoices(setup), bots = new Set<string>();
@@ -392,8 +400,13 @@ it('Speed Play: the preset is a stored option; Off is the default and is not sto
   expect(readOptions({}).speed).toBeUndefined();
   expect(readOptions({ speed: 'off' }).speed).toBeUndefined();
   expect(readOptions({ speed: 'daily' }).speed).toBeUndefined();
-  for (const speed of ['fast', 'standard', 'long'] as const) expect(readOptions(JSON.parse(JSON.stringify({ ...DEFAULT_OPTIONS, speed }))).speed).toBe(speed);
+  for (const speed of ['turn30', 'turn15', 'fast', 'standard', 'long'] as const) expect(readOptions(JSON.parse(JSON.stringify({ ...DEFAULT_OPTIONS, speed }))).speed).toBe(speed);
   expect('speed' in DEFAULT_OPTIONS).toBe(false);
+});
+
+it('Speed Play: a choice that this version does not know reads as Off, as an older version reads quick turns', () => {
+  for (const speed of ['turn10', 'turn', 'TURN30', 15, null, {}]) expect('speed' in readOptions({ ...DEFAULT_OPTIONS, speed }), String(speed)).toBe(false);
+  expect(mvpPanel(readPanel({ setup: 'pieces', level: 'casual', sideChoice: 'light', options: { ...DEFAULT_OPTIONS, speed: 'turn10' }, opponent: 'computer', section: null }))!.options.speed).toBeUndefined();
 });
 
 it('Speed Play: the New Game memory (mvpOptions, mvpPanel, readPanel) keeps the preset, and the deal does not change', () => {
@@ -411,4 +424,73 @@ it('Speed Play: the New Game memory (mvpOptions, mvpPanel, readPanel) keeps the 
 
 it('Speed Play: an online invite never carries the solo clock', () => {
   expect('speed' in onlinePanelOptions({ ...DEFAULT_OPTIONS, speed: 'fast' })).toBe(false);
+});
+
+it('a new player starts with the army that Home teaches; every other game draws', () => {
+  const draft = createDraft({ setup: 'pieces', level: 'casual', sideChoice: 'light' }, mulberry32(4));
+  const first = firstArmy(draft, true);
+  expect(first.back).toBe(FIRST_DEAL);
+  expect(startOf(first).backRank).toBe(FIRST_DEAL);
+  // The taught army is a legal draw: its letters are in the pool, with two new types.
+  const pool = [...poolLetters(DEFAULT_OPTIONS.pool)];
+  for (const letter of FIRST_DEAL.replace('K', '')) { const at = pool.indexOf(letter); expect(at).toBeGreaterThanOrEqual(0); pool.splice(at, 1); }
+  expect(new Set(FIRST_DEAL.match(/[AGMOPS]/g)).size).toBe(2);
+  // Not new: the draw stays, and a preview of the taught army gives way to a draw.
+  expect(firstArmy(draft, false)).toBe(draft);
+  const later = firstArmy(first, false, mulberry32(9));
+  expect(later.back).not.toBe(FIRST_DEAL);
+  expect(startOf(later).backRank).toBe(later.back);
+  // A pool that the player changed draws from that pool.
+  const own = createDraft({ setup: 'pieces', level: 'casual', sideChoice: 'light', options: { ...draft.options, pool: draft.options.pool.filter(kind => kind !== 'S') } }, mulberry32(4));
+  expect(firstArmy(own, true).back).toBe(own.back);
+});
+
+it('Home, New game and changes to the pool keep ordinary draws with and without a Queen', () => {
+  const random = mulberry32(26), own = DEFAULT_OPTIONS.pool.filter(kind => kind !== 'S');
+  const seen = [new Set<boolean>(), new Set<boolean>(), new Set<boolean>()];
+  for (let i = 0; i < 80; i++) {
+    const setup = (['pieces', 'powers', 'cards', 'both'] as const)[i % 4];
+    const draft = createDraft(choices({ setup }), random);
+    expect(startOf(quickDraft(draft)).backRank).toBe(draft.back);
+    const later = firstArmy(firstArmy(draft, true), false, random);
+    const changed = changeDraft(draft, { options: { ...draft.options, pool: own } }, random);
+    [draft, later, changed].forEach(({ back }, j) => seen[j].add(back.includes('Q')));
+  }
+  for (const draws of seen) expect(draws.size).toBe(2);
+}, 60_000);
+
+it('a random lineup without a Queen keeps its first draw and survives a preview reload', () => {
+  const pick = choices({ setup: 'pieces' });
+  const back = dealArmy(undefined, mulberry32(1));
+  expect(back).not.toContain('Q');
+  const draft = createDraft(pick, mulberry32(1));
+  expect(draft.back).toBe(back);
+  const memory = readPanel({ ...pick, options: draft.options, opponent: 'computer', section: null,
+    deal: { back, rules: draft.rules, player: draft.player } });
+  expect(memory?.deal?.back).toBe(back);
+  expect(restorePanel(memory!).back).toBe(back);
+});
+
+it('a pool without a Queen draws without her', () => {
+  const options = { ...DEFAULT_OPTIONS, pool: DEFAULT_OPTIONS.pool.filter(kind => kind !== 'Q') };
+  for (let seed = 0; seed < 50; seed++) {
+    const draft = createDraft(choices({ setup: 'pieces', options }), mulberry32(seed));
+    expect(draft.back).not.toContain('Q');
+    expect(draft.back).toBe(dealArmy(options.pool, mulberry32(seed), options.seconds));
+  }
+});
+
+it('binds a fresh deal to its final lineup and leaves a retry on its original rule', async () => {
+  const { TODAYS_PROMOTION } = await import('../../rules/readings');
+  const draft = createDraft(choices({ setup: 'pieces' }), mulberry32(11), 'KNOBAANS');
+  for (const deal of [draft, firstArmy(draft, true), changeDraft(draft, { setup: 'powers' })]) {
+    const expected = TODAYS_PROMOTION === 'lineup' ? `lineup:${deal.back}:${deal.back}` : 'standard';
+    expect(startOf(deal).rules.promotionSet).toBe(expected);
+    expect(deal.game.rules.promotionSet).toBe(expected);
+    for (const promotionSet of ['standard', `lineup:${deal.back}:${deal.back}`] as const) {
+      const retry = startOf({ ...deal, rules: { ...deal.rules, promotionSet }, moves: ['e2-e4'] });
+      expect(retry.rules.promotionSet).toBe(promotionSet);
+      expect(retry.history).toHaveLength(1);
+    }
+  }
 });

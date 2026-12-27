@@ -1,0 +1,46 @@
+/* Look back with the one slider (look.ts draws the page on one canvas; here are only the places of its real controls). */
+.after-look { position: fixed; inset: 0; width: 718px; height: 937px; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; overflow: hidden; color: transparent; }
+.after-look::backdrop { background: none; }
+.after-look-art { position: fixed; left: 0; top: 0; width: 718px; height: 937px; pointer-events: none; image-rendering: pixelated; z-index: 6; }
+.after-look { --mid: 448px; }
+.after-look-after { --mid: 359px; }
+.after-look > :is(button, input, i, h3) { position: absolute; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; font-size: 0; color: transparent; appearance: none; touch-action: manipulation; }
+.after-look > [hidden] { display: none; }
+.after-look-title { left: 226px; top: 20px; width: 200px; height: 34px; outline: none; }
+/* The gem is 36 dots wide: its middle goes from one end of the way to the other. */
+.after-look > .after-look-slide { left: calc(var(--mid) - 198px); top: 771px; width: 396px; height: 48px; cursor: grab; touch-action: none; opacity: 0; &:active { cursor: grabbing; } &::-webkit-slider-thumb { appearance: none; width: 36px; height: 48px; } &::-moz-range-thumb { width: 36px; height: 48px; border: 0; } &::-webkit-slider-runnable-track { height: 48px; } }
+.after-look > .after-look-less { left: calc(var(--mid) - 251px); top: 748px; width: 50px; height: 74px; cursor: pointer; }
+.after-look > .after-look-more { left: calc(var(--mid) + 201px); top: 748px; width: 50px; height: 74px; cursor: pointer; }
+.after-look > [data-off] { cursor: default; }
+.after-look > .after-look-play { left: calc(var(--mid) - 141px); top: 846px; width: 384px; height: 64px; cursor: pointer; }
+.after-look-match > .after-look-play { left: 312px; }
+.after-look > .after-look-moves { left: 512px; top: 18px; width: 84px; height: 44px; cursor: pointer; }
+.after-look > .after-look-shut { left: 596px; top: 17px; width: 44px; height: 44px; cursor: pointer; }
+/* In the match the whole open paper closes it. */
+.after-look-match > .after-look-shut { left: 152px; top: 0; width: 492px; height: 146px; }
+/* Over a past match: the cross, and the small arrow beside it that winds the scroll up. */
+.after-look-past > .after-look-shut { left: 588px; width: 130px; height: 96px; }
+.after-look > button:focus-visible { outline: 2px solid #ffe7a8; outline-offset: -2px; }
+/* A past match on a phone: 585 dots are 390 px. */
+.after-look[data-phone] { --mid: 292px; width: 585px; height: 1266px; zoom: calc(2 / 3); & > .after-look-art { width: 585px; height: 1266px; } & > .after-look-slide { top: 1024px; height: 66px; } & > :is(.after-look-less, .after-look-more) { top: 1007px; width: 66px; } & > .after-look-more { left: calc(var(--mid) + 187px); } & > .after-look-play { left: 144px; top: 1123px; height: 68px; } & > .after-look-shut { left: 424px; top: 884px; width: 161px; height: 70px; } }
+/* While it winds up, its picture lies on the match itself. */
+.play-game > .after-look-art[data-phone] { width: 390px; height: 844px; }
+/* What the page stands for is not there twice. */
+.play-game[data-look=after] > .kd-sword { visibility: hidden; }
+.play-game[data-look=match] > .kd-sword { clip-path: polygon(0 0, 718px 0, 718px 712px, 192px 712px, 192px 937px, 0 937px); }
+.play-game[data-look] :is(.turn-guides, .past-veil) { visibility: hidden; }
+/* A past match has its name on the scroll, so the sign of the rival does not stand behind it. */
+.play-game[data-look-shelf] > .kd-sword { clip-path: polygon(0 150px, 718px 150px, 718px 712px, 192px 712px, 192px 937px, 0 937px); }
+/* On a phone his name stands at the top too, and all of the bar lies below the board, under the page. */
+@media (width: 390px) { .play-game[data-look-shelf] > .kd-sword { clip-path: inset(96px 0 310px); } }
+/* In the match on a phone the paper hangs where your King stands: he goes as it covers him (`--look` is half its breadth in dots), and only the menu stays beside it. A tap anywhere on the paper closes it. */
+.after-look-match[data-phone]:not(.after-look-past) > .after-look-shut { left: 12px; top: 840px; width: 476px; height: 157px; }
+@media (width: 390px) {
+  .play-game[data-look=match]:not([data-look-shelf]) { --look-left: calc((250 - var(--look, 0)) * 1px * 2 / 3); --look-low: 660.67px; --look-right: min(331.33px, calc((250 + var(--look, 0)) * 1px * 2 / 3)); }
+  .play-game[data-look=match]:not([data-look-shelf]) > .kd-sword { clip-path: polygon(0 0, 390px 0, 390px 544px, 331.33px 544px, 331.33px 592px, 390px 592px, 390px 636px, 331.33px 636px, 331.33px var(--look-low), var(--look-right) var(--look-low), var(--look-right) 544px, var(--look-left) 544px, var(--look-left) var(--look-low), 0 var(--look-low)); }
+  /* The edges of the cards begin here. */
+  .play-game[data-look=match][data-sword=hand]:not([data-look-shelf]) { --look-low: 658px; }
+  .play-game[data-look=match]:not([data-look-shelf]) > .kd-clocks { visibility: hidden; }
+}
+/* After a match on a phone (look-phone.ts): every place takes a finger. */
+.after-look-after[data-phone] { & > .after-look-title { left: 195px; top: 118px; width: 160px; height: 48px; } & > .after-look-moves { left: 387px; top: 97px; width: 88px; height: 66px; } & > .after-look-shut { left: 476px; top: 97px; width: 70px; height: 66px; } & > .after-look-slide { left: 76px; top: 928px; width: 432px; height: 84px; } & > :is(.after-look-less, .after-look-more) { left: 20px; top: 917px; width: 66px; height: 98px; } & > .after-look-more { left: 498px; } & > .after-look-play { left: 27px; top: 1075px; width: 530px; height: 100px; } }

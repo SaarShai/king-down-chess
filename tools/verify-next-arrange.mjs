@@ -114,10 +114,8 @@ async function setupPanels(page, width, height, wait = false) {
   await page.touchscreen.tap(outside.x + outside.width / 2, outside.y + outside.height / 2);
   assert.equal(await page.locator('.game-menu').count(), 0); assert.deepEqual(await row(page, wait ? 1 : 0), before);
   if (!wait) assert.equal(await cell(page, 0).getAttribute('aria-selected'), 'false', 'the outside input only closes Menu');
-  assert.equal(await page.locator('.play-history-strip').isVisible(), true, 'Manual keeps the scroll below the board');
-  await page.locator('.play-history-toggle').tap(); await page.locator('.play-scroll-panel').waitFor({ state: 'visible' });
-  assert.match(await page.locator('.play-panel-body').innerText(), /No action yet/);
-  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.match-scroll').isVisible(), true, 'Manual keeps the scroll below the board');
+  assert.equal(await page.locator('.match-scroll .scroll-move').count(), 0, 'no action yet');
 }
 async function inviteFromPanel(page, king, cards, named = false) {
   await page.locator('.home-hero-new, .home-top-new:visible, .home-side-new:visible').first().click();
@@ -144,7 +142,7 @@ try {
   for (const [width, height] of sizes) {
     const { page, context: ctx } = await context({ width, height }, null, width === 390);
     await page.goto(url); await page.locator('.play-home .kd-button[data-kind="main"]').click();
-    await page.getByRole('button', { name: 'Start game', exact: true }).click();
+    await page.getByRole('button', { name: 'Start match', exact: true }).click();
     await page.waitForSelector('.play-game[data-state="arrange"]');
     await page.waitForFunction(() => document.querySelector('.play-board-host')?.style.visibility !== 'hidden');
     await page.locator('.play-home').waitFor({ state: 'detached' });
@@ -183,7 +181,7 @@ try {
     const { page, context: ctx } = await context({ width: 390, height: 844 });
     await ctx.addInitScript(() => localStorage.setItem('kingdown.side', 'dark'));
     await page.goto(url); await page.locator('.play-home .kd-button[data-kind="main"]').click();
-    await page.getByRole('button', { name: 'Start game', exact: true }).click();
+    await page.getByRole('button', { name: 'Start match', exact: true }).click();
     await page.waitForSelector('.play-game[data-state="arrange"]');
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')).moves.length), 0, 'the computer waits for Dark to arrange');
     const [from, to] = await faultSwap(page, 1); await keyboardSwap(page, from, to, 1);
@@ -192,7 +190,7 @@ try {
     assert.ok(await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')).moves.length) > 0, 'the computer starts after Ready');
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
     await page.getByRole('button', { name: 'Resign', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Resign this game?' });
+    const dialog = page.getByRole('dialog', { name: 'Resign this match?' });
     await dialog.getByRole('button', { name: 'Resign', exact: true }).click();
     await page.waitForSelector('.play-game[data-state="result"]'); await ctx.close(); console.log('ok solo-dark 390x844');
   }
@@ -219,7 +217,7 @@ try {
     await blackPage.setViewportSize({ width, height });
     await blackPage.waitForFunction(() => [...document.querySelectorAll('.play-board, .play-turn, .play-turn-state')].every(node => { const r = node.getBoundingClientRect(); return r.x >= -1 && r.y >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; }));
     await insideViewport(blackPage, '.play-board, .play-turn, .play-turn-state');
-    assert.equal(await blackPage.locator('.play-turn-state').textContent(), 'Ready. Wait for the other player.');
+    assert.equal(await blackPage.locator('.play-turn-state').textContent(), 'Ready. Waiting for the other player.');
     await setupPanels(blackPage, width, height, true);
     await shot(blackPage, `online-wait-${width}x${height}`);
   }

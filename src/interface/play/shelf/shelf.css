@@ -1,0 +1,19 @@
+/* The film of a scroll that leaves the shelf (past-page.ts). It lies over the page, and stays while the board of the match is set. */
+:root:not(#_#_#_#_#_#_) .shelf-film { all: unset; position: fixed; inset: 0 auto auto 0; display: block; width: 718px; height: 937px; image-rendering: pixelated; pointer-events: none; &::backdrop { background: none; } }
+/* On a phone 585 dots are 390 px. */
+:root:not(#_#_#_#_#_#_) .shelf-film[data-phone] { width: 390px; height: 844px; }
+/* Another window than that of the picture (fitOf in hall/asked.ts). */
+:root[data-hall-fit]:not(#_#_#_#_#_#_) .shelf-film { inset: var(--hall-y) auto auto var(--hall-x); zoom: var(--hall-k); }
+:root[data-hall-fit]:not(#_#_#_#_#_#_) .shelf-film[data-phone] { width: 585px; height: 1266px; }
+:root[data-hall-soft]:not(#_#_#_#_#_#_) .shelf-film { image-rendering: auto; }
+/* The page with the clip of a match (clip-page.ts draws it on one canvas; here are only the places of its real controls). */
+.shelf-clip { position: fixed; inset: 0; width: 718px; height: 937px; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; overflow: hidden; color: transparent; }
+.shelf-clip::backdrop { background: none; }
+.shelf-clip-art { position: absolute; inset: 0; width: 718px; height: 937px; pointer-events: none; image-rendering: pixelated; }
+.shelf-clip > :is(button, p, h3) { position: absolute; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; font-size: 0; color: transparent; appearance: none; touch-action: manipulation; }
+.shelf-clip-title { inset: 0 auto auto 0; width: 1px; height: 1px; outline: none; }
+.shelf-clip > .shelf-clip-share { left: 200px; top: 859px; width: 318px; height: 60px; cursor: pointer; &[aria-disabled=true] { cursor: default; } }
+.shelf-clip > .shelf-clip-shut { left: 650px; top: 6px; width: 60px; height: 60px; cursor: pointer; }
+/* On a phone 585 dots are 390 px. */
+.shelf-clip[data-phone] { width: 585px; height: 1266px; zoom: calc(2 / 3); & > .shelf-clip-art { width: 585px; height: 1266px; } & > .shelf-clip-share { left: 133px; top: 1126px; height: 72px; } & > .shelf-clip-shut { left: 507px; top: 77px; width: 72px; height: 70px; } }
+.shelf-clip > button:focus-visible { outline: 2px solid #ffe7a8; outline-offset: -2px; }

@@ -17,7 +17,7 @@ it('commits touch swipes in both directions after capture transfers from a label
     getBoundingClientRect: () => ({ left: 0, width: 300 }),
   });
   vi.spyOn(kit, 'choiceGroup').mockReturnValue(group as unknown as HTMLFieldSetElement);
-  vi.stubGlobal('document', { createElement: () => ({ style: { setProperty() {}, removeProperty() {} }, setAttribute() {} }) });
+  vi.stubGlobal('document', { createElement: () => ({ style: { setProperty() {}, removeProperty() {} }, dataset: {}, setAttribute() {}, append() {} }) });
   vi.spyOn(fx, 'sound').mockImplementation(() => {});
   vi.spyOn(fx, 'pulse').mockImplementation(() => {});
   fx.setFxMotion('normal', true);

@@ -1,0 +1,34 @@
+/* The hand of a match with two sides (cards.ts). A card that can be played rises on whole art pixels and leaves a hard
+   shadow on the wood where it stood; its touch area reaches down to that place, so it never slips from under the finger.
+   trackCard sets --pointer-lift (2 art pixels) on the card under the finger or the mouse. The scroll hangs 4 art pixels
+   over the hand (2 on a small phone): a chosen card stands just under it. */
+:root:not(#_#_#_#_#_)[data-gui=pixel]:not([data-moves=off]) .play-game[data-log] > .play-own > .play-hand {
+  & > .play-card { --up: 0px; transition: none; transform: none; translate: none; }
+  & > .play-card:not([data-spent=true], [data-not-now=true]) {
+    --up: calc(2 * var(--pointer-lift, 0px)); translate: 0 calc(-1 * var(--up)); filter: drop-shadow(0 var(--up) 0 #33170ea0);
+    &[aria-pressed=true] { --up: calc(4 * var(--u)); &::before { inset: 0 calc(-2 * var(--u)) calc(-2 * var(--u)); } }
+  }
+  &:not([data-rises]) > .play-card:not([aria-pressed=true])::before {
+    content: ''; display: block; position: absolute; z-index: -2; inset: 0 0 calc(-1 * var(--up)); width: auto; height: auto; margin: 0; border: 0; background: none; opacity: 0; pointer-events: auto;
+  }
+  /* A new match: the cards are there and take a press, but they are not dealt yet. */
+  &[data-undealt] > .play-card { opacity: 0; }
+}
+:root:not(#_#_#_#_#_)[data-gui=pixel]:not([data-moves=off]) .play-game[data-log][data-form=compact] > .play-own > .play-hand > .play-card:not([data-spent=true], [data-not-now=true]) {
+  --up: var(--pointer-lift, 0px); &[aria-pressed=true] { --up: calc(2 * var(--u)); }
+}
+
+/* The back of a card on its way to its place, and the strip of poses of a card that is spent. */
+.motion-back, .motion-spend { position: absolute; pointer-events: none; box-sizing: border-box; contain: strict; }
+.motion-back { z-index: 4; border: var(--u, 2px) solid #33170e; background: #fce6c9 50% / cover no-repeat; image-rendering: pixelated; box-shadow: inset 0 0 0 var(--u, 2px) #fce6c9; }
+.motion-spend { z-index: 61; overflow: hidden; }
+.motion-spend > canvas { display: block; max-width: none; image-rendering: pixelated; }
+
+/* The card that the rival plays is drawn like the one that ends (cards.ts, hisFace). */
+/* His name waits until his card is gone, as it does while the card stands there (rival/deal.css). */
+:root[data-gui=pixel] .play-game:has(> .motion-spend[data-his]) .play-opponent-group > :is(strong, .play-power) { opacity: 0; }
+:root:not(#_#_#_#_)[data-gui=pixel] .rival-card[data-drawn] { background: #ffd67d; clip-path: none; border: var(--u) solid #33170e; box-sizing: border-box;
+  &::before, & span, & b { clip-path: none; box-shadow: none; inset: var(--u); image-rendering: pixelated; }
+  & span { background-size: cover; background-position: center; }
+  & b { background: linear-gradient(transparent 66%, #0a181f 0); align-content: end; text-shadow: none; padding-bottom: .1em; }
+}

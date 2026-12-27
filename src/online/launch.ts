@@ -1,14 +1,17 @@
 /** The launch build alone adds local solo and account controls to the old web entry. */
+import { matchPromotions } from '../rules/readings';
 import { Game } from '../game';
+import { GameRules } from '../game-rules';
 import { readSave, savedGame, writeSave, type Save } from '../screen/save';
 import { inApp } from '../platform';
+import { clearDeletedAccount } from '../account/local';
 import { localAccess } from '../account/local';
 import { toFen } from '../rules/setup';
-import { matchesReplayedFen } from '../account-game/engine-identity';
+import { matchesReplayedFen, needsServerPreview } from '../account-game/engine-identity';
 import { DEFAULT_RULES, parseKings, type KingChoice } from '../rules/rules';
 import { recordedRules } from '../rules/recorded';
 import { gameConfig } from '../rules/game-config';
-import { buildSetup, defaultChoice, draw } from '../match/setup';
+import { startSetup, defaultChoice, draw } from '../match/setup';
 import type { PlayerSettings } from '../plugin/settings';
 import type { CreateOptions, View } from '../match/protocol';
 import type { Client } from '../account/client';
@@ -23,11 +26,14 @@ function fresh(input: CreateOptions, previous?: View, king?: KingChoice | null):
   const deal = previous?.draw ? { army: previous.draw, hand: [...previous.deal ?? []] } : options ? draw(options, Math.random) : undefined;
   const choices = options && deal ? [0, 1].map(seat => previous?.choices?.[seat] ?? defaultChoice(options, deal, seat as 0 | 1, Math.random, true)) : undefined;
   if (choices && options?.kingPowers && king) choices[seat] = { ...choices[seat], king };
-  const setup: import('../match/index').MatchSetup = options && deal && choices ? buildSetup(options, deal, [choices[0], choices[1]]) : input.setup ?? {};
+  const setup: import('../match/index').MatchSetup = options && deal && choices ? startSetup(options, deal, [choices[0], choices[1]]) : input.setup ?? {};
   const kings = parseKings(setup.kings ?? 'none,none');
   // The match composition (src/rules/game-config.ts), over the default rules.
   const rules = gameConfig('match').baseRules(kings, setup.hand, setup.preset, { classic: setup.classic, defaults: true });
-  const game = new Game(setup.backRank, rules);
+  // An unfinished solo setup was pinned before the switch. No new online solo setups are created after cutover.
+  const pinned = previous && needsServerPreview(previous.engine_fingerprint) ? 'standard' : undefined;
+  const backRank = setup.backRank ?? (setup.fen ? undefined : new GameRules(rules).randomBackRank());
+  const game = new Game(backRank, { ...rules, ...matchPromotions({ ...setup, backRank }, pinned) });
   if (setup.fen) game.load(game.context.fromFen(setup.fen));
   return { back: '', fen: toFen(game.pos), moves: [], white: seat === 0 ? 'human' : 'ai', black: seat === 1 ? 'human' : 'ai', coords: true, resigned: null, skill: input.level ?? 'casual', rules: game.rules };
 }
@@ -39,6 +45,10 @@ export function soloSave(view: View): Save {
   const game = savedGame(save);
   if (game.history.length !== save.moves.length || !matchesReplayedFen(game.pos, view.fen)) throw new Error('This game version cannot open on this device. Your online game stays saved.');
   return save;
+}
+function rematchSave(view: View): Save {
+  const save = soloSave({ ...view, status: 'playing' });
+  return { ...save, moves: [], rules: { ...DEFAULT_RULES, ...save.rules, ...matchPromotions(save) } };
 }
 const KEPT = 'Your online game stays saved.';
 const OTHER = 'The games on this device belong to another account. To keep them safe, this game cannot open here.';
@@ -118,7 +128,7 @@ export function installLocalSolo(api: OnlineClient, userId: string, handoff = op
     if (view.kind === 'solo') {
       const save = action.type === 'rematch'
         ? view.options ? fresh({ kind: 'solo', options: view.options, level: view.level, colour: view.seat === 0 ? 'white' : 'black' })
-          : { ...soloSave({ ...view, status: 'playing' }), moves: [] }
+          : rematchSave(view)
         : soloSave(view);
       return toLocal(save);
     }
@@ -151,7 +161,10 @@ export async function installAccountControls(auth: Pick<Client, 'deleteAccount' 
     return deleted === null ? 'Could not disconnect Muse. Try again later.' : 'Muse is disconnected. We deleted the games you started in Muse.';
   });
   control('Delete my account', 'Delete your account in seven days? To keep it, sign in again before then.', async () => {
-    await auth.deleteAccount(expected); location.replace('/play/'); return 'We delete your account in seven days.';
+    await auth.deleteAccount(expected);
+    // The records of this account on this device go too, as on the new page. The request is in: a blocked storage does not undo it.
+    if (expected) try { clearDeletedAccount(localStorage, expected.userId); } catch { /* The account goes all the same. */ }
+    location.replace('/play/'); return 'We delete your account in seven days.';
   });
   section.append(note); document.querySelector('#settings-sheet .new-game-body')!.append(section);
 }

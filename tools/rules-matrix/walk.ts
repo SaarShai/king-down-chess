@@ -268,7 +268,8 @@ export const DEFAULT_PLIES = 20_000;
  * (45 of the 54 lab floors differ); each of them still holds on the seeds 20261206 and 1 to 5. Only `card.Morph`
  * changed in the double first turn repair (2026-12-08): from 4 to 2, the rule on that engine. The repair moves the lab
  * walk onto other games, and seed 5 met only 2 Morph cards, below the old floor 4. The lab card Rescue stays
- * ungated: seeds 20261206 and 4 play it 0 times.
+ * ungated: seeds 20261206 and 4 play it 0 times. With one Ice Wall a match (2026-12-25) `kingPower.IceWall` went from 7
+ * to 2 in the product walk, the rule again: seed 2 builds 5 walls.
  */
 export const WALK_FLOORS: { product: Readonly<Record<string, number>>; lab: Readonly<Record<string, number>> } = {
   product: {
@@ -277,7 +278,7 @@ export const WALK_FLOORS: { product: Readonly<Record<string, number>>; lab: Read
     'card.Leap': 3, 'card.March': 3, 'card.Mimic': 29, 'card.MirrorB': 10, 'card.MorphP': 9,
     'card.Rally': 13, 'card.Sacrifice': 27, 'card.Salvation': 24, 'card.SkyLift': 38, 'card.Strike': 28,
     'card.Vault': 28, 'kingPower.Flight': 5, 'kingPower.Freeze': 3, 'kingPower.Haste': 3,
-    'kingPower.IceWall': 7, 'kingPower.Leap': 8, 'kingPower.Sacrifice': 2, 'kingPower.Strike': 5,
+    'kingPower.IceWall': 2, 'kingPower.Leap': 8, 'kingPower.Sacrifice': 2, 'kingPower.Strike': 5,
     'mode.both': 35, 'mode.cards': 35, 'mode.pieces': 36, 'mode.powers': 36,
   },
   lab: {

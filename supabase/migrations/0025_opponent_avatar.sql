@@ -1,5 +1,6 @@
 -- Opponent OAuth picture address for players who share a game or an invite with no block.
 -- Email sign-in keeps no picture. Browser roles keep no access. Safe to run again.
+-- 0032 replaces the body of this function: after a run of this file alone, run 0032 again.
 begin;
 
 create schema if not exists kingdown_jobs;

@@ -235,3 +235,14 @@ it('opts into the first-move watch without changing old hosts or private presenc
     expect(fresh.opponent?.last_seen_ms).toBeNull();
   }
 });
+
+it('an open board watches both sides for draw offers and resignations after a move', () => {
+  const latest = view({ turn: 0, last_commands: [{ seq: 2, seat: 1, at: '2026-10-11T11:58:00.001Z', action: { type: 'turn', actions: [] } }] } as Partial<View>);
+  expect(pollDelay(latest, 0, false, { activeBoard: true })).toBe(3000);
+  expect(pollDelay({ ...latest, server_now: '2026-10-11T12:00:00.001Z' }, 0, false, { activeBoard: true })).toBe(30000);
+  expect(pollDelay(latest, 0, true, { activeBoard: true })).toBeUndefined();
+  expect(pollDelay(latest, 0, false)).toBe(30000);
+  const present = view({ turn: 0, opponent: { handle: null, icon: null, computer: false, deleted: false, last_seen_ms: 3000 } });
+  expect(pollDelay(present, 0, false, { activeBoard: true })).toBe(3000);
+  expect(pollDelay(present, 0, false)).toBe(30000);
+});

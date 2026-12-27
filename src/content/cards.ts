@@ -1,18 +1,18 @@
 import type { CardName } from '../rules/rules';
-import { FAIR_BAND } from '../rules/registry';
+import { FAIR_BAND, RELEASED_DEAL } from '../rules/registry';
 import { withoutMarch } from '../rules/game-config';
 
-export interface ReleasedCard {
+interface CardEntry {
   id: CardName;
   name: string;
-  availability: 'released';
+  availability: 'released' | 'trial';
   /** The approved painting. Null uses the rule picture named by this card's ID. */
   art: `ui/cards/${string}.webp` | null;
   fixtureId: `card-${string}`;
 }
 
-/** The released deal order (Q20). Mechanics and contextual rule text stay in their own modules. */
-export const RELEASED_CARDS = [
+/** Deal order followed by opt-in trial entries. Mechanics and contextual rule text stay in their own modules. */
+export const CARD_CATALOG = [
   { id: 'Freeze', name: 'Freeze', availability: 'released', art: 'ui/cards/freeze.webp', fixtureId: 'card-freeze' },
   { id: 'IceWall', name: 'Ice Wall', availability: 'released', art: 'ui/cards/icewall.webp', fixtureId: 'card-icewall' },
   { id: 'Strike', name: 'Strike', availability: 'released', art: 'ui/cards/strike.webp', fixtureId: 'card-strike' },
@@ -24,7 +24,7 @@ export const RELEASED_CARDS = [
   { id: 'Salvation', name: 'Salvation', availability: 'released', art: 'ui/cards/salvation.webp', fixtureId: 'card-salvation' },
   { id: 'MirrorB', name: 'Mirror', availability: 'released', art: 'ui/cards/mirrorb.webp', fixtureId: 'card-mirrorb' },
   { id: 'Firewall', name: 'Firewall', availability: 'released', art: 'ui/cards/firewall.webp', fixtureId: 'card-firewall' },
-  { id: 'EarthQuake', name: 'Earth Quake', availability: 'released', art: 'ui/cards/earthquake.webp', fixtureId: 'card-earthquake' },
+  { id: 'EarthQuake', name: 'Earthquake', availability: 'released', art: 'ui/cards/earthquake.webp', fixtureId: 'card-earthquake' },
   { id: 'Burn', name: 'Burn', availability: 'released', art: 'ui/cards/burn.webp', fixtureId: 'card-burn' },
   { id: 'FireStarter', name: 'Fire Starter', availability: 'released', art: 'ui/cards/firestarter.webp', fixtureId: 'card-firestarter' },
   { id: 'Control', name: 'Control', availability: 'released', art: 'ui/cards/control.webp', fixtureId: 'card-control' },
@@ -33,8 +33,12 @@ export const RELEASED_CARDS = [
   { id: 'Mimic', name: 'Mimic', availability: 'released', art: 'ui/cards/mimic.webp', fixtureId: 'card-mimic' },
   { id: 'Vault', name: 'Hop', availability: 'released', art: 'ui/cards/vault.webp', fixtureId: 'card-vault' },
   { id: 'Curse', name: 'Curse', availability: 'released', art: 'ui/cards/curse.webp', fixtureId: 'card-curse' },
-  { id: 'SkyLift', name: 'Sky Lift', availability: 'released', art: 'ui/cards/skylift.webp', fixtureId: 'card-skylift' },
-] as const satisfies readonly ReleasedCard[];
+  { id: 'SkyLift', name: 'Lift', availability: 'released', art: 'ui/cards/skylift.webp', fixtureId: 'card-skylift' },
+  { id: 'GiftRing', name: 'Gift Ring', availability: RELEASED_DEAL.includes('GiftRing') ? 'released' : 'trial', art: 'ui/cards/giftring.webp', fixtureId: 'card-giftring' },
+  { id: 'CrashLanding', name: 'Crash Landing', availability: RELEASED_DEAL.includes('CrashLanding') ? 'released' : 'trial', art: 'ui/cards/crashlanding.webp', fixtureId: 'card-crashlanding' },
+] as const satisfies readonly CardEntry[];
+export type ReleasedCard = CardEntry & { availability: 'released' };
+export const RELEASED_CARDS = CARD_CATALOG.filter(card => card.availability === 'released');
 /** The ID of a released card. A table typed by this key fails the type check when a new card has no entry. */
 export type ReleasedCardId = (typeof RELEASED_CARDS)[number]['id'];
 

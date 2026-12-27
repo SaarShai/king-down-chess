@@ -70,7 +70,7 @@ async function serve(options: Partial<ApiOptions> = {}, internal: { secret?: str
  // A Supabase session's claims; a test changes one of them.
  sign = (claims = {}, key = pair.privateKey) => { const now = Math.floor(Date.now() / 1000);
   return new SignJWT({ iss: issuer, aud: 'authenticated', sub: alice, role: 'authenticated', is_anonymous: false, session_id: 's', iat: now, exp: now + 300, ...claims }).setProtectedHeader({ alg: 'ES256', kid: 'test' }).sign(key); };
- games = { friends: vi.fn(async () => ({ friends: [], next_after: null })), invitations: vi.fn(async () => ({ invitations: [], next_before: null })), declineInvite: vi.fn(async () => ({ state: 'declined' })), create: vi.fn(async () => view), view: vi.fn(async () => view), command: vi.fn(async () => view), inbox: vi.fn(async () => []), invite: vi.fn(), join: vi.fn(async () => view), preview: vi.fn(async () => ({ code: 'ABC234', options: DEFAULT_OPTIONS, kind: 'friend', colour: 'black', creator: { handle: 'host', icon: null }, expires_at: 'soon' })), find: vi.fn(async () => view), accept: vi.fn(async () => view), cancel: vi.fn(async () => view), lobby: vi.fn(async () => ({ games: [] })), record: vi.fn(async () => ({ total: 3 })), history: vi.fn(async () => ({ games: [], next_before: null })), seen: vi.fn(), sweep: vi.fn(async () => 0) };
+ games = { friends: vi.fn(async () => ({ friends: [], next_after: null })), invitations: vi.fn(async () => ({ invitations: [], next_before: null })), friendRequests: vi.fn(async () => []), declineInvite: vi.fn(async () => ({ state: 'declined' })), create: vi.fn(async () => view), view: vi.fn(async () => view), command: vi.fn(async () => view), inbox: vi.fn(async () => []), invite: vi.fn(), join: vi.fn(async () => view), preview: vi.fn(async () => ({ code: 'ABC234', options: DEFAULT_OPTIONS, kind: 'friend', colour: 'black', creator: { handle: 'host', icon: null }, expires_at: 'soon' })), find: vi.fn(async () => view), accept: vi.fn(async () => view), cancel: vi.fn(async () => view), lobby: vi.fn(async () => ({ games: [] })), record: vi.fn(async () => ({ total: 3 })), history: vi.fn(async () => ({ games: [], next_before: null })), seen: vi.fn(), sweep: vi.fn(async () => 0) };
  accounts = { notices: vi.fn(async () => ({ notices: [], next_notices_before: null })), profile: vi.fn(async () => ({ user_id: alice })), relate: vi.fn(async () => undefined), ...Object.fromEntries(['updateSettings', 'setHandle', 'requestDeletion', 'cancelDeletion', 'notificationPrefs', 'setNotificationPrefs', 'relations', 'unrelate'].map(name => [name, vi.fn()])) };
  safety = { report: vi.fn() };
  players = { profile: vi.fn(async () => ({ user_id: alice, handle: 'alice', icon: null })), settings: vi.fn(async () => ({ symbols_only: false, show_threats: true, online_visible_to: 'mutual', last_setup: null })), handle: vi.fn(async () => ({ user_id: alice, handle: 'alice', icon: null })), block: vi.fn(async () => true), blocks: vi.fn(async () => []), toolTry: vi.fn() };
@@ -133,6 +133,12 @@ describe('website API boundary', () => {
    }
   } finally { vi.restoreAllMocks(); }
  });
+ it.each([false, true])('only advertises friends to callers that ask on a migrated database (%s)', async friends => {
+  useApi({ webAccountAccess: async () => ({ enabled: true, expiresAt: performance.now() + 5000, friends }) });
+  expect(await (await call('/api/status')).json()).not.toHaveProperty('friends');
+  expect((await (await call('/api/status?friends=1')).json()).friends).toBe(friends || undefined);
+ });
+
  it.each([false, true])('gives Muse state only to the opt-in status URL with muse=%s', async muse => {
   useApi({ muse, webAccountAccess: async () => ({ enabled: false, expiresAt: performance.now() + 5000 }) });
   const closed = { account_access: 'closed', valid_for_ms: 0 };
@@ -391,8 +397,9 @@ describe('website API boundary', () => {
   expect(games.join).toHaveBeenLastCalledWith(alice, { invite_id });
   expect((await call(`/api/invites/${invite_id}/decline`, { token, method: 'POST', body: {} })).status).toBe(200);
   expect(games.declineInvite).toHaveBeenLastCalledWith(alice, invite_id);
-  expect((await call('/api/me/games?invitations=1&limit=2', { token })).status).toBe(200);
-  expect(games.invitations).toHaveBeenCalledWith(alice, { limit: 2 });
+  const inbox = await call('/api/me/games?invitations=1&limit=2', { token }); expect(inbox.status).toBe(200);
+  expect(games.invitations).toHaveBeenCalledWith(alice, { limit: 2 }); expect(games.friendRequests).toHaveBeenCalledWith(alice);
+  expect(await inbox.json()).toMatchObject({ invitations: [], friend_requests: [] });
   expect((await call('/api/friends?handle=rowan&limit=1', { token })).status).toBe(200);
   expect(games.friends).toHaveBeenCalledWith(alice, { handle: 'rowan', limit: 1 });
   for (const body of [{ kind: 'friend', recipient_id: 'bad' }, { kind: 'friend', recipient_id, open_link: true }, { kind: 'solo', recipient_id }])
@@ -413,6 +420,8 @@ describe('website API boundary', () => {
    expect([response.status, await response.json()]).toEqual([200, await games.preview.mock.results[0].value]);
    expect(games.preview).toHaveBeenLastCalledWith(alice, 'token' in body ? body.token : body.code);
   }
+  await call('/api/invites/preview?resume=1', { token, method: 'POST', body: { token: 'private-link' } });
+  expect(games.preview).toHaveBeenLastCalledWith(alice, 'private-link', true);
   for (const body of [{}, { token: 't', code: 'c' }, { code: 'c', actor: alice }]) expect((await call('/api/invites/preview', { token, method: 'POST', body })).status).toBe(400);
   for (const spy of [games.join, games.view, games.seen]) expect(spy).not.toHaveBeenCalled();
  });
@@ -544,7 +553,7 @@ describe('website API boundary', () => {
   }
   for (const spy of [admit, currentUser, ...Object.values(games), ...Object.values(accounts), ...Object.values(safety), ...Object.values(players)]) expect(spy).not.toHaveBeenCalled();
  });
- it('checks the switch, token, slot, current user and bounded input in order, then releases after service work', async () => {
+ it('checks the switch, token, bounded input, slot and current user in order, then releases after service work', async () => {
   const order: string[] = [], token = await sign();
   const api = createApiHandler({ ...defaults,
    webAccountAccess: async () => { order.push('access'); return webAccountAccess(); },
@@ -557,25 +566,26 @@ describe('website API boundary', () => {
   });
   games.seen.mockImplementation(async () => { order.push('service'); });
   expect((await call(`/api/games/${gameId}/seen`, { token, method: 'POST', body: {} })).status).toBe(204);
-  expect(order).toEqual(['access', 'verify', 'access', 'admit', 'currentUser', 'access', 'body', 'access', 'service', 'release']);
+  expect(order).toEqual(['access', 'verify', 'access', 'body', 'admit', 'currentUser', 'access', 'access', 'service', 'release']);
  });
- it('refuses a bad token or a full slot before provider, input and service work', async () => {
+ it('refuses a bad token before input, and a full slot before provider and service work', async () => {
   const release = vi.fn(), admit = vi.fn(() => release), currentUser = vi.fn(async () => {});
   useApi({ admit, currentUser });
   expect((await call(`/api/games/${gameId}/seen`, { method: 'POST', body: '{broken' })).status).toBe(401);
   expect(admit).not.toHaveBeenCalled();
   admit.mockImplementationOnce(() => { throw new MatchServiceError('RATE_LIMITED', 429, 'Busy'); });
-  expect((await call(`/api/games/${gameId}/seen`, { token: await sign(), method: 'POST', body: '{broken' })).status).toBe(429);
+  expect((await call(`/api/games/${gameId}/seen`, { token: await sign(), method: 'POST', body: {} })).status).toBe(429);
   for (const spy of [currentUser, release, games.seen]) expect(spy).not.toHaveBeenCalled();
  });
- it.each(['provider', 'provider unavailable', 'provider fault', 'input', 'large input', 'service'])('releases the write slot after %s failure', async stage => {
-  const release = vi.fn(), currentUser = vi.fn(async () => {});
+ it.each(['provider', 'provider unavailable', 'provider fault', 'input', 'large input', 'service'])('holds no write slot after %s failure', async stage => {
+  const release = vi.fn(), admit = vi.fn(() => release), currentUser = vi.fn(async () => {});
   if (stage.startsWith('provider')) currentUser.mockRejectedValueOnce(stage === 'provider' ? new AuthenticationError() : stage === 'provider unavailable' ? new AuthenticationUnavailable() : new Error('private fault'));
   if (stage === 'service') games.seen.mockRejectedValueOnce(new MatchServiceError('FORBIDDEN', 403, 'No seat'));
-  useApi({ admit: () => release, currentUser });
+  useApi({ admit, currentUser });
   const response = await call(`/api/games/${gameId}/seen`, { token: await sign(), method: 'POST', body: stage === 'input' ? '{broken' : stage === 'large input' ? 'x'.repeat(MAX_API_BODY + 1) : {} });
   expect(response.status).toBe(stage === 'provider' ? 401 : stage.startsWith('provider') ? 503 : stage === 'input' ? 400 : stage === 'large input' ? 413 : 403);
-  expect(release).toHaveBeenCalledOnce(); expect(games.seen).toHaveBeenCalledTimes(stage === 'service' ? 1 : 0);
+  const slots = stage.endsWith('input') ? 0 : 1; // the input is read before the slot
+  expect(admit).toHaveBeenCalledTimes(slots); expect(release).toHaveBeenCalledTimes(slots); expect(games.seen).toHaveBeenCalledTimes(stage === 'service' ? 1 : 0);
  });
  it.each([['verify', 'POST'], ['currentUser', 'POST'], ['body', 'POST'], ['verify', 'GET'], ['body', 'GET']])('checks switch proof again after the %s wait on %s', async (stage, method) => {
   let enabled = true, unblock!: () => void, entered!: () => void;

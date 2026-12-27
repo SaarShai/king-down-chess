@@ -10,6 +10,7 @@ import { stamp, Sync, type Row } from '../account/sync';
 import { changed as accountChanged } from '../account/account';
 import { toFen } from '../rules/setup';
 import { POWERS_BALANCED, RULES_2017, parseKings, type Rules } from '../rules/engine';
+import { matchPromotions, POWER_READINGS, readingOf, TODAYS_READING } from '../rules/readings';
 import { refreshTable, renderTable } from '../ui/table';
 import { progress, recordLesson } from '../lesson-store';
 import { LESSONS } from '../lessons';
@@ -472,7 +473,7 @@ describe('new local game validation', () => {
     play.openSaved({ ...original, rules }); play.seat('human', 'ai'); play.setSkill('strong');
     const current = play.game(), before = { ...current.rules };
     play.rematch();
-    expect(play.game().rules).toEqual(before);
+    expect(play.game().rules).toEqual({ ...before, ...matchPromotions({ backRank: original.back }) });
     expect(play.game().backRank).toBe(original.back); expect(play.game().history).toEqual([]);
     expect(play.sides()).toEqual(['ai', 'human']); expect(play.skill()).toBe('strong');
   });
@@ -481,11 +482,11 @@ describe('new local game validation', () => {
     const { play } = page();
     const printed = { ...play.game().rules };
     play.rematch();
-    expect(play.game().rules).toEqual(printed);
+    expect(play.game().rules).toEqual({ ...printed, ...matchPromotions({ backRank: play.game().backRank }) });
     const hands = [['Freeze'], ['Freeze']] as const;
     play.openSaved({ ...original, rules: { ...printed, hands } });
     play.rematch();
-    expect(play.game().rules).toEqual({ ...printed, ...POWERS_BALANCED, hands });
+    expect(play.game().rules).toEqual({ ...printed, ...POWERS_BALANCED, hands, ...matchPromotions({ backRank: original.back }) });
   });
 });
 
@@ -1056,6 +1057,20 @@ describe('a save without rules on the game page', () => {
     expect(play.savedGames.blocked()).toBe(false);
     play.save();
     expect(JSON.parse(stored.get(SAVE_KEY)!).rules.kings[0].power).toBe('Freeze');
+  });
+
+  it('goes on with a game that began under older powers when the URL names the same kings, and a rematch gets the powers of today', () => {
+    for (const [name, powers] of Object.entries(POWER_READINGS)) {
+      const { play } = page(frost);
+      stored.set(SAVE_KEY, JSON.stringify(original));
+      play.restore({ ...original, rules: { ...play.game().rules, ...powers } }, { ...request, urlRules: true });
+      expect(play.game().history.map(h => h.lan)).toEqual(original.moves);
+      expect(readingOf(play.game().rules)).toBe(name);
+      play.rematch();
+      expect(play.game().history).toHaveLength(0);
+      expect(readingOf(play.game().rules)).toBe(TODAYS_READING);
+      expect(play.game().rules.kings[0]?.power).toBe('Freeze');
+    }
   });
 
   it('keeps the fresh ?rules=2017 game with no recovery notice for a save that 2017 cannot replay', () => {
@@ -2053,7 +2068,7 @@ describe('game time at the player write', () => {
     expect(play.sides()).toEqual(['human', 'human']);
     expect(document.getElementById('recover-save')!.hidden).toBe(false);
     play.newGame('RNBQKBNR');
-    expect(play.game().rules).toEqual(new Game('RNBQKBNR').rules);
+    expect(play.game().rules).toEqual(new Game('RNBQKBNR', matchPromotions({ backRank: 'RNBQKBNR' })).rules);
   });
 });
 

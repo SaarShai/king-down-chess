@@ -1,0 +1,14 @@
+/* The page of an old invitation (past-invite.ts draws it; here are the places of its real heading and buttons). */
+.past-invite { position: fixed; left: 0; top: 0; width: 718px; height: 937px; margin: 0; overflow: hidden; background: #17132f; z-index: 1; }
+.past-invite-art { position: absolute; left: 0; top: 0; width: 718px; height: 937px; image-rendering: pixelated; pointer-events: none; }
+/* Another window than that of the picture (fitOf in hall/asked.ts). */
+:root[data-hall-fit] .past-invite:not([data-plain]) {
+  left: var(--hall-x); top: var(--hall-y); zoom: var(--hall-k); overflow: visible;
+  &::before { content: ''; position: absolute; z-index: -1; left: calc(-40px - var(--hall-x)); top: calc(-40px - var(--hall-y)); width: calc(80px + var(--hall-w)); height: calc(80px + var(--hall-h)); background: var(--around) 50% / cover no-repeat; }
+}
+:root[data-hall-soft] .past-invite-art { image-rendering: auto; }
+.past-invite:not([data-plain]) > :is(h1, button) { position: absolute; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: transparent; font-size: 0; outline: none; appearance: none; touch-action: manipulation; }
+.past-invite:not([data-plain]) > .past-invite-title { left: 170px; top: 568px; width: 380px; height: 50px; }
+.past-invite:not([data-plain]) > .past-invite-go { left: 229px; top: 748px; width: 260px; height: 64px; cursor: pointer; }
+.past-invite:not([data-plain]) > .past-invite-close { left: 642px; top: 13px; width: 60px; height: 60px; cursor: pointer; }
+.past-invite > button:focus-visible { outline: 2px solid #ffe7a8 !important; outline-offset: -2px; }

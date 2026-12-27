@@ -10,7 +10,7 @@
  *
  * The generator is a fixed-seed xorshift, so keys are identical in every worker and every test run.
  */
-import { Color, HAND_MAX, SPENT, colorOf, doubleFirstPending, drawsOnLost, handOf, hasLegalEnPassant, powerUses, tracksLast, typeOf, type Position } from './engine';
+import { promotionMask, Color, HAND_MAX, SPENT, colorOf, doubleFirstPending, drawsOnLost, handOf, hasLegalEnPassant, powerUses, tracksLast, typeOf, type Position } from './engine';
 import { ALL_CARDS } from './rules';
 
 let seed = 0x9e3779b9;
@@ -154,6 +154,9 @@ export const markLeftIndex = (left: number): number => Math.max(0, Math.min(Z_LE
 export const [Z_BEAST_LO, Z_BEAST_HI] = draw(64 * 64);
 export const beastRunIndex = (run: NonNullable<Position['beastRun']>): number => run.count * 64 + run.sq;
 
+// The lineup cannot change during search, so only the root needs to add these keys.
+const [promotionLo, promotionHi] = draw(2 * SLOTS);
+export const [Z_RING_LO, Z_RING_HI] = draw(2 * 64);
 const hashOut = new Int32Array(2);
 
 /** Keep the stored right for free actions; count it in the key only when a legal capture exists. */
@@ -175,6 +178,10 @@ export function positionKey(pos: Position, out = hashOut): number {
   hashBoard(pos.board, pos.turn, out);
   let lo = out[0], hi = out[1];
   for (let c = 0; c < 2; c++) {
+    for (let mask = promotionMask(c as Color); mask; mask &= mask - 1) {
+      const slot = c * SLOTS + 31 - Math.clz32(mask & -mask);
+      lo ^= promotionLo[slot]; hi ^= promotionHi[slot];
+    }
     const u = pos.used?.[c] ?? 0;
     if (handOf(c as Color).length) { for (let k = 0; k < 8; k++) if (u >> k & 1) { lo ^= Z_USED_LO[c * 8 + k]; hi ^= Z_USED_HI[c * 8 + k]; } }
     else if (u > 0 && powerUses(c as Color) > 0) { const i = usedIndex(c, u); lo ^= Z_USED_LO[i]; hi ^= Z_USED_HI[i]; }
@@ -197,6 +204,7 @@ export function positionKey(pos: Position, out = hashOut): number {
     const i = by * 64 + k.sq, left = k.left ?? 1;
     lo ^= Z_MARK_LO[i]; hi ^= Z_MARK_HI[i];
     if (left !== 1) { const i = markLeftIndex(left); lo ^= by ? Z_LEFTB_LO[i] : Z_LEFT_LO[i]; hi ^= by ? Z_LEFTB_HI[i] : Z_LEFT_HI[i]; }
+    if (k.ring) for (const s of k.ring) { lo ^= Z_RING_LO[by * 64 + s]; hi ^= Z_RING_HI[by * 64 + s]; }
     if (k.ward) { lo ^= Z_WARD_LO[by]; hi ^= Z_WARD_HI[by]; }
     if (k.all) { lo ^= Z_ALL_LO[by]; hi ^= Z_ALL_HI[by]; }
   }

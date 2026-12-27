@@ -559,7 +559,7 @@ These rows use QUEUE format. They are proposals only. The main queue is unchange
 | Mimic | Base | Testing | Cards!C11 | card |
 | Vault | Base | Testing | Cards!C12 | card |
 | Curse | Base | Testing | Cards!C13 | card |
-| Sky Lift | Base | Testing | Cards!C14 | card |
+| Lift | Base | Testing | Cards!C14 | card |
 | Salvation | Base | Testing | Cards!C15 | card |
 | Rage | Base | Legendary | Cards!C16 | card |
 | Rage | RageB | Rejected | Cards!G16 | card |

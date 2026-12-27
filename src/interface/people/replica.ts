@@ -114,12 +114,42 @@ export function turnActions(draft: DraftTurn): string[] | undefined {
   return lans;
 }
 
+// Only draw negotiations may change the revision without starting a different turn.
+// Require a complete log. The same move can still be legal on a later board.
+export function sameDraftTurn(next: Pick<View, 'revision' | 'last_commands'>, revision: number): boolean {
+  if (!Number.isSafeInteger(revision) || revision < 0 || revision > next.revision) return false;
+  if (revision === next.revision) return true;
+  const updates = next.last_commands?.filter(c => c.seq > revision);
+  return updates?.length === next.revision - revision &&
+    updates.every((c, i) => c.seq === revision + i + 1 && c.action.type === 'draw');
+}
+
+export interface DraftPlan {
+  actions: readonly string[];
+  chain?: { from: number; captures: readonly number[] };
+}
+
+/** A chain can stop between two captures where no complete, legal move exists yet. */
+export function draftPlan(draft: DraftTurn): DraftPlan {
+  const actions = draft.steps.map(step => draft.game.context.toLan(step.before, step.move));
+  const chain = draft.previewMove;
+  return chain ? { actions, chain: { from: chain.from, captures: chain.captures } } : { actions };
+}
+
 /** Stage the moves again on a new draft (after a refusal or a reread). Returns false at the first move that is not legal. */
-export function restage(draft: DraftTurn, lans: readonly string[]): boolean {
+export function restage(draft: DraftTurn, lans: readonly string[], chain?: DraftPlan['chain']): boolean {
   for (const lan of lans) {
     const move = draft.legal.find(m => !m.pass && draft.game.context.toLan(draft.now, m) === lan);
     if (!move || !draft.open) return false;
     draft.stage(move);
+  }
+  if (chain !== undefined) {
+    if (!chain || !Number.isInteger(chain.from) || !Array.isArray(chain.captures) || !chain.captures.length
+      || chain.captures.length > 63 || chain.from < 0 || chain.from > 63) return false;
+    for (const sq of chain.captures) {
+      if (!Number.isInteger(sq) || sq < 0 || sq > 63) return false;
+      try { draft.bite(chain.from, sq); } catch { return false; }
+    }
   }
   return true;
 }

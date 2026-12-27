@@ -21,7 +21,7 @@ async function startManual(page, type = 'cards', side = 'light') {
     localStorage.setItem('kingdown.game-options', JSON.stringify({ arrangement: 'manual', pool: ['B', 'N', 'R', 'G'] }));
   }, { type, side });
   await page.reload(); await page.locator('.play-home .kd-button[data-kind="main"]').click();
-  await page.getByRole('button', { name: 'Start game', exact: true }).click();
+  await page.getByRole('button', { name: 'Start match', exact: true }).click();
   await page.locator('.play-game[data-state="arrange"]').waitFor(); await ready(page);
 }
 async function breakRules(page, side = 0) {
@@ -59,7 +59,7 @@ const cases = {
       await page.keyboard.press('Escape'); await page.locator('.play-rival-cards').tap();
     }
     await page.keyboard.press('Escape'); await page.locator('.play-opp .play-power').tap();
-    await visibleBounds(page, '.play-reader .learn-owner, .play-reader .learn-short'); await shot(page, size, 'opponent-power');
+    await visibleBounds(page, '.play-game:not([data-form=compact]) .play-reader .learn-owner, .play-reader .learn-short'); await shot(page, size, 'opponent-power');
   },
   async manual(page, context, size) {
     for (const type of ['powers', 'cards', 'both']) for (const side of [0, 1]) {
@@ -70,7 +70,7 @@ const cases = {
       }
       await visibleBounds(page, '.play-headline, .play-arrange-rule');
       await visibleBounds(page, '.play-turn button', true); await clearBoard(page);
-      assert.equal(await page.locator('.play-history-strip').isVisible(), true, 'history has its own row during Manual instructions');
+      assert.equal(await page.locator('.match-scroll').isVisible(), true, 'history has its own row during Manual instructions');
       if (size[0] === 1440 && type !== 'powers') await visibleBounds(page, '.play-rival-count');
       await shot(page, size, `manual-${type}-${side}-warning`);
       await home(page);
@@ -130,7 +130,7 @@ const cases = {
         await cell(page, 11).tap(); await cell(page, 27).tap();
         const saved = await page.evaluate(() => localStorage.getItem('kingdown.save'));
         await cell(stale, 6).tap(); await cell(stale, 21).tap();
-        const load = stale.getByRole('button', { name:'Load the newer game', exact:true }); await load.waitFor();
+        const load = stale.getByRole('button', { name:'Load the newer match', exact:true }); await load.waitFor();
         await visibleBounds(stale, '.play-headline'); await visibleBounds(stale, '.play-tools > button', true);
         assert.match(await stale.locator('.play-headline').innerText(), /changed in another tab/);
         assert.equal(await stale.evaluate(() => localStorage.getItem('kingdown.save')), saved, 'the stale move cannot replace the newer save');
@@ -224,7 +224,7 @@ const cases = {
         release(); await page.waitForTimeout(700);
         const after = await page.evaluate(() => ({ hash: location.hash, page: document.body.dataset.page, menu: document.querySelector('.play-reader[data-floating="true"]')?.innerText, sheets: document.querySelectorAll('.people-sheet, dialog[open]').length }));
         assert.deepEqual(after, before, `late ${path} leaves B's game and layers unchanged`);
-        assert.equal(await page.getByText('The invite cannot accept right now. Try again.', { exact: true }).count(), 0);
+        assert.equal(await page.getByText('Could not accept the invite. Try again.', { exact: true }).count(), 0);
       } else {
         await ready(page);
         const notice = page.locator('.play-detail').getByText('Your king stays for this visit. It cannot save on this device.', { exact: true });
@@ -278,7 +278,7 @@ const cases = {
       }
       await page.keyboard.press('Escape');
       await page.locator('.play-opp .play-power').tap();
-      await visibleBounds(page, '.play-reader .learn-owner, .play-reader .learn-short');
+      await visibleBounds(page, '.play-game:not([data-form=compact]) .play-reader .learn-owner, .play-reader .learn-short');
       await page.keyboard.press('Escape');
       await page.getByRole('button', { name: label === 'draw' ? 'Accept draw' : label === 'check' ? 'Check again' : 'Sign in again', exact: true }).waitFor();
     };
@@ -293,7 +293,7 @@ const cases = {
     commandFails = false;
     await page.getByRole('button', { name: 'Check again', exact: true }).tap();
     await page.waitForFunction(() => !document.querySelector('.online-actions button'));
-    assert.equal(await page.locator('.play-history-strip').isVisible(), true, 'history returns after recovery and draw reply end');
+    assert.equal(await page.locator('.match-scroll').isVisible(), true, 'history returns after recovery and draw reply end');
     await page.evaluate(() => localStorage.setItem('kingdown.account-command.r2-tester', 'bad receipt')); await page.reload();
     await page.locator('.home-game-row[data-game]').first().click(); await ready(page);
     await page.getByRole('button', { name: 'Check again', exact: true }).waitFor();
@@ -301,7 +301,7 @@ const cases = {
     await shot(page, size, 'check-again');
     await page.getByRole('button', { name: 'Discard send', exact: true }).tap();
     await page.waitForFunction(() => !document.querySelector('.online-actions button'));
-    assert.equal(await page.locator('.play-history-strip').isVisible(), true, 'history returns after send recovery');
+    assert.equal(await page.locator('.match-scroll').isVisible(), true, 'history returns after send recovery');
     view = { ...view, draw_offer: 1, revision: view.revision + 1, server_now: new Date().toISOString(), turn: 1, fen: view.fen.replace(' w ', ' b '), history: { ...view.history, initial_fen: view.history.initial_fen.replace(' w ', ' b ') }, deadline_at: new Date(Date.now() - 1000).toISOString() };
     await page.reload(); await page.locator('.home-game-row[data-game]').first().click(); await ready(page);
     await page.getByRole('button', { name: 'Claim win', exact: true }).waitFor();
@@ -313,7 +313,7 @@ const cases = {
     await visibleBounds(page, '.online-actions button', true);
     await page.getByRole('button', { name: 'Keep playing', exact: true }).tap();
     await page.waitForFunction(() => !document.querySelector('.online-actions button'));
-    assert.equal(await page.locator('.play-history-strip').isVisible(), true, 'history returns after the claim and draw reply end');
+    assert.equal(await page.locator('.match-scroll').isVisible(), true, 'history returns after the claim and draw reply end');
     authFail = true; await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await page.getByRole('button', { name: 'Sign in again', exact: true }).waitFor();
     await visibleBounds(page, '.online-status p'); await visibleBounds(page, '.online-actions button', true); await clearBoard(page);
@@ -324,7 +324,7 @@ const cases = {
     await page.reload(); await page.locator('.home-game-row[data-game]').first().click(); await ready(page);
     await page.getByRole('button', { name: 'Keep playing', exact: true }).tap();
     await page.waitForFunction(() => !document.querySelector('.online-actions button'));
-    assert.equal(await page.locator('.play-history-strip').isVisible(), true, 'history returns when both groups end');
+    assert.equal(await page.locator('.match-scroll').isVisible(), true, 'history returns when both groups end');
     const used = await page.evaluate(async template => {
       const { Game } = await import('/src/game.ts'), { toFen } = await import('/src/rules/setup.ts');
       const game = new Game('RNBQKBNR', template.rules), initial = template.history.initial_fen.replace(' w ', ' b ');

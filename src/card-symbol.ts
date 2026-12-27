@@ -31,7 +31,7 @@ const marks = {
   spawn: '<circle cx="8" cy="7" r="3"/><path d="M6 10v5l-3 5h10l-3-5v-5M18 5v8M14 9h8"/>',
 } as const;
 const family: Record<CardName, keyof typeof marks> = {
-  Freeze:'frost', IceWall:'shield', Strike:'strike', Haste:'haste', Flight:'flight', Sacrifice:'sacrifice', March:'march', Leap:'leap', HolyLight:'light', Mercy:'mercy', DeathTouch:'death', Darkness:'dark',
+  Freeze:'frost', GiftRing:'frost', CrashLanding:'flight', IceWall:'shield', Strike:'strike', Haste:'haste', Flight:'flight', Sacrifice:'sacrifice', March:'march', Leap:'leap', HolyLight:'light', Mercy:'mercy', DeathTouch:'death', Darkness:'dark',
   Mimic:'mimic', Vault:'leap', Curse:'curse', SkyLift:'swap', Salvation:'return', Rage:'rage', RageB:'rage', Mirror:'mirror', MirrorB:'mirror', Firewall:'shield', FirewallB:'swap', EarthQuake:'quake', EarthQuakeB:'quake', Burn:'burn', FireStarter:'firestarter', Control:'control', Rescue:'return', Growth:'growth', GrowthB:'growth', Rally:'rally', Morph:'morph', MorphB:'morph', MorphP:'morph', MorphS:'swap', Spawn:'spawn', SpawnK:'spawn', Spawn2:'spawn', SpawnK2:'spawn',
 };
 /** data-card belongs to the card controls, so pictures use their own attributes. */

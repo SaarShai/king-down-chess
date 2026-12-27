@@ -10,11 +10,17 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { GameService } from '../../src/match/service';
 import { PostgresMatchStore } from '../../src/match/store';
 import { PluginService } from '../../src/plugin/service';
+import { applyMigration } from './apply-migration.mjs';
 import { ownTestDatabase } from './own-test-db';
 import { withRoleLock } from './role-lock.mjs';
 import { checkPluginDatabase } from '../plugin-db-check.mjs';
 
 const suite = process.env.PLUGIN_TEST_DATABASE_URL ? describe : describe.skip;
+
+/** `npm run plugin:db:migrate` on this file's own database. Normal: 384 ms on the M1 through the test database tunnel. */
+function migrate(own: URL): void {
+ execFileSync(process.execPath, ['--import', 'tsx', fileURLToPath(new URL('./migrate.ts', import.meta.url))], { env: { ...process.env, PLUGIN_DATABASE_URL: own.href }, timeout: 60_000 });
+}
 
 suite('migrations run again on a database in use', () => {
  let own: URL;
@@ -29,8 +35,7 @@ suite('migrations run again on a database in use', () => {
    const board = await new PluginService(store).openBoard(users[0], game.game_id);
    // The owner's two paths: npm run plugin:db:migrate, then 0001 in the SQL editor.
    await withRoleLock(own.href, async () => {
-    // Normal migration: 384 ms on the M1 through the test database tunnel.
-    execFileSync(process.execPath, ['--import', 'tsx', fileURLToPath(new URL('./migrate.ts', import.meta.url))], { env: { ...process.env, PLUGIN_DATABASE_URL: own.href }, timeout: 60_000 });
+    migrate(own);
     await admin.query(await readFile(new URL('../../supabase/migrations/0001_accounts.sql', import.meta.url), 'utf8'));
    });
    expect(await rows('select match_id from public.plugin_boards where id=$1', [board])).toEqual([{ match_id: game.game_id }]);
@@ -57,6 +62,45 @@ suite('migrations run again on a database in use', () => {
    await admin.query('delete from public.games where created_by=any($1)', [users]);
    await admin.query('delete from public.account_deletions where user_id=any($1)', [users]);
    await admin.query('delete from auth.users where id=any($1)', [users]);
+   await admin.end();
+  }
+ }, 120_000);
+
+ it('0038 keeps friends, requests and refusals when the whole list runs again, and its undo restores the old rules', async () => {
+  const admin = new pg.Pool({ connectionString: own.href, max: 1 });
+  const read = (file: string) => readFile(new URL(`../../supabase/${file}`, import.meta.url), 'utf8');
+  const [ana, ben] = [randomUUID(), randomUUID()], pair = [ana, ben];
+  const kinds = async () => (await admin.query('select kind from public.relations where user_id=any($1) order by kind', [pair])).rows.map(row => row.kind);
+  const relate = (kind: string) => admin.query('insert into public.relations(user_id,other_id,kind) values($1,$2,$3)', [ana, ben, kind]);
+  const tries = "select has_table_privilege('authenticated','public.friend_tries','select') or has_table_privilege('anon','public.friend_tries','select') as browser,(select relrowsecurity from pg_class where oid='public.friend_tries'::regclass) as rls";
+  try {
+   await admin.query('insert into auth.users(id) select unnest($1::uuid[])', [pair]);
+   for (const kind of ['follow', 'block', 'decline', 'withdrawn']) await relate(kind);
+   await admin.query("insert into public.friend_tries(user_id,purpose) values($1,'ask'),($1,'lookup'),($1,'miss')", [ana]);
+   // Run again as an operator may do on a database in use: 0022 restores its own fixed list of tool counters.
+   await withRoleLock(own.href, async () => {
+    migrate(own);
+   });
+   expect(await kinds()).toEqual(['block', 'decline', 'follow', 'withdrawn']);
+   expect((await admin.query('select purpose,tries from public.friend_tries where user_id=$1 order by purpose', [ana])).rows).toEqual([{ purpose: 'ask', tries: 1 }, { purpose: 'lookup', tries: 1 }, { purpose: 'miss', tries: 1 }]);
+   expect((await admin.query(tries)).rows).toEqual([{ browser: false, rls: true }]);
+   await expect(relate('crush')).rejects.toMatchObject({ code: '23514' });
+   await expect(admin.query("insert into public.friend_tries(user_id,purpose) values($1,'other')", [ana])).rejects.toMatchObject({ code: '23514' });
+   // A test database that ran an earlier form of 0038 gets the third purpose.
+   await admin.query("delete from public.friend_tries where purpose='miss'; alter table public.friend_tries drop constraint friend_tries_purpose_check, add constraint friend_tries_purpose_check check (purpose in ('ask','lookup'))");
+   await applyMigration(admin, await read('migrations/0038_friends.sql'));
+   await admin.query("insert into public.friend_tries(user_id,purpose) values($1,'miss')", [ana]);
+
+   const undo = await read('ops/undo-0038-friends.sql');
+   for (let n = 0; n < 2; n++) await applyMigration(admin, undo);
+   expect(await kinds()).toEqual(['block', 'follow']);
+   for (const kind of ['decline', 'withdrawn']) await expect(relate(kind)).rejects.toMatchObject({ code: '23514' });
+   expect((await admin.query("select to_regclass('public.friend_tries') as counters")).rows).toEqual([{ counters: null }]);
+   await applyMigration(admin, await read('migrations/0038_friends.sql'));
+   await relate('decline');
+   expect((await admin.query("select convalidated from pg_constraint where conrelid='public.relations'::regclass and conname='relations_kind_check'")).rows).toEqual([{ convalidated: true }]);
+  } finally {
+   await admin.query('delete from auth.users where id=any($1)', [pair]);
    await admin.end();
   }
  }, 120_000);

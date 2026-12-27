@@ -10,7 +10,7 @@ export function frozenPieces(context: Pick<GameRules, 'markKind'>, pos: Position
   return (pos?.marks ?? []).flatMap((mark, by) => {
     const code = mark && pos!.board[mark.sq], turns = mark?.left ?? 1;
     return mark && !mark.all && code && turns > 0 && colorOf(code) !== by
-      && context.markKind(colorOf(code), by as Color, mark.ward) === 'frozen' ? [{ sq: mark.sq, turns }] : [];
+      && context.markKind(colorOf(code), by as Color, mark.ward) === 'frozen' ? [mark.sq, ...mark.ring ?? []].map(sq => ({ sq, turns })) : [];
   });
 }
 

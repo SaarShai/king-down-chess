@@ -76,6 +76,10 @@ it('gives current search the unlimited rules of a pre-cap worker without rewriti
   expect(before.legal).toContain(await m.chooseMove(options));
   const held = hold(m), selected = m.chooseMove(options), message = await held.captured;
   expect(message.input.rules.beastChainMax).toBe(0);
+  for (const key of ['freezeHalf', 'sacrificeHome', 'sacrificeNoQueen', 'marchStep']) {
+    expect(message.input.rules).toHaveProperty(key, undefined);
+    expect(JSON.parse(saved).rules).not.toHaveProperty(key);
+  }
   held.worker.emit('message', { id: message.id, value: before.legal[0] });
   await selected;
   expect(await m.exportSave()).toBe(saved);

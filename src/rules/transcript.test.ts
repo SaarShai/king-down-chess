@@ -33,7 +33,9 @@ const ALWAYS_ON: PowerName[] = ['HolyLight', 'Mercy', 'DeathTouch', 'Darkness', 
 type Rng = () => number;
 const pick = <T>(r: Rng, list: readonly T[]): T => list[Math.floor(r() * list.length)];
 const deal = (r: Rng, n: number): CardName[] => {
-  const pool = [...ALL_CARDS], out: CardName[] = [];
+  // Preserve the seeded November corpus when new trial cards are appended.
+  // The directed pass below still visits every card, including both trials.
+  const pool = ALL_CARDS.slice(0, ALL_CARDS.indexOf('MorphS') + 1), out: CardName[] = [];
   while (out.length < n) out.push(pool.splice(Math.floor(r() * pool.length), 1)[0]);
   return out;
 };

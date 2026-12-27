@@ -5,8 +5,8 @@ let seenThisVisit = false;
 
 export const hintLines = {
   piece: 'Tap a piece of yours.',
-  ring: 'Rings show its moves. Tap a ring.',
-  end: `${text.finish} gives the move to Bot Brain.`,
+  ring: 'The marked squares show its moves. Tap one.',
+  end: `${text.finish} passes play to your opponent.`,
   card: 'Tap a card to read it.',
   info: 'Tap i for the full rule.',
 } as const;

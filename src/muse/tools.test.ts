@@ -41,9 +41,9 @@ describe('Muse tools', () => {
     const { call, toolTry } = await connect();
     const made = await call('kingdown_new_game', { request_id: 'game-0001', level: 'beginner' });
     expect(made.error).toBe(false);
-    expect(made.text).toMatch(/^New game against the computer\. You are White\. Your move\./);
+    expect(made.text).toMatch(/^New game against the Bot\. You are White\. Your move\./);
     expect(made.data).toMatchObject({ against: 'computer', colour: 'white', your_turn: true, computer: [], level: 'beginner', link: `https://kingdown.test/g/${made.data.game_id}` });
-    expect(made.data.back_rank).toMatch(/^Back rank from a to h: /);
+    expect(made.data.back_rank).toMatch(/^Lineup from a to h: /);
     expect(toolTry).toHaveBeenCalledWith('alice', 'kingdown_create');
     // The same request ID gives the same game.
     expect((await call('kingdown_new_game', { request_id: 'game-0001', level: 'beginner' })).data.game_id).toBe(made.data.game_id);
@@ -52,12 +52,12 @@ describe('Muse tools', () => {
     const played = await call('kingdown_move', move);
     expect(played.data).toMatchObject({ result: 'played', you: ['White pawn e2 to e4.'], your_turn: true });
     expect(played.data.computer).toHaveLength(1);
-    expect(played.text).toMatch(/^You: White pawn e2 to e4\. Computer: Black .+ Your move\./);
+    expect(played.text).toMatch(/^You: White pawn e2 to e4\. Bot: Black .+ Your move\./);
     expect(words(played.text)).toBeLessThan(30);
     expect(toolTry).toHaveBeenCalledWith('alice', 'kingdown_computer');
 
     const view = await call('kingdown_view');
-    expect(view.data).toMatchObject({ found: true, game_id: made.data.game_id, revision: played.data.revision, fen: played.data.fen, last_move: `Computer: ${played.data.computer[0]}` });
+    expect(view.data).toMatchObject({ found: true, game_id: made.data.game_id, revision: played.data.revision, fen: played.data.fen, last_move: `Bot: ${played.data.computer[0]}` });
     expect(view.data.fen).not.toBe(made.data.fen);
     expect(view.text).toContain(view.data.grid);
 
@@ -65,7 +65,7 @@ describe('Muse tools', () => {
     for (const retry of [move, { game_id: made.data.game_id, expected_revision: made.data.revision, said: 'pawn d4' }]) {
       const again = await call('kingdown_move', retry);
       expect(again.data).toMatchObject({ result: 'changed', revision: played.data.revision, fen: played.data.fen });
-      expect(again.text).toMatch(/^The game changed, so nothing was played\. You: White pawn e2 to e4\. Computer: /);
+      expect(again.text).toMatch(/^The game changed, so nothing was played\. You: White pawn e2 to e4\. Bot: /);
     }
   });
 
@@ -106,7 +106,7 @@ describe('Muse tools', () => {
     expect(made.error).toBe(false);
     expect(made.data).toMatchObject({ colour: 'black', your_turn: true });
     expect(made.data.computer).toHaveLength(1);
-    expect(made.text).toMatch(/^New game against the computer\. You are Black\. Computer: White .+ Your move\.$/m);
+    expect(made.text).toMatch(/^New game against the Bot\. You are Black\. Bot: White .+ Your move\.$/m);
   });
 
   it('explains without a game', async () => {
@@ -135,7 +135,7 @@ describe('Muse tools', () => {
     const list = await call('kingdown_games');
     expect(list.data.games.map((g: Data) => [g.against, g.your_turn])).toEqual([['computer', true], ['person', false]]);
     expect(list.data.games[1]).toEqual({ game_id: person, against: 'person', colour: 'black', status: 'playing', your_turn: false, move: 1, link: `https://kingdown.test/g/${person}` });
-    expect(list.text.split('\n')[0]).toBe('You have 2 games. Your turn against the computer, move 1.');
+    expect(list.text.split('\n')[0]).toBe('You have 2 games. Your turn against the Bot, move 1.');
     const view = await call('kingdown_view', { game_id: person });
     expect(view.text.split('\n')[0]).toBe(`This game is against a person. Play it on kingdown.test: https://kingdown.test/g/${person}`);
     expect(Object.keys(view.data).sort()).toEqual(['against', 'colour', 'found', 'game_id', 'link', 'move', 'status', 'your_turn']);
@@ -160,6 +160,6 @@ describe('Muse tools', () => {
     const { call } = await connect(fixture => ({ create: fixture.create, command: fixture.command, view: fixture.view, inbox: fixture.inbox, previewDraft: fixture.previewDraft,
       toolTry: async () => { const { MatchServiceError } = await import('../match/service'); throw new MatchServiceError('RATE_LIMITED', 429, 'raw service text'); } }));
     const refused = await call('kingdown_new_game', { request_id: 'game-0006' });
-    expect(refused).toEqual({ error: true, text: 'Too many requests. Wait one minute, then try again.', data: { code: 'RATE_LIMITED' } });
+    expect(refused).toEqual({ error: true, text: 'Too many requests. Wait one minute, then try again. If this comes again, the limit is for one day.', data: { code: 'RATE_LIMITED' } });
   });
 });

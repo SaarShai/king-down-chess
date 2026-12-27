@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Game } from '../game';
 import { toFen, wireFen } from '../rules/setup';
 import haste from '../match/fixtures/legacy-haste.json';
+import { matchPromotions } from '../rules/readings';
 import { POWERS_BALANCED } from '../rules/rules';
 import { DEFAULT_OPTIONS } from '../match/setup';
 import { savedGame, type Save } from '../screen/save';
@@ -91,6 +92,28 @@ it('connects the legal Account labels to their real handlers and keeps retry aft
   } finally { vi.unstubAllGlobals(); }
 });
 
+it('a deletion from the older page clears the records of this account on this device, and of nobody else', async () => {
+  const { installAccountControls } = await import('./launch');
+  class Element {
+    children: Element[] = []; textContent = ''; className = ''; type = ''; disabled = false;
+    onclick?: () => Promise<void>; setAttribute() {}
+    append(...nodes: Element[]) { this.children.push(...nodes); }
+    querySelectorAll(): Element[] { return this.children.filter(node => node.type === 'button'); }
+  }
+  const target = new Element(), top = {}, replace = vi.fn(), kept = new Map([['kingdown.people-draft.alice.game', 'private'], ['kingdown.people-draft.bob.game', 'keep']]);
+  vi.stubGlobal('window', { top, self: top }); vi.stubGlobal('confirm', () => true); vi.stubGlobal('location', { replace });
+  vi.stubGlobal('document', { createElement: () => new Element(), querySelector: () => target });
+  vi.stubGlobal('localStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key), key: (i: number) => [...kept.keys()][i] ?? null, get length() { return kept.size; } });
+  try {
+    platform.inApp = false;
+    const deleteAccount = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(undefined);
+    await installAccountControls({ deleteAccount, disconnectMuse: vi.fn() }, { userId: 'alice', accessToken: 'token' }, false);
+    const [remove] = target.children[0].querySelectorAll();
+    await remove.onclick!(); expect(kept.size).toBe(2); // No request, no cleaning.
+    await remove.onclick!(); expect([...kept.keys()]).toEqual(['kingdown.people-draft.bob.game']); expect(replace).toHaveBeenCalledWith('/play/');
+  } finally { vi.unstubAllGlobals(); }
+});
+
 it.each([undefined, false, true])('uses server muse=%s for account controls', async muse => {
   class Element {
     children: Element[] = []; textContent = ''; className = ''; type = '';
@@ -115,12 +138,17 @@ it('keeps the king that the player selects before the local start', async () => 
  expect(handoff).toHaveBeenCalledOnce();
 });
 
-it('keeps a legacy solo rematch initial position and rules when it has no options record', async () => {
+it('keeps the old choices for a solo setup pinned before the local handoff', () => {
+ const old = { ...view(), status: 'setup', engine_fingerprint: haste.engine, options: DEFAULT_OPTIONS } as View;
+ expect(soloSave(old).rules?.promotionSet).toBe('standard');
+});
+
+it('keeps a legacy solo rematch initial position and updates promotion when it has no options record', async () => {
  const old = { ...view(1), status: 'finished', options: undefined } as View;
  const api = { create: vi.fn(), game: vi.fn(async () => old), command: vi.fn() } as unknown as OnlineClient;
  const handoff = vi.fn((save: Save) => {
   expect(save.moves).toEqual([]); expect(save.fen).toBe(old.history!.initial_fen);
-  expect(save.rules).toEqual(old.rules); expect(save.black).toBe('human');
+  expect(save.rules).toEqual({ ...old.rules, ...matchPromotions(save) }); expect(save.black).toBe('human');
  });
  installLocalSolo(api, 'player', handoff);
  await expect(api.command(old.game_id, 1, { type: 'rematch', choice: 'offer' })).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
@@ -216,4 +244,14 @@ it('checks the local game again at the tap: a game that another tab starts stays
   const started = local(['e2-e4']); records.set('kingdown.save', started);
   ui.press('Open local game');
   expect(ui.words()).toContain('A game is in progress on this device.'); expect(records.get('kingdown.save')).toBe(started); expect(ui.assign).not.toHaveBeenCalled();
+});
+
+it('binds the generated army when a new local solo request omits its setup', async () => {
+  const api = {} as OnlineClient, saves: Save[] = [];
+  installLocalSolo(api, 'player', save => saves.push(save));
+  await expect(api.create({ kind: 'solo' })).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
+  const [save] = saves;
+  const { TODAYS_PROMOTION } = await import('../rules/readings');
+  const back = save.fen.split('/')[7].split(' ')[0];
+  expect(save.rules!.promotionSet).toBe(TODAYS_PROMOTION === 'lineup' ? `lineup:${back}:${back}` : 'standard');
 });

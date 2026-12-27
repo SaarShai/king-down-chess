@@ -51,7 +51,7 @@ The repository holds one hint. The private beta packet (`docs/plugin-beta-suppor
 | What a player can show to others | Nothing. No name, handle, picture or age. | A handle and a preset icon. No provider name, no photo, no age, school, location or flag. |
 | What a player can send to others | Moves that the engine checks as legal. An invitation token that the player shares outside King Down. | Moves, the same invitations (link or short code), and one fixed preset phrase at a time. |
 | Free text, private messages, pictures, video | None. | None. |
-| Links between players | None. | Follow (one way) and block. No public list of followers or follows (see M05). |
+| Links between players | None. | Friends (a request, then a yes from the other player) and block. A request holds no text. No player sees the friends of another player (see M05). |
 | Finding other players | None. The player gives the token to a friend. | By invitation. Open play with strangers comes in phase 3 and needs a new assessment. |
 | Reports and moderation | None. | A report flow, an owner queue, actions with a statement of reasons, appeals (M07 to M12). |
 | Alerts | None. | A "your turn" email that names the opponent's handle. Presets and opponent text never go into alerts. |
@@ -66,9 +66,9 @@ Ofcom's U2U Risk Profile (Table 9) lists the risk factors. The IDs below are Ofc
 | 2 | Child users | Possible. OpenAI's rules allow ages 13 to 17. King Down holds no age data. | Yes. Assume that children use it. |
 | 3a | User profiles | No | Yes. A handle and an icon only. |
 | 3b | Anonymous or pseudonymous users, or users without an account | No | Partly. Ofcom counts aliases as pseudonymity, so handles count. No guests. |
-| 4a | User connections | No | Yes. Follow and block. |
+| 4a | User connections | No | Yes. Friends and block. |
 | 5b | Direct messaging | No | Possible. The Ofcom Code defines a direct message as a message that only one recipient account can view at once. A preset that goes to one opponent can meet that definition. |
-| 7a | Searching for user-generated content | No | Only if a handle lookup exists. [check with ticket 08] |
+| 7a | Searching for user-generated content | No | A lookup by the whole handle exists. It finds one player, never a part of a name and never a list. A day has a limit of 200 names. [check with ticket 08] |
 | 4b, 5a, 5c to 5g, 6, 7b, 8 | Groups, livestreaming, encrypted messaging, comments, images, location, forwarding, goods for sale, hyperlinks, recommender systems | No | No. Users cannot post links. The service makes the invitation links. No system suggests players. |
 | General | User base demographics, business model, commercial profile | Children possible. Free, no ads, no sale of data. [owner fact: revenue plans] | Same. |
 
@@ -88,8 +88,8 @@ Today, no channel carries any of these kinds, so every kind is Negligible.
 | 2B(i) | Image-based CSAM | Not possible. No picture or video can pass between players. | M02 | Negligible | Negligible |
 | 2B(ii) | CSAM URLs | Not possible. Users post no links. A handle cannot form a link, because it has no `.` or `/`. | M01, M02, M04 | Negligible | Negligible |
 | 3 | Hate | A handle holds a slur | M04, M07, M09 | Negligible | Low |
-| 4 | Harassment, stalking, threats and abuse | A handle holds abuse or a threat. Repeated invitations or challenges. A player follows another to track the person. | M04 to M07, M21 | Negligible | Low |
-| 5 | Controlling or coercive behaviour | A partner uses Follow or "online now" to watch a person | M05, M06 | Negligible | Low |
+| 4 | Harassment, stalking, threats and abuse | A handle holds abuse or a threat. Repeated invitations, challenges or requests to be friends. A player uses a friendship to track the person. | M04 to M07, M21 | Negligible | Low |
+| 5 | Controlling or coercive behaviour | A partner uses a friendship or "online now" to watch a person | M05, M06 | Negligible | Low |
 | 6 | Intimate image abuse | A handle threatens to share an image. No image can pass. | M02, M04, M07, M08 | Negligible | Low |
 | 7 | Extreme pornography | Not possible. No picture or video can pass. | M02 | Negligible | Negligible |
 | 8 | Sexual exploitation of adults | A handle advertises | M04, M07 | Negligible | Low |
@@ -117,7 +117,7 @@ Ofcom's Table 13.3 (Risk Assessment Guidance, page 67) gives the test for groomi
 | Children can access the service | Yes. |
 | Functions let users talk one-to-one with children | Possibly. A preset to one opponent can count as a direct message. Assume yes. |
 | Network expansion prompts, including recommender systems | None. |
-| Users can see child users in other users' lists of connections | No, if M05 holds: no public list of followers or follows. [check with tickets 07 and 08] |
+| Users can see child users in other users' lists of connections | No, if M05 holds: no player sees the friends of another player. [check with tickets 07 and 08] |
 | Profiles that show whether a user is likely a child | None by design: no age, school, location, flag or photo. A handle can still hint at age. The terms ban this, and a report can remove it (M04, M07). |
 | "A lot" of the listed risk factors: social media, messaging, gaming, livestreaming, encrypted messaging, commenting | One: gaming. King Down is not a social media or messaging service and has no livestream, encrypted messages or comments. |
 
@@ -183,7 +183,7 @@ The [record of measures](uk-record-of-measures.md) lists each measure from Ofcom
   - free-text chat of any kind, also between friends;
   - uploads of pictures, video or voice, or a profile picture;
   - a public profile, a leaderboard, a league or a tournament;
-  - a handle search or a list of followers;
+  - a handle search or a list of followers (the friends of `docs/specs/friends/README.md` are such a change: the owner writes the new assessment before the switch goes on);
   - a change in the preset list that adds a free field, a number or a link.
 
 ## Open points

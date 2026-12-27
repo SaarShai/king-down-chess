@@ -8,12 +8,11 @@
 import { Sync, stamp, type SavedGameAccess, type Section } from './sync';
 import type { Client, Provider, SignInOption } from './client';
 import { emailCodeForm, forgetEmailCode } from './email-code';
-import { allowedAvatarUrl } from './public-config';
 import { AUTH_KEY, sessionKey, type AccountSession } from './session';
 import { canWriteLocal } from './local';
 import { apiOrigin, inApp } from '../platform';
 import { readWebAccountAccess } from '../online/account-access';
-export type User = { name: string; avatar: string | null; provider: string };
+export type User = { name: string; provider: string };
 type AuthUser = { user_metadata?: Record<string, unknown>; app_metadata?: Record<string, unknown> };
 
 const PROVIDERS: [Exclude<Provider, 'apple'>, string][] = [['google', 'Google'], ['github', 'GitHub'], ['facebook', 'Facebook']];
@@ -26,19 +25,18 @@ const LOGO: Record<Exclude<Provider, 'apple'>, string> = {
 const esc = (s: string): string => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
 
-/** Name, picture and provider from what the sign-in service sent. */
+/** Name and provider from what the sign-in service sent. Its picture is not read: no page of the game loads it. */
 export function userOf(u: AuthUser | null | undefined): User | null {
   if (!u) return null;
   // The Auth API lets anyone set the metadata of an email account, so only a social service's is used.
-  const m = u.app_metadata?.provider === 'email' ? {} : u.user_metadata ?? {}, avatar = text(m.avatar_url) ?? text(m.picture);
+  const m = u.app_metadata?.provider === 'email' ? {} : u.user_metadata ?? {};
   return {
     name: text(m.full_name) ?? text(m.name) ?? text(m.user_name) ?? 'Player',
-    avatar: avatar && allowedAvatarUrl(avatar) ? avatar : null,
     provider: String(u.app_metadata?.provider ?? ''),
   };
 }
 
-/** The Account section's content. The name and picture come from outside the game, so both are escaped. */
+/** The Account section's content. The name comes from outside the game, so it is escaped. */
 export function accountHtml(user: User | null, facebook: boolean, available: readonly SignInOption[] = [], muse = false, newDeletion = false): string {
   // The app's own page path opens nothing there (capacitor://localhost); its stage's site opens in the system browser.
   const links = `<p class="account-links"><a href="${apiOrigin}/privacy.html" target="_blank" rel="noopener">Privacy</a>`
@@ -52,7 +50,6 @@ export function accountHtml(user: User | null, facebook: boolean, available: rea
   }
   const via = user.provider === 'email' ? 'email' : PROVIDERS.find(([p]) => p === user.provider)?.[1];
   return '<div class="account-who">'
-    + (user.avatar ? `<img src="${esc(user.avatar)}" alt="" width="44" height="44" referrerpolicy="no-referrer" />` : '')
     + `<div><b>${esc(user.name)}</b>${via ? `<small>Signed in with ${via}</small>` : ''}</div></div>`
     + '<small>Your settings, lessons and saved game are kept with your account.</small>'
     + '<button type="button" data-act="sign-out">Sign out</button>'

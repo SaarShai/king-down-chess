@@ -21,8 +21,13 @@ export function soundsFor(kind: ReturnType<typeof momentKind>, m: Move): { now: 
   return { now, hit };
 }
 
-export function boardSounds() {
+const FOOT_GAP_MS = 90, HEAVY_FEET = new Set(['rook', 'ogre', 'beast', 'paladin', 'guard', 'knight']);
+
+/** `pixel`: the Pixel figures stand there. Their Queen has no sword, and their Bishop has a dagger. */
+export function boardSounds({ pixel }: { pixel?: () => boolean } = {}) {
   let knightTake = false, pawnTake = false, round = 0;
+  let growling = false;
+  let trod = -Infinity, left = false;
   const cues = new Set<SamplePlayback>();
   function cue(playback: SamplePlayback) { cues.add(playback); void playback.done.then(() => cues.delete(playback)); return playback; }
   return {
@@ -31,17 +36,44 @@ export function boardSounds() {
     archerRelease: signature.archerRelease,
     archerHit: signature.archerHit,
     ogreShove: signature.ogreShove,
-    /** One Beast chain hit; the first hit also gives the snarl. */
-    beastChain(combo = 0) { playChainHit(combo); if (combo <= 0) signature.beastSnarl(); },
+    /** The snarl swells for a quarter second. Start it with the crouch so it peaks at contact. */
+    windUp(id: string, combo: number) {
+      growling = id.startsWith('beast-maul');
+      if (growling) signature.beastSnarl(Math.min(2, combo));
+      else if (id === 'queen-sweep') { if (!pixel?.()) signature.drawSteel(); }
+      else if (id === 'paladin-lance') signature.swingHammer();
+      else if (id === 'ogre-slam' || id === 'rook-ram') signature.brace();
+    },
+    meleeHit(piece: string) {
+      switch (piece) {
+        case 'queen': return pixel?.() ? signature.vines : signature.cutSteel;
+        case 'knight': return signature.plunge;
+        case 'ogre': return signature.ogreShove;
+        case 'pawn': return signature.jab;
+        case 'bishop': return pixel?.() ? signature.dagger : signature.glass;
+        case 'maester': return signature.chime;
+        case 'king': return signature.decree;
+        case 'rook': return signature.ram;
+      }
+      return undefined;
+    },
+    beastChain(combo = 0) { playChainHit(combo,true); if (!growling && combo <= 0) signature.beastSnarl(); growling = false; },
     paladinSacrifice: signature.paladinSacrifice,
     landThump: signature.landThump,
+    /** A sole comes down in a painted walk. Two feet, two pitches; a long walk has more soles than an ear can tell apart, so the nearest ones stay silent. */
+    footfall(piece: string) {
+      const now = performance.now(); if (now - trod < FOOT_GAP_MS) return;
+      trod = now; left = !left; signature.footfall((HEAVY_FEET.has(piece) ? .85 : 1.35) * (left ? 1 : 1.07));
+    },
+    promote: signature.promote,
+    castle: signature.castle,
     swapWhoosh: signature.swapWhoosh,
     /** The elemental cue of a king: 'Flame', 'frost', 'king-mud' and so on. An unknown name is silent. */
     kingElement(kingId: string) {
       const key = Object.keys(ELEMENTS).find(name => kingId.toLowerCase().includes(name)) as keyof typeof ELEMENTS | undefined;
       if (key) playDaylightSound(ELEMENTS[key]);
     },
-    stop() { round++; for (const playback of cues) playback.cancel(); cues.clear(); stopSelection(); },
+    stop() { growling = false; round++; for (const playback of cues) playback.cancel(); cues.clear(); stopSelection(); },
     /** sceneLaunch: the scene plays the launch beat itself (the archer's draw and release, the swap's whoosh), so `now` stays silent for a shot or a swap. */
     move(before: Position, action: Move, rules: GameRules, animated: boolean, current: () => boolean, armour: boolean, silent = false, sceneLaunch = false) {
       if (silent) return { start() {}, contact(_handledByScene?: boolean, _opts?: ContactOptions) {}, finish() {} };
@@ -59,12 +91,13 @@ export function boardSounds() {
       if (pawn) { cue(playArmour(pawnTake ? 'pawnWalkB' : 'pawnWalkA')); pawnTake = !pawnTake; }
       if (!animated && !hidden() && movement) cue(playArmour(movement));
       const launchByScene = sceneLaunch && (sounds.now === 'shot' || sounds.now === 'swap');
-      if (sounds.now && !launchByScene && !((knight || pawn || movement) && sounds.now === 'move')) snd[sounds.now]();
+      if (action.power === 'salvation') signature.arrive(); // a lost figure comes back: nobody walks
+      else if (sounds.now && !launchByScene && !((knight || pawn || movement) && sounds.now === 'move')) snd[sounds.now]();
       let struck = false, playback: SamplePlayback | undefined;
       const live = () => current() && own === round;
       return {
         start() {
-          if (animated && movement && live() && !hidden()) playback = cue(movement === 'bishopMove' ? playArmour(movement) : playArmour(movement, true));
+          if (animated && movement && live() && !hidden()) playback = cue(movement === 'bishopMove' || movement === 'shadowKingMove' ? playArmour(movement) : playArmour(movement, true));
         },
         /** The blow lands. With `handledByScene`, the scene plays its own hit sound, so this one stays silent. */
         contact(handledByScene = false, opts: ContactOptions = {}) {

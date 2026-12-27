@@ -1,0 +1,23 @@
+/* Letters in the pixels of a character, made by a tool from Cinzel and Alegreya Sans (see src/interface/pixel/fonts/OFL.txt). A face is named by the pixels in its em. */
+@font-face { font-family: 'KD One Text 21'; src: url('./fonts/kd-text-21-bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: block; }
+@font-face { font-family: 'KD One Text 22'; src: url('./fonts/kd-text-22-bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: block; }
+@font-face { font-family: 'KD One Text 24'; src: url('./fonts/kd-text-24-bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: block; }
+@font-face { font-family: 'KD One Text 27'; src: url('./fonts/kd-text-27-bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: block; }
+@font-face { font-family: 'KD One Text 33'; src: url('./fonts/kd-text-33-bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: block; }
+@font-face { font-family: 'KD One Text 36'; src: url('./fonts/kd-text-36-bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: block; }
+@font-face { font-family: 'KD One Text 42'; src: url('./fonts/kd-text-42-bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: block; }
+@font-face { font-family: 'KD One Text 21'; src: url('./fonts/kd-text-21-regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: block; }
+@font-face { font-family: 'KD One Text 24'; src: url('./fonts/kd-text-24-regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: block; }
+@font-face { font-family: 'KD One Text 27'; src: url('./fonts/kd-text-27-regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: block; }
+@font-face { font-family: 'KD One Text 32'; src: url('./fonts/kd-text-32-regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: block; }
+@font-face { font-family: 'KD One Text 36'; src: url('./fonts/kd-text-36-regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: block; }
+@font-face { font-family: 'KD One Text 42'; src: url('./fonts/kd-text-42-regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: block; }
+@font-face { font-family: 'KD One Text 24'; src: url('./fonts/kd-text-24-italic.woff2') format('woff2'); font-weight: 400; font-style: italic; font-display: block; }
+@font-face { font-family: 'KD One Text 27'; src: url('./fonts/kd-text-27-italic.woff2') format('woff2'); font-weight: 400; font-style: italic; font-display: block; }
+@font-face { font-family: 'KD One Title 24'; src: url('./fonts/kd-title-24-bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: block; }
+@font-face { font-family: 'KD One Title 27'; src: url('./fonts/kd-title-27-bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: block; }
+@font-face { font-family: 'KD One Title 28'; src: url('./fonts/kd-title-28-bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: block; }
+@font-face { font-family: 'KD One Title 34'; src: url('./fonts/kd-title-34-bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: block; }
+@font-face { font-family: 'KD One Title 36'; src: url('./fonts/kd-title-36-bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: block; }
+@font-face { font-family: 'KD One Title 42'; src: url('./fonts/kd-title-42-bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: block; }
+@font-face { font-family: 'KD One Title 51'; src: url('./fonts/kd-title-51-bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: block; }

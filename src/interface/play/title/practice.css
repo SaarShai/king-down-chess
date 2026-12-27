@@ -1,0 +1,64 @@
+/* The Archer's first position uses the same stone as the full board, set in a gilt frame. */
+.play-home[data-table=seal] .seal-table[data-seal='1'] {
+  & .seal-board {
+    --stud: conic-gradient(from 45deg, #b66f26 25%, #603212 0 50%, #ffdd8c 0 75%, #fff5bc 0);
+    padding: 10px; border-radius: 4px;
+    background: linear-gradient(132deg,#fff5ba, #bd67217d 18%, #693911bd 39%, #fcd17a9c 74%, #d18e3c),
+      url('./gold.webp') center / cover;
+    box-shadow: 0 0 0 1px #4b3017, inset 0 1px #ffffdc, inset 0 0 0 2px #291d18a6,
+      0 2px #be7634, 0 5px #41231c, 0 6px #976c42, 0 10px #14171c, 0 20px 17px -5px #000b;
+    margin-bottom: max(22px, 3dvh);
+  }
+  & .seal-board::before {
+    inset: 3px; border-radius: 1px;
+    background: linear-gradient(132deg, #192e37, #141a2a 58%, #463224);
+    box-shadow: 0 0 0 1px #ffdb8e99, inset 0 0 0 1px #071416, inset 0 2px 1px #f5e2a647,
+      inset 0 0 0 5px #172333, inset 0 0 0 7px #d4a34c;
+  }
+  & .seal-board::after {
+    inset: 0; border: 0;
+    background: var(--stud) top 1px left 1px / 8px 8px, var(--stud) top 1px right 1px / 8px 8px,
+      var(--stud) bottom 1px left 1px / 8px 8px, var(--stud) bottom 1px right 1px / 8px 8px,
+      radial-gradient(ellipse at 85% 9%,#ffbc5d45,transparent 55%),
+      linear-gradient(131deg,#fff5cc23, transparent 30%, #041f3929 77%);
+    background-repeat: no-repeat;
+    box-shadow: inset 0 0 0 1px #2217128c;
+  }
+  & .seal-square:not([data-target],[data-land],[aria-pressed=true]) {
+    background-color: #cab38f; border-radius: 3px;
+    box-shadow: inset 0 0 0 .7px #291c17, inset 1px 2px 0 #fff8ca70, inset -1px -3px 0 #35190c45;
+    &[data-dark=true] {
+      background-color: #325579;
+      box-shadow: inset 0 0 0 .7px #010f1a, inset 1px 2px #8eafdd63, inset -1px -3px #09183474;
+    }
+  }
+  & .seal-square[data-step]::before { background: #062634; border: 2px solid #fff1c6; z-index: 1; }
+  & .seal-square[data-target] {
+    background-color: #fa703b; box-shadow: inset 0 0 0 2px #ffdf98, inset 0 0 18px 3px #a71508;
+  }
+  & .seal-figure { height: 92%; width: 96%; bottom: 9%; }
+  & .seal-square[data-side=black]:not([data-name]) .seal-figure { height: 86%; }
+  & .seal-square[data-step][data-dark=true]::before { background: #ffeca8; border-color: #071721; }
+  & .seal-square[data-side=white]::before { box-shadow: 0 2px #b58b4d, 0 0 0 2px #ffed9c, 0 2px 10px 4px #d88021; }
+  &[data-phase=idle] .seal-square[data-side=white] {
+    background-color: #609699;
+    box-shadow: inset 0 0 0 2px #ffd06c, inset 0 0 16px #ffcc5399, 0 0 13px #ffb735aa;
+  }
+  & .seal-instruction { margin-top: 6px; color: #e9f4eb; }
+  & .seal-title { color: #fff1cf; }
+  & .seal-square[data-name]::after { border: 1px solid #d9a559; border-radius: 3px; padding-inline: 4px; }
+  & .seal-square[data-shot]::after { border-radius: 50%; padding: 0; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .play-home[data-table=seal] .seal-board .seal-square:enabled:hover { outline: 2px solid #fff4b9; outline-offset: -3px; }
+}
+@media (min-height: 730px) {
+  .play-home[data-table=seal] .seal-table[data-seal='1'] .seal-board { width: min(100%, 48dvh, 410px); }
+}
+@media (min-aspect-ratio: 3/4) and (min-height: 611px) {
+  .play-home[data-table=seal] .seal-table[data-practice][data-seal='1'] ~ .home-topbar-modes { display: none; }
+  .play-home[data-table=seal] .home-stage:has(.seal-table[data-seal='1']) { padding-bottom: 6dvh; }
+}
+@media (max-height: 610px) and (orientation: landscape) {
+  .play-home[data-table=seal] .seal-table[data-seal='1'] .seal-board { margin: auto; }
+}

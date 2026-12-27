@@ -28,7 +28,7 @@ The listing fields live in [package/plugin.json](package/plugin.json) under `ext
 
 ## Long description
 
-> King Down is a chess variant by Saar Shai. Before each game you choose the features: kings with powers, new pieces such as the archer, the ogre and the paladin, cards, and your own back-rank arrangement. Classic gives normal chess.
+> King Down is a chess variant by Saar Shai. Before each game you choose the features: kings with powers, new pieces such as the archer, the ogre and the paladin, cards, and your own lineup. Classic gives normal chess.
 >
 > With King Down in ChatGPT you can:
 > - play against the computer at four levels, from beginner to strong;

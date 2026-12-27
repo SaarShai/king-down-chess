@@ -3,7 +3,7 @@ import { Move, N, Position, POWERS_BALANCED, RULES, T, inCheck, legalMoves, make
 import { GameRules } from './game-rules';
 import { PRESETS, designCode, fromPreset } from './workshop/model';
 import { CardName, KingChoice, PowerName } from './rules/rules';
-import { RELEASED_CARDS } from './content/cards';
+import { CARD_CATALOG } from './content/cards';
 import { fromFen, randomBackRank, startPosition, toLan } from './rules/setup';
 import { checkCause, checkersOf, describeMove, shortMove, moveNumbers, nextMoveNumber, threatsIn } from './move-text';
 import { offered } from './powers-ui';
@@ -137,7 +137,7 @@ describe('screen-reader lines for king powers', () => {
 
     powers('Haste');
     const pos = fromFen('7k/8/8/r3r3/8/8/8/R5K1 w - - 0 1');
-    expect(say(pos, 'Ra1xa5!H')).toBe('White rook a1 to a5, taking the rook on a5, with Haste: the rook may move again.');
+    expect(say(pos, 'Ra1xa5!H')).toBe('White rook a1 captures the rook on a5, with Haste: the rook may move again.');
     const held = makeMove(pos, find(pos, 'Ra1xa5!H'));
     expect(say(held, '--')).toBe('White ends the turn without the Haste second move.');
 
@@ -273,13 +273,13 @@ describe('card effect text', () => {
     { card: 'Curse', fen: '4k3/p7/8/8/3N4/8/8/4K3 b - - 0 1', lan: '!C:d4-e4',
       words: 'Black uses Curse to move the white knight on d4 to e4.', short: 'Black Curse · moves white knight d4 → e4' },
     { card: 'EarthQuake', fen: '4k3/8/8/3p4/2N5/4B3/5P2/4K3 w - - 0 1', lan: '!Q:d4',
-      words: 'White uses Earth Quake on d4 and pushes the white knight on c4 to b4 and the black pawn on d5 to d6.',
-      short: 'White Earth Quake · at d4 · white knight c4 → b4, black pawn d5 → d6' },
+      words: 'White uses Earthquake on d4 and pushes the white knight on c4 to b4 and the black pawn on d5 to d6.',
+      short: 'White Earthquake · at d4 · white knight c4 → b4, black pawn d5 → d6' },
     { card: 'EarthQuake', fen: '4k3/8/8/3p4/2N5/4B3/5P2/4K3 b - - 0 1', lan: '!Q:d4',
-      words: 'Black uses Earth Quake on d4 and pushes the white knight on c4 to b4 and the black pawn on d5 to d6.',
-      short: 'Black Earth Quake · at d4 · white knight c4 → b4, black pawn d5 → d6' },
+      words: 'Black uses Earthquake on d4 and pushes the white knight on c4 to b4 and the black pawn on d5 to d6.',
+      short: 'Black Earthquake · at d4 · white knight c4 → b4, black pawn d5 → d6' },
     { card: 'EarthQuake', fen: '4r1k1/8/8/8/8/8/4B3/4K3 w - - 0 1', lan: '!Q:e1',
-      words: 'White uses Earth Quake on e1 and pushes the white bishop on e2 to e3.', short: 'White Earth Quake · at e1 · white bishop e2 → e3' },
+      words: 'White uses Earthquake on e1 and pushes the white bishop on e2 to e3.', short: 'White Earthquake · at e1 · white bishop e2 → e3' },
     { card: 'EarthQuakeB', fen: '4r1k1/8/8/8/8/8/4B3/4K3 w - - 0 1', lan: '!U:e1',
       words: 'White uses Earth Quake B on e1 and pushes the white bishop on e2 to e3.', short: 'White Earth Quake B · at e1 · white bishop e2 → e3' },
     { card: 'Salvation', fen: '4k3/8/8/8/8/8/P7/N3K3 w - - 3 9 lPRQG', lan: 'R@h1!R',
@@ -304,11 +304,11 @@ describe('card effect text', () => {
 });
 
 describe('screen-reader lines for released cards', () => {
-  // One real move per card of RELEASED_CARDS: the hand, the position, the move (LAN) and its sentence.
+  // One real move per card of CARD_CATALOG: the hand, the position, the move (LAN) and its sentence.
   const CASES: Record<string, [hand: CardName[], fen: string, lan: string, text: string]> = {
     Freeze: [['Freeze'], '4k3/8/3p4/3n4/8/8/8/4K3 w - - 0 1', '!F:d5', 'White freezes the black knight on d5.'],
     IceWall: [['IceWall'], '4k3/8/8/8/R7/8/2b5/4K3 w - - 0 1', '!W:a4', 'White puts an Ice Wall on the white rook on a4.'],
-    Strike: [['Strike'], '4k3/8/8/8/3p4/8/8/R3K3 w - - 0 1', 'Ra1xd4!', 'White rook a1 to d4, taking the pawn on d4 with Strike.'],
+    Strike: [['Strike'], '4k3/8/8/8/3p4/8/8/R3K3 w - - 0 1', 'Ra1xd4!', 'White rook a1 captures the pawn on d4 with Strike.'],
     Haste: [['Haste'], '4k3/8/8/8/8/8/8/R3K3 w - - 0 1', 'Ra1-a5!H', 'White rook a1 to a5, with Haste: the rook may move again.'],
     Flight: [['Flight'], '4k3/8/8/8/8/8/1P6/RN2K3 w - - 0 1', 'Nb1~d3', 'White knight flies from b1 to d3.'],
     Sacrifice: [['Sacrifice'], '4k3/8/8/8/8/8/P7/4K3 w - - 0 1 lQ', '!S:a2=Q', 'White sacrifices the pawn on a2 and brings back a queen there.'],
@@ -317,25 +317,27 @@ describe('screen-reader lines for released cards', () => {
     Salvation: [['Salvation'], '4k3/8/8/8/8/8/8/4K3 w - - 0 1 lQ', 'Q@d1!R', 'White uses Salvation to bring back a queen on d1.'],
     MirrorB: [['MirrorB', 'Freeze'], '4k3/8/3p4/3n4/8/8/8/4K3 w - - 0 1', '!F:d5!Z', 'With Mirror, White freezes the black knight on d5.'],
     Firewall: [['Firewall'], '4k3/8/8/8/8/8/8/4K3 w - - 0 1', '!P', 'White uses Firewall to protect all its pieces until its next turn.'],
-    EarthQuake: [['EarthQuake'], '4k3/8/8/3p4/8/8/8/4K3 w - - 0 1', '!Q:c4', 'White uses Earth Quake on c4 and pushes the black pawn on d5 to e6.'],
-    Burn: [['Burn'], '4k3/8/8/8/3p4/8/8/3NK3 w - - 0 1', 'Nd1xd4!N', 'White knight d1 to d4, taking the pawn on d4 with Burn.'],
-    FireStarter: [['FireStarter'], '3rk3/8/8/8/8/8/8/3NK3 w - - 0 1', 'Nd1xd8!T', 'White knight d1 to d8, taking the rook on d8 with Fire Starter.'],
+    EarthQuake: [['EarthQuake'], '4k3/8/8/3p4/8/8/8/4K3 w - - 0 1', '!Q:c4', 'White uses Earthquake on c4 and pushes the black pawn on d5 to e6.'],
+    Burn: [['Burn'], '4k3/8/8/8/3p4/8/8/3NK3 w - - 0 1', 'Nd1xd4!N', 'White knight d1 captures the pawn on d4 with Burn.'],
+    FireStarter: [['FireStarter'], '3rk3/8/8/8/8/8/8/3NK3 w - - 0 1', 'Nd1xd8!T', 'White knight d1 captures the rook on d8 with Fire Starter.'],
     Control: [['Control'], '4k3/8/8/8/8/8/8/1NR1K3 w - - 0 1', 'Nb1-b5!O', 'White knight b1 to b5 with Control.'],
     Rally: [['Rally'], '4k3/8/8/8/8/8/8/R3K3 w - - 0 1', 'Ra1-a5!J', 'White rook a1 to a5, with Rally: a different piece may move next.'],
     MorphP: [['MorphP'], '4k3/8/8/8/8/8/P7/4K3 w - - 0 1', '!IP:a2=N', 'White turns the pawn on a2 into a knight.'],
+    CrashLanding: [['CrashLanding'], '6k1/3q4/4a1a1/8/8/8/8/KN6 w - - 0 1', 'Nb1-f6!CL', 'White knight b1 to f6 with Crash Landing.'],
     Mimic: [['Mimic'], '4k3/8/8/8/8/8/8/1NR1K3 w - - 0 1', 'Nb1-b5!X', 'White knight b1 to b5 with Mimic.'],
     Vault: [['Vault'], '4k3/8/8/8/8/8/p7/R3K3 w - - 0 1', 'Ra1-a3!V', 'White rook a1 to a3 with Hop.'],
     Curse: [['Curse'], '4k3/8/8/3n4/8/8/8/4K3 w - - 0 1', '!C:d5-e5', 'White uses Curse to move the black knight on d5 to e5.'],
-    SkyLift: [['SkyLift'], '4k3/8/8/8/8/8/8/1NB1K3 w - - 0 1', '!K:b1<>c1', 'White uses Sky Lift to swap the knight on b1 and the bishop on c1.'],
+    GiftRing: [['GiftRing'], '4k3/8/8/8/8/8/P7/4K3 w - - 0 1', '!GR:a2', 'White uses Gift Ring to give the pawn on a2 to the opponent.'],
+    SkyLift: [['SkyLift'], '4k3/8/8/8/8/8/8/1NB1K3 w - - 0 1', '!K:b1<>c1', 'White uses Lift to swap the knight on b1 and the bishop on c1.'],
   };
   // The king-power sentences, unchanged, name these cards by their verb.
   const VERB: Record<string, string> = { Freeze: 'freezes', Flight: 'flies', Sacrifice: 'sacrifices', MorphP: 'turns' };
 
-  it('has one case for each released card', () => {
-    expect(Object.keys(CASES).sort()).toEqual(RELEASED_CARDS.map(card => card.id).sort());
+  it('has one case for every catalogued card', () => {
+    expect(Object.keys(CASES).sort()).toEqual(CARD_CATALOG.map(card => card.id).sort());
   });
 
-  it.each(RELEASED_CARDS.map(card => [card.id, card.name] as const))('names %s in its move sentence', (id, name) => {
+  it.each(CARD_CATALOG.map(card => [card.id, card.name] as const))('names %s in its move sentence', (id, name) => {
     const [hand, fen, lan, text] = CASES[id];
     setRules({ hands: [hand, []] });
     const line = say(fromFen(fen), lan);
@@ -345,12 +347,12 @@ describe('screen-reader lines for released cards', () => {
 
   it('names the side of each pushed piece', () => {
     setRules({ hands: [['EarthQuake'], []] });
-    expect(say(fromFen('4k3/8/8/2PpP3/8/8/8/4K3 w - - 0 1'), '!Q:c4')).toBe('White uses Earth Quake on c4 and pushes the white pawn on c5 to c6 and the black pawn on d5 to e6.');
+    expect(say(fromFen('4k3/8/8/2PpP3/8/8/8/4K3 w - - 0 1'), '!Q:c4')).toBe('White uses Earthquake on c4 and pushes the white pawn on c5 to c6 and the black pawn on d5 to e6.');
   });
 
-  it('names each piece when an Earth Quake pushes more than two', () => {
+  it('names each piece when an Earthquake pushes more than two', () => {
     setRules({ hands: [['EarthQuake'], []] });
-    expect(say(fromFen('4k3/8/8/2ppp3/8/8/8/4K3 w - - 0 1'), '!Q:d4')).toBe('White uses Earth Quake on d4 and pushes the black pawn on d5 to d6, the black pawn on e5 to f6 and the black pawn on c5 to b6.');
+    expect(say(fromFen('4k3/8/8/2ppp3/8/8/8/4K3 w - - 0 1'), '!Q:d4')).toBe('White uses Earthquake on d4 and pushes the black pawn on d5 to d6, the black pawn on e5 to f6 and the black pawn on c5 to b6.');
   });
 });
 
@@ -359,9 +361,9 @@ describe('the staging card moves name their card (F-033, F-030)', () => {
   // applyLan is the path of an account game's history: the computer's move arrives as its LAN.
   const cases = [
     { name: 'a Leap over an own pawn', hands: [['Leap'], []] as [CardName[], CardName[]], fen: '4k3/8/8/4p3/8/8/1P6/B3K3 w - - 0 1', power: 'leap', from: 'a1', to: 'e5',
-      words: 'White bishop a1 to e5, taking the pawn on e5 with Leap.', short: 'White Leap · bishop a1 → e5' },
-    { name: "the computer's Sky Lift", hands: [[], ['SkyLift']] as [CardName[], CardName[]], fen: '3m2ak/8/8/8/8/8/8/K7 b - - 0 1', power: 'skylift', from: 'd8', to: 'g8',
-      words: 'Black uses Sky Lift to swap the maester on d8 and the archer on g8.', short: 'Black Sky Lift · maester d8 ↔ g8' },
+      words: 'White bishop a1 captures the pawn on e5 with Leap.', short: 'White Leap · bishop a1 → e5' },
+    { name: "the computer's Lift", hands: [[], ['SkyLift']] as [CardName[], CardName[]], fen: '3m2ak/8/8/8/8/8/8/K7 b - - 0 1', power: 'skylift', from: 'd8', to: 'g8',
+      words: 'Black uses Lift to swap the maester on d8 and the archer on g8.', short: 'Black Lift · maester d8 ↔ g8' },
   ];
   it.each(cases)('$name', ({ hands, fen, power, from, to, words, short }) => {
     const rules = { hands }, context = new GameRules(rules), pre = context.fromFen(fen);

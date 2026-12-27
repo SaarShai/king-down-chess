@@ -1,0 +1,210 @@
+/* Share the opening pose between the HTML shell and the interactive Home.
+   The sky above the crowns comes from the same cloud bank as both dusk exports. */
+:root {
+  --pass-width: min(100vw, 190dvh);
+  --pass-height: min(66.667vw, 96dvh);
+  --pass-top: max(env(safe-area-inset-top, 0px), 2dvh);
+  --crown-width: min(41vw, 54dvh);
+  --crown-top: 7.5dvh;
+  --cloud-scale: .92;
+  --cloud-height: max(var(--cloud-scale) * var(--pass-height), var(--pass-top) + .65 * var(--pass-height));
+  --cloud-top: calc(var(--pass-top) + var(--pass-height) * .63 - var(--cloud-height) * 1.007);
+  --upper-sky: url('./upper.webp') center var(--cloud-top) / var(--pass-width) calc(var(--cloud-height) / 1.42) no-repeat,
+    linear-gradient(#011e27, #113a43 33%, #051d23 73%, #04151b);
+  --foothills: linear-gradient(transparent 64%, #04161c4a 71%, #03141be6 89%, #03141b);
+  --vista: url('/interface/dusk.webp');
+  /* A blurred copy of each painting, 32 px wide, inside this first stylesheet. It stands at the first paint in the
+     painting's own place, so the painting only sharpens it: nothing flashes or moves. Its edges fade into the sky and the dark. */
+  --vista-low: url('data:image/webp;base64,UklGRt4BAABXRUJQVlA4WAoAAAAQAAAAHwAAFAAAQUxQSCAAAAARHyAQSPFsaR0RkcFI20hn8kyeyUeFzyP6n6GMeztKAFZQOCCYAQAAkAoAnQEqIAAVAD4lDoVCIYYBgAYAkS2AE6ZQjgby/h6dpzHSsB6mM4B+y37AdgD/wb5n6AHSbeUBcxvwg6tBFv95B05yavo7P70KaDr9WdFmQTPxcyRIYZs76tgAAP779Pn/8lFf/Vfv8citN4G8VIR+yQo4cQ2I+FcmW+qP8WuSYe/fjbXu+elZ8jZeKCTYt+kzUIhCyT2hIkaFI62UyhSLYOhQVIT/GbwrRGlO0RfvbFHxHUqy4rc4OzMOjn7MNYcMdnYOpKRNBWc14dhRfIwlp1cqR9GFH5DNHXAWMk4+3KDTNqJLNplFEpcHS9Qke3tvcg5VYQYJR9RBH8ks8EftZErEaCP+nFv4R/qYxuISZaxftU8Sb/tGTE+R8X1QejZHu8BW2kH12gffTci/sB08lGmsr1UA9ndfqdhAyC/hmqQWZlnN/JOAP87Q/v+Lna7Nr1c30cY8ajluROYjfMc+h+3IDIBG+w3BbTVmJZ1pG5cW7LmIDDoE/v4Zu0qyZlUWPrefjG6Hbtpns0wFFuhyInrgAAAA');
+}
+@media (max-width: 640px) {
+  :root { --cloud-scale: 1.42; --vista: url('/interface/dusk-phone.webp');
+    --vista-low: url('data:image/webp;base64,UklGRuYBAABXRUJQVlA4WAoAAAAQAAAAHwAAFAAAQUxQSCAAAAARHyAQSPFsaR0RkcFI20hn8kyeyUeFzyP6n6GMeztKAFZQOCCgAQAAkAkAnQEqIAAVAD4lDoVCIYYBgAYAkS2AE6ZQjgbznhzHd0QDcAfYBlim8c/t56VV2a/SefJRk0Vpr8nMo36wH2Yu0Wa827UdEMnP31eQ6CLiu4EVAAD+u23prAabxZzBKLqsXjGoYN1EcMZMVwxugzmXxyVnUhVQnnXu+ejLqgArGV7xAikxo85K64O/lKbcef+wMpT3afa+5+dfHMF7j/86LUM1fpzZ5NUBJXREP3d1IfwLhUvf/nE8fkRx1XJ7B1QI49nd6jH+sYdIjxDfgjIvSLXaJw8PKGQfp9BMKwDyDGRDnXC3Ntle5KEQ3BBQTB2XaVCok+zOYBphRx+SnC3A49GpAoG6F5mNE/04t/EeeVuRiFOJCz7G522TkEivw6+/cdE+nzD3MrW77QbuZqSbG7cV5ShW/9dQXQsg4Fv+fWZmXvkBCRWsMT/dRHUkOO3+WtfzEwD6WyD7v3Gfq/WryX8ukOvrAzz39x+7RLK7HKuqySeZmhV5kwaW8yBbT54eUrWf8uRE1w5aDybCfUT0t6Mgv9gWQpPnS2+BAAA='); }
+}
+@media (max-aspect-ratio: 11/10) {
+  :root {
+    --pass-width: min(116vw, 122dvh);
+    --pass-height: min(89vw, 79dvh);
+    --pass-top: max(9dvh, 60dvh - var(--pass-height) * .68);
+    --crown-width: min(72vw, 32dvh);
+    --crown-top: clamp(53px, var(--pass-top) - 20dvh, 12dvh);
+    --foothills: linear-gradient(transparent 60%, #05181d41 68%, #03161b 88%);
+  }
+}
+@media (max-height: 670px) {
+  :root { --pass-height: min(79vw, 88dvh); }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  :root { --crown-width: min(34vw, 42dvh); --crown-top: 3dvh; }
+}
+@media (max-height: 370px) and (orientation: landscape) {
+  :root { --pass-height: calc(145dvh - 225px); --pass-width: min(100vw, 151dvh); }
+}
+
+/* The measures of Home. The first picture, its Play button and Home read the same lines, so nothing moves when Home comes.
+   --wood is the height of the oak with the doors, Play and what stands over it; --base is the line where the kings' room ends. */
+body::before, body::after, #opening, .play-home {
+  --edge: 14px; --doors: 4rem; --play: 3.75rem; --tile: 4.5rem; --plate: 3.625rem; --deal: 4.625rem; --inner: 480px; --line: 0px;
+  --title: 280px; --title-top: 14px; --apart: -12px; --feet: calc(var(--deal) + 10px); --lift: 20px; --head: 18px; --board: 5.5rem;
+}
+/* Under 812px (or with large text) the title and the kings do not fit over each other at full size: all is one step smaller.
+   The same limit stands in oak/home.css, pixel/home.css and pixel/opening.css. In rem: large text needs the small measures too. */
+@media (max-height: 50.6875rem) and (max-aspect-ratio: 112/100), (max-width: 21.8125rem) {
+  body::before, body::after, #opening, .play-home { --edge: 8px; --doors: 2.75rem; --play: 3rem; --tile: 3.75rem; --plate: 2.875rem; --deal: 3.5rem; --lift: 12px; --title: 192px; --title-top: 4px; --board: 4.5rem; }
+}
+@media (max-height: 639px) and (max-aspect-ratio: 112/100) { body::before, body::after, .play-home { --title: 144px; } }
+/* A tablet, and the half window of a desk: the kings stand apart. */
+@media (min-width: 560px) and (max-aspect-ratio: 112/100) { body::before, body::after, .play-home { --apart: 14px; } }
+@media (min-width: 560px) and (min-height: 53.125rem) and (max-aspect-ratio: 112/100) and (min-resolution: 1.5dppx) { body::before, body::after, .play-home { --title: 350px; --title-top: 10px; } }
+@media (min-aspect-ratio: 112/100) { body::before, body::after, .play-home { --feet: -4px; --head: 22px; } }
+@media (min-aspect-ratio: 112/100) and (max-width: 819px) { body::before, body::after, .play-home { --title: 192px; } }
+@media (min-aspect-ratio: 112/100) and (min-width: 820px) and (min-height: 561px) { body::before, body::after, .play-home { --title: 420px; --apart: 280px; --deal: 6rem; } }
+@media (min-aspect-ratio: 112/100) and (min-width: 820px) and (min-height: 561px) and (max-height: 819px) { body::before, body::after, .play-home { --title: 280px; } }
+/* A phone on its side. */
+@media (min-aspect-ratio: 112/100) and (max-height: 560px) {
+  body::before, body::after, #opening, .play-home { --edge: 6px; --doors: 2.75rem; --play: 3rem; --tile: 3.5rem; --plate: 2.875rem; --deal: 4rem; --inner: min(400px, 52vw); --title: 140px; --title-top: 6px; --apart: min(200px, 25vw); --head: 12px; }
+}
+:root[data-daily-line] :is(#opening, .play-home), :root[data-daily-line] body::before, :root[data-daily-line] body::after {
+  --line: .75rem;
+  @media (max-height: 679px) and (max-aspect-ratio: 112/100) { --line: 0px; }
+}
+/* What Home will show (data-first, next.html): the first visit has no choices, the next match has them, and a match that waits has its card. */
+body::before, body::after {
+  --low: calc(env(safe-area-inset-bottom, 0px) + var(--edge) + var(--doors) + 8px + var(--line) + var(--play));
+  --base: calc(var(--low) + var(--head)); --wood: var(--base); --ground: 0px;
+}
+:root[data-first=saved] body::before, :root[data-first=saved] body::after { --base: calc(var(--low) + 10px + var(--board) + var(--head)); }
+:root[data-first=match] body::before, :root[data-first=match] body::after { --base: calc(var(--low) + 10px + var(--tile) + var(--lift) + var(--plate)); --wood: calc(var(--base) - var(--plate) + 2px); --ground: var(--feet); }
+@media (min-aspect-ratio: 112/100) { :root[data-first=match] body::before, :root[data-first=match] body::after { --base: calc(var(--low) + 10px + var(--tile) + var(--head)); --wood: var(--base); } }
+
+/* Leave recovery messages alone. */
+body:has(> #app:empty), html[data-skin-pending] body:has(> #app > .play-home) {
+  --show-opening: '';
+}
+@media (scripting: none) {
+  body:has(> #app:empty) { --show-opening: none; }
+}
+/* Two whole pictures: the one below has the blurred copy, the one above the painting. The upper one shows only when
+   its file is complete (data-dusk, set by next.html and by title/painting.ts), so no half painting is seen. */
+:root { --dusk-seen: 0; }
+:root[data-dusk] { --dusk-seen: 1; }
+body:has(> #browser-support[hidden]):not(:has(> #boot-fault))::before,
+body:has(> #browser-support[hidden]):not(:has(> #boot-fault))::after {
+  content: var(--show-opening, none); position: fixed; inset: 0; pointer-events: none;
+  --rise: calc(env(safe-area-inset-top, 0px) + var(--title-top) - var(--arrival-lift, 0px));
+  --oak: radial-gradient(130% 100% at 50% 40%, #0000 58%, #2a10044d) 0 100% / 100% var(--wood) no-repeat, url('../oak/wood.webp') 50% calc(100% - var(--wood) + 704px) / 352px 704px repeat-x;
+  --near: url('/interface/title.svg') center var(--rise) / var(--arrival-width, var(--title)) auto no-repeat, var(--oak), var(--foothills);
+  --far: var(--vista-low) center var(--pass-top) / var(--pass-width) var(--pass-height) no-repeat, var(--upper-sky);
+  background: var(--near), var(--far);
+}
+body:has(> #browser-support[hidden]):not(:has(> #boot-fault))::after {
+  background: var(--near), var(--vista) center var(--pass-top) / var(--pass-width) var(--pass-height) no-repeat, var(--far);
+  opacity: var(--dusk-seen);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion=reduce]) body::after { transition: opacity .25s; }
+  :root:not([data-motion=reduce]) body::before, :root:not([data-motion=reduce]) body::after {
+    /* Match the wordmark at the first instant of crown-arrival (398 × 219). */
+    --arrival-lift: calc(.05915 * var(--title));
+    --arrival-width: calc(var(--title) * 1.095);
+  }
+}
+
+/* Both Play buttons use the same bevel, type, and space below them. */
+@font-face { font-family: Cinzel; src: url('/fonts/cinzel-latin.woff2') format('woff2'); font-weight: 400 900; font-display: swap; }
+:root {
+  --cover-width: min(100% - 30px, 500px);
+  --cover-base: clamp(12px, 3.6dvh, 48px);
+  --cover-gap: clamp(6px, 1.55dvh, 21px);
+  --modes-pad: var(--cover-gap);
+  --modes-size: 1.04rem;
+  --modes-height: 58px;
+  --match-height: 44px;
+  --match-gap: 4px;
+  --play-height: clamp(58px, 8.6dvh, 78px);
+  --play-width: 316px;
+  --daily-line: 1.45rem;
+}
+@media (max-aspect-ratio: 11/10) {
+  :root { --cover-base: 4dvh; }
+}
+@media (max-width: 420px) {
+  :root { --modes-size: .94rem; }
+}
+@media (max-height: 670px) {
+  :root {
+    --cover-base: 6px; --cover-gap: 2px; --modes-pad: 4px;
+    /* The short row fits a 23px icon, 3px gap, one line, and 5px padding each side. */
+    --modes-height: calc(36px + 1.05 * var(--modes-size));
+    --match-gap: 0px; --play-height: 53px;
+  }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  :root { --cover-width: min(69%, 470px); --modes-height: 46px; --play-width: 230px; --play-height: 46px; }
+}
+#opening:not([hidden]) {
+  position: fixed; z-index: 2; inset: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  display: grid; align-content: end; justify-items: center; pointer-events: none;
+  padding: 0 12px calc(var(--edge) + var(--doors) + 8px + var(--line));
+}
+#opening:has(~ #boot-fault), body:has(.platform-message) #opening { display: none; }
+#opening .opening-play {
+  width: min(100%, var(--inner)); min-height: 0; height: var(--play); padding: 0 20px 4px; box-sizing: border-box;
+  appearance: none; pointer-events: auto; touch-action: manipulation; cursor: pointer;
+  -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none;
+}
+#opening .opening-play:enabled:active { transform: scale(.975); filter: brightness(.93); }
+/* The gold plate of Home (oak/home.css). */
+#opening .play-gold { clip-path: none; background: none; border: 0 solid transparent; border-image: url('../oak/bar.webp') 0 78 fill / 0 20px; }
+#opening :is(.play-gold, .opening-play, [data-button-label])::before, #opening :is(.play-gold, .opening-play, [data-button-label])::after { content: none; }
+#opening [data-button-label] { font: 700 1.75rem/1 var(--font-title, Cinzel, 'Trajan Pro', 'Times New Roman', serif); letter-spacing: .02em; padding: 0; text-transform: none; color: #2c1a0a; text-shadow: none; }
+#opening .opening-play:focus-visible { outline: 3px solid #fff9ee; outline-offset: 4px; }
+#opening .opening-play:disabled { cursor: progress; opacity: 1; -webkit-text-fill-color: currentColor; }
+:is(.play-home .home-quick.table-primary, .opening-play) {
+  --cut: polygon(0 50%, 8% 0, 92% 0, 100% 50%, 92% 100%, 8% 100%);
+  position: relative; isolation: isolate; display: grid; place-content: center; justify-items: center;
+  grid-template-columns: auto; grid-template-rows: auto; padding: 6px 0; margin: 0;
+  width: min(80%, var(--play-width)); min-height: var(--play-height);
+  background: none; box-shadow: none; border: none; clip-path: none; overflow: visible; border-radius: 0;
+  color: #35200f; text-shadow: 0 1px #fff6c4;
+}
+:is(.play-home .home-quick, .opening-play) [data-button-label] {
+  font: 700 clamp(1.7rem, 4dvh, 2.4rem)/1 var(--font-title, Cinzel, 'Trajan Pro', 'Times New Roman', serif); text-transform: uppercase;
+  letter-spacing: .16em; padding-left: .16em;
+}
+.play-gold, .play-gold::after, .play-gold::before {
+  position: absolute; inset: 0; z-index: -1; clip-path: var(--cut);
+  background: linear-gradient(167deg,#fff0b8 10%,#ce8d40 30%,#ffe9a0 67%,#865023 94%);
+}
+.play-gold::before {
+  content: ''; inset: 2px 3px 4px;
+  background: linear-gradient(166deg,#6f421f,#9b5b21 30%,#78401c 65%,#be8139);
+}
+.play-gold::after {
+  content: ''; inset: 3px 5px 5px;
+  background: radial-gradient(ellipse at top, #fff9cc, transparent 65%),
+    linear-gradient(#fee3a0,#ffc86b 58%,#e29439);
+  box-shadow: inset 0 2px #ffface, inset 0 -2px #ffe29b;
+}
+:is(.play-home .home-quick.table-primary, .opening-play)::before {
+  content: ''; position: absolute; z-index: -2; inset: -39% -24%; margin: 0;
+  background: radial-gradient(ellipse closest-side, #ffb12fbb 11%, #ff9f243d 61%, #ff761000);
+  pointer-events: none; opacity: .65;
+}
+:is(.play-home .home-quick.table-primary, .opening-play)::after {
+  content: ''; position: absolute; inset: 0; margin: 0; pointer-events: none;
+  background: radial-gradient(ellipse 20% 2px at 50% 1px,#fffce1, transparent),
+    radial-gradient(ellipse 53% 8px at 50% 0,#fff9b9dc, transparent);
+}
+:is(.play-home .home-quick, .opening-play) [data-button-label]::before, :is(.play-home .home-quick, .opening-play) [data-button-label]::after {
+  content: ''; width: 9px; height: 9px; position: absolute; top: calc(50% - 6px); transform: rotate(45deg);
+  box-shadow: inset 0 0 0 1px #92551e, 1px 1px #ffeda6;
+  background: radial-gradient(#864315 29%, transparent 35%);
+}
+:is(.play-home .home-quick, .opening-play) [data-button-label]::before { left: 14%; }
+:is(.play-home .home-quick, .opening-play) [data-button-label]::after { right: 14%; }
+.play-loading, button[aria-busy=true]:has(.play-loading) [data-button-label] { display: none; }
+button[aria-busy=true] .play-loading {
+  display: block; font: 700 clamp(1.05rem, 2.6dvh, 1.45rem)/1 Cinzel, serif; letter-spacing: .06em;
+}
+button[aria-busy=true]:has(.play-loading) { cursor: progress; }

@@ -58,7 +58,7 @@ try {
     await tap(12); await same('selected'); await tap(28);
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('kingdown.save')).moves.length === 1);
     await same('staged turn');
-    await tap(28); await visibleWords(page, 'Moves 1 square forward');
+    await tap(28); await visibleWords(page, 'Moves 1 square ahead');
     await openMoves(page); await same('Moves open');
     assert.equal(await page.locator('#moves [data-ply] .pi').count(), 1);
     await page.locator('#moves [data-ply="1"]').click();
@@ -103,7 +103,7 @@ try {
   {
     const { page, context } = await opened({ back: 'RNBQKBNR', fen: '', moves: ['e2-e4'], link: 0 });
     // The game link is parked (docs/PARKED.md): a saved link game plays against the computer and says so.
-    await visibleWords(page, "This version cannot send game links. Bot Brain plays your friend's side.");
+    await visibleWords(page, "This version cannot send game links. Bot plays your friend's side.");
     assert.equal(await page.locator('#end-turn').innerText().then(t => /Send/.test(t)), false, 'a saved link game has no Send your turn');
     await context.close();
   }

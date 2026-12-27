@@ -28,7 +28,7 @@
 import { Game } from '../game';
 import { GameRules } from '../game-rules';
 import { recordedRules } from './recorded';
-import { ALL_CARDS, DEFAULT_RULES, KINGS, POWERS_BALANCED, parseKing, parseRule, ruleDiff, type CardName, type KingChoice, type KingName, type Rules } from './rules';
+import { ALL_CARDS, DEFAULT_RULES, KINGS, POWERS_OCTOBER, parseKing, parseRule, ruleDiff, type CardName, type KingChoice, type KingName, type Rules } from './rules';
 import { BLACK, K, colorOf, moveNumber, resetsHalfmove, typeOf, type Color, type Move, type Position, type PowerTag, type Status } from './engine';
 import { toFen, toFenWithImplicitPly, toLegacyReplayFen } from './setup';
 
@@ -97,10 +97,10 @@ const cardToken = (c: CardName): string => c === 'Vault' ? 'Hop' : c;
 /** The name of a power or card move in a `{...}` comment. */
 const TAG_NAME_OF: Record<PowerTag, string> = {
   freeze: 'Freeze', ward: 'Ice Wall', strike: 'Strike', haste: 'Haste', flight: 'Flight', sacrifice: 'Sacrifice', march: 'March', leap: 'Leap',
-  mimic: 'Mimic', vault: 'Hop', curse: 'Curse', skylift: 'Sky Lift', salvation: 'Salvation', rage: 'Rage', rageb: 'Rage B',
+  mimic: 'Mimic', vault: 'Hop', curse: 'Curse', skylift: 'Lift', salvation: 'Salvation', rage: 'Rage', rageb: 'Rage B',
   firewall: 'Firewall', firewallb: 'Firewall B', quake: 'Earth Quake', quakeb: 'Earth Quake B', burn: 'Burn', firestarter: 'Fire Starter',
   control: 'Control', rescue: 'Rescue', growth: 'Growth', growthb: 'Growth B', rally: 'Rally', morph: 'Morph (lab)', morphb: 'Morph B (lab)',
-  spawn: 'Spawn', spawnk: 'Spawn K', spawn2: 'Spawn 2', spawnk2: 'Spawn K 2', morphp: 'Morph', morphs: 'Morph S',
+  spawn: 'Spawn', spawnk: 'Spawn K', spawn2: 'Spawn 2', spawnk2: 'Spawn K 2', morphp: 'Morph', morphs: 'Morph S', giftring: 'Gift Ring', crashlanding: 'Crash Landing',
 };
 /** The twelve powers in `KINGS` order: a king in the code is 1 + its index here (0: no power). */
 const POWERS: readonly KingChoice[] = (Object.keys(KINGS) as KingName[]).flatMap(king => KINGS[king].map(power => ({ king, power })));
@@ -122,8 +122,11 @@ export const modeOf = (rules: Pick<Rules, 'kings' | 'hands'>): TranscriptMode =>
   const powers = !!(rules.kings[0] || rules.kings[1]), cards = rules.hands.some(h => h.length > 0);
   return powers ? cards ? 'both' : 'powers' : cards ? 'cards' : 'pieces';
 };
-/** The rules the game page builds for a mode (as `rulesOf` in the play page): the balanced powers with any power or card. */
-const baseOf = (mode: TranscriptMode): Partial<Rules> => mode === 'pieces' ? {} : { ...POWERS_BALANCED };
+/**
+ * The rules that a text leaves out. A stored text names only the rules that differ from this base, so the base never
+ * changes: a newer reading is written out in the text.
+ */
+const baseOf = (mode: TranscriptMode): Partial<Rules> => mode === 'pieces' ? {} : { ...POWERS_OCTOBER };
 
 function ruleText(key: string, value: unknown): string {
   if (key === 'fromMove') return `fromMove=${Object.entries(value as Record<string, number>).map(([c, n]) => `${c}:${n}`).join('+')}`;
@@ -343,7 +346,7 @@ function parseKingTag(text: string, line: number): KingChoice | null {
 }
 function parseCards(text: string, line: number): CardName[] {
   return text.split(/\s+/).filter(Boolean).map(t => {
-    const id = t.toLowerCase() === 'hop' ? 'Vault' : t;
+    const id = t.toLowerCase() === 'hop' ? 'Vault' : t.toLowerCase() === 'lift' ? 'SkyLift' : t;
     const card = ALL_CARDS.find(c => c.toLowerCase() === id.toLowerCase());
     if (!card) throw new TranscriptError('header', `line ${line}: "${t.slice(0, 40)}" is not a card`, { line });
     return card;

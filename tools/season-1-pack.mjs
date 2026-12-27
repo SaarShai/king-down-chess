@@ -29,10 +29,12 @@ const tree = (node, solver) => ({
   moves: Object.fromEntries(Object.entries(node.moves).map(([lan, child]) => [lan, tree(child, solver)])),
 });
 
+/** @param {string} line */
+const display = line => line.replace(/\bSky\s+Lift\b/g, 'Lift');
 const puzzles = pack.puzzles.map((/** @type {any} */ p) => ({
   id: p.id, title: p.title, category: p.category, difficulty: seal.get(p.id), prompt: p.prompt, fen: p.fen, rules: p.rules,
-  base: p.base, turns: p.turns, solutionLans: p.solutionLans, goal: p.goal, explanation: p.explanation,
-  trap: p.trap.reply ? { lan: p.trap.lan, reply: p.trap.reply, why: p.trap.why } : { lan: p.trap.lan, why: p.trap.why },
+  base: p.base, turns: p.turns, solutionLans: p.solutionLans, goal: p.goal, explanation: display(p.explanation),
+  trap: p.trap.reply ? { lan: p.trap.lan, reply: p.trap.reply, why: display(p.trap.why) } : { lan: p.trap.lan, why: display(p.trap.why) },
   endKey: p.endKey, tree: tree(p.tree, side(p.fen)),
 }));
 for (const p of puzzles) if (!p.difficulty) throw new Error(`${p.id} is in no set`);

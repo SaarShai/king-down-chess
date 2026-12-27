@@ -37,7 +37,7 @@ describe('gauntlet vocabulary', () => {
       expect(t, t).not.toMatch(/stratus|vault|fairy|\btak(e|es|en|ing)\b/i);
     }
     expect(texts).toContain('Hop');
-    expect(texts).toContain('Sky Lift');
+    expect(texts).toContain('Lift');
     expect(texts).toContain('Sky King · Flight');
   });
 

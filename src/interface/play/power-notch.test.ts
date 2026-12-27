@@ -38,6 +38,7 @@ it('a first draw that comes with a step moves nothing; reduced motion fills at o
   expect([still.used(), still.moved()]).toEqual([1, [0, 0, 0]]);
 });
 it('the spent notch holds wax, and only a step that the player stages counts as now', () => {
+  expect(page).not.toContain('getComputedStyle');
   expect(css).toMatch(/\.play-power-notch\[data-used='true'\] \{ background: var\(--wax\); /);
   // No filter of a spent power greys the wax: only the emblem is grey.
   expect(css).toMatch(/\.play-game \.play-power\[data-spent='true'\] \{[^}]*filter: none/);

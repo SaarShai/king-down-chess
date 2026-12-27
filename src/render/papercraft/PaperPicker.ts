@@ -3,7 +3,7 @@
 // (figureGap), so the clear part of a tall card does not take the press of the piece that shows through it.
 import * as THREE from 'three';
 import { listenBoardPointer, pastTap, type PreparePieceDrag } from '../tap';
-import { BOARD_Y, TILE_SIZE, worldToSquare, type PaperPieceHandle, type PaperSceneHost } from './types';
+import { BOARD_Y, TILE_SIZE, squareToWorld, worldToSquare, type PaperPieceHandle, type PaperSceneHost } from './types';
 
 type Press = Pick<PointerEvent, 'clientX' | 'clientY' | 'pointerType'>;
 type Pt = readonly [number, number];
@@ -18,6 +18,8 @@ export interface PickContext {
   anchors?: ReadonlyMap<number, Pt>;
   /** The drawn radius of each move dot (board units), by square: a tap on a dot wins over the selected piece's own card. */
   dotRadius?: ReadonlyMap<number, number>;
+  /** The targets of the selected piece on the Pixel board, which draws its dots itself: each lies in the middle of its square. */
+  targets?: readonly number[];
   /** Target pins on cards (userData.square). */
   pins?: readonly THREE.Object3D[];
 }
@@ -32,6 +34,8 @@ export interface PickHit {
 export const NEAR_MARK = TILE_SIZE * 0.45;
 /** Under the selected piece's own card, a tap this close to the edge of a drawn move dot (world units) counts as the dot. */
 export const DOT_MARGIN = TILE_SIZE * 0.06;
+/** The Pixel board's dot with its margin (world units): a tap here counts as the target, also under the head of the selected piece. */
+export const PIXEL_DOT = TILE_SIZE * 0.21;
 /** A press this close beside a drawn figure (world units) still takes its piece: a fingertip beside a small head. */
 export const NEAR_FIGURE = TILE_SIZE * 0.3;
 
@@ -95,6 +99,10 @@ export class PaperPicker {
         if (onSelected ? a != null && dot != null && far <= dot + DOT_MARGIN : far <= NEAR_MARK) return { square: groundSq, via: 'mark' };
       }
     }
+    if (onSelected && groundSq != null && local && ctx.targets?.includes(groundSq)) {
+      const middle = squareToWorld(groundSq, flipped);
+      if (Math.hypot(local.x - middle.x, local.z - middle.z) <= PIXEL_DOT) return { square: groundSq, via: 'mark' };
+    }
     const base = this.host.pickBase?.(this.ray);
     if (base != null) return { square: base, via: base === sel ? 'selected' : marked.has(base) ? 'target' : 'piece' };
     if (sel != null) {
@@ -138,7 +146,8 @@ export class PaperPicker {
       tap: (up, down) => onPick(pick(up), up, down),
     });
   }
-  cancelDrag(): void { this.pointer?.cancel(); }
+  /** setPosition calls this: the end of a move can land inside a tap, and that tap must still act. */
+  cancelDrag(): void { this.pointer?.endDrag(); }
 
   /** Listen for desktop pointer hover on an element (touch and phone viewports are ignored). dispose() removes the listeners. */
   listenHover(onHover: (hit: PickHit) => void, context: () => PickContext, el: HTMLElement = this.host.renderer.domElement): void {

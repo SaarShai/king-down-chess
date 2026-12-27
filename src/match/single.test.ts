@@ -24,10 +24,10 @@ function memory(initial?: Game) {
   let game = initial;
   const client = { query: async () => ({ rows: [] }) };
   const store = {
-    pool: client, transaction: async (work: (client: object) => unknown) => work(client), lockAccounts: async () => {},
+    pool: client, transaction: async (work: (client: object) => unknown) => work(client), lockAccounts: async () => {}, startedToday: async () => 0,
     insert: async (next: Game) => { game = structuredClone(next); return true; },
     load: async () => structuredClone(game!), receipt: async () => false, commands: async () => [], canSwitch: async () => false,
-    privacy: async () => ({ presets: true, online: true, unblocked: true }),
+    privacy: async () => ({ presets: true, online: true, contact: true }),
     save: async (_client: unknown, _before: Game, next: Game) => { game = structuredClone(next); },
   };
   return { service: new GameService(store as unknown as PostgresMatchStore), get game() { return game!; } };
@@ -125,7 +125,7 @@ describe('games saved before single-copy options', () => {
       expect(JSON.parse(await old.exportSave())).toEqual(base.save);
       expect((await old.snapshot()).rules.beastChainMax).toBe(0);
       expect({ ...JSON.parse(await current.exportSave()), engine: base.save.engine })
-        .toEqual({ ...base.save, rules: { ...base.save.rules, beastChainMax: 3 } });
+        .toEqual({ ...base.save, rules: { ...base.save.rules, beastChainMax: 3, promotionSet: 'standard' } });
       const played = await old.apply({ id: 'old-save-move', expectedRevision: 0, lan: base.played.lan });
       expect(played).toMatchObject({ fen: base.played.fen, turn: base.played.turn, revision: 1 });
       // The new engine resets the count when the Ogre pushes the pawn. The archive keeps count 1.

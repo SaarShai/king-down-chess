@@ -111,7 +111,9 @@ export async function recoveryOutput(path) {
   const precache = JSON.parse(worker.match(/const PRECACHE = (.+);/)[1]);
   assert.deepEqual(precache, allowlist.filter(file => precache.includes(file)), 'Recovery installs an ordered subset of public files');
   assert(precache.includes('./'), 'Recovery installs the root page');
-  const index = await readFile(join(root, 'static/index.html'), 'utf8');
+  // A build of today installs './', which is next.html; an older one installs the old page too.
+  const shell = !precache.includes('index.html') && existsSync(join(root, 'static/next.html')) ? 'next.html' : 'index.html';
+  const index = await readFile(join(root, 'static', shell), 'utf8');
   for (const match of index.matchAll(/(?:src|href)="(?:\.\/|\/)(assets\/[^"?]+\.(?:js|css))"/g)) {
     assert(precache.includes(match[1]), `Recovery installs local entry code: ${match[1]}`);
   }
@@ -284,7 +286,7 @@ export async function main() {
           res.removeHeader('Cache-Control'); res.setHeader('Content-Type', 'text/javascript'); res.end('// query variant'); return;
         }
         if (path.startsWith('/api/')) record({ event: 'probe', marker: req.headers.authorization?.replace(/^Bearer /, ''), client: req.headers['x-fixture-tab'], version: old ? 'dev' : workerVersions.get(served), url: req.url });
-        if (slowInstall && path === '/ui/pieces/pawn-w.webp') {
+        if (slowInstall && path === '/ui/pixel/pawn-w.webp') { // a file of the install: Pixel's stills install, Paper's load on choice
           record({ event: 'upgrade-install-held' });
           await new Promise(done => setTimeout(done, 12_000));
         }
@@ -692,6 +694,8 @@ export async function main() {
       });
       await active.goto(`${origin}/index.html?title=0`); await readyBoard(active);
       await active.waitForFunction(savedGameSynced);
+      // The old page is not in the install: a visit to its plain address keeps it for offline play.
+      await active.goto(`${origin}/index.html`); await readyBoard(active);
       // Wait for the first art loads. The board can still start an idle animation after this wait.
       await active.waitForFunction(() => { return window.view.scene.characterWarmupSettled; });
       await active.waitForFunction(() => window.view.scene.characterFrames.length > 0);

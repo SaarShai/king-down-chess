@@ -1,0 +1,5 @@
+/* The match behind a lost connection (offline.ts): the shade of a popup, which leaves about 60% of the light. No press stops here, and the scroll with the words stands above it. */
+.offline-shade { position: fixed; inset: 0; z-index: 20; pointer-events: none; background: #04080f66; }
+.play-game[data-offline] > .match-scroll { z-index: 21; }
+/* The words lie on the scroll as a layer of their own; the rules of the table (oak/bottom.css) set it with many ids. */
+.play-game[data-offline] > .play-reader { z-index: 22 !important; }

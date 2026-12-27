@@ -1,8 +1,8 @@
 import { GameRules } from '../../game-rules';
 import { TAG_POWER, colorOf, typeOf, K, L, N, P, type Move, type Position, type CardName } from '../../rules/engine';
-import { RELEASED_CARDS } from '../../content/cards';
+import { CARD_CATALOG } from '../../content/cards';
 
-const released = new Set<CardName>(RELEASED_CARDS.map(card => card.id));
+const released = new Set<CardName>(CARD_CATALOG.map(card => card.id));
 
 /** Tags describe the copied action. Only via describes the card Mirror spends. */
 function actionOf(before: Position, move: Move): { id: string; mirror: boolean; index: number } | null {

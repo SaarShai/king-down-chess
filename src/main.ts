@@ -1,3 +1,4 @@
+import { isLineup } from './rules/rules';
 import './style.css';
 import { Engine } from './game';
 import { PaintedView, type BoardView } from './render/PaintedView';
@@ -143,7 +144,8 @@ view.setLabels(settings.labels());
 view.setCoords(settings.coords());
 settings.applyPace();
 const lans = linkMoves?.split('_').filter(Boolean) ?? [];
-const continues = !!saved && (params.get('army') ? saved.back === params.get('army') : !saved.back && saved.fen === params.get('fen'))
+const continues = !!saved && isLineup(saved.rules?.promotionSet ?? 'standard') === (params.get('promotion') === 'lineup')
+  && (params.get('army') ? saved.back === params.get('army') : !saved.back && saved.fen === params.get('fen'))
   && saved.moves.every((m, i) => lans[i] === m);
 const openLink = link && (!saved?.moves.length || continues || confirm('Open the game from this link? It replaces your current game.'));
 if (gameLink) { // a reload then resumes the autosave

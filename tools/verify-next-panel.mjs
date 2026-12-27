@@ -59,7 +59,7 @@ async function run(name, size, task) {
 try {
   for (const size of sizes) await run('panel-options', size, async page => {
     await open(page);
-    assert.equal(await page.getByRole('radio', { name: 'Bot Brain', exact: true }).isChecked(), true);
+    assert.equal(await page.getByRole('radio', { name: 'Bot', exact: true }).isChecked(), true);
     assert.equal(await toggle(page, 'With powers').isChecked(), false); assert.equal(await toggle(page, 'With cards').isChecked(), false);
     assert.equal(await section(page, 'powers').isDisabled(), true);
     assert.equal(await page.locator('.play-home .home-person').count(), 0);
@@ -106,14 +106,14 @@ try {
     await toggle(page, 'With cards').uncheck(); await section(page, 'powers').click(); assert.equal(await page.locator('[data-king=Frost]').getAttribute('aria-pressed'), 'true');
     await toggle(page, 'With cards').check();
     assert.equal(await page.locator('.panel-card input:checked').count(), 21);
-    assert.equal(await page.locator('.card-count').innerText(), 'Randomized 4 cards hand.');
+    assert.equal(await page.locator('.card-count').innerText(), '4 random cards.');
     await page.locator('.card-count').scrollIntoViewIfNeeded(); await shot(page, 'cards-all');
-    const keep = ['Ice Wall', 'Haste', 'Earth Quake', 'Sky Lift'];
+    const keep = ['Ice Wall', 'Haste', 'Earthquake', 'Lift'];
     for (const box of await page.locator('.panel-card input').all()) { const name = (await box.getAttribute('aria-label')).slice(4); if (!keep.includes(name)) await box.uncheck(); }
-    assert.equal(await page.locator('.card-count').innerText(), 'Your 4 cards: Ice Wall, Haste, Earth Quake and Sky Lift.');
-    await toggle(page, 'Use Sky Lift').click();
-    assert.equal(await toggle(page, 'Use Sky Lift').isChecked(), true);
-    assert.equal(await page.locator('.card-error').innerText(), 'You must select at least 4 cards');
+    assert.equal(await page.locator('.card-count').innerText(), 'Your 4 cards: Ice Wall, Haste, Earthquake and Lift.');
+    await toggle(page, 'Use Lift').click();
+    assert.equal(await toggle(page, 'Use Lift').isChecked(), true);
+    assert.equal(await page.locator('.card-error').innerText(), 'Choose at least 4 cards.');
     const refusal = await page.locator('.card-error').boundingBox();
     assert(refusal.y >= 0 && refusal.y + refusal.height <= page.viewportSize().height, 'the refusal stays visible when the last card is below the fold');
     await shot(page, 'cards-four-refusal');
@@ -121,9 +121,9 @@ try {
       await slider.focus(); const before = await slider.inputValue(); await slider.press(before === '0' ? 'End' : 'Home');
       assert.notEqual(await slider.inputValue(), before, 'the slider changes its value');
       assert.equal(await page.locator('.card-error').count(), 0, 'a slider change removes the card error');
-      assert.doesNotMatch(await panel(page).innerText(), /You must select at least 4 cards/, 'a slider change clears the refusal text');
-      await toggle(page, 'Use Sky Lift').click();
-      assert.equal(await page.locator('.card-error').innerText(), 'You must select at least 4 cards', 'the next attempt shows the refusal again');
+      assert.doesNotMatch(await panel(page).innerText(), /Choose at least 4 cards./, 'a slider change clears the refusal text');
+      await toggle(page, 'Use Lift').click();
+      assert.equal(await page.locator('.card-error').innerText(), 'Choose at least 4 cards.', 'the next attempt shows the refusal again');
     }
 
     await page.getByRole('button', { name: 'Ice Wall Rule', exact: true }).click(); assert.match(await page.locator('.card-rule').innerText(), /cannot be taken/i);
@@ -141,7 +141,7 @@ try {
   });
   for (const type of ['pieces', 'powers', 'cards', 'both']) await run(`start-${type}`, '390x844', async page => {
     await open(page); if (type === 'powers' || type === 'both') await toggle(page, 'With powers').check(); if (type === 'cards' || type === 'both') await toggle(page, 'With cards').check();
-    await page.getByRole('button', { name: 'Start game', exact: true }).click();
+    await page.getByRole('button', { name: 'Start match', exact: true }).click();
     await page.waitForFunction(() => document.querySelector('.play-game')?.dataset.state === 'ready' && localStorage.getItem('kingdown.save'));
     const save = await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')));
     assert.equal(save.rules.kings.some(Boolean), type === 'powers' || type === 'both'); assert.equal(save.rules.hands[0].length, type === 'cards' || type === 'both' ? 4 : 0); assert.deepEqual(save.rules.hands[0], save.rules.hands[1]);
@@ -151,7 +151,7 @@ try {
     await open(page); await section(page, 'pieces').click();
     for (const name of ['Rook', 'Bishop', 'Knight', 'Archer', 'Maester']) await toggle(page, `Use ${name} 2nd`).uncheck();
     for (const name of ['Ogre', 'Paladin', 'Beast']) await toggle(page, `Use ${name}`).uncheck();
-    await page.getByRole('button', { name: 'Start game', exact: true }).click();
+    await page.getByRole('button', { name: 'Start match', exact: true }).click();
     await page.waitForFunction(() => document.querySelector('.play-game')?.dataset.state === 'ready' && localStorage.getItem('kingdown.save'));
     const save = await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')));
     assert.equal(save.back.split('N').length - 1, 1); assert.equal(save.back.length, 8);

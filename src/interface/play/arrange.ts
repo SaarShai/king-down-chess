@@ -1,8 +1,11 @@
 /** The back-rank draft. A swap can break a rule until the player selects Ready. */
-import { LETTERS, type Color, type Position } from '../../rules/engine';
-import { DEFAULT_OPTIONS, setupAdmission, validateChoice, type SetupAdmission } from '../../match/setup';
+import { LETTERS, typeOf, type Color, type Position } from '../../rules/engine';
+import { dealAgain, wonAtOnce } from '../../match/first-turn';
+import { DEFAULT_OPTIONS, defaultChoice, setupAdmission, validateChoice, type SetupAdmission } from '../../match/setup';
 import { seatIndex, swapOrder } from '../../plugin/screens/seat-model';
 import { emptyMarks, PLAIN, type PlainMarks } from '../../render/plain-marks';
+import { isLineup } from '../../rules/rules';
+import { matchPromotions } from '../../rules/readings';
 import { toFen } from '../../rules/setup';
 import type { Game } from '../../game';
 
@@ -41,6 +44,21 @@ export class Arrangement {
     if (this.selected !== null) marks.rings.push({ square: this.selected, color: PLAIN.actor, role: 'actor', width: 1.1, size: 1.12 });
     return marks;
   }
+}
+
+/**
+ * The last look before a match against the Bot, on the real start: a rematch, an old save or a lineup that the player arranged
+ * passes no dealer. When White could give checkmate on his first turn, the Bot gets its pieces in another order.
+ * The player keeps his lineup and the cards stay.
+ */
+export function fairStart(game: Game, bot: Color, random: () => number = Math.random): boolean {
+  if (!game.rules.hands[0]?.length || !wonAtOnce(game.pos, game.rules)) return false;
+  const army = Array.from(game.pos.board.slice(bot * 56, bot * 56 + 8), cell => LETTERS[typeOf(cell)]).join('');
+  const free = { ...setupAdmission(options), arrangement: true };
+  const start = dealAgain(() => new Arrangement(army, bot, defaultChoice(options, { army, hand: [] }, bot, random, true, free).order).position(game.pos), pos => wonAtOnce(pos, game.rules), pos => pos.board.join());
+  const ranks = isLineup(game.rules.promotionSet) ? matchPromotions({ fen: toFen(start) }, 'lineup') : {};
+  game.load(start, { ...game.rules, ...ranks });
+  return true;
 }
 
 export type ArrangementRecord = Pick<Arrangement, 'army' | 'side' | 'order'> & { fen: string };

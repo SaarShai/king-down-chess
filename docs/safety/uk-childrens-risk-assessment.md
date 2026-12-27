@@ -33,7 +33,7 @@ Ofcom's Table 1 lists four kinds of primary priority content and eight kinds of 
 | C1 | Abusive content that targets race, religion, sex, sexual orientation, disability or gender reassignment | A handle holds abuse | M04, M07, M09 | Low | Same |
 | C2 | Content that incites hatred against people of those groups | A handle incites hatred | M04, M07, M09 | Low | Same |
 | C3 | Content that encourages, promotes or gives instructions for serious violence against a person | A handle threatens or urges violence | M04, M07, M09 | Low | Same |
-| C4 | Bullying content | A handle targets one person; repeated invitations or challenges; Follow used to track a person | M04 to M07, M21 | Low | Same, with the counts of blocks |
+| C4 | Bullying content | A handle targets one person; repeated invitations, challenges or requests to be friends; a friendship used to track a person | M04 to M07, M21 | Low | Same, with the counts of blocks |
 | C5 | Content that depicts real or realistic serious violence or injury to a person | Not possible. It needs a picture or video. | M02 | Negligible | As P1 |
 | C6 | Content that depicts serious violence or injury to an animal or a fictional creature | Not possible for user content. King Down's own fantasy art is provider content. | M02 | Negligible | A lawyer's view on the game art |
 | C7 | Content that encourages the ingestion, inhalation or exposure of harmful substances | A handle encourages it | M04, M07 | Low | Report counts |
@@ -51,7 +51,7 @@ Ofcom's questions are in Figure 1 of its guidance. Answers for phase 1:
 | 1c Gaming service | Yes |
 | 2a Profiles that show identifying information | Yes: a handle and an icon only |
 | 2b Anonymous users or users without an account | Partly: handles are aliases. No guests in phase 1. |
-| 3a Users can connect with other users | Yes: Follow and block. No public list of followers or follows (M05). |
+| 3a Users can connect with other users | Yes: friends and block. A friendship needs a yes from both players. A request holds no text. No player sees the friends of another player (M05). |
 | 3b Groups or group messages | No |
 | 4a, 4c, 4d, 4e Livestreaming, comments, images or video, reposting | No |
 | 4b Direct messaging | Possible: a preset to one opponent can count as a direct message |

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { chromium, type Browser, type Page, type FrameLocator } from 'playwright';
 import { remountWidget, startHarness } from './plugin-ui-harness';
 import { DEFAULT_OPTIONS, switches } from '../src/match/setup';
+import { figureOf, ICONS } from '../src/account/profile';
 // A frame read can take more than the 1 s poll default under full-suite load in CI (plugin-app runs 40225675633, 40223950211).
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000, expect: { poll: { timeout: 5000 } } });
 let folder: string, harness: Awaited<ReturnType<typeof startHarness>>, browser: Browser;
@@ -22,6 +23,8 @@ async function open() {
   await page.frameLocator('iframe').locator('#home-play:not(:disabled)').waitFor({ timeout: 30_000 });
   await page.evaluate(() => (window as any).harnessSetContext({ displayMode: 'fullscreen' })); return page;
 }
+/** A player with no chosen figure has the one that the name gives: the picture beside a name is that one. */
+const figureFile = (name: string | null) => ICONS[figureOf(null, name)].split('/').at(-1)!;
 async function freeze(page: Page) {
   const now = new Date(); await page.clock.install({ time: new Date(now.getTime() - 60000) }); await page.clock.pauseAt(now);
 }
@@ -681,7 +684,8 @@ it('shows feature words and a fallback portrait in the join review', async () =>
     await hall(page); await joinLink(page, invite.structuredContent.code);
     await frame.locator('#join-confirm').waitFor();
     expect(await frame.locator('#join-preview .feats').textContent()).toBe('Classic chess');
-    expect(await frame.locator('#join-preview .portrait img').getAttribute('src')).toContain('spirit');
+    const host = frame.locator('#join-preview .menu-row').filter({ hasText: 'Your opponent' }), name = await host.locator('.line').textContent();
+    expect(name).toMatch(/^host1-/); expect(await host.locator('.portrait img').getAttribute('src')).toContain(`/${figureFile(name)}`);
     expect(await frame.locator('#join-help').textContent()).toBe('Review this game before you join.');
   } finally {await page.close();}
 });
@@ -693,7 +697,8 @@ it('calls a newly opened game just opened and gives an opponent a fallback portr
     const made=await buddy(page,'kingdown_create',{kind:'random',options,colour:'white'}); game=made._meta.view.game_id;
     await hall(page); await chooseKind(frame, 'Random'); await frame.locator('#play-open').click();
     await frame.locator('#lobby-list .menu-row').filter({hasText:'just opened'}).first().waitFor();
-    expect(await frame.locator('#lobby-list .portrait img').first().getAttribute('src')).toContain('spirit');
+    const entry = frame.locator('#lobby-list .menu-row').filter({ hasText: 'just opened' }).first(), name = await entry.locator('.row-title').textContent();
+    expect(name).toMatch(/^host1-/); expect(await entry.locator('.portrait img').getAttribute('src')).toContain(`/${figureFile(name)}`);
   } finally { if(game) await buddy(page,'kingdown_cancel',{game_id:game}); await page.close(); }
 });
 // A failed read marks only the game it read. Join and Accept show a new game without a read, so the new board is current.

@@ -1,0 +1,11 @@
+/* A page of text in Settings (text-page.ts). It scrolls; the letters are drawn, and each paragraph and each link lies clear above its picture. */
+:root:not(#_#_#_#_#_#_) .look-text {
+  all: unset; position: absolute; overflow: hidden auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: #d9a24c #0c111c; animation: look-text .42s step-end; /* after the light of the page */
+  &:focus-visible { outline: 2px solid #fdf5dc; outline-offset: 2px; }
+  & > canvas { display: block; image-rendering: pixelated; }
+  & > .look-text-part { all: unset; position: absolute; left: 0; right: 0; overflow: hidden; color: transparent; font-size: 1px; line-height: 1; pointer-events: none; }
+  & a { all: unset; position: absolute; color: transparent; font-size: 1px; cursor: pointer; pointer-events: auto; }
+  & a:focus-visible { outline: 2px solid #fdf5dc; outline-offset: 2px; }
+}
+@keyframes look-text { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { :root:not(#_#_#_#_#_#_) .look-text { animation: none; } }

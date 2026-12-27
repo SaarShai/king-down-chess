@@ -25,10 +25,62 @@ export function squareQuad(square: number, screenOf: ScreenOf): Point[] {
 }
 
 /** The live papercraft board's projection. PapercraftView publishes it with its diagnostics handle and removes it
- *  when the board goes; read it at each use. The owner of main.ts can pass `board.screenOf` instead. */
-export function paperProjection(): ScreenOf | undefined {
-  const handle = (globalThis as { __kdPaperBoard?: { screenOf?: (square: number) => Point } }).__kdPaperBoard;
-  return handle?.screenOf ? square => handle.screenOf!(square) : undefined;
+ *  when the board goes; read it at each use. The owner of main.ts can pass `board.screenOf` instead.
+ *  `still` gives the places at rest, for marks that do not move with the camera of a capture. */
+export function paperProjection(canvas?: DOMRect, still = false): ScreenOf | undefined {
+  const handle = (globalThis as { __kdPaperBoard?: { screenOf?: (square: number, up?: number, canvas?: DOMRect, still?: boolean) => Point } }).__kdPaperBoard;
+  return handle?.screenOf ? square => handle.screenOf!(square, 0, canvas, still) : undefined;
+}
+
+/** The side of one block of the pixel board in CSS pixels; 0 on every other board. */
+export const paperBlock = (): number =>
+  (globalThis as { __kdPaperBoard?: { block?: () => number } }).__kdPaperBoard?.block?.() ?? 0;
+
+/** The close-up of an ending moves and scales the whole `.play-board` in CSS (crown/camera.ts). */
+function closeUp(board: Element | null | undefined): DOMMatrix | null {
+  const transform = board && typeof getComputedStyle === 'function' ? getComputedStyle(board).transform : 'none';
+  return transform && transform !== 'none' ? new DOMMatrix(transform) : null;
+}
+
+/** The place of an element of the board at rest, also during the close-up. A mark is drawn inside the board and moves
+ *  with it, so a place read from the moving board would count the camera twice, and stay wrong after it. */
+export function stillRect(element: Element): DOMRect {
+  const rect = element.getBoundingClientRect(), board = element.closest?.('.play-board'), shot = closeUp(board);
+  if (!board || !shot) return rect;
+  const live = board.getBoundingClientRect(), [x, y] = getComputedStyle(board).transformOrigin.split(' ').map(parseFloat);
+  return new DOMRect(live.left - shot.e - x * (1 - shot.a) + (rect.left - live.left) / shot.a,
+    live.top - shot.f - y * (1 - shot.d) + (rect.top - live.top) / shot.d, rect.width / shot.a, rect.height / shot.d);
+}
+
+// Read these together when the board fits or resizes. Keep the board at rest: its marks use them after the close-up. A capture only needs their
+// relative offset. The camera still projects every point at the current zoom.
+export const guideBounds = new WeakMap<Element, { grid: DOMRect; canvas: DOMRect }>();
+
+// The keyboard, pointer and screen reader must agree about every square. In perspective
+// each rank spans a different width. Use the live projection, including after a rotation.
+export function placePaperGrid(grid: HTMLElement) {
+  if (!paperProjection() || !grid.isConnected || (grid.previousElementSibling as HTMLElement)?.dataset.engine !== 'papercraft') return;
+  const box = stillRect(grid);
+  if (!box.width || !box.height) return;
+  const canvas = grid.previousElementSibling?.querySelector?.('canvas');
+  const view = canvas ? stillRect(canvas) : undefined, project = paperProjection(view, true)!;
+  if (canvas) guideBounds.set(canvas, { grid: box, canvas: view! });
+  const ranks = [...grid.querySelectorAll<HTMLElement>('.play-grid-row')].map(row => {
+    const first = project(Number((row.firstElementChild as HTMLElement).dataset.square));
+    const last = project(Number((row.lastElementChild as HTMLElement).dataset.square));
+    return { row, y: (first.y + last.y) / 2, width: (last.x - first.x) * 8 / 7, x: (first.x + last.x) / 2 };
+  });
+  if (ranks.length !== 8 || ranks.some(r => !(r.width > 0))) return;
+  for (const [i, { row, x, y, width }] of ranks.entries()) {
+    const height = ((ranks[i+1]?.y ?? 2 * y - ranks[i-1].y) - (ranks[i-1]?.y ?? 2 * y - ranks[i+1].y)) / 2;
+    const rect = [100 * (x - width / 2 - box.left) / box.width, 100 * (y - height / 2 - box.top) / box.height,
+      100 * width / box.width, 100 * height / box.height];
+    row.style.setProperty('--rank-x', rect[0] + '%');
+    row.style.setProperty('--rank-y', rect[1] + '%');
+    row.style.setProperty('--rank-w', rect[2] + '%');
+    row.style.setProperty('--rank-h', rect[3] + '%');
+  }
+  grid.setAttribute('data-projected', '');
 }
 
 /** Follows focus on the board squares and draws the cursor. Returns a function that removes it. */
@@ -49,8 +101,8 @@ export function installBoardCursor(doc: Document, project: () => ScreenOf | unde
   const draw = (cell: HTMLElement, followed = false) => {
     const board = cell.closest('.play-board'), screenOf = project(), square = Number(cell.dataset.square);
     if (!board || !screenOf || !Number.isInteger(square)) { hide(); return; }
-    const box = board.getBoundingClientRect();
-    const points = squareQuad(square, screenOf).map(p => `${(p.x - box.left).toFixed(1)},${(p.y - box.top).toFixed(1)}`).join(' ');
+    const box = board.getBoundingClientRect(), { a: scale } = closeUp(board) ?? { a: 1 };
+    const points = squareQuad(square, screenOf).map(p => `${((p.x - box.left) / scale).toFixed(1)},${((p.y - box.top) / scale).toFixed(1)}`).join(' ');
     const layer = layerOf(board);
     if (layer.firstElementChild?.getAttribute('points') !== points) { layer.querySelectorAll('polygon').forEach(polygon => polygon.setAttribute('points', points)); still = 0; }
     else if (followed) still++;

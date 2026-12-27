@@ -1,0 +1,15 @@
+/* The way past the short battle stands beside Menu: the Shadow King fills the middle of the strip. */
+.play-game .play-opp > .battle-skip {
+  display: flex; align-items: center; gap: 5px; min-height: 44px; min-width: 0; padding: 0 6px; margin: 0 0 0 auto; flex: none; position: relative; z-index: 2;
+  background: none; border: 0; box-shadow: none; clip-path: none; filter: none;
+  font: 700 1rem/1 var(--font-reading); color: var(--parchment); text-transform: none; letter-spacing: 0;
+}
+.play-game .play-opp > .battle-skip::before, .play-game .play-opp > .battle-skip::after { content: none; }
+.play-game[data-state="result"] .battle-skip { display: none; }
+.battle-skip .table-icon { width: 20px; height: 20px; }
+
+/* The reason takes the whole card, clear of the picture, and never more than two lines. */
+.play-game .play-result[data-why] .play-result-cause { text-wrap: balance; }
+.battle-line { text-wrap: balance; }
+/* A solved exercise and the last words of a match keep clear of the frame of the wood panel. */
+.play-game[data-layout=portrait][data-form=tall][data-reading=normal][data-state=result]:is([data-seal],[data-moment]) > .play-reader:not([data-floating=true]) { margin-top: 14px; }

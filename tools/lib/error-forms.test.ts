@@ -13,3 +13,11 @@ it('reads source error literals and replaces template holes without reading test
   expect(sourceErrorForms(dir)).toEqual([['bad FEN ', ''], ['Bad input'], ['Fixed error'], ['Invalid game setup'], ['Promise fault']]);
  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+it('refuses a form without a word, which would match every message', () => {
+ const dir = mkdtempSync(join(tmpdir(), 'error-forms-'));
+ try {
+  writeFileSync(join(dir, 'source.ts'), "throw new Error(`${status} ${url}`); throw new Error(`${name}: ${value}`); throw new Error(`${a}`); throw new Error(' - '); throw new Error('no'); throw new Error(`Cannot load: ${status} ${url}`);");
+  expect(sourceErrorForms(dir)).toEqual([['Cannot load: ', ' ', ''], ['no']]);
+ } finally { rmSync(dir, { recursive: true, force: true }); }
+});

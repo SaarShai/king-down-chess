@@ -1,0 +1,8 @@
+/* The two sliders of "Your clock" (clock.ts): real, clear, over the Pawns of the picture. The same wrapper as in page/frame.css. */
+:root:not(#_#_#_#_#_#_) dialog.look-page .before-slider {
+  all: unset; position: absolute; box-sizing: border-box; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+  &:active { cursor: grabbing; }
+  &:focus-visible { outline: 2px solid #fdf5dc; outline-offset: -2px; }
+}
+/* The row of round pictures (picture.ts): what a reader hears of it is not seen, the picture shows it. */
+:root:not(#_#_#_#_#_#_) dialog.look-page .before-pictures > span { all: unset; position: absolute; inset: 0; opacity: 0; pointer-events: none; }

@@ -8,7 +8,8 @@
 import { gameConfig, hasCards, hasPowers, modeOf } from '../../src/rules/game-config';
 import { DEFAULT_RULES, KINGS, type CardName, type KingChoice, type KingName, type PowerName, type Rules } from '../../src/rules/rules';
 import { ALWAYS_ON_POWERS, FAIR_BAND, RELEASED_DEAL } from '../../src/rules/registry';
-import { parseTranscript, replayTranscript } from '../../src/rules/transcript';
+import { Game } from '../../src/game';
+import { formatTranscript, parseTranscript, replayTranscript } from '../../src/rules/transcript';
 import { gameRules, gameSpec } from '../../src/balance/lab2/contexts';
 import { ruleFlags } from '../../src/balance/lab2/index';
 import type { LabJob } from '../../src/balance/lab2/types';
@@ -54,6 +55,15 @@ export const impliedMode = (kings: Rules['kings'], hands: Rules['hands']): Contr
 export const same = (a: readonly CardName[], b: readonly CardName[]) => a.length === b.length && a.every((c, i) => c === b[i]);
 export const kingText = (k: KingChoice | null) => k ? `${k.king}:${k.power}` : 'none';
 
+/** The full rules that the reader gives a stored text that names no power rule: the text of an older match. */
+export function olderTextRules(i: Input): Rules | Error {
+  const tags = [['Format', 'KDGN 1'], ['Mode', i.mode], ['Rules', `beastChainMax=${DEFAULT_RULES.beastChainMax}`], ['WhiteKing', kingText(i.kings[0])], ['BlackKing', kingText(i.kings[1])],
+    ...(hasCards(i.mode) ? [['WhiteHand', i.hands[0].join(' ')], ['BlackHand', i.hands[1].join(' ')]] : []),
+    ['StartFEN', 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1'], ['Result', '*']];
+  const text = `${tags.map(([k, v]) => `[${k} "${v}"]`).join('\n')}\n\n*\n`;
+  try { return structuredClone({ ...replayTranscript(parseTranscript(text)).rules }) as Rules; } catch (e) { return e as Error; }
+}
+
 /** The keys where `got` differs from the contract of the same input; an Error stands for a refusal. */
 export function diff(got: Rules | Error, want: Rules | Error, allowed: readonly string[] = []): string[] {
   if (got instanceof Error || want instanceof Error) return got instanceof Error === want instanceof Error ? [] : ['<refusal>'];
@@ -81,14 +91,14 @@ export const PATHS: Record<string, { surface: Surface; run: Path; allowed?: read
     surface: 'match', run: i => impliedMode(i.kings, i.hands) !== i.mode || !same(i.hands[0], i.hands[1]) ? null
       : settle(match.baseRules(structuredClone(i.kings), i.hands[0].length ? [...i.hands[0]] : undefined, undefined, { classic: undefined, defaults: true })),
   },
-  'rules/transcript.ts reader': {
+  // The text of a new match, written and read again: it names each rule that differs from the older powers (baseOf).
+  'rules/transcript.ts writer and reader': {
     surface: 'reader', run: i => {
       if (impliedMode(i.kings, i.hands) !== i.mode) return null;
-      const tags = [['Format', 'KDGN 1'], ['Mode', i.mode], ['Rules', `beastChainMax=${DEFAULT_RULES.beastChainMax}`], ['WhiteKing', kingText(i.kings[0])], ['BlackKing', kingText(i.kings[1])],
-        ...(hasCards(i.mode) ? [['WhiteHand', i.hands[0].join(' ')], ['BlackHand', i.hands[1].join(' ')]] : []),
-        ['StartFEN', 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1'], ['Result', '*']];
-      const text = `${tags.map(([k, v]) => `[${k} "${v}"]`).join('\n')}\n\n*\n`;
-      try { return structuredClone({ ...replayTranscript(parseTranscript(text)).rules }) as Rules; } catch (e) { return e as Error; }
+      try {
+        const begun = new Game(undefined, contractRules(i.mode, structuredClone(i.kings), structuredClone(i.hands)));
+        return structuredClone({ ...replayTranscript(parseTranscript(formatTranscript(begun))).rules }) as Rules;
+      } catch (e) { return e as Error; }
     },
   },
   'balance/lab2/contexts.ts gameRules': {

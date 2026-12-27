@@ -79,7 +79,7 @@ export function checkWords(rules: PublicMatchRules, fen: string, viewer: Seat): 
 export function backRankWords(rules: PublicMatchRules, fen: string): string {
   const { context, pos } = board(rules, fen);
   const names = [0, 1, 2, 3, 4, 5, 6, 7].map(s => { const p = pos.board[s]; return !p ? 'empty' : `${colorOf(p) ? 'black ' : ''}${context.nameOf(typeOf(p))}`; });
-  return `Back rank from a to h: ${names.join(', ')}.`;
+  return `Lineup from a to h: ${names.join(', ')}.`;
 }
 
 const MOVES_SAID = 6;
@@ -110,7 +110,7 @@ export function explainWords(rules: PublicMatchRules | null, topic: string, at?:
   }
   const type = ORDER.find(x => { const name = context.nameOf(x).toLowerCase(); return t === LETTERS[x].toLowerCase() || t === name || t === `${name}s`; });
   if (type) {
-    const g = pieceGuide(context, type), rule = `${cap(context.nameOf(type))}: ${[g.moves, g.captures, g.special].filter(Boolean).join(' ')}`;
+    const g = pieceGuide(context, type, at?.viewer), rule = `${cap(context.nameOf(type))}: ${[g.moves, g.captures, g.special].filter(Boolean).join(' ')}`;
     if (!pos || !at) return rule;
     const from = [...pos.board.keys()].filter(s => pos.board[s] && colorOf(pos.board[s]) === at.viewer && typeOf(pos.board[s]) === type);
     return [rule, nowWords(context, pos, at.viewer, moves, from)].filter(Boolean).join(' ');
@@ -121,5 +121,5 @@ export function explainWords(rules: PublicMatchRules | null, topic: string, at?:
   // As the web Guide does: a game without king powers reads a power under the rules that powers play by.
   if (power) return `${POWER_NAME[power]}: ${ruleLine(powerText(power, rules?.kings.some(Boolean) ? context.rules : powersRules()))}`;
   const card = ALL_CARDS.find(c => key(c) === key(t) || key(cardName(c)) === key(t));
-  return card ? `${cardName(card)}: ${ruleLine(cardText(card, context.rules))}` : null;
+  return card ? `${cardName(card)}: ${ruleLine(cardText(card, context.rules.hands.some(hand => hand.length) ? context.rules : powersRules()))}` : null;
 }

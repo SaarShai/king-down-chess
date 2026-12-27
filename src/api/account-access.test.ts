@@ -21,7 +21,7 @@ describe('web account access proof', () => {
   now = expiresAt - 1;
   expect(await access()).toEqual({ enabled, expiresAt });
   expect(query).toHaveBeenCalledTimes(1);
-  expect(query).toHaveBeenCalledWith('select singleton, enabled from public.web_account_access where singleton = true');
+  expect(query).toHaveBeenCalledWith("select singleton, enabled, to_regclass('public.friend_tries') is not null as friends from public.web_account_access where singleton = true");
   now = expiresAt;
   expect(await access()).toEqual({ enabled, expiresAt: expiresAt + WEB_ACCOUNT_ACCESS_TTL_MS });
   expect(query).toHaveBeenCalledTimes(2);

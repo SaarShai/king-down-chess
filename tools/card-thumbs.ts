@@ -15,10 +15,10 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RELEASED_CARDS } from '../src/content/cards';
+import { CARD_CATALOG } from '../src/content/cards';
 
 export const THUMBS = 'src/plugin/assets/card-thumbs', SOURCES = `${THUMBS}/sources.json`, WIDTH = 528, HEIGHT = 297;
-export const paintings = RELEASED_CARDS.flatMap(card => card.art ? [`public/${card.art}`] : []);
+export const paintings = CARD_CATALOG.flatMap(card => card.art ? [`public/${card.art}`] : []);
 /** The part of a painting that a tile shows (the centre crop of object-fit: cover), at the thumbnail size. */
 export const tileWindow = (painting: string) => sharp(painting).resize(WIDTH, HEIGHT, { fit: 'cover' });
 /** The sha256 of a painting file. sources.json keeps it for each thumbnail: any repaint changes it. */

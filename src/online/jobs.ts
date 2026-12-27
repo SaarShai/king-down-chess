@@ -6,6 +6,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { GameService } from '../match/service';
+import { DECLINE_DAYS, REQUEST_DAYS } from '../match/store';
 import { Budget, OutOfTime, STEP_MS } from './budget';
 import { diagnostic } from '../plugin/diagnostics';
 import { deletionMail, type Mail, type Sender } from './mail';
@@ -17,6 +18,8 @@ export async function sweepDeadlines(games: GameService, now = new Date()): Prom
  return ended;
 }
 
+/** The games that the job ends for one account before the next account has its turn. */
+const GAMES_A_TURN = 50;
 /**
  * Runs the account deletions whose 7-day grace has ended (report part 03, section 8.8), except while a report hold
  * covers the player. It ends the player's active games through the game service (the opponent wins; a waiting game is
@@ -53,8 +56,8 @@ export async function runDeletions(games: GameService, send?: Sender, deadline =
     if (error instanceof OutOfTime) throw error;
     console.error('King Down deletion notice failed', diagnostic(error)); return null;
    }) : null;
-  const active = await pool.query('select g.id,g.status,g.revision from public.game_players p join public.games g on g.id=p.game_id where p.user_id=$1 and p.active', [user_id]);
-  for (const g of active.rows) {
+  const active = await pool.query('select g.id,g.status,g.revision from public.game_players p join public.games g on g.id=p.game_id where p.user_id=$1 and p.active order by g.created_at,g.id limit $2', [user_id, GAMES_A_TURN + 1]);
+  for (const g of active.rows.slice(0, GAMES_A_TURN)) {
    budget.step(STEP_MS);
    // A new command ID each time: the player's own client could send a fixed one first, and the receipt would refuse the job (COMMAND_CONFLICT).
    await bounded.command(user_id, g.id, { command_id: randomUUID(), expected_revision: g.revision, action: { type: g.status === 'waiting' || g.status === 'setup' ? 'abort' : 'resign' } })
@@ -62,6 +65,8 @@ export async function runDeletions(games: GameService, send?: Sender, deadline =
     // A move that came first (STALE_REVISION) keeps the game active, so delete_account refuses and the next run tries again.
     .catch(error => { if (!['MATCH_TERMINAL', 'FORBIDDEN', 'NOT_FOUND', 'STALE_REVISION'].includes(error?.code)) throw error; });
   }
+  // More games than one turn: the account goes to the end of the line (this loop also reads what is added), so it cannot hold back the others.
+  if (active.rows.length > GAMES_A_TURN) { finished++; due.rows.push({ user_id }); continue; }
   const done = (await pool.query('select kingdown_jobs.delete_account($1) as done', [user_id])).rows[0].done;
   finished++;
   if (!done) continue;
@@ -123,9 +128,9 @@ async function sendNotices(send: Sender, notices: Mail[], budget: Budget): Promi
  * A step that fails or times out is logged and the next one runs; at the first step with no time, cleanup stops, and
  * the next daily run does the rest.
  */
-export async function cleanup(games: GameService, now = new Date(), deadline = Infinity): Promise<{ invites: number; outbox: number; boards: number; reports: number; guests: number }> {
+export async function cleanup(games: GameService, now = new Date(), deadline = Infinity): Promise<{ invites: number; outbox: number; boards: number; reports: number; guests: number; friends: number }> {
  const budget = new Budget(deadline).keep(CLEANUP_RESERVE_MS), pool = budget.pool(games.store.pool);
- const counts = { invites: 0, outbox: 0, boards: 0, reports: 0, guests: 0 };
+ const counts = { invites: 0, outbox: 0, boards: 0, reports: 0, guests: 0, friends: 0 };
  const steps: [keyof typeof counts, string, unknown[]][] = [
   ['invites', `delete from public.game_invites i where i.expires_at<=$1
    and not exists(select from public.games g where g.id=i.game_id and g.status='waiting')`, [now]],
@@ -135,6 +140,10 @@ export async function cleanup(games: GameService, now = new Date(), deadline = I
   // The database clock, as the delete policy uses. A deleted seat leaves its ended games with no player (on delete set null).
   ['guests', `delete from public.guest_seats s where s.expires_at<now() and not exists(select from public.game_players p join public.games g on g.id=p.game_id
    where p.guest_id=s.id and g.status in ('waiting','setup','playing'))`, []],
+  // A friend request with no answer, one that was withdrawn, and a "Not now", end on the database clock. A friendship is two follows and stays.
+  ['friends', `delete from public.relations r where to_regclass('public.friend_tries') is not null and (r.kind='decline' and r.created_at<=now()-interval '${DECLINE_DAYS} days'
+   or r.kind in ('follow','withdrawn') and r.created_at<=now()-interval '${REQUEST_DAYS} days'
+   and not exists(select from public.relations back where back.user_id=r.other_id and back.other_id=r.user_id and back.kind='follow'))`, []],
  ];
  try {
   for (const [name, text, values] of steps) {

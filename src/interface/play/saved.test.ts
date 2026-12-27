@@ -6,15 +6,16 @@ import { GameRules } from '../../game-rules';
 import { gameJSON, savedGame, writeSave, SAVE_KEY, type Save } from '../../screen/save';
 import { stagedPlies } from '../../turn';
 import { parseSq, type Rules } from '../../rules/engine';
-import { POWERS_BALANCED, RULES_2017, type CardName } from '../../rules/rules';
+import { POWERS_BALANCED, POWERS_OCTOBER, RULES_2017, type CardName } from '../../rules/rules';
 import { toFen } from '../../rules/setup';
 import { DraftTurn } from './turn';
 import { DEAL_CARDS } from '../../match/setup';
 import { ARRANGE_KEY, Arrangement } from './arrange';
-import { answerOffer, beforeNewGame, continueLine, gameKeyOf, gameType, keepCopy, KEPT_KEY, keptOffer, levelOf, OFFERED_KEY, readStored, rulesOf, SaveWriter, SKILLS, savedPlayTime, snapshot, storedChoice, storedGameType, storedVibration, storeVibration, GAME_KEY, type Prefs } from './saved';
+import { answerOffer, beforeNewGame, continueLine, gameKeyOf, gameType, keepCopy, KEPT_KEY, keptOffer, LEVEL_KEY, levelOf, OFFERED_KEY, readStored, rulesOf, SaveWriter, SKILLS, savedPlayTime, snapshot, storedChoice, storedGameType, storedLevel, storedVibration, storeVibration, GAME_KEY, type Prefs } from './saved';
 import { text } from './texts';
 import { readOptions } from './new-game';
-import { timedOut } from './saved';
+import { secondTry } from './progress';
+import { markRetry, timedOut } from './saved';
 import { SoloClock, newClock } from './solo-clock';
 
 const store = new Map<string, string>();
@@ -155,11 +156,24 @@ describe('decisions 2 and 3: staged steps and resume', () => {
       resume!.game.play(move); expect(resume!.game.history).toHaveLength(2);
     }
   });
+  it('a match that began before 25 December 2026 keeps its two Ice Walls to the end; a new match has one', () => {
+    const kings: Rules['kings'] = [{ king: 'Frost', power: 'IceWall' }, null], fen = '7k/7p/8/8/8/8/P6P/K7 w - - 0 1';
+    const walls = (readings: Partial<Rules>) => {
+      const draft = draftOf(fen, { ...powers(kings), ...readings });
+      draft.arm('ward'); draft.stage(draft.at(parseSq('h2'), parseSq('h2'))[0]); step(draft, 'a2', 'a3'); draft.commit();
+      store.clear(); store.set(SAVE_KEY, JSON.stringify({ ...snapshot(new DraftTurn(draft.game)), ...prefs, gameAt: 500 }));
+      const { kind, resume } = readStored(); expect(kind).toBe('resume');
+      const game = resume!.game; game.playLan(['h7-h6']);
+      return game.legal.filter(m => m.power === 'ward').length;
+    };
+    expect(walls(POWERS_OCTOBER)).toBe(2);
+    expect(walls({})).toBe(0);
+  });
   it('a reload while the bot thinks resumes with the bot to move', () => {
     store.set(SAVE_KEY, JSON.stringify(handedOver()));
     const { kind, resume } = readStored();
     expect(kind).toBe('resume'); expect(resume!.game.pos.turn).toBe(1); expect(resume!.draft.length).toBe(0);
-    expect(continueLine(resume!.draft, 'clever')).toBe('Focused Bot Brain · Pieces · Bot Brain is thinking…');
+    expect(continueLine(resume!.draft, 'clever')).toBe('Focused Bot · Pieces · Thinking…');
   });
   it('a save that ends on a handed-over Haste step resumes with the linked pass played', () => {
     const draft = draftOf('7k/7p/8/8/8/8/7P/KN6 w - - 0 1', HASTE); draft.arm('haste'); step(draft, 'b1', 'c3');
@@ -167,15 +181,30 @@ describe('decisions 2 and 3: staged steps and resume', () => {
     const { kind, resume } = readStored();
     expect(kind).toBe('resume'); expect(resume!.game.history.at(-1)!.move.pass).toBe(true); expect(resume!.game.pos.turn).toBe(1);
   });
-  it('an open chain saves only its whole steps', () => {
+  it('an open chain saves only its whole steps as moves, and its captures come back after a reload', () => {
     const draft = draftOf('7k/8/5p2/4p3/3S4/8/8/K7 w - - 0 1');
-    draft.bite(parseSq('d4'), parseSq('e5')); expect(draft.chain).toBe(true);
+    draft.bite(parseSq('d4'), parseSq('e5')); draft.bite(parseSq('d4'), parseSq('f6')); expect(draft.chain).toBe(true);
     const s = snapshot(draft); expect(s.moves).toEqual([]); expect(s.staged).toBeUndefined();
+    expect(gameJSON(s)).toBe(gameJSON({ ...s, chain: undefined })); // the same game for the account
+    started(draft);
+    const { kind, resume } = readStored(); expect(kind).toBe('resume');
+    const back = resume!.draft; expect(back.chain).toBe(true); expect(back.captures).toEqual([parseSq('e5'), parseSq('f6')]);
+    expect(toFen(back.position)).toBe(toFen(draft.position)); expect(back.canFinish).toBe(true);
+    back.undo(); expect(back.captures).toEqual([parseSq('e5')]);
+  });
+  it('captures that do not fit the board leave the turn before the first of them', () => {
+    const draft = draftOf('7k/8/5p2/4p3/3S4/8/8/K7 w - - 0 1');
+    draft.bite(parseSq('d4'), parseSq('e5')); started(draft);
+    for (const chain of [[parseSq('d4'), parseSq('e5'), parseSq('a8')], [parseSq('h1'), parseSq('e5')], ['d4', 'e5'], 'e5', [99]]) {
+      store.set(SAVE_KEY, JSON.stringify({ ...saved(), chain }));
+      const { kind, resume } = readStored();
+      expect(kind).toBe('resume'); expect(resume!.draft.length).toBe(0); expect(resume!.draft.legal.length).toBeGreaterThan(0);
+    }
   });
   it('Continue names the level, the game type and whose turn', () => {
     const draft = draftOf(null, powers([{ king: 'Frost', power: 'Freeze' }, null]));
-    expect(continueLine(draft, 'club')).toBe(`Fierce Bot Brain · ${text.withPowers} · ${text.ready}`);
-    step(draft, 'e2', 'e4'); expect(continueLine(draft, 'casual')).toBe(`Friendly Bot Brain · ${text.withPowers} · ${text.draft}`);
+    expect(continueLine(draft, 'club')).toBe(`Fierce Bot · ${text.withPowers} · ${text.ready}`);
+    step(draft, 'e2', 'e4'); expect(continueLine(draft, 'casual')).toBe(`Friendly Bot · ${text.withPowers} · ${text.draft}`);
   });
   it('a FEN save resumes, and the rules this page builds read as the same rules after a merge', () => {
     const s = handedOver(powers([{ king: 'Frost', power: 'Freeze' }, null]));
@@ -371,6 +400,11 @@ describe('decisions 9 and 10: stored choices and levels', () => {
     store.set(GAME_KEY, 'cards'); expect(storedGameType()).toBe('cards');
     store.set(GAME_KEY, 'lab'); store.set('kingdown.setup', 'lab'); expect(storedGameType()).toBe('pieces');
   });
+  it('keeps the level that you chose for the next match; none or a bad value leaves it to the saved match', () => {
+    expect(storedLevel()).toBe('');
+    store.set(LEVEL_KEY, 'club'); expect(storedLevel()).toBe('club');
+    store.set(LEVEL_KEY, 'strong'); expect(storedLevel()).toBe('');
+  });
   it('maps each skill to a level, and Strong or none to Club; the next write has club', () => {
     expect(['beginner', 'casual', 'club', 'strong', undefined, 7].map(levelOf)).toEqual(['casual', 'clever', 'club', 'club', 'club', 'club']);
     expect(Object.values(SKILLS)).toEqual(['beginner', 'casual', 'club']);
@@ -396,11 +430,11 @@ describe('launch decision 10: a Dark game resumes', () => {
   it('opens it now: the player is Dark, on the player turn and on the bot turn', () => {
     store.set(SAVE_KEY, JSON.stringify({ ...handedOver(), white: 'ai', black: 'human' }));
     const mine = readStored(); expect(mine.kind).toBe('resume'); expect(mine.resume!.player).toBe(1);
-    expect(mine.resume!.game.pos.turn).toBe(1); expect(continueLine(mine.resume!.draft, 'club', 1)).toBe(`Fierce Bot Brain · Pieces · ${text.ready}`);
+    expect(mine.resume!.game.pos.turn).toBe(1); expect(continueLine(mine.resume!.draft, 'club', 1)).toBe(`Fierce Bot · Pieces · ${text.ready}`);
     const draft = darkGame(); step(draft, 'e7', 'e5'); draft.commit();
     store.set(SAVE_KEY, JSON.stringify({ ...snapshot(new DraftTurn(draft.game), null, 1), ...prefs }));
     const theirs = readStored(); expect(theirs.kind).toBe('resume'); expect(theirs.resume!.game.pos.turn).toBe(0);
-    expect(continueLine(theirs.resume!.draft, 'club', 1)).toBe(`Fierce Bot Brain · Pieces · ${text.thinking}`);
+    expect(continueLine(theirs.resume!.draft, 'club', 1)).toBe('Fierce Bot · Pieces · Thinking…');
     expect(keepCopy(JSON.stringify({ ...handedOver(), white: 'ai', black: 'human' }))).toBe('copied'); // the copy rule itself is unchanged
   });
   it('restores staged Dark steps: a move, a Haste turn and a card', () => {
@@ -655,6 +689,25 @@ describe('Speed Play: the clock in the save', () => {
     expect(readStored().kind).toBe('resume');
     expect(readStored().resume!.clock).toBeUndefined();
   });
+  it.each(['bite', 'tick'])('a stale tab cannot undo a %s by saving on hide', change => {
+    const { w } = writer(), older = writer().w;
+    const draft = draftOf('7k/8/5p2/4p3/3S4/8/8/K7 w - - 0 1');
+    w.replace();
+    const first = snapshot(draft, null, 0, undefined, undefined, CLOCK);
+    expect(w.game(first, prefs, true)).toBe(true);
+    older.load(saved());
+    if (change === 'bite') draft.bite(parseSq('d4'), parseSq('e5'));
+    const clock = change === 'tick' ? { ...CLOCK, leftMs: 3000 } : CLOCK;
+    const latest = snapshot(draft, null, 0, undefined, undefined, clock);
+    expect(w.game(latest, prefs)).toBe(true);
+    expect(older.changed).toBe(true);
+    expect(older.game(first, prefs)).toBe(false);
+    expect(older.blocked).toBe(true);
+    expect(saved().clock?.leftMs).toBe(clock.leftMs);
+    expect(saved().chain).toEqual(latest.chain);
+    expect(w.game(latest, prefs)).toBe(true);
+  });
+
   it('a clock write is no change of the game: its identity stays and another tab is not blamed', () => {
     const { w } = writer(); w.replace();
     const draft = playedTurn();
@@ -676,7 +729,65 @@ describe('Speed Play: the clock in the save', () => {
     expect(timedOut(saved())).toBe(false);
     expect(timedOut(null)).toBe(false);
   });
-  it('a new clock of each preset starts not started with all its time', () => {
-    for (const preset of ['fast', 'standard', 'long'] as const) expect(newClock(preset)).toMatchObject({ started: false });
+  it('a quick turn comes back in the middle, with its move on the board and the time that was left', () => {
+    const { w } = writer(); w.replace();
+    const draft = playedTurn(), clock = { ...newClock('turn15')!, leftMs: 4_200, started: true }; step(draft, 'd2', 'd4');
+    expect(w.game(snapshot(draft, null, 0, undefined, undefined, clock), prefs, true)).toBe(true);
+    const { resume } = readStored();
+    expect(resume!.clock).toEqual({ initialMs: 15_000, incrementMs: 15_000, leftMs: 4_200, started: true, eachTurn: true });
+    expect(resume!.draft.length).toBe(1); expect(new SoloClock(resume!.clock!).eachTurn).toBe(true);
+    // A loss on time reads "Out of time." as it does in a whole-match game.
+    expect(w.game(snapshot(playedTurn(), 0, 0, undefined, undefined, { ...clock, leftMs: 0 }), prefs, true)).toBe(true);
+    expect(readStored().kind).toBe('finished'); expect(timedOut(saved())).toBe(true);
   });
+  it('a new clock of each preset starts not started with all its time', () => {
+    for (const preset of ['turn30', 'turn15', 'fast', 'standard', 'long'] as const) expect(newClock(preset)).toMatchObject({ started: false });
+  });
+});
+
+it('Retry belongs to the saved game, even after a cloud replacement with the same moves', () => {
+  const game = new Game('QRNAKBBS', rulesOf('pieces', [null, null], [[], []]));
+  markRetry(game.history);
+  expect(secondTry(game.history)).toBe(true);
+  game.playLan(['a2-a3']);
+  const save = snapshot(new DraftTurn(game));
+  expect(save.retry).toBe(true);
+  expect(secondTry(savedGame(save).history)).toBe(true);
+  expect(writeSave(save)).toBe(true);
+  const restored = readStored().resume!.game;
+  expect(secondTry(restored.history)).toBe(true);
+  expect(writeSave({ ...save, retry: undefined })).toBe(true);
+  expect(secondTry(readStored().resume!.game.history)).toBe(false);
+  expect(secondTry(restored.history)).toBe(true);
+});
+
+it('restores a staged promotion on either reading and rejects a move from the other reading', () => {
+  for (const promotionSet of ['standard', 'lineup:ALOGKMSR:ALOGKMSR'] as const) {
+    const draft = draftOf('7k/P7/8/8/8/8/8/K7 w - - 0 1', { promotionSet });
+    const target = promotionSet === 'standard' ? 'Q' : 'O';
+    draft.stage(draft.legal.find(m => draft.game.context.toLan(draft.now, m) === 'a7-a8=' + target)!);
+    started(draft);
+    const resume = readStored().resume!;
+    expect(resume.game.rules.promotionSet).toBe(promotionSet);
+    expect(resume.draft.now.board).toEqual(draft.now.board);
+    resume.draft.undo();
+    expect(resume.draft.at(parseSq('a7'), parseSq('a8'))).toHaveLength(target === 'Q' ? 4 : 7);
+    expect(savedGame({ ...saved(), moves: ['a7-a8=' + (target === 'Q' ? 'O' : 'Q')] }).history).toHaveLength(0);
+  }
+});
+
+it('resumes a pending Gift Ring with its targets and allows undo before the turn is sent', () => {
+  const hand: CardName[] = ['GiftRing', 'Haste', 'MirrorB', 'MorphP'];
+  const draft = draftOf('7k/8/8/3p1r2/4P3/8/8/4R2K w - - 0 1', rulesOf('cards', [null, null], [hand, hand]));
+  draft.arm('giftring');
+  draft.stage(draft.at(parseSq('e4'), parseSq('e4'))[0]);
+  started(draft);
+  const back = readStored().resume!.draft;
+  expect(back.position.marks?.[0]?.ring).toEqual(['d5', 'f5'].map(parseSq));
+  expect(back.canFinish).toBe(true);
+  expect(snapshot(back).moves).toEqual(['!GR:e4']);
+  back.undo();
+  expect(back.position.marks).toBeUndefined();
+  expect(snapshot(back).moves).toEqual([]);
+  expect(back.game.rules.hands).toEqual([hand, hand]);
 });

@@ -126,12 +126,12 @@ try {
   await page.goto(url); await ready();
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')).rules.promotionSet), 'anyNonKing');
   await startGame(page, { army: 'classic' }); await ready();
-  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')).rules.promotionSet), 'standard');
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')).rules.promotionSet), 'lineup:RNBQKBNR:RNBQKBNR');
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')).rules.ogreMode), 'push');
   checks.push('promotion dialog cancels cleanly; underpromotion works; auto-queen respects promotion sets; old games retain their rules and new games use current defaults');
 
   for (const [query, archer, beast, promotionText] of [
-    ['', /2 squares away on a forward diagonal/, /any adjacent square/, /queen, rook, bishop, or knight/],
+    ['', /2 squares away on a forward diagonal/, /any square next to it/, /queen, rook, bishop, or knight/],
     ['?rules=2017', /1 square orthogonally/, /straight ahead/, /any piece but a king/],
     ['?rules=2021', /ahead or back/, /either forward diagonal/, /any piece but a king/],
   ]) {
@@ -147,11 +147,11 @@ try {
   await seed('7k/8/8/2p5/8/2A5/8/4K3 w - - 0 1');
   const rest = await lastMoveText(page); // the Moves line before the shot
   await click(18); await click(34); await played(1);
-  assert.match(await lastMoveText(page), /archer.*takes.*without moving/);
+  assert.match(await lastMoveText(page), /archer.*captures.*without moving/);
   await page.click('#undo'); await played(0);
   assert.equal(await lastMoveText(page), rest, 'Undo takes back the words of the shot');
   await click(18); await click(34); await played(1);
-  assert.match(await lastMoveText(page), /archer.*takes.*without moving/);
+  assert.match(await lastMoveText(page), /archer.*captures.*without moving/);
   checks.push('Moves shows the shot and clears after staged Undo');
 
   // The Catapult lab armies are parked in New game (docs/PARKED.md); a saved Catapult army still plays.
@@ -169,7 +169,7 @@ try {
   await seed('7k/8/4p3/8/4p3/8/4C3/K7 w - - 0 1');
   await click(12); await click(44); await played(1);
   assert.ok(await page.evaluate(() => window.view.pos.board[12] > 0 && window.view.pos.board[28] > 0 && !window.view.pos.board[44]));
-  assert.match(await lastMoveText(page), /catapult.*takes.*without moving/);
+  assert.match(await lastMoveText(page), /catapult.*captures.*without moving/);
   await page.click('#undo'); await played(0);
   await click(12); await click(44);
   await waitForUi(page, ui => ui.lan.join(' ').includes('Ce2*e6'));
@@ -182,7 +182,7 @@ try {
   await click(27); await click(44); await click(43); await played(1);
   assert.ok(await page.evaluate(() => window.view.pos.board[43] > 0 && !window.view.pos.board[27] && !window.view.pos.board[44]));
   assert.match((await lanMoves(page)).join(' '), /Vd4xe6-d6/);
-  assert.match(await lastMoveText(page), /reaver.*taking/);
+  assert.match(await lastMoveText(page), /reaver.*captures.*then lands on d6/);
   await page.click('#undo'); await played(0);
   await click(27); await click(44); await click(43);
   await waitForUi(page, ui => ui.lan.join(' ').includes('Vd4xe6-d6'));

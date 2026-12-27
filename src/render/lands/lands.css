@@ -1,0 +1,111 @@
+/* A match in a land of its own (pick.ts sets data-lands). The sunset and its river must neither show nor load. */
+:root[data-lands] .play-game.play-game.play-game.play-game {
+  --art-valley: none;
+  --art-crossing: none;
+  --art-river: none;
+  &::before, &::after { background: none; }
+  & :is(.kd-river, .kd-water, .kd-cloud), & .play-board-host::before { display: none; }
+}
+:root[data-lands] .play-game[data-land] { background: var(--land-night); }
+/* The painting lies on whole pixels of the screen, behind the board and everything on the table. */
+.play-game > .kd-land { position: absolute; inset: 0 auto auto 0; z-index: -1; pointer-events: none; max-width: none; }
+.play-game > .kd-land:not([data-drawn]) { visibility: hidden; }
+/* The living place (living/Living.ts) lies on the still one and comes softly. */
+.play-game > .kd-living { position: absolute; z-index: -1; pointer-events: none; max-width: none; image-rendering: pixelated; opacity: 0; transition: opacity .45s linear; &[data-on] { opacity: 1; transition-duration: .9s; } }
+/* White words before a bright sky. */
+.play-game[data-land=sky][data-layout=portrait] .play-opp { text-shadow: 0 1px 2px #06286e, 0 0 5px #06286e, 0 0 9px #06286eb0; }
+/* On a low, wide screen the words stand on the scenery itself. */
+.play-game[data-layout=wide]:not([data-form=wide]) .kd-land { mask-image: linear-gradient(90deg, #000 56%, #0005 66%, #0002); }
+/* Paper: the same places as paintings. Its steps take the colour of the land as a whole. */
+.play-board-host:not([data-court=pixel]) > .kd-cliff { filter: var(--land-steps, none); }
+/* Pixel: the land's own drawing goes on under the board. The painted ledge with its two camp fires has no place there. */
+.play-game[data-land] .play-board-host[data-court=pixel][data-engine=papercraft] > .kd-cliff { visibility: hidden; background: none; animation: none; }
+/* The rival King belongs to his land. On a tall screen he stands behind the wall of the board, and the wall hides the end of his picture.
+   Beside the board he stands on a balcony of his own land. The wrapper outranks the sheets of the table (oak/top.css), and
+   `!important` the general rule for drawn pictures (pixel/skin.css). `--cut` also ends his moving poses (motion/kings.css). */
+@media (forced-colors: none) { :root[data-gui=pixel]:not(#_#_#_#_) .play-game.play-game[data-land][data-log] {
+  background: linear-gradient(var(--land-sky, var(--land-night)) 50%, var(--land-night) 0); /* the colours of the land from the first picture on, before its drawing is there */
+  & .play-opponent-group > strong .play-opponent-name { text-shadow: 2px 0 var(--land-sky), -2px 0 var(--land-sky), 0 2px var(--land-sky), 0 -2px var(--land-sky), 2px 2px var(--land-sky), -2px 2px var(--land-sky), 2px -2px var(--land-sky), -2px -2px var(--land-sky) !important; } /* readable before a bright cloud; skin.css takes every shadow away */
+  & .rival-seat { clip-path: none; mask: none; & .rival-bust { mask: none; clip-path: inset(0 0 var(--cut)) !important; } }
+  &:is([data-form=wide], [data-layout=wide][data-moment]) .rival-seat {
+    &::after { content: ''; position: absolute; z-index: 2; left: calc(var(--size) * -26 / 112); top: calc(var(--size) * 78 / 112); width: calc(var(--size) * 164 / 112); aspect-ratio: 164 / 112; background: var(--land-seat) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
+  }
+  &[data-form=wide] .rival-seat { --cut: calc(var(--size) / 14); }
+  &:not([data-layout=wide]) {
+    /* He stands behind the wall, --bust-foot. In a wide low window he stands before it, on the rim above the squares, because there is too little sky.
+       Land.ts writes the two heights that his picture can have on this screen, in whole screen pixels: --bust-king and --bust-king-small (0px where there is none).
+       He takes the largest one that shows his eyes (row 54 of 112) under --bust-sky, and without room for them he is not there: never a crown alone. */
+    --bust-wall: calc(var(--board-y) + var(--board) * .0535); --bust-foot: max(var(--bust-wall), min(var(--t-face-y) + var(--t-face-h), 76px)); --bust-sky: calc(var(--bust-foot) - 4px); --bust-full: var(--bust-king, 112px); --bust-less: var(--bust-king-small, 0px);
+    --bust-small: clamp(0px, (var(--bust-sky) - var(--bust-less) * .483 - 2px) * 1000 + var(--bust-less), var(--bust-less));
+    --bust-tall: min(var(--t-face-w) * 10, clamp(var(--bust-small), (var(--bust-sky) - var(--bust-full) * .483 - 2px) * 1000 + var(--bust-full), var(--bust-full)));
+    --bust-face: round(var(--bust-foot) - min(var(--bust-tall) * .875, var(--bust-foot) - 6px), var(--one, 1px)); --bust-down: calc(var(--bust-face) - var(--t-face-y));
+    /* His crown ends 4px before his name. --bust-crown: how many of the 112 columns it takes, in the wider one of his two pictures.
+       The edge of the glass does not cut his shoulder: where he is too wide for the place before his name, the name moves (--bust-push). The narrowest phones have no room for that. */
+    --bust-crown: 90; &[data-land=flame] { --bust-crown: 95; } &[data-land=sky] { --bust-crown: 93; } &[data-land=spirit] { --bust-crown: 102; }
+    --bust-free: calc(var(--t-name-x) - 4px - var(--bust-tall) * var(--bust-crown) / 112); --bust-x: round(clamp(var(--bust-edge, 0px), var(--bust-free), var(--t-face-x) + var(--bust-in, 16px)), var(--one, 1px)); --bust-push: max(0px, var(--bust-x) - var(--bust-free));
+    @media (max-width: 351px) { --bust-edge: -14px; }
+    @media (max-width: 500px) { --bust-wall: calc(var(--board-y) + var(--board) * .038); }
+    /* The heads of the first rank stand before him: the board lies over his layer. While his scroll is open, or the result fills a low phone, his layer lies on top as before. */
+    &:not([data-says=theirs], [data-form=compact][data-reading=result]) > .play-opp { z-index: 0; }
+    & .rival-seat { --size: var(--bust-tall); --cut: max(0px, var(--bust-face) + var(--bust-tall) - var(--bust-foot)); left: calc(var(--bust-x) - var(--size) * .64); top: calc(var(--bust-face) - var(--size) * .3); }
+    /* His name goes with him, but never under his scroll. */
+    & .play-opponent-group > strong { padding-right: var(--bust-push); translate: var(--bust-push) min(var(--bust-down) - 3px, max(0px, var(--t-foe-y) - var(--t-name-y) - var(--t-name-h) + 3px)); }
+    /* At a checkmate he kneels on the board itself. His balcony would cover squares when the picture moves back, so he leaves with it. */
+    &[data-moment] :is(.rival-seat, .play-opponent-group > strong) { visibility: hidden; }
+    /* On a phone his moves hang beside him. A rule of his needs the whole width: in a match it covers him below the eyes or more while it is open, because he must not jump at a tap.
+       The place itself moves (layout.ts writes it), so all that stands on the scroll goes with it. It never covers the menu button. */
+    @media (max-width: 575px) {
+      --bust-in: 8px; --bust-foot: var(--bust-wall); --t-foe-y: max(var(--t-menu-y) + 43px, var(--bust-wall) - var(--t-foe-h)) !important;
+      &[data-form=compact] { --bust-full: var(--bust-king-low, 56px); --bust-down: 3px; }
+      /* The scroll of a puzzle always lies there and counts the steps. So he stands higher, with his face above it. */
+      &[data-puzzle] { --bust-sky: var(--t-foe-y); --bust-face: round(max(2px, var(--t-foe-y) - var(--bust-tall) * .62), var(--one, 1px)); }
+      /* The time of a friend takes one or two more lines: they grow up into the sky, not down under his scroll. */
+      &[data-online][data-form=tall] .play-opponent-group > strong { justify-content: flex-end; }
+      &:not([data-says=theirs]) .foe-scroll { --bust-from: max(var(--t-foe-x), var(--bust-x) + var(--bust-tall) - 2px); left: var(--bust-from); width: calc(var(--t-foe-x) + var(--t-foe-w) - var(--bust-from)); }
+    }
+  }
+} }
+
+/* The King opposite stands before the pole. Two red ends of its cloth beside his shoulder would look like a fault. */
+.play-game[data-land]:not([data-form=wide]) .kd-standard { visibility: hidden; }
+
+/* A painted board (painted.ts) reaches down to the edge of the window: his place, not the table, lies under your King and your buttons. */
+.play-game.play-game[data-board=painted]::after { background: none !important; border: 0 !important; box-shadow: none !important; }
+
+/* Dark until the place hangs there, and never longer than 2.5 seconds (with the bar --kd-dark, painted.ts): then the match shows as it is. A puzzle or a lesson has no King opposite and never waits, the first exercises have one; Symbols have no painting to wait for. In the dark a press goes nowhere (play/main.ts, noPressInTheDark). */
+:root[data-drawings]:not([data-gauntlet=on]) .play-game:not([data-board], [data-plain], [data-symbols], [data-seal]:not([data-foe]), [data-state=result]) { background: #140a12 !important; &::before, &::after, & > :not(.play-versus) { animation: kd-dark var(--kd-dark, 2.5s) step-end !important; } }
+/* A battle whose armies march in stays dark until they do: nobody sees them stand there first. */
+:root[data-drawings] .play-game[data-waits]:not([data-symbols]) { background: #140a12 !important; &::before, &::after, & > :not(.play-versus) { animation: kd-dark var(--kd-dark, 2.5s) step-end !important; } }
+/* A lesson and the Daily in the window of the sword have their own painted place, so they wait as a match does, also between two puzzles. */
+@media (width: 718px) and (height: 937px) { :root[data-drawings] .play-game[data-puzzle]:not([data-board], [data-plain], [data-symbols], [data-state=result]) { background: #140a12 !important; &::before, &::after, & > * { animation: kd-dark var(--kd-dark, 2.5s) step-end !important; } } }
+/* On a phone every puzzle waits so (task-phone.ts). */
+@media (width: 390px) and (height: 844px) { :root[data-drawings] .play-game[data-puzzle]:not([data-board], [data-plain], [data-symbols], [data-state=result]) { background: #140a12 !important; &::before, &::after, & > * { animation: kd-dark var(--kd-dark, 2.5s) step-end !important; } } }
+/* The time in the dark counts from the moment that Home leaves, not while the match still loads behind it (main.ts hides it there). */
+:root[data-drawings] .play-game[style*="visibility: hidden"][style]:not([data-board]) { &::before, &::after, & > :not(.play-versus) { animation-play-state: paused !important; } }
+@keyframes kd-dark { from { opacity: 0; } }
+
+/* The board of a match goes to its place in the drawing (table.ts), and the things of the table give way. The places are those of layout.ts, which knows only its own board. */
+.play-game[data-table] { --board-y: var(--drawn-y) !important; }
+/* 718 x 937, the board 42 dots lower: your King stands beside your scroll, as he does with a hand of cards, and the name opposite stands beside the large King. */
+.play-game[data-table='lower-718x937'] {
+  --t-top: 733px !important; --t-log-x: 128px !important; --t-log-w: 432px !important; --t-paper-x: 128px !important; --t-paper-w: 432px !important; --t-first-x: 134px !important; --t-first-w: 420px !important;
+  --t-bust-y: 756px !important; --t-bust-h: 108px !important; --t-power-y: 797px !important; --t-clock-x: 566px !important; --t-clock-y: 775px !important; --t-after-x: 128px !important; --t-after-w: 578px !important;
+  --t-list-y: 723px !important; --t-list-h: 141px !important; --t-open: 141px !important; --t-name-x: 196px !important; --t-name-w: 408px !important; --t-foe-x: 196px !important; --t-foe-w: 510px !important;
+  &:has(> .play-clock) { --t-power-y: 818px !important; }
+  &[data-says=theirs] { --t-foe-h: 60px !important; }
+}
+.play-game[data-table='hand-718x937'] { --t-top: 684px !important; }
+/* The phones with a hand: no room is left between the board and your scroll. Your King goes, and your power is a disc at the end of your scroll. */
+.play-game:is([data-table='hand-585x1266'], [data-table='hand-540x960']) {
+  --t-bust-w: 0px !important; --t-bust-h: 0px !important;
+  & > .play-own > .play-power .play-power-copy { position: absolute; clip-path: inset(50%); }
+}
+.play-game[data-table='hand-585x1266'] { --t-top: 555px !important; --t-log-w: 318px !important; --t-power-x: 334px !important; --t-power-w: 46px !important; --t-power-y: 583px !important; }
+.play-game[data-table='hand-540x960'] { --t-top: 420px !important; }
+
+/* The large King of a painted board (giant.ts). He rests while you think, his fire opens while he thinks, and in check his hand goes up before his face. At a checkmate he leaves with the small one, and the result takes his place. */
+.play-game > .kd-giant { position: absolute; z-index: 0; max-width: none; pointer-events: none; image-rendering: pixelated; -webkit-user-select: none; user-select: none; }
+.play-game > .kd-giant:not([data-pose=rest]), .play-game[data-tray=wait] > .kd-giant:not([data-pose=awake]), .play-game:has(> .play-opp .play-seat-ring[data-check=true]) > .kd-giant:not([data-pose=check]) { visibility: hidden; }
+.play-game[data-tray=wait]:not(:has(> .play-opp .play-seat-ring[data-check=true])) > .kd-giant[data-pose=awake], .play-game:has(> .play-opp .play-seat-ring[data-check=true]) > .kd-giant[data-pose=check] { visibility: visible; }
+.play-game.play-game:is([data-moment], [data-state=result]) > .kd-giant.kd-giant { visibility: hidden; }
+.play-game[data-giant] .play-opp :is(.rival-seat, .crown-bust) { visibility: hidden; }

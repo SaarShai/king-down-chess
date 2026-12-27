@@ -45,7 +45,7 @@ try {
       await frame.locator('#end-turn[aria-disabled="false"]').click();
       await page.waitForFunction(id=>window.harnessCalls.some(c=>c.name==='kingdown_move'&&c.arguments.game_id===id),seeded._meta.view.game_id);
       assert.equal(await page.evaluate(id=>window.harnessCalls.filter(c=>c.name==='kingdown_move'&&c.arguments.game_id===id&&c.arguments.actions?.[0]==='!K:a1<>g1').length,seeded._meta.view.game_id),1,'Both orders send one canonical action');
-      console.log(`PASS Sky Lift ${from}->${target}, ${width}px: choices, held confirmation, Undo, canonical Send`);
+      console.log(`PASS Lift ${from}->${target}, ${width}px: choices, held confirmation, Undo, canonical Send`);
     }
     await page.close();
   }

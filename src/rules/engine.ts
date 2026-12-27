@@ -8,10 +8,10 @@
  * to `setRules` the defaults apply, which is exactly the game the browser plays today.
  */
 
-import { ArcherShots, CardName, PowerName, RULES, Rules, USES_RULE, playedDesign } from './rules';
+import { isLineup, ArcherShots, CardName, PowerName, RULES, Rules, USES_RULE, playedDesign } from './rules';
 import { genDesigned, shelterOf } from './design';
 export type { ArcherMove, ArcherShots, BeastCapture, BeastMove, CardName, CatapultCapture, GuardCaptures, GuardReserve, KingChoice, KingName, OgreMode, OgreShoveFriends, PaladinKamikaze, PowerName, PromotionSet, Rules, StrikeMode } from './rules';
-export { ALL_CARDS, BUILT, CARD_ONLY, DEFAULT_RULES, KINGS, PLAIN_KINGS, POWERS_BALANCED, RULES, RULES_2017, RULES_2021, HISTORY_WHENS, TIER1, USES_RULE, kingLabel, parseKing, parseKings, parseRule, playedDesign, ruleDiff, setRules } from './rules';
+export { ALL_CARDS, BUILT, CARD_ONLY, DEFAULT_RULES, KINGS, PLAIN_KINGS, POWERS_BALANCED, POWERS_OCTOBER, RULES, RULES_2017, RULES_2021, HISTORY_WHENS, TIER1, USES_RULE, kingLabel, parseKing, parseKings, parseRule, playedDesign, ruleDiff, setRules } from './rules';
 
 export type Color = 0 | 1;
 export const WHITE: Color = 0;
@@ -31,11 +31,7 @@ export const theName = (t: PieceType, article = 'the'): string => {
 };
 /** "a rook", "an archer", or the design's name. */
 export const aName = (t: PieceType): string => theName(t, /^[aeiou]/.test(NAMES[t]) ? 'an' : 'a');
-/**
- * Promotion targets. The ogre and the catapult are **not** here: they are lab pieces that enter a
- * game only through `--pool` or an explicit back rank, and adding them would hand every shipped
- * game two promotion choices it does not have today.
- */
+/** Historical lab set. The released lineup reading also allows an Ogre. */
 export const PROMOTIONS: readonly PieceType[] = [Q, R, B, N, A, L, G, M, S];
 /**
  * Promotion targets per `Rules.promotionSet`. `standard` and `anyNonKingNoFairy` name the same
@@ -49,6 +45,25 @@ const PROMOTION_SETS: Record<string, readonly PieceType[]> = {
   // The designer's 2026-09-13 call: a pawn never becomes a wall.
   anyNonKingNoGuard: PROMOTIONS.filter(t => t !== G),
 };
+
+// A worker plays one game at a time. Cache only the last pair, keyed by its complete rule.
+let cachedSet = '';
+let ranks: { choices: readonly PieceType[]; mask: number }[] = [];
+function lineupRank(side: Color) {
+  const set = RULES.promotionSet;
+  if (set !== cachedSet) {
+    ranks = set.split(':').slice(1).map(back => {
+      const choices = [...new Set(back.replace(/[KP]/g, ''))].map(letter => LETTERS.indexOf(letter) as PieceType);
+      return { choices, mask: choices.reduce<number>((mask, type) => mask | (1 << type), 0) };
+    });
+    cachedSet = set;
+  }
+  return ranks[side];
+}
+const promotionTargets = (lastRank: number) => isLineup(RULES.promotionSet)
+  ? lineupRank(lastRank === 7 ? WHITE : BLACK).choices : PROMOTION_SETS[RULES.promotionSet];
+/** Only membership affects legality. Older positions keep their exact keys. */
+export const promotionMask = (side: Color) => isLineup(RULES.promotionSet) ? lineupRank(side).mask : 0;
 
 /**
  * A guard that has spent its one lifetime capture (`Rules.guardCaptureLimit`). Bit 5 of the piece
@@ -139,7 +154,7 @@ export interface Move {
 /** The tag on a move that spends a king power (`Move.power`). */
 export type PowerTag = 'freeze' | 'ward' | 'strike' | 'haste' | 'flight' | 'sacrifice' | 'march' | 'leap' | 'mimic' | 'vault' | 'curse' | 'skylift' | 'salvation'
   | 'rage' | 'rageb' | 'firewall' | 'firewallb' | 'quake' | 'quakeb' | 'burn' | 'firestarter' | 'control' | 'rescue' | 'growth' | 'growthb' | 'rally'
-  | 'morph' | 'morphb' | 'spawn' | 'spawnk' | 'spawn2' | 'spawnk2' | 'morphp' | 'morphs';
+  | 'morph' | 'morphb' | 'spawn' | 'spawnk' | 'spawn2' | 'spawnk2' | 'morphp' | 'morphs' | 'giftring' | 'crashlanding';
 
 export interface Position {
   board: Uint8Array;
@@ -210,7 +225,7 @@ export interface Position {
   doubled?: true;
 }
 
-export interface Mark { sq: number; left?: number; ward?: boolean; all?: boolean }
+export interface Mark { sq: number; left?: number; ward?: boolean; all?: boolean; ring?: readonly number[] }
 
 type Delta = readonly [number, number];
 const DIRS8: readonly Delta[] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
@@ -352,7 +367,7 @@ export const TAG_POWER: Readonly<Record<PowerTag, CardName>> = {
   rage: 'Rage', rageb: 'RageB', firewall: 'Firewall', firewallb: 'FirewallB', quake: 'EarthQuake', quakeb: 'EarthQuakeB',
   burn: 'Burn', firestarter: 'FireStarter', control: 'Control', rescue: 'Rescue', growth: 'Growth', growthb: 'GrowthB',
   rally: 'Rally', morph: 'Morph', morphb: 'MorphB', spawn: 'Spawn', spawnk: 'SpawnK', spawn2: 'Spawn2', spawnk2: 'SpawnK2',
-  morphp: 'MorphP', morphs: 'MorphS',
+  morphp: 'MorphP', morphs: 'MorphS', giftring: 'GiftRing', crashlanding: 'CrashLanding',
 };
 /** The Spawn cards' tags: a new pawn (two for `spawn2` / `spawnk2`) enters as the turn. */
 export const isSpawnTag = (t: PowerTag | undefined): boolean => t === 'spawn' || t === 'spawnk' || t === 'spawn2' || t === 'spawnk2';
@@ -417,7 +432,7 @@ export const isStill = (m: Move): boolean => m.pass === true || isMarkTag(m.powe
  */
 export const holdsTurn = (m: Move): boolean => m.power === 'haste' || m.power === 'rage' || m.power === 'rageb' || m.power === 'rally' || m.power === 'growthb' || isFreeMark(m);
 /** A free action: a mark that keeps the turn (`markFree`). It does not count for the 50-move rule. */
-export const isFreeMark = (m: Move): boolean => RULES.markFree && isMarkTag(m.power);
+export const isFreeMark = (m: Move): boolean => m.power === 'giftring' || (RULES.markFree && isMarkTag(m.power));
 /** A game keeps the reserve (`Position.lost`) only while a side draws on it. */
 export const keepsLost = (): boolean => drawsOnLost(WHITE) || drawsOnLost(BLACK);
 /** May a lost piece of type `t` come back (Sacrifice, Salvation)? Never a pawn, a king or a guard. */
@@ -544,7 +559,7 @@ function dropSheltered(board: Uint8Array, out: Move[], n0: number): void {
 }
 
 function pawnPush(out: Move[], from: number, to: number, captures: readonly number[], lastRank: number): void {
-  if (rank(to) === lastRank) for (const promo of PROMOTION_SETS[RULES.promotionSet]) out.push({ from, to, captures, promo });
+  if (rank(to) === lastRank) for (const promo of promotionTargets(lastRank)) out.push({ from, to, captures, promo });
   else out.push({ from, to, captures });
 }
 
@@ -813,6 +828,24 @@ function genPieceRaw(board: Uint8Array, from: number, mode: GenMode, out: Move[]
           // must promote. Counted March (the default) is a power move (`genPowerMoves`).
           const s2 = step(from, 0, 2 * dr);
           if ((marchAlways(c) || rank(from) === startRank) && s2 >= 0 && !board[s2]) pawnPush(out, from, s2, EMPTY_CAPS, lastRank);
+        }
+        if (RULES.marchStep && marchAlways(c)) {
+          // These are quiet moves. Leave captures, checks and the March card alone.
+          if (RULES.marchStep === 'diagonal') {
+            for (const df of [-1, 1]) {
+              const to = step(from, df, dr);
+              if (to >= 0 && !board[to]) pawnPush(out, from, to, EMPTY_CAPS, lastRank);
+            }
+          } else {
+            const s2 = step(from, 0, 2 * dr);
+            if (s2 >= 0 && !board[s2]) {
+              if (RULES.marchStep === 'jump' && board[s1]) pawnPush(out, from, s2, EMPTY_CAPS, lastRank);
+              if (RULES.marchStep === 'three' && !board[s1]) {
+                const s3 = step(from, 0, 3 * dr);
+                if (s3 >= 0 && !board[s3]) pawnPush(out, from, s3, EMPTY_CAPS, lastRank);
+              }
+            }
+          }
         }
       }
       // **C4** (`pawnCapitalCapture`, `docs/MATRIX.md` §B.2): a pawn standing in the capital
@@ -1172,6 +1205,7 @@ export function genPiece(board: Uint8Array, from: number, mode: GenMode, out: Mo
  * two make/unmake paths cannot drift apart.
  */
 export function landed(mover: number, m: Move): number {
+  if (m.power === 'giftring') return mover ^ 16; // change colour only, including for a spent Guard
   if (m.promo) return piece(m.promo, colorOf(mover));
   if (RULES.guardCaptureLimit && m.captures.length > 0 && typeOf(mover) === G) return mover | SPENT;
   // A design remembers its first take when a rule reads it ("after its first capture", "takes for the first time").
@@ -1206,6 +1240,24 @@ export function followSq(m: Move, s: number): number {
   return m.swap && s === m.to ? m.from : s;
 }
 
+// The gift is the first Freeze mark. Record its neighbours now, before the giver moves.
+export function giftNeighbours(board: Uint8Array, sq: number): number[] | undefined {
+  const ring: number[] = [];
+  for (let d = 0; d < 8; d++) {
+    const s = NEIGHBOUR[sq * 8 + d];
+    if (s >= 0 && board[s] && colorOf(board[s]) === colorOf(board[sq]) && typeOf(board[s]) !== K) ring.push(s);
+  }
+  return ring.length ? ring.sort((a, b) => a - b) : undefined;
+}
+
+/** Capturing the gift leaves the other pieces frozen. Keep one as the primary mark. */
+export function followRing(m: Move, sq: number, ring: readonly number[]): Mark | undefined {
+  const head = followSq(m, sq);
+  const rest = ring.map(s => followSq(m, s)).filter(s => s >= 0).sort((a, b) => a - b);
+  const first = head < 0 ? rest.shift() : head;
+  return first === undefined ? undefined : rest.length ? { sq: first, ring: rest } : { sq: first };
+}
+
 export function isBeast(p: number): boolean {
   const type = typeOf(p);
   return type === S || type === T && !!RULES.design?.rules.some(r => r.does.a === 'chain' && r.does.beast);
@@ -1217,6 +1269,7 @@ export function beastRunAfter(board: Uint8Array, m: Move, run: Position['beastRu
     return { sq: m.to, count: (run?.sq === m.from ? run.count : 0) + m.captures.length };
   }
   if (!run || isStill(m)) return run;
+  if (m.power === 'giftring' && m.from === run.sq) return;
   const sq = followSq(m, run.sq);
   if (sq >= 0) return { sq, count: run.count };
 }
@@ -1236,7 +1289,7 @@ export function nextHalfmove(board: Uint8Array, m: Move, hm: number): number {
 
 /** Test on the board before the move. A pawn that enters by a drop does not reset the count. */
 export function resetsHalfmove(board: Uint8Array, m: Move): boolean {
-  if (isStill(m)) return false;
+  if (isStill(m) || m.power === 'giftring') return false;
   if (m.captures.length || (m.shove && typeOf(board[m.shove.from]) === P)) return true;
   if (m.pushes) return m.pushes.some(p => typeOf(board[p.from]) === P);
   return !m.drop && (typeOf(board[m.from]) === P || (m.swap === true && typeOf(board[m.to]) === P));
@@ -1305,6 +1358,12 @@ export function makeMove(pos: Position, m: Move): Position {
   if (!still) for (let by = 0; by < 2; by++) {
     const k = marks[by];
     if (!k) continue;
+    if (k.ring) {
+      const nextMark = followRing(m, k.sq, k.ring);
+      const { ring: _, ...base } = k;
+      marks[by] = nextMark && { ...base, ...nextMark };
+      continue;
+    }
     const s = followSq(m, k.sq);
     if (s !== k.sq) marks[by] = s < 0 ? undefined : { ...k, sq: s };
   }
@@ -1325,6 +1384,11 @@ export function makeMove(pos: Position, m: Move): Position {
     }
     if (RULES.markFree) next.free = true;
   }
+  if (m.power === 'giftring') {
+    const ring = giftNeighbours(board, m.to);
+    marks[c] = ring ? { sq: m.to, ring } : { sq: m.to };
+    next.free = true;
+  }
   if (m.power === 'growthb') next.free = true;
   if (marks[0] || marks[1]) next.marks = marks;
   if (m.power === 'haste' || m.power === 'rage' || m.power === 'rageb' || m.power === 'rally') next.haste = m.to;
@@ -1341,7 +1405,7 @@ export function makeMove(pos: Position, m: Move): Position {
   if (waiting && (waiting[0] || waiting[1])) next.waiting = waiting;
   if (pos.castle) { const r = rightsAfter(pos.castle, m); if (r) next.castle = r; }
   // A still move that holds the turn (a free mark) keeps the right for the move that follows it.
-  if (RULES.classicChess) { const e = !still ? epAfter(board, m, c) : hold ? pos.ep ?? -1 : -1; if (e >= 0) next.ep = e; }
+  if (RULES.classicChess) { const e = m.power === 'giftring' ? epAfterGift(board, pos.ep ?? -1) : !still ? epAfter(board, m, c) : hold ? pos.ep ?? -1 : -1; if (e >= 0) next.ep = e; }
   return next;
 }
 
@@ -1690,15 +1754,59 @@ export const MORPH_TYPES: readonly PieceType[] = [Q, O, L, R, B, N, A, G, M, S];
 /** Burn's zone: the capital. Fire Starter's is the enemy back rank (`backRank`). */
 const backRank = (c: Color): readonly number[] => (c === WHITE ? [56, 57, 58, 59, 60, 61, 62, 63] : [0, 1, 2, 3, 4, 5, 6, 7]);
 
+// Opposite neighbours in DIRS8. Never wrap a file at the edge.
+const AXES = [[0, 1], [2, 3], [4, 7], [5, 6]] as const;
+export function landingPair(board: Uint8Array, to: number, c: Color): readonly [number, number] | null {
+  for (const [i, j] of AXES) {
+    const a = NEIGHBOUR[to * 8 + i], b = NEIGHBOUR[to * 8 + j];
+    if (a < 0 || b < 0) continue;
+    const l = board[a], r = board[b];
+    if (l && r && colorOf(l) !== c && colorOf(r) !== c && typeOf(l) !== K && typeOf(r) !== K) return [a, b];
+  }
+  return null;
+}
+
 /** `takes`: list only the moves that take a piece (`genPowerMoves` with `takersOnly`); the takes listed are the same. */
 function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, lost: ArrayLike<number> | undefined, out: Move[], n0: number, n1: number, ctx: CardCtx, beastPaths: BeastPaths, takes = false): void {
   switch (power) {
+    case 'CrashLanding': {
+      // One destination per gap, even when several pairs cross. Pins and ice
+      // are handled by the same final-board and mark filters as Flight.
+      for (let to = 0; to < 64; to++) {
+        if (board[to] || !landingPair(board, to, c)) continue;
+        for (let from = 0; from < 64; from++) {
+          const p = board[from];
+          if (p && colorOf(p) === c && typeOf(p) !== K && typeOf(p) !== P && guardMayLand(p, to))
+            out.push({ from, to, power: 'crashlanding', captures: EMPTY_CAPS });
+        }
+      }
+      return;
+    }
+    case 'GiftRing': {
+      const enemy = (c ^ 1) as Color, king = findKing(board, c), other = findKing(board, enemy);
+      if (king >= 0 && isAttacked(board, king, enemy)) return;
+      const guard = board.some(p => typeOf(p) === G && colorOf(p) === enemy);
+      const after = board.slice();
+      for (let s = 0; s < 64; s++) {
+        const p = board[s];
+        if (!p || colorOf(p) !== c || typeOf(p) === K || (guard && typeOf(p) === G) || !guardMayLand(p ^ 16, s)) continue;
+        // Changing sides can create a new attack even off a ray from our king.
+        after[s] = p ^ 16;
+        if ((king < 0 || !isAttacked(after, king, enemy)) && (other < 0 || !isAttacked(after, other, c))) {
+          out.push({ from: s, to: s, power: 'giftring', captures: EMPTY_CAPS });
+        }
+        after[s] = p;
+      }
+      return;
+    }
     case 'Freeze': case 'IceWall': {
       // Freeze names an enemy piece, Ice Wall an own one; never a king.
       const tag = power === 'Freeze' ? 'freeze' : 'ward';
       const enemy = power === 'Freeze';
+      const half = enemy && powerOf(c) === 'Freeze' ? RULES.freezeHalf : undefined;
       for (let s = 0; s < 64; s++) {
         const p = board[s];
+        if (half && ((s >> 5) === c) !== (half === 'home')) continue;
         if (p && typeOf(p) !== K && (colorOf(p) !== c) === enemy) out.push({ from: s, to: s, captures: EMPTY_CAPS, power: tag });
       }
       return;
@@ -1778,10 +1886,17 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
         if (mine >= theirs) return;
       }
       const types: PieceType[] = [];
-      for (let t = 1; t < 16; t++) if (returnable(t) && lost[c * 16 + t] > 0) types.push(t as PieceType);
+      const kingPower = powerOf(c) === 'Sacrifice';
+      for (let t = 1; t < 16; t++) {
+        if (kingPower && RULES.sacrificeNoQueen && t === Q) continue;
+        if (returnable(t) && lost[c * 16 + t] > 0) types.push(t as PieceType);
+      }
       if (!types.length) return;
       const pawn = piece(P, c);
-      for (let s = 0; s < 64; s++) if (board[s] === pawn) for (const promo of types) out.push({ from: s, to: s, captures: EMPTY_CAPS, promo, power: 'sacrifice' });
+      for (let s = 0; s < 64; s++) {
+        if (board[s] !== pawn || (kingPower && RULES.sacrificeHome && (s >> 5) !== c)) continue;
+        for (const promo of types) out.push({ from: s, to: s, captures: EMPTY_CAPS, promo, power: 'sacrifice' });
+      }
       return;
     }
     case 'Salvation': {
@@ -1802,7 +1917,7 @@ function genPowerMovesRaw(power: CardName | '', board: Uint8Array, c: Color, los
         if (board[s] !== pawn || rank(s) === startRank) continue;
         const s1 = step(s, 0, dr), s2 = s1 < 0 ? -1 : step(s1, 0, dr);
         if (s2 < 0 || board[s1] || board[s2]) continue;
-        if (rank(s2) === lastRank) for (const promo of PROMOTION_SETS[RULES.promotionSet]) out.push({ from: s, to: s2, captures: EMPTY_CAPS, promo, power: 'march' });
+        if (rank(s2) === lastRank) for (const promo of promotionTargets(lastRank)) out.push({ from: s, to: s2, captures: EMPTY_CAPS, promo, power: 'march' });
         else out.push({ from: s, to: s2, captures: EMPTY_CAPS, power: 'march' });
       }
       return;
@@ -2248,6 +2363,7 @@ export function castleRights(board: Uint8Array): number {
  */
 export function rightsAfter(rights: number, m: Move): number {
   if (!rights || isStill(m)) return rights;
+  if (m.power === 'giftring') return rights & ~CASTLE_LOST[m.from];
   const inPlace = m.pushes || (m.to === m.from && !m.swap && m.promo === undefined);
   let lost = inPlace ? 0 : CASTLE_LOST[m.from] | CASTLE_LOST[m.to];
   for (let i = 0; i < m.captures.length; i++) lost |= CASTLE_LOST[m.captures[i]];
@@ -2266,6 +2382,12 @@ export function epAfter(after: Uint8Array, m: Move, c: Color): number {
   if (powerOf(c) === 'Darkness' || powerOf((c ^ 1) as Color) === 'Darkness') return -1;
   const enemy = piece(P, (c ^ 1) as Color), f = file(m.to);
   return (f > 0 && after[m.to - 1] === enemy) || (f < 7 && after[m.to + 1] === enemy) ? (m.from + m.to) >> 1 : -1;
+}
+// A pawn given in place can be the last pawn entitled to capture en passant.
+export function epAfterGift(board: Uint8Array, ep: number): number {
+  if (ep < 0) return -1;
+  const by = rank(ep) === 2 ? WHITE : BLACK, d = by === WHITE ? 8 : -8;
+  return epAfter(board, { from: ep - d, to: ep + d, captures: EMPTY_CAPS }, by);
 }
 /**
  * Classic chess moves of `c` (`Rules.classicChess`): en passant onto `ep`, and castling by `rights`.
@@ -2322,7 +2444,9 @@ function filterPositionMarks(pos: Position, out: Move[]): void {
   // A mark that has ended (`left: 0`, waiting for a Rescue) binds nothing.
   const theirs = pos.marks?.[c ^ 1], mine = pos.marks?.[c];
   if (theirs && theirs.left !== 0) filterMarks(c, theirs.sq, (c ^ 1) as Color, out, 0, theirs.ward, theirs.all, pos.board);
+  if (theirs?.ring && theirs.left !== 0) for (const s of theirs.ring) filterMarks(c, s, (c ^ 1) as Color, out, 0, false, false, pos.board);
   if (mine && mine.left !== 0) filterHeld(c, mine.sq, mine.ward, out, pos.board);
+  if (mine?.ring && mine.left !== 0) for (const s of mine.ring) filterHeld(c, s, false, out, pos.board);
 }
 
 export function onlyRayAttacksCanOpen(c: Color): boolean {
@@ -2547,6 +2671,16 @@ function liveCard(board: Uint8Array, c: Color, used?: readonly [number, number],
   const mayPlay = (card: CardName) => holdsCard(c, u, card, reachable) ||
     (theirLast === card && holdsCard(c, u, 'Mirror', reachable));
   if (mayPlay('Strike')) return true;
+  // On a board of same-colour Bishops, two enemy Bishops can flank a
+  // square of the other colour. Keep that resource live until it is spent.
+  if (mayPlay('CrashLanding')) {
+    let own = false, enemies = 0;
+    for (const p of board) if (typeOf(p) === B) {
+      if (colorOf(p) === c) own = true;
+      else enemies++;
+    }
+    if (own && enemies >= 2) return true;
+  }
   if (lost && mayPlay('Salvation')) for (let t = 1; t < 16; t++) if (returnable(t) && lost[c * 16 + t] > 0) return true;
   if (mayPlay('Morph') || mayPlay('MorphB')) {
     if ((waiting?.[c] ?? 0) > 0 && RULES.guardReserve !== 'off') return true;

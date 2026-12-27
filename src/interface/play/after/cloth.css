@@ -1,0 +1,25 @@
+/* The hanging cloth over a match (cloth.ts draws it on one canvas; here are the dark and the places of the real buttons). */
+.after-cloth-stage { position: fixed; left: 0; top: 0; width: 718px; height: 937px; overflow: hidden; pointer-events: none; z-index: 60; }
+.after-cloth-stage > * { position: absolute; inset: 0; width: 718px; height: 937px; image-rendering: pixelated; }
+/* The phone: 585 dots are 390 px. The places of the buttons stand in cloth.ts. */
+.after-cloth-stage[data-phone] { width: 585px; height: 1266px; zoom: calc(2 / 3); & > * { width: 585px; height: 1266px; } }
+.after-cloth { position: fixed; inset: auto; left: 160px; top: 90px; width: 400px; height: 750px; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; overflow: hidden; color: transparent; }
+.after-cloth-ask { top: 306px; height: 282px; }
+.after-cloth::backdrop { background: none; }
+.after-cloth > * { position: absolute; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: transparent; font-size: 0; outline: none; appearance: none; touch-action: manipulation; }
+.after-cloth > button { cursor: pointer; }
+.after-cloth > [aria-disabled=true] { cursor: default; }
+.after-cloth > [hidden] { display: none; }
+.after-cloth > button:focus-visible { outline: 2px solid #ffe7a8; outline-offset: -2px; }
+.after-cloth-menu > .after-cloth-title { left: 32px; top: 70px; width: 200px; height: 36px; }
+.after-cloth-menu > .after-cloth-shut { left: 322px; top: 62px; width: 52px; height: 52px; }
+.after-cloth-menu > .after-cloth-row { left: 30px; width: 340px; height: 50px; }
+.after-cloth-row[data-row='0'] { top: 141px; } .after-cloth-row[data-row='1'] { top: 195px; } .after-cloth-row[data-row='2'] { top: 249px; }
+.after-cloth-row[data-row='3'] { top: 333px; } .after-cloth-row[data-row='4'] { top: 389px; } .after-cloth-row[data-row='5'] { top: 445px; }
+.after-cloth-row[data-row='6'] { top: 501px; }
+.after-cloth-menu > .after-cloth-row[data-row='9'] { left: 124px; top: 600px; width: 150px; height: 56px; }
+.after-cloth-ask > .after-cloth-title { left: 30px; top: 80px; width: 340px; height: 48px; }
+.after-cloth-ask > .after-cloth-say { left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; }
+.after-cloth-ask > .after-cloth-stay { left: 34px; top: 162px; width: 164px; height: 56px; }
+.after-cloth-ask > .after-cloth-go { left: 201px; top: 162px; width: 164px; height: 56px; }
+.after-cloth[data-phone] { zoom: calc(2 / 3); & > button:focus-visible { outline-width: 3px; } }

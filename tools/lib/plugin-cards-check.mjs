@@ -33,7 +33,7 @@ export async function checkCardChoices(page, frame, mount, setup, cards) {
   }
   await page.setViewportSize({width:393,height:900});
   await frame.locator('#setup-card-Haste').click();
-  assert(await sheet.locator('small').innerText()); assert(await sheet.locator('.cf-cost').innerText());
+  assert(await sheet.locator('small').innerText()); assert.equal(await sheet.locator('.cf-cost').count(),0,'A card that uses the turn names no cost');
   await noLoops(sheet);
   await frame.locator('#menu-close').click();
   assert(await frame.locator('#setup-card-Haste').evaluate(e=>e===document.activeElement),'Close returns focus to the tile');
@@ -57,7 +57,7 @@ export async function checkCardChoices(page, frame, mount, setup, cards) {
   for(const card of cards.filter(card=>!picked.includes(card))) await grid.locator(`input[value="${card}"]`).uncheck();
   await useHaste.click();
   assert.deepEqual(await selected(),cards.filter(card=>picked.includes(card)));
-  assert.equal(await frame.locator('#setup-start-status').innerText(),'You must select at least 4 cards');
+  assert.equal(await frame.locator('#setup-start-status').innerText(),'Choose at least 4 cards.');
   assert.equal(await frame.locator('#cards-count').innerText(),'Your 4 cards: Haste, Flight, Mirror and Morph.');
   assert.equal(await grid.locator('[data-card="MirrorB"] b').innerText(),'Mirror');
   assert.equal(await grid.locator('[data-card="MorphP"] b').innerText(),'Morph');

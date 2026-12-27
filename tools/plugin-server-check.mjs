@@ -14,6 +14,7 @@ import { checkRuntime, summarizeEngines } from './engines-check.mjs';
 import { serveSite } from './web-online-check.mjs';
 import { PARKED_PATHS } from './chatgpt-plugin.mjs';
 import { MUSE_PATHS } from './muse-connector.mjs';
+import { nameTag } from './lib/name-tag.mjs';
 
 /** A Vercel function's art lives in the enclosing output's static layer. */
 async function staticLayer(directory) {
@@ -162,7 +163,7 @@ try {
   const open = await tool(actors[0], 'kingdown_open', {});
   assert(!open.isError); assert.equal(open.structuredContent.screen, 'home'); assert.equal(open._meta.view, undefined);
   const options = { fairy: true, pool: ['R','A','G','Q','M','S','O'], arrangement: false, classic: false, cards: false, cardPool: [], kingPowers: false };
-  for (const [i, actor] of actors.entries()) assert(!(await tool(actor, 'kingdown_handle', {handle:`http${i}-${actor.slice(0,8)}`})).isError);
+  for (const [i, actor] of actors.entries()) assert(!(await tool(actor, 'kingdown_handle', {handle:`http${i}-${nameTag(actor)}`})).isError);
   const created = await tool(actors[0], 'kingdown_create', {kind:'solo',options,colour:'white',board_id:open._meta.board_id}); assert(!created.isError); const initial = created._meta.view;
   assert.equal(initial.revision, 0); assert(initial.legal.length); assert.equal(open.structuredContent.legal, undefined);
   const command = { game_id: initial.game_id, command_id: 'http-first', expected_revision: 0, lan: initial.legal.find(lan => !lan.includes('!')) };

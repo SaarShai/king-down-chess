@@ -73,9 +73,16 @@ describe('plugin-checks workflow', () => {
     const shard = job('checks');
     expect(shard).toContain("PLAYABLE_CPU_CANVAS: ${{ (matrix.browser == 'webkit' || matrix.name == 'browser-ui (http)') && '1' || '' }}");
     expect(shard).toContain("DEBUG: ${{ matrix.browser == 'webkit' && 'pw:browser' || '' }}");
-    expect(shard).toContain("archive.ubuntu.com/ubuntu/\\tpriority:2");
-    expect(shard).toContain('Acquire::http::Timeout "30"; Acquire::https::Timeout "30"; Acquire::Retries "2";');
-    expect(shard).toContain('npx playwright install --with-deps $PLAYWRIGHT_BROWSERS\n        timeout-minutes: 10');
+    // tools/ci/browser-deps.sh: a limit for each download try, another mirror first on the second try (run 51415729846).
+    const deps = read('tools/ci/browser-deps.sh');
+    expect(deps).toContain("main='https://archive.ubuntu.com/ubuntu/'");
+    expect(deps).toContain('for order in "$azure $main $security" "$main $azure $security"; do');
+    expect(deps).toContain('Acquire::http::Timeout "30"; Acquire::https::Timeout "30"; Acquire::Retries "2";');
+    expect(deps).toContain('sudo timeout -k 10 "$try_seconds" apt-get install -y -q --no-install-recommends --download-only "${packages[@]}"');
+    expect(shard).toContain('run: bash tools/ci/browser-deps.sh $PLAYWRIGHT_BROWSERS\n        timeout-minutes: 12');
+    expect(shard).toContain('run: npx playwright install $PLAYWRIGHT_BROWSERS\n        timeout-minutes: 5');
+    expect(job('verify')).toContain('bash tools/ci/browser-deps.sh chromium\n          npx playwright install chromium\n        timeout-minutes: 15');
+    expect(workflow).not.toContain('--with-deps');
     expect(shard).toContain('PLAYWRIGHT_BROWSERS: ${{ matrix.browsers }}');
     expect(shard.indexOf('name: Save kernel log')).toBeLessThan(shard.indexOf('uses: actions/upload-artifact@v4'));
     expect(shard).toContain("if: matrix.browser == 'webkit' && (failure() || cancelled())\n        name: Save kernel log");

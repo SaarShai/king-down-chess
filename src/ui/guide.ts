@@ -1,3 +1,5 @@
+import { LINEUP_PROMOTION } from '../promotion-text';
+import { isLineup } from '../rules/rules';
 import { kingDisplayName } from '../king-label';
 import { pieceGuide, guideTypes } from '../read';
 import { GameRules } from '../game-rules';
@@ -45,13 +47,13 @@ function fillPieceGuide(pos: Position, context: GameRules, preset?: Partial<Rule
       + `<dt>Moves</dt><dd>${g.moves}</dd><dt>Takes</dt><dd>${g.captures}</dd>${g.special ? `<dt>Special</dt><dd>${g.special}</dd>` : ''}</dl></div>`;
     rows.appendChild(card);
   }
-  const promo = context.rules.promotionSet === 'anyNonKing'
+  const promo = isLineup(context.rules.promotionSet) ? LINEUP_PROMOTION : context.rules.promotionSet === 'anyNonKing'
     ? 'A pawn promotes to any piece but a king.'
     : context.rules.promotionSet === 'anyNonKingNoGuard'
       ? 'A pawn promotes to any piece but a king or a guard.'
       : 'A pawn promotes to a queen, rook, bishop, or knight.';
   $('rules-lead').textContent =
-    `Mate the king. Both sides share one random back rank, drawn from the pool. No castling or en passant. ${promo}`;
+    `Mate the king. Both sides share one random lineup, drawn from the pool. No castling or en passant. ${promo}`;
   $('rules-notation').textContent =
     // The move list keeps the letters (LAN), so the Guide names them here, once.
     `In the move list a move starts with its piece's letter (none for a pawn): ${([N, B, R, Q, K, A, L, G, M, S, O] as PieceType[]).map(t => `${LETTERS[t]} ${NAMES[t]}`).join(', ')}. `

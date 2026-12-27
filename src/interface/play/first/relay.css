@@ -1,0 +1,30 @@
+.first-relay {
+  position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 6;
+  fill: none; stroke-width: clamp(2.25px, .42vmin, 4px); stroke: #d4fff4; stroke-linecap: round;
+}
+.first-relay path:first-child { stroke: #1ce7d1; stroke-width: clamp(5px, .95vmin, 9px); opacity: .66; }
+.first-relay path:last-child { fill: white; stroke: none; filter: drop-shadow(0 0 4px #00ffea); }
+.first-light, .first-glint {
+  position: absolute; pointer-events: none; z-index: 5; border-radius: 50%;
+}
+.first-light {
+  left: 5%; top: 46%; width: 90%; height: 46%; border: 2px solid #ffe299;
+  background: radial-gradient(ellipse, transparent 28%, #ffb72c80 72%);
+  box-shadow: 0 0 1px 1px #783810, 0 0 10px 3px #ffb127bf, inset 0 0 6px #ffdc73;
+}
+.first-glint {
+  left: -16%; bottom: 102%; width: 72%; aspect-ratio: 1;
+  background: radial-gradient(#b6fffc 3%, #27ffedaa 23%, transparent 70%);
+}
+.first-glint::before {
+  content: ''; position: absolute; inset: 9%; background: white;
+  clip-path: polygon(50% 0, 59% 37%, 100% 49%, 61% 57%, 50% 100%, 40% 58%, 0 50%, 40% 41%);
+}
+.first-glint.first-steel {
+  left: 14%; bottom: 67%; width: 49%;
+  background: radial-gradient(#fffbd5 8%,#ffd876cf 27%,transparent 70%);
+}
+.first-glint.first-steel::before { inset: 5%; }
+.play-game[data-seal=wall] .first-wall button { background: none; border-color: transparent; color: var(--silver); }
+.play-game[data-seal=wall] .turn-guides:not(:has(.name-square)) .guide-name { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .first-relay, .first-light, .first-glint { display: none; } }

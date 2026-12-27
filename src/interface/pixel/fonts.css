@@ -1,0 +1,18 @@
+/* Pixel faces, made by a tool from Cinzel and Alegreya Sans (see fonts/OFL.txt). Each one is sharp only at the size in its name. */
+@font-face { font-family: 'KD Text 14'; src: url('./fonts/kd-text-14-regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'KD Text 14'; src: url('./fonts/kd-text-14-bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'KD Text 16'; src: url('./fonts/kd-text-16-regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'KD Text 16'; src: url('./fonts/kd-text-16-bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'KD Text 16'; src: url('./fonts/kd-text-16-italic.woff2') format('woff2'); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: 'KD Text 18'; src: url('./fonts/kd-text-18-regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'KD Text 18'; src: url('./fonts/kd-text-18-bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'KD Text 21'; src: url('./fonts/kd-text-21-regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'KD Text 24'; src: url('./fonts/kd-text-24-regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'KD Text 18'; src: url('./fonts/kd-text-18-italic.woff2') format('woff2'); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: 'KD Text 22'; src: url('./fonts/kd-text-22-bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'KD Text 24'; src: url('./fonts/kd-text-24-bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'KD Title 16'; src: url('./fonts/kd-title-16-bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'KD Title 18'; src: url('./fonts/kd-title-18-bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'KD Title 24'; src: url('./fonts/kd-title-24-bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'KD Title 28'; src: url('./fonts/kd-title-28-bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'KD Title 34'; src: url('./fonts/kd-title-34-bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }

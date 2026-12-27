@@ -1,0 +1,16 @@
+/* The title has a different baseline in each painting. Leave the lineup, the two kings and every button in place. */
+.play-home .home-crowns {
+  position: absolute; z-index: 1; pointer-events: none; left: 50%; translate: -50% 0;
+  top: 174px; width: auto; height: 48px; image-rendering: pixelated;
+}
+.play-home[data-hall=b] > .home-crowns { top: 312px; }
+.play-home[data-hall=d] > .home-crowns { top: 298px; }
+.play-home[data-hall=e] > .home-crowns { top: 16px; }
+.play-home[data-hall=e][data-lineup] > .home-crowns { top: 132px; height: 36px; }
+.play-home[data-phone] > .home-crowns { top: 366px; }
+.play-home[data-phone][data-lineup] > .home-crowns { top: 310px; }
+.play-home[data-hall=phone-a] > .home-crowns { top: 18px; }
+.play-home[data-page] > .home-crowns { display: none; }
+.play-home .horizon > .home-crowns { top: calc(100% + 5px); height: clamp(18px, 3vh, 32px); }
+.home-prize { position: absolute; z-index: 1; inset: auto 0 5px; height: var(--deal); margin: 0; display: grid; place-content: center; font: 400 1.125rem/1.15 var(--font-reading); color: var(--g-cream); text-align: center; text-wrap: balance; text-shadow: 0 2px 0 #04161b; pointer-events: none; }
+.play-home:not([data-table=cover]) .home-prize, .home-prize:empty { display: none; }

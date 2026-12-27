@@ -7,6 +7,8 @@ import { onlineClient, SEAT_HEADER } from '../../../online/client';
 import { draftKey, onlineOptions, type HostOptions } from './index';
 import { guestSeats, SEAT_STORE } from '../guest-seat';
 import { guestRecovery } from '../guest';
+import { GUEST_GAMES } from '../guest-games';
+import { personGame } from './games';
 import { receiptKey, receiptOf } from '../receipt';
 
 type Call = { method: string; path: string; url: string; auth: string | null; seat: string | null };
@@ -32,6 +34,7 @@ async function setup(extra: Partial<HostOptions> = {}) {
   const created = await service.create('alice', { kind: 'friend', options: onlineOptions('pieces') }), link = await service.invite('alice', created.game_id);
   const server = fakeServer(service), calls: Call[] = [], refused = new Set<string>();
   const joined = new Map<string, string>();
+  let attempts = 0;
   const control: { loseJoin?: boolean; loseClaim?: boolean; hardStop?: boolean; claim?: { status: number; code: string; message?: string }; guestOn: boolean; countsOn?: boolean; fault?: boolean } = { guestOn: true };
   const fetch = async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
     const url = new URL(String(input), 'http://fake'), headers = new Headers(init.headers), seat = headers.get(SEAT_HEADER), auth = headers.get('Authorization');
@@ -48,6 +51,7 @@ async function setup(extra: Partial<HostOptions> = {}) {
       if (url.pathname === '/api/guest') return Response.json({ games: joined.has(seat) ? [created.game_id] : [] });
       if (url.pathname === '/api/guest/join') {
         const input = JSON.parse(String(init.body));
+        if (!input.recover_only) attempts++;
         if (joined.get(seat) === input.token) return server.fetch('/api/games/' + created.game_id, { headers: forward });
         if (input.recover_only || !control.guestOn) return Response.json({ code: 'GUEST_OFF' }, { status: 403 });
         const reply = await server.fetch('/api/invites/redeem', { ...init, headers: forward });
@@ -81,12 +85,12 @@ async function setup(extra: Partial<HostOptions> = {}) {
     await host.signIn();
   };
   const alice = peopleController({ userId: 'alice', storage: memoryStorage(), server: peopleServer(onlineClient({ token: async () => 'alice', fetch: server.fetch, wait: async () => {} })) });
-  return { created, link, server, calls, refused, control, storage, tab, opened, options, onlineHost, alice, signIn };
+  return { created, link, server, calls, get joinAttempts() { return attempts; }, refused, control, storage, tab, opened, options, onlineHost, alice, signIn };
 }
 
-it('Play now: the key is stored before the join; the guest plays with only the seat header; Home data stays as signed out', async () => {
+it('Play now: the key is stored before the join; the guest plays with only the seat header; Home shows the match and stays signed out', async () => {
   const t = await setup(), host = t.onlineHost(t.options);
-  const signedOutHome = { views: host.views, invites: host.incomingInvites, updates: host.inviteUpdates, signedIn: host.signedIn, user: host.user, me: host.host.me(), userId: host.userId };
+  const signedOutHome = { invites: host.incomingInvites, updates: host.inviteUpdates, signedIn: host.signedIn, user: host.user, me: host.host.me(), userId: host.userId };
   expect(await host.host.guest!.enabled()).toBe(true);
   await host.host.guest!.join({ token: t.link.token });
   const record = JSON.parse(t.storage.getItem(SEAT_STORE)!);
@@ -112,9 +116,169 @@ it('Play now: the key is stored before the join; the guest plays with only the s
   expect(seatCalls.some(call => call.path.endsWith('/commands'))).toBe(true);
   expect(t.calls.every(call => !(call.seat && call.auth))).toBe(true);
   expect(t.calls.every(call => !call.url.includes(record.key))).toBe(true);
-  // Home reads these: a guest game changes none of them (no session, no views), so Home renders the same markup.
-  expect({ views: host.views, invites: host.incomingInvites, updates: host.inviteUpdates, signedIn: host.signedIn, user: host.user, me: host.host.me(), userId: host.userId }).toEqual(signedOutHome);
-  expect(host.views).toEqual([]);
+  // Home reads these: a guest game gives no session and no invites, only its own row.
+  expect({ invites: host.incomingInvites, updates: host.inviteUpdates, signedIn: host.signedIn, user: host.user, me: host.host.me(), userId: host.userId }).toEqual(signedOutHome);
+  expect(host.views.map(view => view.game_id)).toEqual([t.created.game_id]);
+  host.stopGame();
+});
+
+/** The browser closes and opens again at the plain address: a new page with the same storage. */
+async function comeBack(t: Awaited<ReturnType<typeof setup>>) {
+  const changed = vi.fn(), host = t.onlineHost({ ...t.options, changed });
+  await host.init();
+  return { host, changed, rows: () => host.views.map(personGame) };
+}
+async function playedAsGuest() {
+  const t = await setup(), host = t.onlineHost(t.options), id = t.created.game_id;
+  await host.host.guest!.join({ token: t.link.token });
+  await host.open(id, () => {}); await t.alice.open(id);
+  t.alice.stage(t.alice.state().draft!.at(12, 28)[0]); expect(await t.alice.send()).toBe(true);
+  await host.controller!.refresh();
+  return { t, host, id };
+}
+const row = { name: 'alice', state: 'playing' };
+
+it('a guest who closed the browser finds the match on Home, at the own turn and at the friend\'s turn', async () => {
+  const { t, host, id } = await playedAsGuest();
+  host.stopGame();
+  const mine = await comeBack(t);
+  // The last known row stands before the server answers, with its small board.
+  expect(mine.rows()).toMatchObject([{ ...row, id, mine: true, status: 'Your turn' }]);
+  expect(mine.rows()[0].preview).not.toBeNull(); expect(mine.changed).toHaveBeenCalled();
+  expect(mine.host.signedIn).toBe(false);
+  // The row opens the match with the seat of this browser.
+  await mine.host.open(id, () => {});
+  expect(mine.host.guestGame).toBe(id);
+  mine.host.controller!.stage(mine.host.controller!.state().draft!.at(52, 36)[0]);
+  expect(await mine.host.controller!.send()).toBe(true);
+  mine.host.stopGame();
+  const theirs = await comeBack(t);
+  expect(theirs.rows()).toMatchObject([{ ...row, id, mine: false, status: 'Their turn' }]);
+  // The friend moves while Home is open: the next look shows the turn, and an unchanged look draws nothing.
+  await theirs.host.refresh(); theirs.changed.mockClear();
+  await theirs.host.pollHome(); expect(theirs.changed).not.toHaveBeenCalled();
+  await t.alice.refresh(); t.alice.stage(t.alice.state().draft!.at(11, 27)[0]); expect(await t.alice.send()).toBe(true);
+  await theirs.host.pollHome();
+  expect(theirs.changed).toHaveBeenCalledTimes(1); expect(theirs.rows()).toMatchObject([{ id, mine: true, status: 'Your turn' }]);
+});
+
+it('a seat from before this row existed finds its match through the server', async () => {
+  const { t, host, id } = await playedAsGuest();
+  host.stopGame(); t.storage.removeItem(GUEST_GAMES);
+  const back = await comeBack(t);
+  await back.host.refresh();
+  expect(back.rows()).toMatchObject([{ ...row, id, mine: true }]); expect(back.changed).toHaveBeenCalled();
+});
+
+it.each(['offline', 'fault', 'hardStop'] as const)('a read that fails (%s) keeps the last known row of a guest', async kind => {
+  const { t, host, id } = await playedAsGuest();
+  host.stopGame();
+  if (kind === 'offline') t.server.offline = true; else t.control[kind] = true;
+  const back = await comeBack(t);
+  await back.host.refresh(); await back.host.pollHome();
+  expect(back.rows()).toMatchObject([{ ...row, id, mine: true }]);
+  expect(back.host.guestSeat).toBe(true);
+});
+
+it('a match that ended while the guest was away shows its result for a day', async () => {
+  const { t, host, id } = await playedAsGuest();
+  host.stopGame(); expect(await t.alice.resign()).toBe(true);
+  const back = await comeBack(t);
+  await back.host.refresh();
+  expect(back.rows()).toMatchObject([{ id, state: 'finished', mine: false, status: 'You win' }]);
+  vi.useFakeTimers({ now: Date.now() + 86_400_001, toFake: ['Date'] });
+  try {
+    expect(back.rows()).toEqual([]);
+    // The server still lists it; it does not come back.
+    await back.host.refresh(); expect(back.rows()).toEqual([]);
+  } finally { vi.useRealTimers(); }
+});
+
+it('a seat that an account took over leaves Home, here and in a browser that comes back later', async () => {
+  const { t, host, id } = await playedAsGuest();
+  const key = JSON.parse(t.storage.getItem(SEAT_STORE)!).key;
+  host.stopGame();
+  // Taken over from another device: this browser hears it at its next look.
+  t.refused.add(key);
+  const back = await comeBack(t);
+  await back.host.refresh();
+  expect(back.rows()).toEqual([]); expect(back.host.guestSeat).toBe(false); expect(back.host.seatLost(id)).toBe(true);
+  expect(t.storage.getItem(GUEST_GAMES)).toBeNull(); expect(back.changed).toHaveBeenCalled();
+});
+
+it('a sign-in on Home keeps the guest\'s match there: it opens with the seat of this browser, and its state follows', async () => {
+  const { t, host, id } = await playedAsGuest();
+  host.stopGame();
+  await service.handle('carol', { handle: 'carol' });
+  const { host: home, rows, changed } = await comeBack(t);
+  await t.signIn(home, 'carol'); await home.refresh();
+  expect(home.signedIn).toBe(true);
+  expect(rows()).toMatchObject([{ ...row, id, mine: true, status: 'Your turn' }]);
+  // The match is still the guest's: nothing moved to the account.
+  expect(t.calls.some(call => call.path === '/api/guest/claim')).toBe(false);
+  await home.open(id, () => {});
+  expect(home.guestGame).toBe(id);
+  home.controller!.stage(home.controller!.state().draft!.at(52, 36)[0]);
+  expect(await home.controller!.send()).toBe(true);
+  home.stopGame();
+  expect(rows()).toMatchObject([{ id, mine: false, status: 'Their turn' }]);
+  await t.alice.refresh(); t.alice.stage(t.alice.state().draft!.at(11, 27)[0]); expect(await t.alice.send()).toBe(true);
+  changed.mockClear(); await home.pollHome();
+  await vi.waitFor(() => expect(rows()).toMatchObject([{ id, mine: true, status: 'Your turn' }]));
+  expect(changed).toHaveBeenCalled();
+  expect(t.calls.every(call => !(call.seat && call.auth))).toBe(true);
+});
+
+it('names the games to keep after a sign-in, and one claim moves them', async () => {
+  const { t, host, id } = await playedAsGuest();
+  host.stopGame();
+  await service.handle('carol', { handle: 'carol' });
+  const { host: home } = await comeBack(t);
+  expect(home.unkept).toEqual([]); // Nobody is signed in: there is no account to keep them in.
+  await t.signIn(home, 'carol'); await home.refresh();
+  expect(home.unkept).toEqual(['alice']);
+  expect(await home.claimSeat()).toMatchObject({ ok: true, games: [id] }); await home.refresh();
+  expect(home.unkept).toEqual([]);
+  expect(t.calls.filter(call => call.path === '/api/guest/claim')).toHaveLength(1);
+});
+
+it('a match that the account holds too stands on Home once', async () => {
+  const { t, host, id } = await playedAsGuest();
+  host.stopGame();
+  const { host: home, rows } = await comeBack(t);
+  await t.signIn(home, 'bob'); await home.refresh();
+  expect(rows().map(game => game.id)).toEqual([id]);
+});
+
+it('a signed-in player who opens the old link again comes back to the guest\'s match', async () => {
+  const { t, host, id } = await playedAsGuest();
+  host.stopGame();
+  await service.handle('carol', { handle: 'carol' });
+  await t.signIn(host, 'carol');
+  expect(await host.host.guest!.resume!({ token: t.link.token })).toBe(id);
+  expect(await host.host.guest!.resume!({ token: 'z'.repeat(43) })).toBeUndefined();
+});
+
+it('Home keeps the pending claim while its reply is lost: the next try still moves the saved command', async () => {
+  const { t, host, id } = await playedAsGuest();
+  host.stopGame();
+  const seat = JSON.parse(t.storage.getItem(SEAT_STORE)!), receipt = JSON.stringify(receiptOf(id, 2, { type: 'resign' }, 'original-command'));
+  t.storage.setItem(receiptKey(seat.id), receipt);
+  await t.signIn(host);
+  t.control.loseClaim = true;
+  expect(await host.claimSeat()).toMatchObject({ ok: false, code: 'UNAVAILABLE' });
+  await host.refresh(); await host.pollHome();
+  expect(JSON.parse(t.storage.getItem(SEAT_STORE)!)).toMatchObject({ key: seat.key, claim: { account: 'bob', receipt } });
+  t.control.loseClaim = false;
+  expect(await host.claimSeat()).toMatchObject({ ok: true, games: [id] });
+  expect(t.storage.getItem(receiptKey('bob'))).toBe(receipt);
+});
+
+it('a claim in this browser takes the guest\'s row away: the account has the match', async () => {
+  const { t, host } = await playedAsGuest();
+  await t.signIn(host);
+  expect((await host.claimSeat()).ok).toBe(true);
+  expect(t.storage.getItem(GUEST_GAMES)).toBeNull();
   host.stopGame();
 });
 
@@ -296,7 +460,7 @@ it('a provider sign-in of a guest flow marks the tab and returns to the game whi
   await host.host.guest!.join({ token: t.link.token });
   await host.open(t.created.game_id, () => {});
   const target = () => JSON.parse(t.tab.getItem('kingdown.account-signin')!).target;
-  await host.startGuestSignIn('google');
+  await expect(host.startGuestSignIn('google')).resolves.toBe('redirecting');
   expect(JSON.parse(t.tab.getItem('kingdown.account-signin')!)).toMatchObject({ flow: 'flow-12345678', claimSeatId: JSON.parse(t.storage.getItem(SEAT_STORE)!).id }); expect(started).toEqual(['google']); expect(assign).toHaveBeenCalledWith('https://auth.test/start');
   expect(target()).toBe(`/g/${t.created.game_id}`);
   // A finished game (the result card): the return opens "Play a person", whose sheet sends the link.
@@ -319,7 +483,7 @@ it('a failed Keep sign-in followed by a Settings provider return sends zero clai
   await host.open(t.created.game_id, () => {});
   await expect(host.startGuestSignIn('google')).rejects.toThrow('Provider unavailable');
   expect(t.tab.getItem('kingdown.account-signin')).toBeNull();
-  await host.startAccountSignIn('google');
+  await expect(host.startAccountSignIn('google')).resolves.toBe('redirecting');
   page.search = '?code=one-use-code&sb_flow_id=settings-flow';
   host.stopGame();
   const returned = t.onlineHost({ ...t.options, auth });
@@ -563,4 +727,18 @@ it('the landing beacon follows the counts switch: both switches off send nothing
   const before = t.calls.filter(call => call.path === '/api/status').length;
   expect([await host.host.guest!.enabled(), await host.host.guest!.counts!()]).toEqual([true, true]);
   expect(t.calls.filter(call => call.path === '/api/status').length).toBe(before + 1);
+});
+
+it('reopening a guest link reads just that seat and never makes a second join', async () => {
+  const t = await setup(), first = t.onlineHost(t.options), invite = { token: t.link.token };
+  expect(await first.host.guest!.resume!(invite)).toBeUndefined();
+  await first.host.guest!.join(invite);
+  const next = t.onlineHost(t.options);
+  expect(await next.host.guest!.resume!(invite)).toBe(t.created.game_id);
+  expect(await next.host.guest!.resume!({ token: 'z'.repeat(43) })).toBeUndefined();
+  t.control.guestOn = false;
+  expect(await next.host.guest!.resume!(invite)).toBe(t.created.game_id);
+  t.control.hardStop = true;
+  expect(await next.host.guest!.resume!(invite)).toBeUndefined();
+  expect(t.joinAttempts).toBe(1);
 });

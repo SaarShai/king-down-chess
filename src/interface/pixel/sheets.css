@@ -1,0 +1,119 @@
+/* Every sheet and dialog: Settings, Menu, the questions before a big step, the choices of New game, messages and the pages that wait. */
+:root:not(#_#_#_)[data-gui=pixel] {
+  /* The case. A wide page shows the iron frame; on a phone the beam closes the sheet. */
+  & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet, .kd-gauntlet-start)::after { border-image: var(--px-frame); }
+  /* No wood outside the iron: the page ends where the drawn frame ends. */
+  & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet, .kd-gauntlet-start, .crown-offer .offer-panel) { clip-path: polygon(0 calc(2 * var(--u)), calc(1 * var(--u)) calc(2 * var(--u)), calc(1 * var(--u)) calc(1 * var(--u)), calc(2 * var(--u)) calc(1 * var(--u)), calc(2 * var(--u)) 0, calc(14 * var(--u)) 0, calc(14 * var(--u)) calc(1 * var(--u)), calc(100% - 14 * var(--u)) calc(1 * var(--u)), calc(100% - 14 * var(--u)) 0, calc(100% - 2 * var(--u)) 0, calc(100% - 2 * var(--u)) calc(1 * var(--u)), calc(100% - 1 * var(--u)) calc(1 * var(--u)), calc(100% - 1 * var(--u)) calc(2 * var(--u)), 100% calc(2 * var(--u)), 100% calc(14 * var(--u)), calc(100% - 1 * var(--u)) calc(14 * var(--u)), calc(100% - 1 * var(--u)) calc(100% - 14 * var(--u)), 100% calc(100% - 14 * var(--u)), 100% calc(100% - 2 * var(--u)), calc(100% - 1 * var(--u)) calc(100% - 2 * var(--u)), calc(100% - 1 * var(--u)) calc(100% - 1 * var(--u)), calc(100% - 2 * var(--u)) calc(100% - 1 * var(--u)), calc(100% - 2 * var(--u)) 100%, calc(100% - 14 * var(--u)) 100%, calc(100% - 14 * var(--u)) calc(100% - 1 * var(--u)), calc(14 * var(--u)) calc(100% - 1 * var(--u)), calc(14 * var(--u)) 100%, calc(2 * var(--u)) 100%, calc(2 * var(--u)) calc(100% - 1 * var(--u)), calc(1 * var(--u)) calc(100% - 1 * var(--u)), calc(1 * var(--u)) calc(100% - 2 * var(--u)), 0 calc(100% - 2 * var(--u)), 0 calc(100% - 14 * var(--u)), calc(1 * var(--u)) calc(100% - 14 * var(--u)), calc(1 * var(--u)) calc(14 * var(--u)), 0 calc(14 * var(--u))); }
+  @media (max-width: 599px) and (orientation: portrait) {
+    & :is(.kd-dialog.sheet-dialog:not(.new-game-panel, .guide-dialog), .people-sheet, .setup-sheet, .kd-sheet)::after { border-image-source: none; background: var(--px-beam); }
+    & :is(.kd-dialog.sheet-dialog:not(.new-game-panel, .guide-dialog), .people-sheet, .setup-sheet, .kd-sheet) { clip-path: none; }
+    & .setup-sheet .panel-head { padding-top: calc(9 * var(--u)); }
+  }
+  /* In the iron frame the button of the head keeps clear of the brass corner. */
+  @media (min-width: 600px) and (min-height: 480px) {
+    & :is(.kd-dialog.sheet-dialog:not(.new-game-panel, .guide-dialog), .people-sheet, .setup-sheet) :is(.sheet-head, .menu-head, .panel-head, .people-sheet-head) { padding-top: calc(7 * var(--u)); padding-inline-end: calc(10 * var(--u)); }
+  }
+  /* The same on a phone on its side, which has no rows to give. */
+  @media (min-width: 600px) and (max-height: 479px) {
+    & :is(.kd-dialog.sheet-dialog:not(.new-game-panel, .guide-dialog), .setup-sheet) :is(.sheet-head, .menu-head, .panel-head) { padding-inline-end: calc(14 * var(--u)); }
+  }
+  /* The word between the two kings of New game stays behind the open choices. */
+  & .setup-figures { isolation: isolate; }
+  & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) { background: var(--px-oak); --groove: linear-gradient(#4a1f16 0 0) 50% 100% / calc(100% - 12 * var(--u)) var(--u) no-repeat; }
+  & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) :is(.sheet-head, .menu-head, .panel-head, .people-sheet-head, .kd-sheet-head) { background: var(--groove); }
+  & :is(.sheet-dialog, .setup-sheet) :is(.segment-row, .switch-setting, .settings-group) { border-color: #5a2413; }
+  & .panel-body { scrollbar-color: #a8641e #33170e; }
+
+  /* A choice: the chosen word stands on brass. */
+  & .kd-segments .kd-segment { background: none; }
+  /* The brass is painted in whole layers: the width of a word is never a whole number of tiles, and tiles would show their seams. */
+  & :is(.kd-segments:not(:has(.level-thumb), [data-sliding]) .kd-segment[aria-checked=true], .kd-segments > .kd-bolt) {
+    border-image-source: none; background: linear-gradient(#fff3a6 0 0) 50% var(--u) / calc(100% - 4 * var(--u)) var(--u) no-repeat, linear-gradient(#a8641e 0 0) 50% calc(100% - var(--u)) / calc(100% - 4 * var(--u)) var(--u) no-repeat, linear-gradient(#d08224 0 0) 50% calc(100% - 2 * var(--u)) / calc(100% - 6 * var(--u)) calc(2 * var(--u)) no-repeat,
+      linear-gradient(#facd61 0 0) var(--u) 50% / var(--u) calc(100% - 4 * var(--u)) no-repeat, linear-gradient(#d08224 0 0) calc(100% - var(--u)) 50% / var(--u) calc(100% - 4 * var(--u)) no-repeat, linear-gradient(#eea930 0 0) 50% / calc(100% - 4 * var(--u)) calc(100% - 4 * var(--u)) no-repeat, linear-gradient(#1c131c 0 0);
+  }
+  & .kd-segments .kd-segment:focus-visible { outline: var(--u) solid var(--p-cream); outline-offset: calc(-2 * var(--u)); }
+  & .kd-switch .kd-switch-track { border-image: var(--px-slot); }
+  & .kd-switch .kd-switch-knob { filter: none; background: url('./parts/stud-off.webp') 50% / calc(13 * var(--u)) auto no-repeat; }
+  & .kd-switch[aria-checked=true] .kd-switch-knob { background-image: url('./parts/stud.webp'); }
+
+  /* A button that opens a part of the sheet. */
+  & .menu-preferences summary { background: var(--px-in-plate); border-image: var(--px-plate); }
+  & .menu-preferences summary::after { width: calc(9 * var(--u)); height: calc(9 * var(--u)); border: 0; transform: none; margin: 0; background: var(--p-gold); -webkit-mask: url('./icons/down.webp') 50% / calc(9 * var(--u)) auto no-repeat; mask: url('./icons/down.webp') 50% / calc(9 * var(--u)) auto no-repeat; }
+  & .menu-preferences[open] summary::after { transform: none; scale: 1 -1; }
+  & .menu-preferences summary:focus-visible { outline: var(--u) solid var(--p-cream); outline-offset: calc(-3 * var(--u)); }
+  & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button:not(.kd-x, .kd-icon-button, .panel-card, .king-choice, .people-plain, .kd-segment, [data-kind=main]) { background: none; }
+  & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button:not(.kd-x, .kd-icon-button, .panel-card, .king-choice, .people-plain, .kd-segment)[aria-disabled=true] { background: var(--px-in-plate-off); border-image: var(--px-plate-off); color: #b9a48c; }
+
+  /* New game: kings with their powers, and the cards. Brackets hold what is chosen. */
+  & .king-house .kd-button.king-pick { background: var(--px-in-plate); }
+  & .king-house .kd-button.king-pick[aria-pressed=true] { background: var(--px-in-tab); border-image: var(--px-tab); color: var(--p-dark); }
+  & .king-house .king-pick[aria-pressed=true]::after, & .setup-sheet .king-grid .king-choice[aria-pressed=true]::after {
+    content: ''; display: block; right: calc(3 * var(--u)); top: calc(3 * var(--u)); width: calc(11 * var(--u)); height: calc(9 * var(--u)); background: var(--p-dark);
+    -webkit-mask: url('./icons/check.webp') 50% / calc(11 * var(--u)) auto no-repeat; mask: url('./icons/check.webp') 50% / calc(11 * var(--u)) auto no-repeat;
+  }
+  & .setup-sheet .king-grid .king-choice[aria-pressed=true]::after { background: var(--p-gold); }
+  & .setup-sheet .king-grid .kd-button.king-choice { background: var(--px-in-slot); border: 0 solid transparent; border-image: var(--px-slot); }
+  & .setup-sheet .king-grid .king-choice[aria-pressed=true]:not(.panel-card) { background: var(--px-in-slot); border-image: var(--px-slot); outline: var(--u) solid var(--p-gold); outline-offset: calc(-2 * var(--u)); }
+  & .king-choice.king-choice img[src*='/powers/'] { filter: none; }
+  & .setup-sheet .king-figure img { filter: none; }
+  /* The kings beside their powers: where the row has the room, one step larger. */
+  @media (min-height: 820px) {
+    & .setup-sheet .king-house .king-portrait { width: auto !important; height: calc(66 * var(--t)) !important; margin: 0 !important; left: round(down, 50%, 1px); bottom: 0; translate: -50% 0; }
+  }
+  & .king-roster .power-rule { background: var(--px-in-slot); border: 0 solid transparent; border-image: var(--px-slot); }
+  & .setup-sheet .panel-card { position: relative; background: var(--px-in-slot); border: 0 solid transparent; border-image: var(--px-slot); }
+  & .setup-sheet .panel-card[aria-pressed=true] { background: none; }
+  & .setup-sheet .panel-card[aria-pressed=true]::after { content: ''; display: block; position: absolute; inset: 0; width: auto; height: auto; margin: 0; opacity: 1; background: none; transform: none; border: 0 solid transparent; border-image: var(--px-brackets); pointer-events: none; }
+  & .setup-sheet .panel-card[aria-pressed=false] img { opacity: 1; filter: brightness(.55); }
+
+  /* Words that come and go, and the answers to an offer. */
+  & .kd-toast { background: var(--px-in-plate); border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }
+  & .kd-toast .kd-button:not(.kd-x) { background: none; color: var(--p-gold); }
+  & .play-game .online-actions .kd-button { background: none; }
+  & .play-game .guest-keep .kd-button { background: none; border-image-source: none; color: var(--p-gold); filter: none; }
+  & .play-game .online-actions .kd-button:active { border-image: var(--px-plate-down); }
+  & .play-game .online-actions .kd-button[data-kind=main]:active, & .play-game .online-actions[data-claim=win] .kd-button:active { border-image: var(--px-bar-down); }
+
+  /* The king offers his crown. */
+  & .crown-offer .offer-panel { background: var(--px-oak); }
+  & .crown-offer .offer-panel::after { border-image: var(--px-frame); }
+  & .crown-offer .offer-panel button { filter: none; color: var(--p-cream); background: var(--px-in-plate); border-image: var(--px-plate); }
+  & .crown-offer .offer-panel button:active { transform: none; border-image: var(--px-plate-down); }
+  & .crown-offer .offer-panel button[data-kind=main] { color: var(--p-dark); background: var(--px-in-bar); border-image: var(--px-bar); }
+  & .crown-offer .offer-panel button[data-kind=main]:active { border-image: var(--px-bar-down); }
+  & .crown-offer button:focus-visible { outline: var(--u) solid var(--p-cream); outline-offset: 0; }
+
+  /* A page that waits, or cannot open. */
+  & .kd-dialog.page-wait { background: var(--px-oak); }
+  & .page-wait h2::before { content: ''; display: block; width: calc(88 * var(--u)); height: calc(56 * var(--u)); margin: 0 auto calc(6 * var(--u)); border: 0 solid transparent; border-image: url('./state/frame.webp') 4 / calc(4 * var(--u)) repeat; background: url('./state/gate.webp') 0 0 / 100% 100% no-repeat; }
+  & .page-wait .kd-button:focus-visible { outline: var(--u) solid var(--p-gold); outline-offset: 0; }
+  & .page-wait:has([data-kind=main]) h2::before { background-image: url('./state/error.webp'); }
+  & .guide-opening.shell-page { background: var(--p-night); }
+  & .guide-opening .guide-back { background: var(--px-in-plate); border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }
+  & .guide-opening .guide-rule-copy { background: var(--px-in-card); border: 0 solid transparent; border-image: var(--px-card); color: var(--p-dark); }
+  & .guide-rule-copy select { background: #fff6e4; border: var(--u) solid #a8743e; color: var(--p-dark); }
+  & .guide-rule-copy strong { color: #7a3410; }
+
+  /* The choice of a new piece, and the bubble that says why a square refuses. */
+  & .daylight-help-badge { background: var(--px-in-chip); border: 0 solid transparent; border-image: var(--px-chip); color: var(--p-gold); padding: calc(2 * var(--u)) calc(4 * var(--u)); }
+  & .daylight-help-bubble { background: var(--px-in-plate); border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); padding: calc(5 * var(--u)) calc(7 * var(--u)); }
+  & .daylight-help-refusal { color: #ffc0ac; }
+
+  /* The cover of a link, while the board gets ready. */
+  & #link-cover:not([hidden]) { background: var(--px-shade), url('/ui/pixel-art/home-tall.webp') 50% 0 / calc(232 * var(--u)) auto no-repeat, var(--p-night); }
+  @media (min-width: 465px) { & #link-cover:not([hidden]) { background: var(--px-shade), url('/ui/pixel-art/home-wide.webp') 50% calc(-60 * var(--u)) / calc(960 * var(--u)) auto no-repeat, var(--p-night); } }
+  & .link-title { content: var(--px-title); image-rendering: pixelated; width: calc(140 * var(--t)); height: calc(81 * var(--t)); }
+  & .link-piece { filter: none; }
+  @media (min-height: 700px) { & .link-piece { height: calc(132 * var(--u)); } }
+  & .link-state { color: var(--p-cream); }
+  & .link-mark i { rotate: none; width: calc(3 * var(--u)); height: calc(3 * var(--u)); background: var(--p-gold); }
+  & .link-again { background: var(--px-in-bar); border: 0 solid transparent; border-image: var(--px-bar); color: var(--p-dark); }
+  & .link-again:active { border-image: var(--px-bar-down); }
+  & :is(.link-again, .link-home):focus-visible { outline: var(--u) solid var(--p-cream); }
+
+  /* The film: its own controls belong to the browser, the way back to the game. */
+  & .table-film .film-back { background: var(--px-in-plate); border: 0 solid transparent; border-image: var(--px-plate); color: var(--p-cream); }
+  & .table-film .film-back:active { border-image: var(--px-plate-down); }
+  & .table-film .film-back:focus-visible { outline: var(--u) solid var(--p-cream); }
+  & .film-notice { color: var(--p-cream); }
+}

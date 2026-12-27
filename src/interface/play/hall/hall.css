@@ -1,0 +1,111 @@
+/* Home as a hall, or as one of the six other places (hall.ts, homes.ts): the picture, and the buttons of the plain Home on its stones. Every rule sits in one wrapper that outranks the sheets of Home. */
+:root:not(#_#_#_#_#_#_) .play-home[data-hall] {
+  position: relative; box-sizing: border-box; width: var(--wide, 718px); height: var(--tall, 937px); min-height: 0; margin: 0; padding: 0; overflow: hidden; display: block;
+  background: #0a1022 var(--place) 0 0 / var(--wide, 718px) var(--tall, 937px) no-repeat; image-rendering: pixelated;
+  &[data-door] { position: fixed; }
+
+  /* What the plain Home shows beside its keys waits behind the hall. */
+  & > :is(.home-duel, .title-valley), & .home-setup, & .home-tagline, & .home-tomorrow,
+  & .home-start :is(.home-game-list, .all-games, .home-secondary-actions, .home-change, .home-hero-new) { display: none; }
+  & .home-side-new:not([data-stone]) { display: none; }
+  /* The title is a part of the picture. Its words stay for a screen reader, and the page takes its first focus there. */
+  & > .horizon { position: absolute; z-index: 0; left: 138px; top: 14px; right: auto; bottom: auto; width: 446px; height: 150px; display: block; pointer-events: none; & > .table-title { width: 100%; height: 100%; outline: 0; & > * { opacity: 0; } } }
+  & :is(.home-topbar, .home-topbar-end, .home-stage, .home-start, .home-play-actions, .home-waits, .home-topbar-modes) { all: unset; display: contents; }
+
+  & :is(.home-stage, .home-topbar-modes, .home-start, .home-waits)::before, & :is(.home-stage, .home-topbar-modes, .home-start, .home-waits)::after { content: none; }
+
+  /* The ground where a stone can be absent. */
+  &[data-hall=hall][data-bare-step]::before, &[data-hall=hall]:not(:has(.home-signin:not([hidden])))::after { content: ''; position: absolute; inset: 0; width: auto; height: auto; pointer-events: none; opacity: 1; transform: none; animation: none; background: url('/ui/lands/home/bare.webp') 0 0 / 718px 937px no-repeat; }
+  &[data-hall=hall][data-bare-step]::before { clip-path: inset(740px 0 0 0); }
+  &::after { clip-path: inset(0 0 860px 0); }
+  & > .hall-breath { position: absolute; left: 0; top: 0; width: 718px; height: 937px; pointer-events: none; }
+
+  & [data-stone] {
+    all: unset; box-sizing: border-box; position: absolute; z-index: 1; left: var(--x); top: var(--y); width: var(--w); height: var(--h); display: block; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+    &[hidden] { display: none; }
+    &::before, &::after { content: none; }
+    /* The button keeps its own text for a screen reader. */
+    & > * { position: absolute; inset: 0; opacity: 0; overflow: hidden; pointer-events: none; }
+    & > .hall-word { left: 0; top: 0; width: var(--w); height: var(--h); opacity: 1; background: var(--place-words) var(--at, 0 -9999px) / var(--wide, 718px) var(--sheet) no-repeat; }
+    /* Pressed: the stone sinks by two dots and its light goes. It stays down while the match loads. */
+    &:active, &[aria-busy=true] { background: var(--place-low) calc(-1 * var(--x)) calc(-1 * var(--y)) / var(--wide, 718px) var(--tall, 937px) no-repeat; & > .hall-word { translate: 0 2px; filter: brightness(.68); &[data-down] { translate: none; filter: none; background-position: var(--down); } } }
+    &:focus-visible { outline: 2px solid #fdf5dc; outline-offset: 2px; box-shadow: none !important; }
+  }
+  /* On a phone two pixels are one dot, so 585 dots are 390 px. The second stone is no part of the painting: a first visit has none. */
+  &[data-phone] {
+    zoom: calc(2 / 3);
+    & > .horizon { left: 100px; top: 90px; width: 385px; height: 310px; }
+    & [data-stone=line]:not(:active, [aria-busy=true]) { background: var(--place-words) calc(-1 * var(--x)) calc(-1 * var(--y)) / var(--wide) var(--sheet) no-repeat; }
+    & .home-start > :is(.home-note, .home-status):not(:empty) { left: 40px; bottom: 410px; width: 505px; }
+  }
+  & [data-stone=gear] { border-radius: 50% !important; } /* skin.css takes every round corner away; the ring of the keyboard follows the gear */
+
+  /* A warning of the save or of an invite link: over the floor, before Play. */
+  & .home-start > :is(.home-note, .home-status):not(:empty) { position: absolute; z-index: 2; left: 119px; bottom: calc(937px - 620px); width: 480px; margin: 0; padding: 8px 12px; box-sizing: border-box; border: 0; border-image-source: none; background: #0a1022; color: #fdf5dc; font: 400 18px/21px 'KD Text 18', 'Alegreya Sans', sans-serif; text-align: center; }
+}
+
+/* Another window than that of the picture (fitOf in asked.ts): the same Home larger or smaller in the middle, and around it the same picture, dark and soft. The hole in it is the Home itself. */
+:root[data-hall-fit]:not(#_#_#_#_#_#_) .play-home[data-hall] {
+  position: fixed; inset: var(--hall-y) auto auto var(--hall-x); zoom: var(--hall-k); overflow: visible; isolation: isolate;
+  box-shadow: 0 0 0 4000px #0a1022; /* until the picture around it is made, as in the first paint */
+  &[data-soft] > .hall-around { opacity: 1; }
+  /* The wide paintings have the same central nave. Only the aisles extend to the sides. */
+  &[data-hall=hall] > .hall-around {
+    opacity: var(--aisle-light, 1); background: #231623 url('/ui/lands/home/monitor.webp') center calc(var(--t) - 72px) / 1920px 1080px no-repeat;
+    image-rendering: inherit; transition: none;
+    @media (max-aspect-ratio: 17/10) and (max-height: 937px) { background-image: none; }
+    &::before, &::after {
+      content: ''; position: absolute; top: calc(var(--t) - 72px); height: 1080px; width: var(--hall-x);
+      background: url('/ui/lands/home/monitor.webp') left center / 319.4676% 100% no-repeat;
+      @media (max-aspect-ratio: 17/10) and (max-height: 937px) {
+        top: var(--t); height: 937px; background-image: url('/ui/lands/home/laptop.webp'); background-size: 398.892% 100%;
+      }
+    }
+    &::before { left: 40px; }
+    &::after { left: var(--r); background-position: right center; }
+  }
+  & > .hall-around {
+    position: absolute; z-index: -1; display: block; pointer-events: none; left: calc(-40px - var(--hall-x)); top: calc(-40px - var(--hall-y)); width: calc(80px + var(--hall-w)); height: calc(80px + var(--hall-h)); background: var(--around) 50% / cover no-repeat; image-rendering: auto; opacity: 0; transition: opacity .3s;
+    --l: calc(40px + var(--hall-x)); --t: calc(40px + var(--hall-y)); --r: calc(var(--l) + var(--wide, 718px)); --b: calc(var(--t) + var(--tall, 937px));
+    clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, var(--l) var(--t), var(--l) var(--b), var(--r) var(--b), var(--r) var(--t), var(--l) var(--t));
+  }
+}
+:root[data-hall-soft]:not(#_#_#_#_#_#_) .play-home[data-hall], :root[data-hall-soft]:not(#_#_#_#_#_#_) .play-home[data-hall] canvas { image-rendering: auto; }
+:root:not([data-hall-fit]) .hall-around { display: none; }
+
+/* Behind the hall: one page for the next match, and one for the games that wait. No second Home: no title, no second Play, no second Friend, Daily and Learn. Done, the X, Escape and Back go to the hall (home.ts). */
+:root:not(#_#_#_#_#_#_) .play-home[data-page] {
+  & > .horizon { visibility: hidden; }
+  & .home-topbar-modes, & .home-play-actions > .home-quick, &[data-page=match] .home-start { display: none; }
+  & .home-start .home-change { flex: 1; width: 100%; } /* the games that wait: the next match has the place of Play */
+  /* At the foot, where the three doors stand: your King, Powers, Cards and the clock. Each keeps its place while another choice is open above. */
+  & .home-setup[data-foot] {
+    display: grid; grid-template-columns: minmax(0, 1.7fr) repeat(3, minmax(0, 1fr)); column-gap: 8px;
+    & > :is(.home-choice, .home-done) { grid-column: 1 / -1; }
+    & > :is(.home-plates, .home-tiles) { display: contents; }
+    & .home-plate, & .home-tile { height: 64px; max-width: none; margin: 8px 0 0; }
+    & .home-plate[hidden] { display: none; }
+    & .home-plate[data-swap] .home-plate-copy { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; align-items: baseline; & > span { grid-column: 1 / -1; white-space: nowrap; } & > .home-for { grid-area: 1 / 2; & i { display: none; } } }
+    & .home-tile[aria-expanded=true] { outline: 3px solid var(--g-gold); outline-offset: -3px; }
+    /* Four in one row on a phone: the switch itself says on or off, and the word beside it stood outside the box. */
+    @media (max-width: 480px) { & .home-tile .kd-switch-state { display: none; } }
+  }
+}
+/* A match begins on a page over the hall (play/before): the hall stays dark over it, in the ground of the match, until the match stands. */
+:root:not(#_#_#_#_#_#_) .play-home[data-hall][data-dark] { background: #140a12; & > *, &::before, &::after { visibility: hidden; } }
+/* Between two pages, and before a new badge lands, the hall gets no light. Important: it wins over the light that is still moving. */
+.play-home[data-night] { filter: brightness(0) !important; }
+
+/* A press can skip the opening. Keep covered invitations out of hit testing and keyboard focus until then. */
+:root[data-gold-first] .play-home[data-hall] > .hall-request { visibility: hidden; }
+:root:not(#_#_#_#_#_#_) .play-home[data-hall] > .hall-request {
+  position: absolute; left: 50%; translate: -50% 0; z-index: 3; display: grid; justify-items: center;
+  color: #fff8e6; background: #0c0b22eb; padding: 6px 22px; width: max-content; max-width: 92%; text-align: center;
+  & > div { display: flex; align-items: center; }
+  & button { all: unset; display: grid; place-items: center; min-width: 72px; height: 52px; padding-inline: 14px; cursor: pointer; }
+  & button:focus-visible { outline: 3px solid #ffdb81; }
+  & button:active { color: #ffdb81; background: #ffeaaa14; }
+  & button::before, & button::after { content: none; }
+  & canvas { display: block; }
+}
+:root:not(#_#_#_#_#_#_) .play-home[data-phone] > .hall-request button { height: 82px; }

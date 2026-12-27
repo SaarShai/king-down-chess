@@ -64,6 +64,12 @@ export class LocalMatch {
       if (error) p.reject(new MatchError(error, code));
       else {
         if (archived && value?.rules && typeof value.rules === 'object' && !Object.hasOwn(value.rules, 'beastChainMax')) value.rules.beastChainMax = 0;
+        // A runtime search expects every key. Preserve the bytes of archived saves.
+        if (archived && value?.kind === 'runtime-search' && value.rules) {
+          for (const key of ['freezeHalf', 'sacrificeHome', 'sacrificeNoQueen', 'marchStep']) {
+            if (!Object.hasOwn(value.rules, key)) value.rules[key] = undefined;
+          }
+        }
         if (worker === this.worker && (p.op === 'snapshot' || p.op === 'apply') && value?.rules) {
           // The two engines before public hands also reject level options.
           this.supportsLevels = value.rules.hands !== undefined;

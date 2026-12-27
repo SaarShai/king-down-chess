@@ -156,7 +156,7 @@ describe('Ogre shoves against edges, cards, pins and check', () => {
 });
 
 describe('Archer shots against movement cards, marks and king shelters', () => {
-  it('Sky Lift, Flight and Hop (Vault) with archers on both sides stay sound', () => {
+  it('Lift, Flight and Hop (Vault) with archers on both sides stay sound', () => {
     cards(['SkyLift', 'Flight', 'Vault', 'Freeze'], ['SkyLift', 'Flight', 'Vault', 'Freeze']);
     const pos = fromFen('r3k2a/p3p3/8/3a4/8/3A4/P3P3/R3K2A w - - 0 1');
     expect(tagged(pos, 'skylift').length).toBeGreaterThan(0);

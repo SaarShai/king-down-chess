@@ -16,10 +16,10 @@ export const ALWAYS_ON: readonly KingChoice[] = Object.freeze([
 
 const CARD_LABEL: Partial<Record<CardName, string>> = {
   Freeze: 'Freeze', Strike: 'Strike', Flight: 'Flight', Sacrifice: 'Sacrifice', Salvation: 'Salvation',
-  Firewall: 'Firewall', Burn: 'Burn', Control: 'Control', Mimic: 'Mimic', Vault: 'Hop', SkyLift: 'Sky Lift',
+  Firewall: 'Firewall', Burn: 'Burn', Control: 'Control', Mimic: 'Mimic', Vault: 'Hop', SkyLift: 'Lift', EarthQuake: 'Earthquake',
 };
 
-/** The player-facing name of a card: `Vault` is "Hop", `SkyLift` is "Sky Lift". */
+/** The player-facing name of a card: `Vault` is "Hop", `SkyLift` is "Lift". */
 export const cardLabel = (card: CardName): string => CARD_LABEL[card] ?? card.replace(/([a-z])([A-Z])/g, '$1 $2');
 
 const POWER_LABEL: Record<PowerName, string> = {

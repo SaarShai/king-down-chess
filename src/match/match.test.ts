@@ -239,7 +239,7 @@ describe('isolated local matches', () => {
     const kings = 'Flame:Haste,none';
     const m = await create({ preset, kings });
     const rules = JSON.parse(await m.exportSave()).rules;
-    const expected = { ...DEFAULT_RULES, ...POWERS_BALANCED, ...(preset === '2017' ? RULES_2017 : {}), kings: parseKings(kings) };
+    const expected = { ...DEFAULT_RULES, ...POWERS_BALANCED, ...(preset === '2017' ? RULES_2017 : { promotionSet: 'standard' }), kings: parseKings(kings) };
     expect(rules).toEqual(JSON.parse(JSON.stringify(expected)));
     expect(rules.hasteCaptures).toBe(preset === '2017');
   });
