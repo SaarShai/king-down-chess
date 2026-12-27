@@ -13,7 +13,7 @@ Control can let a Knight next to a Paladin give checkmate on the first turn. The
 
 A scripted comparison of 22,000 Bot deals and 22,000 online deals found six immediate wins before and none after the original dealer repair.
 
-**27 December, the launch version.** Saar on the first-move checkmate: "let's resolve this". The check now also runs when both arranged lineups meet. New cards are dealt, and both lineups stay. When exactly four cards are chosen, new cards cannot help, so Black's lineup is drawn again.
+**27 December, the launch version.** Saar on the first-move checkmate: "let's resolve this". The check now also runs when both arranged lineups meet. New cards are dealt, and both lineups stay. When the chosen cards leave no way out, Black's lineup is drawn again. The manual lineup against the Bot, which no menu offers, is not checked.
 
 **Replaces** accepting the first card deal unconditionally. Cherry-picked from 62aa5d017 and b56ec9a3c with [rematch coverage](https://github.com/SaarShai/king-down-chess/blob/thousand/launch-2/src/match/first-turn.test.ts).
 

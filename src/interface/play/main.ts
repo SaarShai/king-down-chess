@@ -114,9 +114,8 @@ import { movesPlayed } from './move-count';
 import { countGame, countOffer, loadProgress, matchNews, metPowers, newArmyIsNews, newsTold, notePlayed, noteSecondTry, noteSetup, offeredLevel, resultOffer, secondTry, type News } from './progress';
 import { SEAL_COUNT, sealsEarned } from './seals';
 import { openingAtPlay, storageBlocked } from './first/visit';
-import { boardOverride, changeDraft, createDraft, customSetupEnabled, firstArmy, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, PANEL_KEY, readPanel, readOptions, quickDraft, rulesFor, rulesOn, shownBoardStyle, startOf, whatIfEnabled, type Choices, type NewGameDraft } from './new-game';
+import { boardOverride, changeDraft, createDraft, customSetupEnabled, firstArmy, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, PANEL_KEY, readPanel, readOptions, quickDraft, rulesOn, shownBoardStyle, startOf, whatIfEnabled, type Choices, type NewGameDraft } from './new-game';
 import { newsLine, nextStep } from './rival/draft';
-import { dealAgain, wonAtOnce } from '../../match/first-turn';
 import { botArt, crownArt, pieceArt, pixelArt, setPixelArt } from './piece-art';
 import { boardPicker } from './board-style';
 import { mercyCheck, mercyLimit } from './power-refusal';
@@ -2750,13 +2749,7 @@ async function finish() {
   if (arrangement && !ended) {
     if (!arrangement.canReady || arrangementLocked() || fault || saveBlocked()) return;
     if (onlineActive) { await people?.controller?.ready(arrangement.order); return; }
-    const placed = arrangement.position(game.pos);
-    // The two orders can together let White win on his first turn (first-turn.ts): both stay, and the cards are dealt again.
-    if (game.rules.hands[0].length && wonAtOnce(placed, game.rules)) {
-      const { kings } = game.rules, type = gameType(game.rules);
-      game = new Game(undefined, dealAgain(() => rulesFor(type, Math.random, { ...playedOptions, king: kings[player] ?? playedOptions.king, opponentKing: kings[player ^ 1] ?? undefined }, player), rules => wonAtOnce(placed, rules)));
-    }
-    game.load(placed); arrangement = undefined;
+    game.load(arrangement.position(game.pos)); arrangement = undefined;
     draft = new DraftTurn(game); selected = inspected = null;
     if (save(true)) store(ARRANGE_KEY, 'null');
     board?.setPosition(game.pos, game.context); layout(); update();

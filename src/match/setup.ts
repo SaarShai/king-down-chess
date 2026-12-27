@@ -115,16 +115,16 @@ export function buildSetup(o: Options, d: Draw, seats: readonly [Choice, Choice]
 
 /**
  * The start of a match once both seats have chosen. Two orders that are fine alone can together let White win on his first
- * turn, so the check runs again on the real start. Both seats keep their order and get new cards. A choice of exactly four
- * cards always deals the same hand: then Black's order is drawn again.
+ * turn, so the check runs again on the real start. Both seats keep their order and get new cards. When the chosen
+ * cards leave no way out, Black's order is drawn again.
  */
 export function startSetup(o: Options, d: Draw, seats: readonly [Choice, Choice], admission = setupAdmission(o), rng: () => number = Math.random): MatchSetup {
   const [white, black] = seats, first = buildSetup(o, d, seats, admission);
   const won = ({ backRank, fen, hand }: MatchSetup) =>
     wonAtOnce(backRank ?? fromFen(fen!), MATCH.baseRules([white.king, black.king], [...hand!], undefined, { classic: o.classic, defaults: true }));
   if (!d.hand.length || !won(first)) return first;
-  const fixed = o.cardPool.length === CANON.handSize;
-  return dealAgain(() => fixed
-    ? buildSetup(o, d, [white, { ...black, order: defaultChoice({ ...o, arrangement: true }, d, 1, rng, true, { ...admission, arrangement: true }).order }], { ...admission, arrangement: true })
-    : buildSetup(o, { ...d, hand: MATCH.dealHand(o.cardPool, { powers: o.kingPowers }, rng) }, seats, admission), won);
+  const next = dealAgain(() => buildSetup(o, { ...d, hand: MATCH.dealHand(o.cardPool, { powers: o.kingPowers }, rng) }, seats, admission), won);
+  if (!won(next)) return next;
+  const free = { ...admission, arrangement: true };
+  return dealAgain(() => buildSetup(o, d, [white, { ...black, order: defaultChoice(o, d, 1, rng, true, free).order }], free), won);
 }

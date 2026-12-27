@@ -96,6 +96,14 @@ describe('two arranged lineups that let White win on his first turn', () => {
       expect(rows(start)[0]).toBe(army); expect([...rows(start)[1]!].sort()).toEqual([...army].sort());
     }
   });
+  it('leaves no first-turn checkmate for any choice of cards that holds Control, also when a king takes March out of the deal', () => {
+    for (const cardPool of [[...hand, 'March'], [...hand, 'Burn'], ['Control', 'Flight', 'Vault', 'Freeze', 'March']] as CardName[][]) for (const kingPowers of [false, true]) for (let seed = 0; seed < 40; seed++) {
+      const king = kingPowers ? { king: 'Mud', power: 'March' } as const : null, o = { ...options, cardPool, kingPowers };
+      const start = startSetup(o, { army, hand }, [{ king, order: army }, { king, order: black }], undefined, mulberry32(seed));
+      expect(wonAtOnce(start.backRank ?? fromFen(start.fen!), gameConfig('match').baseRules([king, king], [...start.hand!], undefined, { defaults: true }))).toBe(false);
+      expect(rows(start)[0]).toBe(army);
+    }
+  }, 60_000);
   it('changes nothing in a fair start, without cards, or with the seats the other way round', () => {
     for (const [o, d, s] of [[options, hand, seats(black, army)], [options, hand, seats(army, army)], [DEFAULT_OPTIONS, [], seats(army, black)]] as const)
       expect(startSetup(o, { army, hand: [...d] }, s, undefined, () => { throw new Error('no new deal'); })).toEqual(buildSetup(o, { army, hand: [...d] }, s));
