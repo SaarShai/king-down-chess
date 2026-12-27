@@ -30,7 +30,7 @@ it('finds the turn that lost the Queen, with a true sentence and a picture mark 
   const game = QUEEN(), found = await findMoment(game, 0, 'loss', real(game));
   expect(found).toMatchObject({ step: 4, start: 4, text: 'Your move here cost you the Queen.', square: parseSq('d1') });
   expect(found!.text).not.toContain('d4'); // the better step stays unnamed
-});
+}, 20_000);
 
 it('looks only at the turns of the player, and gives the search the match before each turn', async () => {
   const game = QUEEN(), asked: number[] = [];

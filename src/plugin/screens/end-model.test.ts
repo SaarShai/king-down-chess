@@ -25,5 +25,5 @@ test('only a ranked result sends the player back to Ranked (F-006)', () => {
   expect(rematchNote({kind:'random',rating_policy:'ranked-v1'}, true)).toBe(rematch + ranked);
   // Production offers no Ranked (ticket 67): a ranked result keeps only the rematch line.
   expect(rematchNote({kind:'random',rating_policy:'ranked-v1'}, false)).toBe(rematch);
-  expect(rematchNote({kind:'solo',rating_policy:'casual'}, true)).toBe('Play again with the same rules and colour.');
+  expect(rematchNote({kind:'solo',rating_policy:'casual'}, true)).toBe('Play again with the same rules and swap colours.');
 });

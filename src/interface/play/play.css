@@ -81,8 +81,6 @@ img { display: block; }
 .play-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 28%; z-index: -2; }
 .play-card::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#0d262c00 0%, #0d262cb3 30%, #0d262cf2 58%); z-index: -1; }
 .play-card [data-button-label] { text-shadow: 0 1px 2px #000; }
-.play-card[data-spent='true'] img { filter: grayscale(1); opacity: .4; }
-.play-card[data-spent='true'] [data-button-label] { color: #d9d2c3; }
 .play-own .kd-button[aria-pressed='true'], .play-opp .play-power[aria-pressed='true'] { outline: 3px solid var(--text); outline-offset: 1px; }
 /* An armed power or card keeps its material; the outline and the lift mark it. */
 .play-own .play-power[aria-pressed='true'] { background: var(--power-fill); color: var(--power-ink); box-shadow: var(--power-depth); }
@@ -170,7 +168,6 @@ img { display: block; }
 .play-game[data-reading='normal'] .play-detail { display: flex; flex-direction: column; overflow: hidden; }
 .learn-owner { color: var(--text-muted); }
 .play-check { color: var(--danger); font-weight: 600; }
-/* A used power or card keeps a legible name; the art dims, the Ribbon slot goes quiet. */
 /* After the end the play controls are inert and quiet (decision 21). */
 .play-game[data-state='result'] :is(.play-own, .play-turn) { opacity: .4; }
 
@@ -216,13 +213,6 @@ img { display: block; }
   font: 700 .875rem/1 var(--font-reading); letter-spacing: normal; text-transform: none;
   text-decoration: underline; text-underline-offset: 3px;
 }
-.play-card-unavailable { display: none; }
-.play-card[data-not-now='true'] .play-card-unavailable {
-  position: absolute; top: 5px; right: 5px; z-index: 3; display: grid; place-items: center;
-  width: 16px; height: 16px; border: 1px solid currentColor; border-radius: 50%;
-  color: var(--text); background: var(--surface-raised); pointer-events: none;
-}
-.play-card-unavailable::before { content: ''; width: 8px; border-top: 2px solid currentColor; }
 .play-power[data-coin='always'] .play-power-coin { border: 1px solid currentColor; box-shadow: none; }
 .play-power[data-coin='always'] .play-power-notches { display: none; }
 

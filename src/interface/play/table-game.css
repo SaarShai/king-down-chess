@@ -102,16 +102,6 @@ body[data-page=game] #app { background: var(--night); }
 .play-game .play-own .play-card[aria-pressed=true] {
   transform: translateY(-4px); color: #1d241a; background: var(--table-fill); box-shadow: 0 0 0 2px #ffdb91,0 0 20px -4px #ffca66b8;
 }
-.play-own .play-card:is([data-not-now=true],[data-spent=true]) > img { filter: grayscale(.66); opacity: .48; }
-.play-own .play-card .play-card-unavailable {
-  width: 20px; height: 20px; right: 3px; top: 3px;
-  border-radius: 4px 6px 4px 7px; background: #071b20; box-shadow: 0 1px 3px #031014a5;
-  border: 1px solid #e3c587; color: #ffe1a8;
-}
-.play-card-unavailable::before { content: none; }
-.play-card-unavailable .table-icon { width: 15px; height: 15px; stroke-width: 2.2; }
-.play-own .play-card .play-card-state { background: #0b252b; color: var(--ivory); font: 700 .86rem/1.13 var(--font-reading); }
-.play-own .play-card[data-spent=true] { color: var(--silver); }
 .play-game .play-reader:not([data-floating=true]) { color: var(--parchment); }
 .play-game .play-reader:not([data-floating=true]):not(:has(.play-result)), .play-game .play-detail:not([data-mode=result]) {
   border: 0; box-shadow: none; background: transparent;
@@ -221,7 +211,6 @@ body[data-page=game] #app { background: var(--night); }
 .play-game .play-hand [aria-pressed=true] ~ .play-card { transform: none; }
 .play-game .play-own .play-card[aria-pressed=true] > img { filter: none; mix-blend-mode: normal; }
 .play-game .play-hand { padding-inline: 0; }
-.play-game .play-card .play-card-state:empty { display: none; }
 .play-game .play-own .play-card { container-type: inline-size; }
 .play-game .play-card [data-button-label] {
   font-size: clamp(12px, 22cqw, 16px); white-space: nowrap; min-height: 20px;
@@ -258,7 +247,6 @@ body[data-page=game] #app { background: var(--night); }
 .play-game[data-form=compact][data-layout=portrait] .play-reader[data-has-live-info=false]:not(:has(> .guest-keep)) .play-detail {
   height: var(--compact-top); min-height: 0; padding: 0;
 }
-.play-game .play-card[data-spent=true] .play-card-state { position: absolute; top: 4px; left: 3px; right: 3px; height: 17px; border-radius: 5px; background: #0a252cd9; color: var(--silver); }
 
 /* Keep the inherited measurements through the fall. Switching them at mate
    also restyles the board just as the camera starts tracking the blow. */
@@ -289,7 +277,6 @@ body[data-page=game] #app { background: var(--night); }
 .play-game[data-form=tall] .online-actions .kd-button { flex: 1; }
 .play-game[data-layout=portrait][data-form=compact][data-online-action=true] .play-own { top: calc(var(--commit-y) - 59px); height: 53px; }
 .play-game[data-form=compact] .play-reader .online-status .play-turn-state { font-size: 1rem; }
-.play-game .play-own .play-card[data-spent=true] { display: none; }
 
 .turn-guides {
   position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible;
@@ -508,8 +495,6 @@ body[data-page=game] #app { background: var(--night); }
   background: linear-gradient(160deg, #486561, #19393a);
   box-shadow: inset 0 1px #e4ca8f, inset 0 0 0 1px #a68554c7, inset 0 -2px #523b1f, 0 5px 8px #031313a1;
 }
-.play-game .play-own .play-card:is([data-not-now=true],[data-spent=true]) { box-shadow: inset 0 0 0 1px #80928887; background: #132f31; }
-.play-game .play-own .play-card[data-not-now=true] > img { opacity: .47; filter: saturate(.32); }
 .play-game .play-own .play-card > img { border-radius: 6px 6px 1px 1px; corner-shape: bevel; }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion=reduce],[data-motion=off]) .play-turn-buttons .kd-button[data-turn-state=ready] > .table-icon {
@@ -551,8 +536,6 @@ body[data-page=game] #app { background: var(--night); }
   }
   .play-game[data-form=compact] .play-own:has(.play-hand) .play-seat-ring,
   .play-game[data-form=compact] .play-own:has(.play-hand) .play-power-coin { width: 23px; height: 23px; flex: none; }
-  .play-game[data-form=compact] .play-card-unavailable { top: 1px; right: 1px; height: 16px; width: 16px; }
-  .play-game[data-form=compact] .play-card-unavailable .table-icon { width: 13px; height: 13px; }
   .play-game[data-form=compact] .play-reader:not(:has(.play-b)) .play-narr-copy :is(.play-sub, .learn-short) {
     font-size: .98rem; line-height: 1.11;
   }
@@ -682,11 +665,10 @@ body[data-page=game] #app { background: var(--night); }
 .index-actions svg { width: 1.12em; height: 1.12em; }
 
 /* Suppress actions which cannot succeed until the server answers. */
-.play-game[data-confirming] :is(.play-own,.play-opp .play-power,.play-opp .play-rival-cards) { opacity: .36; }
+.play-game[data-confirming] :is(.play-own > :not(.play-hand),.play-opp .play-power) { opacity: .36; }
 .play-game[data-confirming]:not([data-away]) .play-turn,
 .play-game[data-away] .play-turn > :not(.play-turn-buttons),
 .play-game[data-away] .play-turn-buttons > :not(.play-wait-home) { visibility: hidden; }
-.play-game[data-watching]:not([data-guide-index]) .play-card:not([aria-pressed=true]) { filter: saturate(.55); opacity: .76; }
 .play-game .online-actions:is([data-draw],[data-pending]) .kd-button[data-kind=main] {
   background: var(--table-fill); color: #272011; box-shadow: var(--table-rise);
   text-transform: none; letter-spacing: 0; font: 700 1.1rem/1.2 var(--font-reading);
@@ -698,12 +680,8 @@ body[data-page=game] #app { background: var(--night); }
 .play-game .online-actions .kd-button[data-kind=main] { font: 700 1.1rem/1.15 var(--font-reading); text-transform: none; letter-spacing: 0; }
 .play-game[data-puzzle] .play-player-name, .play-game[data-puzzle] .play-own:not(:has(.play-hand,.play-power)) { visibility: hidden; }
 
-.play-game .play-own .play-card[data-not-now=true] .play-card-unavailable {
-  top: 49%; right: 50%; translate: 50% -50%; border-radius: 5px;
-}
 .play-game[data-puzzle] .play-own:not(:has(.play-power)) .play-seat-ring { visibility: hidden; }
 
-.play-game:is([data-watching],[data-confirming]) .play-card-unavailable { display: none; }
 
 /* Keep the invisible hit targets over the squares under the figures. */
 .play-board-host[data-engine=papercraft] + .play-grid[data-projected] .play-grid-row {

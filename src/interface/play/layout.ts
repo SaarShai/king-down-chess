@@ -1,3 +1,5 @@
+import { floorStack, PHONE_EDGE } from './board-minimum';
+
 // The viewport and setup set the board position. A turn never changes it.
 export type Setup = 'pieces' | 'powers' | 'cards' | 'both';
 export type Form = 'tall' | 'compact' | 'wide';
@@ -26,9 +28,6 @@ export interface Box { x: number; y: number; w: number; h: number }
 export interface Table { top: number; open: number; stands: boolean; shut: number; row: number;
   menu: Box; name: Box; medal: Box; cards: Box; face: Box; foe: Box; bust: Box; clock: Box; power: Box; guide: Box; log: Box; hand: Box; wait: Box; undo: Box; end: Box; first: Box; list: Box; paper: Box; pile: Box; verdict: Box; after: Box }
 
-/** The page gutter round a phone board (W <= 500) in the papercraft slim-lip build (BoardFit.ts 2); build 1 keeps 16 / 8. */
-const PHONE_EDGE = 4;
-
 const hasCards = (setup: Setup) => setup === 'cards' || setup === 'both';
 const hasPowers = (setup: Setup) => setup === 'powers' || setup === 'both';
 const box = (x: number, y: number, w: number, h: number): Box => ({ x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) });
@@ -39,11 +38,6 @@ const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(
  *  edge of the frame below. `whole`: the width with the frame. Paper and Pixel draw a board that lies in perspective, Painted a flat one. */
 const SLIM = { top: .063, squares: .872, letters: .911, edge: .9, whole: 1 }, FULL = { top: .0985, squares: .851, letters: .887, edge: .8945, whole: 1.034 }, FLAT = { top: 0, squares: 1, letters: 1, edge: 1, whole: 1 };
 
-/** The board of 25 December (fb0ded6b3). The owner's fixed rule: nothing may ever make it smaller (board-floor.test.ts). */
-function floorStack(W: number, H: number, cards: boolean, fit: number): number {
-  const broad = W >= 576, low = H < 760 && !broad || H < 700, full = Math.min(868, W - (W > 500 ? Math.round(W * (1 - .933)) : fit === 2 ? PHONE_EDGE : low && W <= 375 ? 8 : 16));
-  return Math.max(8, Math.min(full, H - (broad ? (low ? 243 : 319) - Math.round(full * .078) : (low ? 199 : 358) + (cards ? low ? 83 : 104 : 0))));
-}
 const floorRail = (W: number, H: number) => H < 640 ? Math.max(8, Math.min(704, H - 16, W - 278)) : Math.min(868, H - 72, W - (W >= 1130 ? 60 : 40) - clamp(Math.round(W * .3), 320, 420) - 64);
 
 /** Heights in px, from the top: his row, his scroll, the air over the board, the wood before your scroll, your scroll, the cards, the foot, each gap, the edge of the window. */

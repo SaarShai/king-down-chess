@@ -44,9 +44,9 @@ export function seatGiant(game: HTMLElement, art: Painting | undefined, origin: 
   for (const old of game.querySelectorAll(':scope > .kd-giant')) old.remove(); stopLife(game);
   if (!place || !giant || !art) { delete game.dataset.giant; return; }
   const opposite = game.querySelector(':scope > .play-opp'), board = game.querySelector(':scope > .play-board'); if (!opposite || !board) return;
-  // On the shortest phones keep his hand on the same rail and scale the
+  // On short phones and near-square tablets keep his hand on the same rail and scale the
   // whole pose, including its film, until the crown clears the safe edge.
-  const rise = loom && art.fit?.cols === 585 ? Math.max(0, 182 - art.fit.horizon) : 0;
+  const rise = loom && art.fit ? Math.max(0, (art.fit.cols === 585 ? 182 : 175) - art.fit.horizon) : 0;
   const scale = 1 - rise / 178;
   const put = (picture: HTMLElement, part: string, pose: string): void => {
     picture.className = 'kd-giant'; picture.ariaHidden = 'true'; picture.dataset.part = part; picture.dataset.pose = pose;

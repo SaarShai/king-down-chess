@@ -394,7 +394,7 @@ const sealsStored = page => page.evaluate(() => localStorage.getItem('kingdown.t
 /** The Beast belongs to both the opening and the campaign. `title`: the words of the solved exercise. */
 const opening = [
   { seal: 'shot', title: 'Queen captured', steps: ['d5', 'd7', 'undo', 'd5', 'd7', 'end'] },
-  { seal: 'chain', title: '3 in a row', steps: ['d4', 'e5', 'f6', 'g7', 'end'] },
+  { seal: 'chain', title: 'Checkmate', steps: ['d4', 'e5', 'f6', 'g7', 'end'] },
   { seal: 'trap', title: '3 puzzles solved', steps: ['c8', 'b8', 'end', { bot: 'a6' }, 'b8', 'b7', 'b6', 'end'] },
 ];
 async function playOpening(page, reload = false) {

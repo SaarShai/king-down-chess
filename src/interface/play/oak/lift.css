@@ -11,4 +11,4 @@
   &[hidden] { display: none; }
 }
 /* the tray steps back while the card is out */
-.play-game[data-carrying] :is(.play-hand > .play-card, .play-own > .play-power, .play-turn) { opacity: .55; transition: opacity .15s; }
+.play-game[data-carrying] :is(.play-own > .play-power, .play-turn) { opacity: .55; transition: opacity .15s; }

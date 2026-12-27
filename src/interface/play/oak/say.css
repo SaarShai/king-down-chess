@@ -15,9 +15,6 @@
     /* Beside a button at the left the words take the rest of the foot. */
     &:is([data-armed]:not([data-armed='']), [data-watching], [data-tray=seal], [data-back=rest], [data-back=list]) > .play-foot { left: var(--t-end-x); width: var(--t-end-w); }
 
-    /* A card that cannot be used now is dim, and its words say why. A padlock would say "later in the game". */
-    & .play-own .play-card > .play-card-unavailable { display: none; }
-
     /* THE WORDS ON THE PAPER */
     & > .play-reader:not([data-floating=true]) { visibility: hidden; }
     &:not([data-words=whole], [data-reading=result], [data-state=choice], [data-state^=arrange]) > .play-reader:not([data-floating=true]) {

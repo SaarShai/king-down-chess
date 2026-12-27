@@ -39,9 +39,10 @@ The design of the joined version, 25 December 2026. It joins the two versions th
 - A press on your scroll opens the list, and a second press closes it. A press on a line shows the board of that moment.
 - A move waits on the board until End turn. A tap on another piece keeps it and says "Your move is ready. Tap End turn, or Undo to change it."; only Undo takes it back. This stands until the owner chooses.
 - The warning names a real loss before End turn: the piece that you lose and the piece that captures it. Only your piece in danger gets red corners, because red on the rival's piece reads as "capture this". An even trade is silent. It speaks only against the Bot, and Danger marks in Settings turns it off.
-- Your cards stay open when a piece is chosen, while a move waits and while the rival thinks. One press selects a playable card. An unavailable card is grey.
+- Your cards stay open when a piece is chosen, while a move waits and while the rival thinks. One press selects a playable card.
 - The rival's cards are a small fan beside his name. A press on them or on his power answers at the rival, not at your king.
-- A card that cannot be used now is dim as a whole, with its picture, and says why when you press it.
+- A card you cannot play now keeps its full colour. Press it to see why on the scroll.
+- A used card leaves either hand as soon as it flies. When it reaches the centre, the other cards slide together over 300 ms. They keep their size and order. Undo opens the row again. Reduced motion makes the change at once. Look back shows both hands at that turn.
 - A new crown puts the next eligible king on the main button. The sixth crown completes the collection on the same page. A repeat win shows the ghost crown and keeps Play again.
 - After a loss the board keeps its colours. The result stands above it, and no square is covered.
 - After a loss the result can offer "Show my mistake". It speaks only when the search is sure which turn cost the match. The board shows that turn, and "Retry move 12" starts again just before it, as a match that counts for nothing.

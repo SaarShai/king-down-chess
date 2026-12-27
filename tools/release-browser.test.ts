@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { chromium } from 'playwright';
 import { expect, it } from 'vitest';
 import { releaseDriver, releaseRequestFailures } from './lib/release-browser.mjs';
@@ -45,3 +46,15 @@ it('reports a film network failure when Home opens', async () => {
     await browser.close();
   }
 }, 15_000);
+
+it('accepts a cancelled WebKit score change but reports a missing or disconnected track', () => {
+  const page = new EventEmitter();
+  const bad = releaseRequestFailures(page);
+  const url = () => 'http://release-check.test/audio/music/tune-battle.mp3';
+  const fail = (errorText: string) => page.emit('requestfailed', { url, failure: () => ({ errorText }) });
+  fail('Load request cancelled');
+  expect(bad).toEqual([]);
+  fail('Connection closed');
+  page.emit('response', { url, status: () => 404 });
+  expect(bad).toEqual(['Connection closed /audio/music/tune-battle.mp3', '404 /audio/music/tune-battle.mp3']);
+});

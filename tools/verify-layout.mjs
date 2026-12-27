@@ -48,7 +48,7 @@ try {
       const fen = mode === 'result' ? '7k/6pp/8/8/8/R7/8/6MK w - - 0 1' : 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1';
       if (mode === 'result') {
         localStorage.setItem('kingdown.solo-launch-seen', '1');
-        Object.defineProperty(navigator, 'canShare', { value: data => data.files?.length === 1 && data.files[0].type === 'image/jpeg' });
+        Object.defineProperty(navigator, 'canShare', { value: data => data.files?.length === 1 && ['image/jpeg', 'image/gif', 'video/mp4'].includes(data.files[0].type) });
         Object.defineProperty(navigator, 'share', { value: async data => {
           window.resultShared = data.text; window.resultFile = [data.files[0].name, data.files[0].size];
           window.resultLink = data.url; window.resultBlob = data.files[0];
@@ -146,16 +146,31 @@ try {
       const saved = await page.evaluate(() => localStorage.getItem('kingdown.save'));
       assert.equal(await page.evaluate(() => window.resultBlob), undefined);
       await share.click();
-      await page.waitForFunction(() => window.resultBlob, null, { timeout: 5000 }); // the press waits until the picture is drawn (crown/preview.ts)
-      assert.equal(await page.evaluate(() => window.resultLink), 'https://kingdown.dev/beast.html');
-      assert.equal(await page.evaluate(() => window.resultShared), 'I brought down the Shadow King in 1 move. Can you end him in one? Chess with monsters.');
-      assert.deepEqual(await page.evaluate(() => window.resultFile), ['king-down-win.jpg', await page.evaluate(() => window.resultBlob.size)]);
-      assert.deepEqual(await page.evaluate(async () => {
-        const pic = await createImageBitmap(window.resultBlob);
-        const dims = [pic.width, pic.height];
-        pic.close(); delete window.resultBlob; delete window.resultLink; delete window.resultFile; delete window.resultShared;
-        return dims;
-      }), Math.min(width, height) < 600 ? [1080, 1350] : [1200, 630]);
+      if (painted) {
+        // A painted win opens the replay clip. Its share sheet carries just the file.
+        const clip = page.locator('dialog.shelf-clip[open]');
+        await clip.locator('.shelf-clip-share:not([aria-disabled="true"])').click({ timeout: 60_000 });
+        await page.waitForFunction(() => window.resultBlob, null, { timeout: 5000 });
+        const [name, size] = await page.evaluate(() => window.resultFile);
+        assert.match(name, /^king-down\.(mp4|gif)$/);
+        assert(size > 0);
+        assert.equal(await page.evaluate(() => window.resultBlob.type), name.endsWith('.mp4') ? 'video/mp4' : 'image/gif');
+        assert.equal(await page.evaluate(() => window.resultLink), undefined);
+        assert.equal(await page.evaluate(() => window.resultShared), undefined);
+        await clip.locator('.shelf-clip-shut').click();
+        await clip.waitFor({ state: 'detached' });
+      } else {
+        await page.waitForFunction(() => window.resultBlob, null, { timeout: 5000 }); // the press waits until the picture is drawn (crown/preview.ts)
+        assert.equal(await page.evaluate(() => window.resultLink), 'https://kingdown.dev/beast.html');
+        assert.equal(await page.evaluate(() => window.resultShared), 'I brought down the Shadow King in 1 move. Can you end him in one? Chess with monsters.');
+        assert.deepEqual(await page.evaluate(() => window.resultFile), ['king-down-win.jpg', await page.evaluate(() => window.resultBlob.size)]);
+        assert.deepEqual(await page.evaluate(async () => {
+          const pic = await createImageBitmap(window.resultBlob);
+          const dims = [pic.width, pic.height];
+          pic.close(); delete window.resultBlob; delete window.resultLink; delete window.resultFile; delete window.resultShared;
+          return dims;
+        }), Math.min(width, height) < 600 ? [1080, 1350] : [1200, 630]);
+      }
       assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved);
       await button(card, LOOK_BACK).click();
       await page.waitForTimeout(DOUBLE_TAP); // a control of the review can stand where Look back stood: until then the press is a double tap

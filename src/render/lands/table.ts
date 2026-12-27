@@ -13,9 +13,9 @@ const near = (a: number, b: number) => Math.abs(a - b) < .3;
 /** The line that offers a guest to keep his match lifts the board of today by up to so many CSS pixels. The board of a drawing stays where it is. */
 const LIFT = 13;
 
-/** A run of puzzles has its own strip above the board, and no bar. In the window and on the phone that were drawn for them, a lesson and the Daily have the sword (daily.ts, task-phone.ts), but not with cards: they have no place there yet, also in the exercise behind "Try cards" (first/hop.ts), whose words the scroll of a match cuts off. */
+/** A run of puzzles has its own strip above the board, and no bar. In the window and on the phone that were drawn for them, a lesson and the Daily have the sword (daily.ts, task-phone.ts), including Daily cards. Keep the plain page for the exercise behind "Try cards" (first/hop.ts), whose instructions need more space. */
 const ownStrip = (game: HTMLElement, size: string, hand: boolean) => {
-  if (game.dataset.puzzle && swordAsked() && (size === '585x1266' || size === '718x937')) return hand || !!game.querySelector('.play-rival-cards');
+  if (game.dataset.puzzle && swordAsked() && (size === '585x1266' || size === '718x937')) return game.dataset.puzzle !== 'daily' && (hand || !!game.querySelector('.play-rival-cards'));
   return document.documentElement.dataset.gauntlet === 'on';
 };
 

@@ -1,3 +1,4 @@
+import { paintOrder } from './card-front';
 import { CARD_PICTURES } from './card-pictures';
 import { fit, isReady, line, ready, widthOf, wrap, write, type Look } from '../../interface/play/page/letters';
 import { isPiece, partsOf, writeNamed } from './named';
@@ -8,7 +9,7 @@ import type { Box } from './sword';
 /** HIS CARDS: the hand of the King opposite lies open before the sky, each card with its name, a fifth smaller than yours (26 December: you should know what the other player has).
  * The one that you touch stands up large with a gold edge, and the others make room. In a window the scroll beside his name says what it does, on a phone the words stand below the card.
  * sword.ts draws them on its own canvas; the buttons of the match (`.play-his-card`) lie above them. The pictures hold each card twice: 96 x 67 dots, and right of it 120 x 76. */
-export interface HisCard { id: string; name: string; spent: boolean; up: boolean }
+export interface HisCard { seat: number; id: string; name: string; spent: boolean; up: boolean }
 type Pen = CanvasRenderingContext2D;
 type Get = (name: string) => HTMLImageElement | undefined;
 type Slot = readonly [x: number, y: number, angle: number];
@@ -38,15 +39,15 @@ function art(id: string, w: number, h: number, get: Get): CanvasImageSource | un
   if (own && image.naturalWidth === WIDE && w !== WIDE) return shrink(`his/${id}`, image, w, h);
   const [canvas, g] = sheet(w, h);
   if (own && image.naturalWidth === WIDE) { g.drawImage(image, 0, -Math.round((image.naturalHeight - h) / 2)); return canvas; }
-  if (own) { const large = w === WIDE; g.drawImage(image, large ? SMALL[0] : 0, large ? Math.round((76 - h) / 2) : 0, w, h, 0, 0, w, h); return canvas; }
+  if (own) { const large = w === WIDE; g.drawImage(image, large ? SMALL[0] : 0, Math.round(((large ? 76 : SMALL[1]) - h) / 2), w, h, 0, 0, w, h); return canvas; }
   // The middle of the picture of today, cut to the same form.
   const wide = Math.min(image.naturalWidth, Math.round(image.naturalHeight * w / h)), [part, pen] = sheet(wide, image.naturalHeight); pen.drawImage(image, -Math.floor((image.naturalWidth - wide) / 2), 0);
   return shrink(`his/${id}`, part, w, h);
 }
 const faces = new Map<string, { canvas: HTMLCanvasElement; /** The middle of the name. */ at: readonly [number, number] }>();
 /** One card, leaning by whole dots: every dot of it is a dot of the straight card. Its name keeps its letters, and only their height follows the lean. */
-function face({ id, name, spent }: HisCard, w: number, h: number, angle: number, front: boolean, get: Get, /** On a phone the next card lies over the edge of this one. */ covered = 0) {
-  const picture = art(id, w, h, get), key = `${id}|${name}|${spent}|${w}x${h}|${angle}|${front}|${covered}|${!!picture}|${isReady()}`, known = faces.get(key); if (known) return known;
+function face({ id, name }: HisCard, w: number, h: number, angle: number, front: boolean, get: Get, /** On a phone the next card lies over the edge of this one. */ covered = 0) {
+  const picture = art(id, w, h, get), key = `${id}|${name}|${w}x${h}|${angle}|${front}|${covered}|${!!picture}|${isReady()}`, known = faces.get(key); if (known) return known;
   const W = w + 6, H = h + 4 + STRIP; let [canvas, g] = sheet(W, H); const light = front ? '#ffffed' : '#fff1b0';
   plate(g, W, H, 0, '#100b19'); plate(g, W, H, 1, front ? '#ffc940' : '#be7742'); plate(g, W, H, 2, '#0f0c1e');
   g.fillStyle = light; g.fillRect(6, 1, W - 12, 1); g.fillRect(1, 6, 1, 23); g.fillRect(W - 2, 5, 1, 12); if (picture) g.drawImage(picture, 3, 3);
@@ -63,7 +64,6 @@ function face({ id, name, spent }: HisCard, w: number, h: number, angle: number,
     const { size } = fit(name, 18, w - 6 - 2 * covered, 1, 'strong', 14), { width, at: letters } = line(name, size, 'strong'), left = Math.round(at[0]) - (width >> 1), slope = Math.abs(angle) > 2.5 ? Math.sin(angle * Math.PI / 180) : 0, signs = [...name].filter(c => c !== ' ');
     letters.forEach(([x, letter], i) => write(g, signs[i], { face: 'strong', size, tone: front ? 'gold' : 'silver', edge: false, x: left + x, y: Math.round(at[1]) - Math.round((x + letter.w / 2 - width / 2) * slope), anchor: 0 }));
   }
-  if (spent) { const all = g.getImageData(0, 0, canvas.width, canvas.height), { data } = all; for (let i = 0; i < data.length; i += 4) data[i] = data[i + 1] = data[i + 2] = Math.round(data[i] * .299 + data[i + 1] * .587 + data[i + 2] * .114); g.putImageData(all, 0, 0); }
   const made = { canvas, at }; if (picture && isReady()) faces.set(key, made); return made;
 }
 const shades = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
@@ -88,9 +88,15 @@ function glow(W: number, H: number, step: number): HTMLCanvasElement {
 export function goldEdge(g: Pen, x: number, y: number, wide: number, tall: number): void { g.drawImage(glow(wide, tall, CLIMB.length - 1), x - P, y - P); }
 
 /** Where every card stands, all at rest or with one open. A shorter hand keeps the middle of the row. */
-export function places(n: number, up: number, phone: boolean): Slot[] {
-  const { slots, give, open, lowest } = FORMS[phone ? 'phone' : 'window'], from = Math.max(0, (slots.length - n) >> 1), H = open + 4 + STRIP;
-  return Array.from({ length: n }, (_, i) => { const [x, y, angle] = slots[Math.min(slots.length - 1, from + i)]; return i === up ? [x, phone ? y : lowest - 2 - (H >> 1), 0] : [up < 0 ? x : x + give[i < up ? 0 : 1], y, angle]; });
+export function places(n: number, up: number, phone: boolean, hand?: readonly { seat: number }[]): Slot[] {
+  const { slots, give, open, lowest } = FORMS[phone ? 'phone' : 'window'], H = open + 4 + STRIP;
+  // Between two of the four painted places, follow the same arc and lean by whole degrees.
+  return Array.from({ length: n }, (_, i) => {
+    const at = (hand?.[i].seat ?? i - (n - 1) / 2) + 1.5, k = Math.max(0, Math.min(2, Math.floor(at)));
+    const between = (axis: number) => Math.round(slots[k][axis] + (slots[k + 1][axis] - slots[k][axis]) * (at - k));
+    const x = between(0), y = between(1);
+    return i === up ? [x, phone ? y : lowest - 2 - (H >> 1), 0] : [up < 0 ? x : x + give[i < up ? 0 : 1], y, between(2)];
+  });
 }
 /** His hand on the canvas of the sword. While a card goes up or down it asks for the next picture itself. */
 export class HisHand {
@@ -100,15 +106,18 @@ export class HisHand {
   private get tick(): number { return Math.min(TICKS, Math.floor((performance.now() - this.start) * .06)); }
   private where(): Slot[] { const part = WAY[this.tick] / 28; return this.to.map(([x, y, angle], i) => { const [a, b] = this.from[i] ?? [x, y]; return [Math.round(a + (x - a) * part), Math.round(b + (y - b) * part), angle]; }); }
   /** `rule`: what the open card does, for a phone. */
-  draw(g: Pen, cards: readonly HisCard[], pressed: number, get: Get, rule?: string): void {
-    const up = cards.findIndex(card => card.up), key = `${cards.length}|${up}`, { open, lowest } = FORMS[this.phone ? 'phone' : 'window'];
-    if (key !== this.known) { const still = this.to.length !== cards.length || document.documentElement.dataset.motion === 'reduce'; this.from = still ? [] : this.where(); this.to = places(cards.length, up, this.phone); this.start = still ? -1e9 : performance.now(); this.known = key; }
+  draw(g: Pen, cards: readonly HisCard[], pressed: number, get: Get, rule?: string, trim = 0): void {
+    const up = cards.findIndex(card => card.up && !card.spent), key = `${cards.length}|${up}`, { open, lowest } = FORMS[this.phone ? 'phone' : 'window'];
+    if (key !== this.known) { const still = this.to.length !== cards.length || document.documentElement.dataset.motion === 'reduce'; this.from = still ? [] : this.where(); this.start = still ? -1e9 : performance.now(); this.known = key; }
+    this.to = places(cards.length, up, this.phone, cards);
     const at = this.where(), { tick } = this, put = (i: number, front: boolean) => {
-      const [x, y, angle] = at[i], { canvas } = front ? face(cards[i], WIDE, open, 0, true, get) : face(cards[i], ...SMALL, i === up ? 0 : angle, false, get, this.phone ? 7 : 0), left = x - (canvas.width >> 1), top = y - (canvas.height >> 1) + (pressed === i && !front ? 2 : 0);
-      g.drawImage(shadow(canvas), left, top + (front ? 5 : 3)); g.drawImage(canvas, left, top); if (!front || cards[i].spent || !COMES[tick]) return;
-      g.save(); g.beginPath(); g.rect(0, 0, 718, lowest); g.clip(); g.drawImage(glow(canvas.width, canvas.height, COMES[tick]), left - P, top - P); g.restore();
+      // Keep the name and the top edge fixed. Only the picture gives up rows.
+      const [x, y, angle] = at[i], { canvas } = front ? face(cards[i], WIDE, open - trim, 0, true, get) : face(cards[i], SMALL[0], SMALL[1] - trim, i === up ? 0 : angle, false, get, this.phone ? 7 : 0);
+      const left = x - (canvas.width >> 1), top = y - (trim >> 1) - (canvas.height >> 1) + (pressed === i && !front ? 2 : 0);
+      g.drawImage(shadow(canvas), left, top + (front ? 5 : 3)); g.drawImage(canvas, left, top); if (!front || !COMES[tick]) return;
+      g.save(); g.beginPath(); g.rect(0, 0, 718, lowest - trim); g.clip(); g.drawImage(glow(canvas.width, canvas.height, COMES[tick]), left - P, top - P); g.restore();
     };
-    cards.forEach((_, i) => { if (i !== up) put(i, false); }); if (up >= 0) put(up, tick >= 4);
+    for (const i of paintOrder(cards, up)) put(i, i === up && tick >= 4);
     if (this.phone && up >= 0 && rule && isReady() && tick >= 4) {
       // The words stay between his first card and the edge of the screen.
       const { size } = fit(rule, 20, 304, 3, 'strong', 16), lines = even(rule, size, 304), half = Math.max(...lines.map(row => widthOf(row, size, 'strong'))) >> 1, x = Math.min(576 - half, Math.max(268 + half, 402, at[up][0])), y = this.to[up][1] + (open >> 1) + 33, step = size + 3, wide = 2 * half + 24, tall = lines.length * step + 12;

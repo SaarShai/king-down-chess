@@ -7,6 +7,8 @@ import { open as openLetters, widthOf } from '../../interface/play/page/letters'
 import { cardLine, opponentLines, powerLines } from '../../interface/play/texts';
 import { brief, friendOf, HIS, HIS_PHONE, HIS_WINDOW, places, sayBoth, sayShort, wrapMove } from './his-hand';
 import type { Box } from './sword';
+import { seats } from '../../interface/play/rival/hand';
+import { paintOrder } from './card-front';
 import { PHONE_HAND } from './sword-phone';
 
 const here = (name: string) => fileURLToPath(new URL(name, import.meta.url));
@@ -26,6 +28,16 @@ it('gives a finger 44 pixels on each of his cards, on his power and on the short
 
 it('lays a button on the middle of every card', () => {
   for (const [phone, [x, , w]] of [[false, HIS_WINDOW.cards], [true, HIS_PHONE.cards]] as const) places(4, -1, phone).forEach(([middle], i) => { expect(middle).toBeGreaterThan(x + i * w / 4); expect(middle).toBeLessThan(x + (i + 1) * w / 4); });
+});
+
+it.each([false, true])('centres every shorter fan and keeps its faces apart (phone %s)', phone => {
+  const [, , width] = phone ? HIS_PHONE.cards : HIS_WINDOW.cards, middle = (phone ? HIS_PHONE.cards : HIS_WINDOW.cards)[0] + width / 2;
+  for (let mask = 1; mask < 16; mask++) {
+    const hand = seats(4, mask, 'rival').map(seat => ({ spent: seat == null, seat: seat ?? 0 }));
+    const at = places(hand.length, -1, phone, hand), xs = paintOrder(hand, -1).map(i => at[i][0]);
+    if (xs.length) expect((xs[0] + xs[xs.length - 1]) / 2).toBe(middle);
+    xs.slice(1).forEach((x, i) => expect(x - xs[i]).toBeGreaterThanOrEqual(110));
+  }
 });
 
 it('opens the card that you touch: it stands straight above the board, and the others make room', () => {

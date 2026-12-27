@@ -2,9 +2,16 @@ import { reducedMotion } from '../../interface/play/fx';
 import './card-front.css';
 import { imprint, sizeFor } from './imprint';
 
-/** THE CARD THAT YOU TOUCH comes to the front (Saar, 26 December): it is a little larger, a gold light climbs round its edge, and the others make room. Cards never fold away; a card that cannot be played now, or is used, is grey and nothing else.
+/** THE CARD THAT YOU TOUCH comes to the front (Saar, 26 December): it is a little larger, a gold light climbs round its edge, and the others make room.
  * The sword draws the cards that rest (sword.ts, `fan`). The front card has its own canvas above the sword, for it lies before the blade. The ticks are those of the painter: twelve, 60 in a second. */
-export interface FrontCard { name: string; up: boolean; away: boolean; live: boolean; spent: boolean }
+export interface FrontCard { name: string; up: boolean; away: boolean; seat: number; spent: boolean }
+/** Keep the dealt indices, with the raised card last. */
+export function paintOrder(hand: readonly { spent: boolean; away?: boolean }[], up: number): number[] {
+  const order: number[] = [];
+  hand.forEach((card, i) => { if (!card.spent && !card.away && i !== up) order.push(i); });
+  if (up >= 0 && !hand[up].spent && !hand[up].away) order.push(up);
+  return order;
+}
 type Spot = readonly [x: number, y: number];
 const WIDE = 154, TALL = 120, LEFT = 170, TOP = 692, ROOM = [548, 170] as const, LAST = 12;
 /** Small cards whose picture he has seen in the hand; the rest of the game shows them in their larger pictures later. */
@@ -15,10 +22,12 @@ export const handPicture = (id: string): string | undefined => HAND_ONLY[id];
 export const CROP: Readonly<Record<string, number>> = { icewall: 44, freeze: 28, leap: 25 };
 /** How far the way is at each tick, in 28 parts, and how far the light has climbed when a card comes and when it goes. */
 const WAY = [0, 2, 5, 9, 14, 18, 22, 25, 27, 28, 28, 28, 28], COMES = [0, 0, 0, 0, 1, 2, 3, 5, 6, 8, 9, 10, 12], GOES = [12, 11, 9, 7], CLIMB = [0, .04, .125, .22, .34, .49, .63, .77, .91, 1.02, 1.13, 1.24, 1.35];
+/** The two outer faces sit five dots lower. Follow the curve through fractional places on a slide. */
+export const fanDrop = (seat: number) => Math.round(10 * Math.max(0, Math.abs(seat) - 1));
 /** Where the middle of each card lies: all at rest, or with one before them. The outer ones stay inside the window. */
-export function spots(n: number, front: number, middle: number, step: number): Spot[] {
+export function spots(n: number, front: number, middle: number, step: number, hand?: readonly { seat: number }[]): Spot[] {
   return Array.from({ length: n }, (_, i) => {
-    const d = i - (n - 1) / 2, x = Math.round(middle + d * step), y = 783 + (Math.abs(d) > 1 ? 5 : 0); if (front < 0) return [x, y];
+    const d = hand?.[i].seat ?? i - (n - 1) / 2, x = Math.round(middle + d * step), y = 783 + fanDrop(d); if (front < 0) return [x, y];
     if (i === front) return [Math.min(713 - WIDE / 2, Math.max(196 + WIDE / 2, x + (d > 0 ? 2 : -2))), 776];
     return [x + Math.sign(i - front) * (Math.abs(i - front) > 1 ? 6 : i && i < n - 1 ? 9 : 7), y];
   });
@@ -53,18 +62,21 @@ function plate(g: CanvasRenderingContext2D, x: number, y: number, art: HTMLImage
 /** The hand of one match: which card is in front, and how far it has come. */
 export class CardFront {
   private readonly canvas = document.createElement('canvas'); private readonly pen = this.canvas.getContext('2d')!;
-  private from: readonly Spot[] = []; private to: readonly Spot[] = []; private before = -1; private now = -1; private start = 0; private asked = 0; private known = ''; private lit: readonly boolean[] = [];
+  private from: readonly Spot[] = []; private to: readonly Spot[] = []; private before = -1; private now = -1; private start = 0; private asked = 0; private known = '';
   constructor(private readonly sword: HTMLCanvasElement, private readonly middle: number, private readonly step: number, private readonly redraw: () => void) { this.canvas.ariaHidden = 'true'; this.canvas.width = ROOM[0]; this.canvas.height = ROOM[1]; }
-  /** The colours of the hand are those of your turn: while your move waits or the rival moves, no card changes (Saar: "cards can stay the same"). A used card is grey at once. */
-  keep(hand: readonly FrontCard[], yours: boolean): void { if (yours) this.lit = hand.map(({ live }) => live); else hand.forEach((card, i) => { card.live = this.lit[i] !== false && !card.spent; }); }
   private get tick(): number { return Math.min(LAST, Math.floor((performance.now() - this.start) * .06)); }
   /** The middle of every card at this moment, and which of them only the front canvas shows. */
   lay(hand: readonly FrontCard[]): { at: readonly Spot[]; front: number } {
-    const up = hand.findIndex(card => card.up && !card.away), key = `${hand.length}|${up}`;
+    const up = hand.findIndex(card => card.up && !card.away && !card.spent), key = `${hand.length}|${up}`;
     if (key !== this.known) {
-      const same = this.to.length === hand.length, still = !same || reducedMotion(); this.from = same ? this.where() : spots(hand.length, up, this.middle, this.step); this.before = same ? this.now : -1; this.now = up; this.to = spots(hand.length, up, this.middle, this.step); this.start = still ? -1e9 : performance.now(); this.known = key;
+      const same = this.to.length === hand.length, still = !same || reducedMotion();
+      this.from = same ? this.where() : [];
+      this.before = same ? this.now : -1; this.now = up;
+      this.start = still ? -1e9 : performance.now(); this.known = key;
       if (!still && !this.asked) this.asked = requestAnimationFrame(this.run);
     }
+    // The same centre as the real button, including every step of a slide.
+    this.to = spots(hand.length, up, this.middle, this.step, hand);
     return { at: this.where(), front: this.front };
   }
   private where(): readonly Spot[] { const part = WAY[this.tick] / 28; return this.to.map(([x, y], i) => { const [a, b] = this.from[i] ?? [x, y]; return [Math.round(a + (x - a) * part), Math.round(b + (y - b) * part)]; }); }
@@ -73,7 +85,7 @@ export class CardFront {
   /** After the sword is drawn. Without a hand the canvas goes away. */
   show(hand: readonly FrontCard[] | undefined, art: (n: number) => HTMLImageElement | undefined): void {
     if (!hand) { this.canvas.remove(); this.known = ''; this.to = []; return; } const { at, front } = this.lay(hand), { canvas, pen, tick, sword } = this;
-    if (front < 0 || !hand[front]) { canvas.remove(); return; } if (canvas.previousSibling !== sword) sword.after(canvas);
+    if (front < 0 || !hand[front] || hand[front].spent || hand[front].away) { canvas.remove(); return; } if (canvas.previousSibling !== sword) sword.after(canvas);
     const dot = parseFloat(sword.style.width) / sword.width;
     Object.assign(canvas.style, { position: 'absolute', zIndex: '2', maxWidth: 'none', left: `${parseFloat(sword.style.left) + LEFT * dot}px`, top: `${parseFloat(sword.style.top) + TOP * dot}px`, width: `${ROOM[0] * dot}px`, height: `${ROOM[1] * dot}px`, pointerEvents: 'none', imageRendering: 'pixelated' });
     const x = at[front][0] - WIDE / 2 - LEFT, y = at[front][1] - TALL / 2 - TOP, step = tick < 4 ? GOES[tick] : COMES[tick]; pen.clearRect(0, 0, ...ROOM); plate(pen, x, y, art(front), hand[front].name);

@@ -49,11 +49,6 @@
     /* the hand goes down out of sight: no painted corners peek over empty wood (both critics, round B) */
     &:is([data-tray=seal], [data-tray=wait]) .play-own > .play-hand { translate: 0 var(--sink); opacity: 0; pointer-events: none; transition: translate var(--fall), opacity .22s; }
     &:is([data-tray=seal], [data-tray=wait]) > .play-own { clip-path: inset(0 0 calc(var(--foot) + var(--fin) + var(--peek) + 4px)); }
-    &:is([data-tray=seal], [data-tray=wait]) .play-own .play-card[data-not-now=true] {
-      & .play-card-unavailable { display: none; }
-      &::after { filter: brightness(.72) drop-shadow(0 3px 3px #0b0300c0); }
-      & > img { filter: brightness(.72) saturate(.85); opacity: 1; }
-    }
     & .play-turn-buttons > :not(.play-book) { transition: translate var(--rise), visibility 0s; }
     &[data-tray=hand] .play-turn-buttons > :not(.play-book),
     &[data-tray=wait] .play-turn-buttons > .play-step-back { translate: 0 calc(var(--fin) + var(--foot) + 30px); visibility: hidden; transition: translate var(--fall), visibility 0s .3s; }

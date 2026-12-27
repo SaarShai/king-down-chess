@@ -4,6 +4,7 @@ import { button, sheet } from '../../ui/kit.js';
 import { figure } from './diagram';
 import { hintLines, startHints, type Hint } from './hints';
 import { kindest } from '../time-up';
+import { pieces } from '../texts';
 import { promotionChoices } from './promotion';
 import type { Refusal } from './reasons';
 import './help.css';
@@ -103,7 +104,9 @@ export function createGameHelp({ board, effects }: { board: HTMLElement; player?
       const room = useRight ? right : left;
       // Use the available band without shifting the board. On short screens use one row of figures.
       const table = wide ? null : board.closest<HTMLElement>('[data-log]'), wood = table && innerHeight - table.getBoundingClientRect().y - parseFloat(table.style.getPropertyValue('--t-top'));
-      const bottomRoom = promotion ? innerHeight - b.bottom : wood || innerHeight - b.bottom - 10;
+      // The phone painting has a transparent margin below the frame. Return choices can use that space.
+      const margin = body.hasAttribute('data-returns') && board.closest('[data-tasked][data-fit=phone]') ? b.width * .045 : 0;
+      const bottomRoom = promotion ? innerHeight - b.bottom + margin : wood || innerHeight - b.bottom - 10;
       element.toggleAttribute('data-compact', promotion && !side && bottomRoom < 205);
       const contracted = !side && bottomRoom < 80 && b.top - edge > bottomRoom;
       const sideWidth = promotion ? Math.min(420, room - 40) : Math.min(380, room - edge * 2);
@@ -148,16 +151,23 @@ export function createGameHelp({ board, effects }: { board: HTMLElement; player?
   ) {
     const choices = promotionChoices(moves);
     if (!choices.length) return null;
-    const painted = effects?.promotion?.(choices, source, Math.max(0, choices.findIndex(choice => choice.move === kindest(moves))), n => { active = undefined; onChoose(choices[n].move); }, () => { active = undefined; onCancel?.(); });
+    // A lost piece may never have appeared on this board. Show every rule before the choice.
+    const returning = moves[0].power === 'sacrifice' && !!board.closest('[data-puzzle]');
+    const painted = !returning && effects?.promotion?.(choices, source, Math.max(0, choices.findIndex(choice => choice.move === kindest(moves))), n => { active = undefined; onChoose(choices[n].move); }, () => { active = undefined; onCancel?.(); });
     if (painted) { clearNotice(); clearHint(); return active = painted; }
     const body = document.createElement('div');
     body.className = 'daylight-help-promotions';
-    const preferred = kindest(moves);
+    if (returning) body.dataset.returns = '';
+    const preferred = returning ? undefined : kindest(moves);
     let picked = false;
     const buttons: HTMLButtonElement[] = [];
     for (const { move, type, name } of choices) {
       const choice = button(name, { onPress: () => { picked = true; panel.close(); onChoose(move); } });
-      choice.setAttribute('aria-label', name);
+      if (returning) {
+        const rule = document.createElement('span');
+        rule.textContent = pieces[type].short;
+        choice.append(rule);
+      } else choice.setAttribute('aria-label', name);
       if (move === preferred) choice.dataset.preferred = '';
       buttons.push(choice);
       choice.prepend(figure(type, side));
@@ -177,7 +187,7 @@ export function createGameHelp({ board, effects }: { board: HTMLElement; player?
       buttons[(next[event.key] + buttons.length) % buttons.length].focus();
     });
     const panel = openSheet('Choose a new piece', body, source, '', () => { if (!picked) onCancel?.(); });
-    buttons[choices.findIndex(choice => choice.move === preferred)]?.focus({ preventScroll: true });
+    buttons[returning ? 0 : choices.findIndex(choice => choice.move === preferred)]?.focus({ preventScroll: true });
     return panel;
   }
 

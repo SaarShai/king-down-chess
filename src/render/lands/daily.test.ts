@@ -7,6 +7,9 @@ import { open, widthOf } from '../../interface/play/page/letters';
 import { pieces, readingText, text } from '../../interface/play/texts';
 import { readTask } from '../../interface/play/task';
 import { DAILY_SETS } from '../../puzzles/daily-sets';
+import { dailyCardRule } from '../../interface/daily-puzzles/card-rule';
+import { puzzleGame } from '../../puzzles/play';
+import { taskRows } from './task-phone';
 import { setPuzzles } from '../../puzzles/daily';
 import { CAMPAIGN } from '../../puzzles/campaign';
 import { askOf, QUESTION } from './ask';
@@ -127,4 +130,30 @@ it('fits every Daily finish on the scroll without losing a word', () => {
       if (i) expect(y - rows[i - 1].y, text).toBeGreaterThanOrEqual(size);
     });
   }
+});
+
+it('keeps each Daily card rule with the goal on both scrolls', () => {
+  let rook = false;
+  for (const [n] of DAILY_SETS.entries()) for (const puzzle of setPuzzles(n + 1)) {
+    const rule = dailyCardRule(puzzleGame(puzzle));
+    if (!rule) continue;
+    if (puzzle.id === 'the-vacant-room') rook = rule.includes('Rook');
+    const goal = readTask(puzzle.prompt).goal;
+    const copy: Record<string, string> = { '.task-goal': goal, '.task-line': 'You play White', '.play-reader .play-daily-rule': rule };
+    const game = { dataset: { puzzle: 'daily', state: 'ready' }, hasAttribute: () => false, querySelectorAll: () => [],
+      querySelector: (name: string) => copy[name] ? { textContent: copy[name] } : null } as unknown as HTMLElement;
+    const view = dailyOf(game, [])!;
+    delete copy['.play-reader .play-daily-rule'];
+    copy['.play-card[aria-pressed=true]'] = 'Card';
+    copy['.play-reader .learn-short'] = rule;
+    expect(dailyOf(game, [])?.line).toBe(rule);
+    for (const [rows, room, bottom] of [[rowsOf(view), 493, 810], [taskRows(view), 412, 1090]] as const) {
+      expect(rows.map(row => row.text).join(' '), puzzle.id).toBe(goal + ' ' + rule);
+      for (const row of rows) {
+        expect(widthOf(row.text, row.size, 'bold'), row.text).toBeLessThanOrEqual(room);
+        expect(row.y, puzzle.id).toBeLessThanOrEqual(bottom);
+      }
+    }
+  }
+  expect(rook).toBe(true);
 });

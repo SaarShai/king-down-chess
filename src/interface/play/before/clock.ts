@@ -26,17 +26,33 @@ export const heldAt = (x: number, which: Which, first: number = ROWS[which].firs
 
 export const PHONE_CLOCK_KEY = [160, 1119, 265, 82] as const;
 export function clockView({ pair, change, done, draw, phone = false }: { phone?: boolean; pair(): ClockPair; change(next: ClockPair): void; done(): void; draw(): void }): View {
+  let audio: import('../../../render/pixel/gesture-sound').ClockSounds | undefined;
+  void import('../../../render/pixel/gesture-sound').then(({ ClockSounds }) => {
+    audio = new ClockSounds();
+    audio.warm();
+  }).catch(() => {});
   const held: Partial<Record<Which, number>> = {}, at = (which: Which) => Math.max(0, (ROWS[which].values as readonly string[]).indexOf(pair()[which]));
   const sliders = (Object.keys(ROWS) as Which[]).map(which => {
     const { name, values } = ROWS[which], { box: [x, y, w, h], first } = phone ? SMALL_ROWS[which] : ROWS[which], node = document.createElement('div'); node.className = 'before-slider'; node.tabIndex = 0; node.setAttribute('role', 'slider'); node.ariaLabel = name; node.ariaValueMin = '0'; node.ariaValueMax = String(values.length - 1);
     Object.assign(node.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
     const say = () => { node.ariaValueNow = String(at(which)); node.ariaValueText = spoken(values[at(which)]); };
-    const set = (stop: number) => { const to = Math.max(0, Math.min(values.length - 1, stop)); if (to !== at(which)) { change({ ...pair(), [which]: values[to] } as ClockPair); say(); } draw(); };
+    const set = (stop: number) => {
+      const to = Math.max(0, Math.min(values.length - 1, stop)), changed = to !== at(which);
+      if (changed) { change({ ...pair(), [which]: values[to] } as ClockPair); say(); }
+      audio?.release(changed);
+      draw();
+    };
     const place = (event: PointerEvent) => { if (!phone) return dotX(event.clientX); const { left, width } = node.getBoundingClientRect(); return x + (event.clientX - left) * w / width; };
     node.addEventListener('pointerdown', event => { if (event.button) return; node.setPointerCapture(event.pointerId); held[which] = heldAt(place(event), which, first); draw(); });
-    node.addEventListener('pointermove', event => { if (held[which] === undefined) return; held[which] = heldAt(place(event), which, first); draw(); });
+    node.addEventListener('pointermove', event => {
+      if (held[which] === undefined) return;
+      const position = heldAt(place(event), which, first);
+      held[which] = position;
+      audio?.slide(Math.abs((position - first) / STEP - at(which)));
+      draw();
+    });
     node.addEventListener('pointerup', event => { if (held[which] === undefined) return; delete held[which]; set(stopAt(place(event), which, first)); });
-    node.addEventListener('pointercancel', () => { delete held[which]; draw(); });
+    node.addEventListener('pointercancel', () => { delete held[which]; audio?.release(false); draw(); });
     node.addEventListener('keydown', event => {
       const to = { ArrowRight: at(which) + 1, ArrowUp: at(which) + 1, ArrowLeft: at(which) - 1, ArrowDown: at(which) - 1, Home: 0, End: values.length - 1 }[event.key]; if (to === undefined) return; event.preventDefault(); set(to);
     });

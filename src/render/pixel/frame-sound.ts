@@ -35,7 +35,8 @@ export const kingSounds = {
 } as const;
 type Values<T> = T extends unknown ? T[keyof T] : never;
 type SwitchCue = `switch-g-${'on' | 'off'}-${1 | 2 | 3 | 4}`;
-type Cue = SwitchCue | WalkCue | 'button-c' | 'crash-b' | `capture-${Strike}` | (typeof runs)[number] | (typeof gifts)[number] | Values<Values<typeof kingSounds>>[number];
+type GestureCue = `card-d-${'take' | 'flight' | 'edge'}-${1 | 2 | 3}` | `clock-c-${'lift' | 'seat'}-${1 | 2 | 3}` | 'clock-c-cross-2';
+type Cue = GestureCue | SwitchCue | WalkCue | 'button-c' | 'crash-b' | `capture-${Strike}` | (typeof runs)[number] | (typeof gifts)[number] | Values<Values<typeof kingSounds>>[number];
 type Acts = Partial<Record<string, readonly Cue[]>>;
 const live = () => hasSharedAudioContext() && isSoundEnabled() && !document.hidden && !slowLink();
 const cache = new Map<Cue, AudioBuffer>();
@@ -168,6 +169,17 @@ export class FrameSounds {
     return this.play('crash-b', Math.max(0, start), Math.max(0, -start));
   }
   toggle(cue: SwitchCue) { return this.play(cue); }
+  gesture(cue: GestureCue) { return this.play(cue); }
+  private rolling?: { source: AudioBufferSourceNode; gain: GainNode };
+  settle() {
+    if (!this.rolling) return;
+    const { source, gain } = this.rolling;
+    this.rolling = undefined;
+    const now = source.context.currentTime;
+    gain.gain.setValueAtTime(1, now);
+    gain.gain.linearRampToValueAtTime(0, now + .012);
+    source.stop(now + .012);
+  }
   private presses = 0;
   press() {
     // Two presses in the source, 72,000 samples apart at 48 kHz.
@@ -195,8 +207,15 @@ export class FrameSounds {
           nodes.push(level);
         }
         pair.connect(output);
+      } else if (name.startsWith('clock-c-lift-')) {
+        const gain = ctx.createGain();
+        source.connect(gain);
+        gain.connect(output);
+        this.rolling = { source, gain };
+        nodes.push(gain);
       } else source.connect(output);
       source.onended = () => {
+        if (this.rolling?.source === source) this.rolling = undefined;
         this.sources.delete(source);
         if (!this.sources.size) playing.delete(this);
         source.disconnect();
@@ -209,6 +228,7 @@ export class FrameSounds {
     } catch { return false; }
   }
   stop() {
+    this.rolling = undefined;
     this.walk = undefined;
     for (const source of this.sources) source.stop();
     this.sources.clear();

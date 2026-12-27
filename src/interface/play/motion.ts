@@ -184,7 +184,7 @@ const aims = new WeakMap<Element, Aim>();
 /** A finger that sweeps over the hand lifts each card in turn. Touch keeps its events on the first card, so that card asks which one lies under the finger. */
 let swept: Element | undefined;
 function sweep(card: HTMLElement, event: PointerEvent) {
-  const over = [...card.parentElement!.children].find(other => { const box = other.getBoundingClientRect(); return event.clientX >= box.left && event.clientX < box.right; }) ?? swept; // a gap keeps the last card
+  const over = [...card.parentElement!.children].find(other => { if (other.matches(':disabled')) return false; const box = other.getBoundingClientRect(); return event.clientX >= box.left && event.clientX < box.right; }) ?? swept; // a gap keeps the last card
   if (over !== swept) {
     if (swept) { aims.get(swept)?.(); if (over && !calm()) { sound('pass', { volume: .26, pitch: 1.2 + Math.random() * .1 }); pulse('tick'); } }
     swept = over;

@@ -6,6 +6,6 @@ export function rematchChoices(view: View): ('offer' | 'accept' | 'decline')[] {
 }
 /** The line under a rematch choice. Only a ranked result points back to Ranked, where the build offers it (`ranked`). */
 export function rematchNote(view: Pick<View, 'kind' | 'rating_policy'>, ranked: boolean): string {
-  if (view.kind === 'solo') return 'Play again with the same rules and colour.';
+  if (view.kind === 'solo') return 'Play again with the same rules and swap colours.';
   return `A rematch is Casual. It keeps the features and swaps the colours.${ranked && view.rating_policy === 'ranked-v1' ? ' Return to Ranked to find another ranked opponent.' : ''}`;
 }

@@ -266,7 +266,7 @@ export async function openBefore(host: BeforeHost): Promise<boolean> {
   function toClock() {
     const view = clockView({
       phone, pair, draw: () => page?.draw(), done: () => page!.back(),
-      change: next => { const { speed: _, whole: __, ...rest } = draft().options; host.change(changeSeats(host.seats(), { options: { ...rest, ...choiceOf(next) } })); sound('clink', { volume: .34 }); pulse('tick'); },
+      change: next => { const { speed: _, whole: __, ...rest } = draft().options; host.change(changeSeats(host.seats(), { options: { ...rest, ...choiceOf(next) } })); pulse('tick'); },
     });
     void steps('clock', view);
   }

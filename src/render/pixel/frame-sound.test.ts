@@ -1,4 +1,5 @@
-import { A, B, G, K, L, M, N, O, P, R, S, piece } from '../../rules/engine';
+import { CardSounds, ClockSounds } from './gesture-sound';
+import { A, B, G, K, L, M, N, O, P, Q, R, S, piece } from '../../rules/engine';
 import { walkPlan, takes, walkOf } from './walk-takes';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -14,7 +15,7 @@ class Context {
   state = 'running';
   async decodeAudioData(bytes: ArrayBuffer) { return { name: new TextDecoder().decode(bytes).split('/').at(-1)!.split('.')[0] }; }
   createBufferSource() {
-    return { buffer: { name: '' }, connect() {}, disconnect() {}, stop,
+    return { context: this, buffer: { name: '' }, connect() {}, disconnect() {}, stop,
       start(when: number, offset: number, duration?: number) { calls.push({ name: this.buffer.name, when, offset, duration }); } };
   }
   createChannelSplitter() { return { connect() {}, disconnect() {} }; }
@@ -224,4 +225,63 @@ it('uses C for a walking Rook and replaces it with the separate run when that ga
   expect(calls.map(c => c.name)).toEqual(['run-step-1', ...[4, 1, 2, 3, 4].map(i => 'walk-rook-c-' + i)]);
   expect(walkPlan(R, move)!.next(4).gain).toBeCloseTo(10 ** (8.647578 / 20));
   sounds.stop();
+});
+
+it('plays Queen B on each heel contact, reversing the pan for Black', async () => {
+  const sounds = new FrameSounds();
+  for (const cue of takes(walkOf(Q)!)) {
+    expect(readFileSync('public/audio/board/' + cue + '.wav').toString('ascii', 0, 4)).toBe('RIFF');
+    await prepareCue(cue);
+  }
+  for (const side of [0, 1] as const) {
+    const move = { from: 0, to: side ? 18 : 9, captures: [] };
+    expect(sounds.beginWalk(piece(Q, side), move, true)).toBe(true);
+    const walk = walkPlan(piece(Q, side), move)!;
+    expect(walk.next(0).pan).toBeCloseTo(side ? .23 : -.13);
+    expect(walk.next(walk.count - 1).gain).toBeCloseTo(10 ** (3.249273 / 20));
+    sounds.tread('queen', 8);
+  }
+  expect(calls.map(c => c.name)).toEqual([4, 1, 2, 2, 3, 4, 1, 2].map(i => 'walk-queen-b-' + i));
+  sounds.stop();
+});
+
+it('keeps each card pickup with its own swoosh and edge, one edge only and none after skipping', async () => {
+  const cards = new CardSounds();
+  for (const take of [1, 2, 3] as const) {
+    for (const phase of ['take', 'flight', 'edge'] as const) {
+      const cue = `card-d-${phase}-${take}` as const;
+      expect(readFileSync('public/audio/board/' + cue + '.wav').toString('ascii', 0, 4)).toBe('RIFF');
+      await prepareCue(cue);
+    }
+  }
+  cards.lift();
+  const first = cards.flight(false);
+  expect(calls.map(c => c.name)).toEqual(['card-d-take-1', 'card-d-flight-1']);
+  first.fold(); first.fold();
+  cards.lift();
+  const skipped = cards.flight(false);
+  skipped.cancel(); skipped.fold();
+  cards.flight(true).fold();
+  expect(calls.slice(2).map(c => c.name)).toEqual(['card-d-edge-1', 'card-d-take-2', 'card-d-flight-2', 'card-d-flight-3', 'card-d-edge-3']);
+  setSound(false);
+  cards.lift(); cards.flight(false).fold();
+  expect(calls).toHaveLength(7);
+  expect(stop).toHaveBeenCalled();
+});
+
+it('rolls the clock pawn once, fades on an early release, and seats only a changed value', async () => {
+  const sound = new ClockSounds();
+  for (const cue of ['clock-c-lift-1', 'clock-c-lift-2', 'clock-c-lift-3', 'clock-c-cross-2', 'clock-c-seat-1', 'clock-c-seat-2', 'clock-c-seat-3'] as const) {
+    expect(readFileSync('public/audio/board/' + cue + '.wav').toString('ascii', 0, 4)).toBe('RIFF');
+    await prepareCue(cue);
+  }
+  sound.slide(.01); sound.release(false);
+  expect(calls).toHaveLength(0);
+  sound.slide(.3); sound.slide(.5); sound.release(true);
+  expect(stop).toHaveBeenCalledWith(2.012);
+  sound.slide(1.2); sound.slide(1.7); sound.release(true);
+  sound.slide(.5); sound.release(false);
+  expect(calls.map(c => c.name)).toEqual(['clock-c-lift-1', 'clock-c-seat-1', 'clock-c-lift-2', 'clock-c-cross-2', 'clock-c-seat-2', 'clock-c-lift-3']);
+  sound.release(true);
+  expect(calls.at(-1)?.name).toBe('clock-c-seat-3');
 });

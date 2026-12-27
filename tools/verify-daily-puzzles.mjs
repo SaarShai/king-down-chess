@@ -313,7 +313,13 @@ async function layoutFaults(page, { fit = false } = {}) {
 const unfit = [];
 const noFaults = async (page, step, options) => { for (const fault of await layoutFaults(page, options)) { unfit.push(`${step}: ${fault}`); console.log(`!!  ${step}: ${fault}`); } };
 /** The goal keeps its place, so the eye finds it again after a wrong move and after the solution. The words of a wrong move stand in that place. */
-const goalBox = async page => { await page.evaluate(() => document.fonts.ready); return page.locator('.task-words > :is(.task-goal, .trap-why):visible').boundingBox(); };
+const goalBox = async page => {
+  await page.evaluate(() => document.fonts.ready);
+  // On the painted board the visible goal is drawn on this scroll. Its transparent text nodes reflow independently.
+  const scroll = page.locator('.play-game[data-sword][data-tasked] > .task-paper');
+  if (await scroll.isVisible()) return scroll.boundingBox();
+  return page.locator('.task-words > :is(.task-goal, .trap-why):visible').boundingBox();
+};
 function goalStays(first, now, when, sides = ['x', 'y', 'width', 'height']) {
   for (const side of sides) assert.ok(Math.abs(first[side] - now[side]) <= 1, `the goal keeps its place ${when}: ${JSON.stringify(first)}, then ${JSON.stringify(now)}`);
 }

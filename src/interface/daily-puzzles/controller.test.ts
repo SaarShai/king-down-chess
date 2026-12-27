@@ -496,6 +496,8 @@ describe('the run on the game page', () => {
   });
 
   it.each([
+    ['the-vacant-room', /^Bot can bring back its Rook\.$/],
+    ['a-second-horizon', /^Bot can bring back its Beast\.$/],
     ['same-address', /^Tap a card to read its rule\.$/],
     ['a-place-in-line', /^Sacrifice .*pawn.*Beast/],
     ['in-passing', /^Sacrifice .*pawn.*Archer or Paladin/],
@@ -519,7 +521,8 @@ describe('the run on the game page', () => {
     for (const p of SEASON_1) {
       const game = puzzleGame(p);
       const tip = dailyCardRule(game), hand = game.rules.hands[game.pos.turn];
-      expect(!!tip, p.id).toBe(!!hand.length);
+      if (!hand.length && tip) expect(tip, p.id).toMatch(/^Bot can bring back its (Rook|Beast)\.$/);
+      else expect(!!tip, p.id).toBe(!!hand.length);
       // The choice between two cards is part of the puzzle.
       if (hand.length > 1) expect(tip, p.id).toBe('Tap a card to read its rule.');
       if (tip) expect(tip, p.id).not.toMatch(/\b[a-h][1-8]\b|Hop · Hop/i);

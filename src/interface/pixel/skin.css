@@ -12,7 +12,6 @@
   --px-slot: url('./parts/slot.webp') 6 fill / calc(6 * var(--u)) repeat;
   --px-tab: url('./parts/tab.webp') 6 fill / calc(6 * var(--u)) repeat;
   --px-card: url('./parts/card.webp') 6 fill / calc(6 * var(--u)) repeat;
-  --px-card-off: url('./parts/card-off.webp') 6 fill / calc(6 * var(--u)) repeat;
   --px-frame: url('./parts/frame.webp') 16 / calc(16 * var(--u)) repeat;
   --px-chip: url('./parts/chip.webp') 4 fill / calc(4 * var(--u)) repeat;
   --px-disc: url('./parts/disc.webp') 50% / calc(22 * var(--u)) auto no-repeat;
@@ -163,10 +162,6 @@
   & .play-game .play-power-coin::before { content: none; }
   & .play-game .play-power-coin img { scale: none; width: 100%; height: 100%; object-fit: contain; background: none; border: 0; }
   & .play-game .play-own .play-card::after { border: 0 solid transparent; border-image: var(--px-card); filter: drop-shadow(0 var(--u) 0 var(--p-dark)); }
-  & .play-game .play-own .play-card:is([data-not-now=true], [data-spent=true])::after { border-image: var(--px-card-off); filter: drop-shadow(0 var(--u) 0 var(--p-dark)); }
-  & .play-game .play-own .play-hand:has([aria-pressed=true]) .play-card:not([aria-pressed=true]) > img { opacity: 1; filter: brightness(.65); }
-  & .play-game .play-own .play-card:is([data-not-now=true], [data-spent=true]) > img { opacity: 1; filter: grayscale(.4) brightness(.6); }
-  & .play-game .play-own .play-card:is([data-not-now=true], [data-spent=true]) :is([data-button-label], [data-button-label] span) { color: var(--p-tan); }
   & .play-game .play-own .play-card[aria-pressed=true]::after { filter: drop-shadow(0 var(--u) 0 var(--p-dark)); }
   & .play-game .play-own .play-card[aria-pressed=true]::before { content: ''; display: block; position: absolute; inset: calc(-2 * var(--u)); z-index: 3; width: auto; height: auto; margin: 0; opacity: 1; background: none; border: 0 solid transparent; border-image: var(--px-brackets); pointer-events: none; }
   & .play-game .play-detail :is(.turn-page, .spell-page), & .play-game :is(.turn-page, .spell-page) { background: var(--px-in-card); border: 0 solid transparent; border-image: var(--px-card); }
@@ -205,9 +200,9 @@
   & .rival-seat[data-active] .rival-stance { transform: none; }
   & .play-game .play-rival-mark { width: calc(9 * var(--u)); height: calc(13 * var(--u)); border: 0; background-color: transparent; background-size: 100% 100%; transform: none; }
   & .play-game .play-rival-mark:is(:first-child, :nth-child(4)) { top: calc(6px + var(--u)); }
-  /* In a match his cards stand in a small row beside his name, as far apart as their place allows. A press tells their names; a used one is dark. */
+  /* In a match his cards stand in a small row beside his name, as far apart as their place allows. A press names the remaining cards. */
   & .play-game[data-log] .play-rival-mark { --step: round(down, min(22px, (var(--t-cards-w) - 9 * var(--u)) / 3), 1px); top: calc(22px - 7 * var(--u)); left: 0; outline: var(--t) solid var(--p-dark);
-    &:nth-child(2) { left: var(--step); } &:nth-child(3) { left: calc(2 * var(--step)); } &:nth-child(4) { left: calc(3 * var(--step)); } &[data-spent=true] { opacity: 1; filter: grayscale(1) brightness(.4); } }
+    &:nth-child(2) { left: var(--step); } &:nth-child(3) { left: calc(2 * var(--step)); } &:nth-child(4) { left: calc(3 * var(--step)); } }
   & .play-game[data-log] .play-opp .play-rival-count.play-rival-count { clip-path: inset(50%); }
   /* Forced colours paint over each fill and hide the drawn frames. A plain edge keeps every control a control,
      a ready End turn takes the system's own strong pair, and a control that waits is dashed. */

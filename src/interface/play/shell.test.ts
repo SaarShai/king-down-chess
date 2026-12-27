@@ -98,13 +98,13 @@ it('uses short lines from the copy table', () => {
     Pawn: 'Moves forward, captures diagonally. New piece on the last row.', Knight: 'Moves 2 squares, then 1 to the side. Jumps over pieces.',
     Bishop: 'Moves diagonally. Pieces block its path.', Rook: 'Moves straight. Pieces block its path.',
     Queen: 'Moves straight or diagonally. Pieces block it.', King: 'Moves 1 safe square. Only Kings capture Guards.',
-    Archer: 'Moves 1 square. Only its shots capture, over any piece: 2 straight, 2 diagonally ahead.', Beast: 'Moves 1 square. Or captures next to it and moves there, up to 3 times.',
+    Archer: 'Moves 1 square. Only shots capture, exactly 2 straight or diagonally ahead over pieces.', Beast: 'Moves 1 square. Or captures next to it and moves there, up to 3 times.',
     Guard: 'Moves 1 square. Never captures. Only a King can capture it.', Maester: 'Moves or captures 1 square. Swaps with friendly pieces next to it, your King too.',
-    Ogre: 'Moves or captures 1 square. Pushes any piece but a King 1 square and follows.', Paladin: 'Moves like a Queen over your pieces. No check. Leaves after capturing a non-pawn.',
+    Ogre: 'Moves or captures 1 square. Pushes friend or foe 1 square and follows. Never a King.', Paladin: 'Moves like a Queen over your pieces. No check. Leaves after capturing a non-pawn.',
   });
   const approved = {
     Freeze: 'An enemy piece misses its next turn. You can still move.', IceWall: 'Your piece cannot be captured next turn. You can still move.',
-    Strike: 'Move a piece like a Queen, without a capture.', Haste: 'Move 1 piece once or twice, without captures.',
+    Strike: 'Move a piece like a Queen, without a capture.', Haste: 'Move 1 piece once or twice without captures. A push counts as a move.',
     Flight: 'Fly a piece to any empty square in your half.', Sacrifice: 'Turn your pawn into a piece you lost.',
     March: 'Your pawns can move 2 empty squares ahead.', Leap: 'A Rook, Bishop or Queen jumps over friendly pawns.',
     HolyLight: 'Pawns cannot check your King. Your pieces on his 4 sides are safe.', Mercy: 'King: 1 or 2 squares, captures only pawns and Guards. Only pawns capture your pieces next to him.',

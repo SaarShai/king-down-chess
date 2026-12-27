@@ -1,4 +1,4 @@
-import { P, O, G, B, A, N, M, S, L, R, K, colorOf, typeOf, type Move } from '../../rules/engine';
+import { P, O, G, B, A, N, M, S, L, R, Q, K, colorOf, typeOf, type Move } from '../../rules/engine';
 
 // Four step takes per piece. First take for White one/two squares, then Black one/two.
 // Counts include any final foot contact as the piece settles after arrival.
@@ -12,15 +12,16 @@ const walks = {
   [M]: { name: 'maester', gain: 1.811927, plants: [3, 5, 7, 9, 11, 13, 15], first: [4, 4, 2, 2] },
   [S]: { name: 'beast', gain: 6.629048, plants: [2, 2, 2, 2, 2, 2, 2], first: [1, 3, 3, 1] },
   [L]: { name: 'paladin', gain: 2.968166, plants: [3, 5, 7, 9, 11, 13, 15], first: [4, 4, 2, 2] },
+  [Q]: { name: 'queen', gain: 3.249273, plants: [3, 5, 7, 9, 11, 13, 15], first: [4, 4, 2, 2] },
   [R]: { name: 'rook', gain: 8.647578, plants: [3, 5, 7, 9, 11, 13, 15], first: [4, 4, 2, 2] },
 } as const;
 type Walk = typeof walks[keyof typeof walks];
 type KingCue = `walk-king-a-${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`;
 type Take = 1 | 2 | 3 | 4;
-export type WalkCue = KingCue | `walk-${Exclude<Walk['name'], 'rook'>}-a-${Take}` | `walk-rook-c-${Take}`;
+export type WalkCue = KingCue | `walk-${Exclude<Walk['name'], 'rook' | 'queen'>}-a-${Take}` | `walk-queen-b-${Take}` | `walk-rook-c-${Take}`;
 export const walkOf = (code: number): Walk | undefined => walks[typeOf(code) as keyof typeof walks];
 export const takes = (walk: Walk): WalkCue[] => ([1, 2, 3, 4] as const).map<WalkCue>(i =>
-  walk.name === 'rook' ? `walk-rook-c-${i}` : `walk-${walk.name}-a-${i}`);
+  walk.name === 'rook' ? `walk-rook-c-${i}` : walk.name === 'queen' ? `walk-queen-b-${i}` : `walk-${walk.name}-a-${i}`);
 
 // King walks use the original 225 ms movement. Frame at 60 Hz, take, dB and pan.
 // Three Kings glide, so a footfall alone cannot mark all these sounds.

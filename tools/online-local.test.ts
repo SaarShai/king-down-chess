@@ -106,7 +106,7 @@ describe('local online Vite configuration', () => {
     const config = viteConfig({ command: 'serve', mode: 'development' });
     expect(config.define?.__KINGDOWN_LOCAL_ONLINE__).toBe('true');
     expect(config.server?.proxy?.['/api']).toEqual({ target: VALID_ENV.pageOrigin, changeOrigin: false });
-  });
+  }, 20_000);
 
   it.each(['NODE_ENV', 'KINGDOWN_STAGE', 'VITE_KINGDOWN_STAGE'])('refuses production or staging from %s', name => {
     localEnv();

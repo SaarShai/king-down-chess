@@ -4,7 +4,7 @@ import { parseSq, sqName } from '../../rules/engine';
 import { POWERS_BALANCED } from '../../rules/rules';
 import { Game } from '../../game';
 import { type Position } from '../../rules/engine';
-import { attackSquares, captureReach, reachLine, reachMarks } from './attacks';
+import { attackSquares, captureReach, emptyShots, reachLine, reachMarks } from './attacks';
 import { rulesOf } from './saved';
 import { DraftTurn } from './turn';
 
@@ -19,6 +19,15 @@ function attacks(fen: string, from: string, rules = new GameRules()) {
 it('shows the six Archer shots across a blocker, never the eight steps', () => {
   expect(attacks('4k3/6pp/8/3a4/3p4/1N6/4P2P/R3K3', 'd5')).toEqual(['b3', 'd3', 'f3', 'b5', 'f5', 'd7']);
   expect(attacks('4k3/8/8/8/3A4/8/8/4K3', 'd4')).toEqual(['d2', 'b4', 'f4', 'b6', 'd6', 'f6']);
+});
+
+it('shows the empty Archer shots without marking pieces or legal steps as shots', () => {
+  const rules = new GameRules();
+  const pos = rules.fromFen('3MO3/k7/1g6/8/A7/8/8/1K6 w - - 0 1');
+  expect(emptyShots(rules, pos, parseSq('a4')).map(sqName)).toEqual(['a2', 'c4', 'a6', 'c6']);
+  expect(emptyShots(rules, pos, parseSq('e8'))).toEqual([]);
+  pos.board[parseSq('a6')] = pos.board[parseSq('b6')];
+  expect(emptyShots(rules, pos, parseSq('a4')).map(sqName)).not.toContain('a6');
 });
 
 it('marks defenses up to the first blocker and respects the special pieces', () => {

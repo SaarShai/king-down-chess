@@ -16,9 +16,9 @@ const context = new GameRules(POWERS_BALANCED);
 // The short line says what it does; the full rule, one tap away, keeps every exception.
 const pieceLimit: Record<number, RegExp> = {
   [P]: /last row/, [N]: /Jumps over pieces/, [B]: /block its path/, [R]: /block its path/, [Q]: /block it/,
-  [K]: /safe.*Only Kings capture Guards/, [A]: /Moves 1 square.*Only its shots capture, over any piece.*2 straight.*2 diagonally ahead/,
+  [K]: /safe.*Only Kings capture Guards/, [A]: /Moves 1 square.*Only shots capture, exactly 2 straight or diagonally ahead over pieces/,
   [S]: /captures next to it and moves there, up to 3 times/, [G]: /Never captures.*Only a King/, [M]: /Moves or captures 1 square.*Swaps with friendly pieces.*your King too/,
-  [O]: /Pushes any piece but a King 1 square and follows/, [L]: /over your pieces.*No check.*Leaves after capturing a non-pawn/,
+  [O]: /Pushes friend or foe 1 square and follows.*Never a King/, [L]: /over your pieces.*No check.*Leaves after capturing a non-pawn/,
 };
 const resourceLimit: Record<string, RegExp> = {
   Freeze: /miss(es)? its next turn/, IceWall: /cannot be captured next turn|protect a piece from capture for 1 turn/,
@@ -50,6 +50,7 @@ it.each(subjects)('V1: the short rule states the main exception: $kind $id $type
   const entry = learningEntry(subject, context);
   const limit = subject.kind === 'card' && subject.id === 'March' ? /2 empty squares ahead\. Not from its start row/ : subject.kind === 'piece' ? pieceLimit[subject.type] : resourceLimit[subject.id];
   expect(entry.short).toMatch(limit);
+  if (subject.kind !== 'piece' && subject.id === 'Haste') expect(entry.short).toContain('A push counts as a move.');
   expect(entry.full.length).toBeGreaterThan(20);
   for (const rule of exceptions[subject.kind === 'piece' ? subject.type : subject.id]) expect(`${entry.full} ${entry.limits}`).toMatch(rule);
 });

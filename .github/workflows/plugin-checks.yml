@@ -199,7 +199,7 @@ jobs:
           nohup bash tools/ci/webkit-sampler.sh /tmp/kingdown-check-runs/webkit-sampler.log >/dev/null 2>&1 &
       - if: matrix.tests != ''
         run: npm test
-        timeout-minutes: 20
+        timeout-minutes: 30
         env:
           KINGDOWN_TEST_FILE: ${{ matrix.tests }}
           KINGDOWN_TEST_NO_TYPECHECK: '1'

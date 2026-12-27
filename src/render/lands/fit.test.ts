@@ -32,6 +32,28 @@ it('keeps the full slim board and both ends of the painting in reach', () => {
   expect(matchFit(375, 548, 2)).toBeUndefined();
 });
 
+it('keeps the sword between the phone and the tablet and only snaps a large enough board', () => {
+  for (const w of [500, 501, 525, 540, 560, 561]) {
+    const { board, x, dot, cols, lower } = matchFit(w, 900, 2)!;
+    expect(Math.abs(2 * x + cols * dot - w)).toBeLessThanOrEqual(.5);
+    expect(board).toBeGreaterThanOrEqual(w <= 500 ? w - 4 : w - Math.round(w * .067));
+    expect(lower.y + (cols === 585 ? 1213 : 931) * lower.dot).toBeLessThanOrEqual(900);
+  }
+  expect(matchFit(768, 960, 2)!.board).toBeGreaterThanOrEqual(697);
+});
+
+it('keeps both hands, the crown and the sword clear on a near-square tablet', () => {
+  for (const [w, h, minimum] of [[820, 1024, 765], [1024, 1080, 829], [1119, 1119, 868]]) for (const dpr of [1, 1.25, 2, 3]) {
+    const { board, dot, y, lower, horizon, cardTrim = 0 } = matchFit(w, h, dpr)!;
+    expect(board).toBeGreaterThanOrEqual(minimum);
+    expect(y + (175 - horizon) * dot).toBeCloseTo(0);
+    expect(lower.y + (151 - cardTrim + 28) * lower.dot).toBeLessThanOrEqual(y + 175 * dot + .01);
+    expect((92 - cardTrim) * lower.dot).toBeGreaterThanOrEqual(44);
+    expect(y + 720 * dot).toBeLessThan(lower.y + 727 * lower.dot);
+    expect(lower.y + 931 * lower.dot).toBeLessThan(h);
+  }
+});
+
 it('keeps the cover for a slow first painting and cancels the fallback when it arrives', async () => {
   website(); vi.useFakeTimers(); vi.stubGlobal('window', globalThis);
   const game = { isConnected: true, matches: () => false, dataset: {} } as unknown as HTMLElement;

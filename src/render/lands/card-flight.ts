@@ -1,11 +1,10 @@
 import { isReady, widthOf, write } from '../../interface/play/page/letters';
-import { movementTrack } from '../pixel/movement-sound';
-import { sound } from '../../interface/play/fx';
+import { CardSounds } from '../pixel/gesture-sound';
 import { present, type Offer } from '../../interface/play/rival/card-play';
 import { HIS } from './his-hand';
 import { shrink } from './sword-phone';
 
-/** HOW A CARD IS PLAYED, his cards and yours alike (26 December): it flies from the hand over the board and turns in the air, a light goes over it and shows its large picture, the picture stands for a moment above the piece, and then it draws together into what it does. In the hand it is grey from the first step.
+/** HOW A CARD IS PLAYED, his cards and yours alike (26 December): it flies from the hand over the board and turns in the air, a light goes over it and shows its large picture, the picture stands for a moment above the piece, and then it draws together into what it does. It leaves the hand at the first step.
  * The way, the turns and the times are those of the approved film: 60 ticks in a second, tick 0 is the card in the hand, 36 the picture at rest, 53 its end, 68 the first moment of the effect, which the board plays. The board needs a fifth of a second before its effect shows (a king lifts his arms first), so it begins at 56.
  * Every dot of the turning card is one dot of the picture. sword.ts lends the place: this canvas lies before everything of the match and takes no press. */
 type Pen = CanvasRenderingContext2D;
@@ -26,7 +25,11 @@ const load = (src: string): HTMLImageElement => { let image = pictures.get(src);
 const own = (id: string) => (LARGE as readonly string[]).includes(id);
 const small = (id: string) => own(id) ? `/ui/lands/hand/${id}.webp` : `/ui/pixel-art/card-${id || 'back'}.webp`, large = (id: string) => own(id) ? `/ui/lands/cards/${id}.webp` : small(id);
 /** Asks for the pictures of both hands early, so that no card flies without one. */
-export function readyFlight(ids: Iterable<string>): void { for (const id of ids) { load(small(id)); load(large(id)); } }
+export const cardSounds = new CardSounds();
+export function readyFlight(ids: Iterable<string>): void {
+  cardSounds.warm();
+  for (const id of ids) { load(small(id)); load(large(id)); }
+}
 
 interface Sheet { w: number; h: number; dots: Uint32Array }
 const sheet = (w: number, h: number): [HTMLCanvasElement, Pen] => { const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h; return [canvas, canvas.getContext('2d', { willReadFrequently: true })!]; };
@@ -106,21 +109,24 @@ export function cardFlight(game: HTMLElement, { id, name, from, feet, his }: Pla
   const image = load(small(id));
   if (!image.complete || !image.naturalWidth) return;
   const box = sword.getBoundingClientRect(), dot = box.width / sword.width, phone = sword.width < 700, local = ([x, y]: Spot): Spot => [(x - box.left) / dot, (y - box.top) / dot], start = local(from), foot = local(feet), open = openAt(foot, phone);
-  const canvas = document.createElement('canvas'), g = canvas.getContext('2d')!, w = his ? 120 : 148; canvas.className = 'kd-sword kd-card-flight'; canvas.ariaHidden = 'true'; canvas.width = sword.width; canvas.height = sword.height; canvas.style.cssText = sword.style.cssText; canvas.style.zIndex = '6';
+  const canvas = document.createElement('canvas'), g = canvas.getContext('2d')!, w = his ? 120 : 148; canvas.className = 'kd-sword kd-card-flight'; canvas.dataset.flying = ''; canvas.ariaHidden = 'true'; canvas.width = sword.width; canvas.height = sword.height; canvas.style.cssText = sword.style.cssText; canvas.style.zIndex = '6';
   const front = filled(`${id}/front`, image, w, his ? 74 : 90), band = label(name, w); let back: Sheet | undefined, begun = performance.now(), frame = 0;
   // Leave the ordinary card cue in charge until the front can actually be drawn.
   if (!front) return;
-  // The two reference cards share the flight. Ice and sand belong to the board from tick 56.
-  const flight = movementTrack('card-march', cue => cue.startsWith('card-'));
+  const flight = cardSounds.flight(his);
   const step = (now: number): void => {
-    flight?.frame(now - begun, 1);
     const tick = Math.floor((now - begun) * .06); back ??= filled(`${id}/back`, load(large(id)), open.w, open.h); const picture = back ?? front; g.clearRect(0, 0, canvas.width, canvas.height); if (!picture || !front || tick >= LANDS + 2) return;
+    // The row can close as soon as the picture comes to rest. Skipping removes the canvas.
+    if (tick >= REST) delete canvas.dataset.flying;
     if (tick < FOLDS) drawCard(g, poseAt(tick, start, open, his), front, picture, band, back ? lit(tick) : -.1, { w: canvas.width, h: canvas.height });
-    else drawFold(g, Math.min(1, (tick - FOLDS + 1) / (LANDS + 2 - FOLDS)), open, foot, picture, LIGHT[id] ?? GOLD);
+    else {
+      flight.fold();
+      drawFold(g, Math.min(1, (tick - FOLDS + 1) / (LANDS + 2 - FOLDS)), open, foot, picture, LIGHT[id] ?? GOLD);
+    }
     frame = requestAnimationFrame(step);
   };
   const dismiss = () => { cancelAnimationFrame(frame); canvas.remove(); };
-  sword.after(canvas); begun = performance.now(); step(begun); if (!flight) sound('pass', { volume: .3 });
+  sword.after(canvas); begun = performance.now(); step(begun);
   // The picture still draws together while the board begins.
-  return present(PLAYS * 1000 / 60, () => false, dismiss, () => {}, () => { setTimeout(dismiss, (LANDS + 4 - PLAYS) * 1000 / 60); }, () => flight?.cancel());
+  return present(PLAYS * 1000 / 60, () => false, dismiss, () => {}, () => { setTimeout(dismiss, (LANDS + 4 - PLAYS) * 1000 / 60); }, flight.cancel);
 }

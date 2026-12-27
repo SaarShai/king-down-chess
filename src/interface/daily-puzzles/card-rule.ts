@@ -1,12 +1,19 @@
 import type { Game } from '../../game';
 import { cardName } from '../../powers-ui';
 import { TAG_POWER } from '../../rules/engine';
-import { cardLine, pieces } from '../play/texts';
+import { cardLine, lostNames, pieces } from '../play/texts';
 
 /** Name the rule of a lone card without showing a move. With two cards, the choice is part of the puzzle: name neither. */
 export function dailyCardRule(game: Game): string | undefined {
   const hand = game.rules.hands[game.pos.turn];
-  if (!hand.length) return;
+  if (!hand.length) {
+    const rival = game.pos.turn === 0 ? 1 : 0;
+    const cards = game.rules.hands[rival];
+    const returns = cards.some((id, i) => (id === 'Salvation' || id === 'Sacrifice') && !((game.pos.used?.[rival] ?? 0) >> i & 1));
+    const lost = returns ? lostNames(game.pos, rival) : [];
+    if (lost.length) return `Bot can bring back its ${lost.join(' or ')}.`;
+    return;
+  }
   if (hand.length > 1) return 'Tap a card to read its rule.';
   const card = hand[0];
 

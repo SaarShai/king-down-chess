@@ -69,11 +69,22 @@ test('Past matches: a scroll opens its match with the slider, every way out goes
       expect(await small.tab.evaluate(() => [...document.querySelectorAll('.after-look > :is(button, input):not([hidden])')].every(one => { const { left, right, top, bottom } = one.getBoundingClientRect(); return left >= 0 && top >= 0 && right <= 390 && bottom <= 844 && right - left >= 44 && bottom - top >= 44; }))).toBe(true);
       await small.tab.locator('.after-look-shut').click(); await title(small.tab, 'Past matches'); expect(small.faults).toEqual([]); await small.tab.close();
 
-      // On a laptop the shelf stands too. The match opens there with the older sheet, whole in the place of the result, and both ways out lead back to the shelf.
-      const laptop = await open(matches, 1280, 800), sheet = laptop.tab.locator('.match-replay[open]'); await shelf(laptop.tab);
-      for (const out of [() => laptop.tab.getByRole('button', { name: 'Back to past matches' }).click(), () => laptop.tab.goBack()]) {
-        await laptop.tab.locator('[data-key=match-1]').click(); await sheet.waitFor(); await laptop.tab.waitForTimeout(600); await laptop.tab.getByRole('button', { name: 'Previous step' }).click(); await laptop.tab.getByText('Move 4 / 4').waitFor({ state: 'attached' });
-        expect(await laptop.tab.evaluate(() => { const box = document.querySelector('.match-replay')!.getBoundingClientRect(); return [...document.querySelectorAll('.match-replay button, .match-slider')].filter(one => one.getClientRects().length).every(one => { const { top, bottom } = one.getBoundingClientRect(); return top >= box.top && bottom <= box.bottom; }); })).toBe(true);
+      // The laptop uses the same slider as the phone. Both ways out lead back to the shelf.
+      const laptop = await open(matches, 1280, 800), sheet = laptop.tab.locator('.after-look-past[open]');
+      const step = sheet.locator('.after-look-slide');
+      await shelf(laptop.tab);
+      for (const out of [() => sheet.locator('.after-look-shut').click(), () => laptop.tab.goBack()]) {
+        await laptop.tab.locator('[data-key=match-1]').click(); await step.waitFor();
+        expect(await step.inputValue()).toBe('4');
+        await step.press('ArrowLeft'); expect(await step.inputValue()).toBe('3');
+        expect(await step.getAttribute('aria-valuetext')).toMatch(/^Move 2 of 4\./);
+        expect(await sheet.evaluate(dialog => {
+          const box = dialog.getBoundingClientRect();
+          return [...dialog.querySelectorAll('button, input')].filter(one => one.getClientRects().length).every(one => {
+            const { top, bottom } = one.getBoundingClientRect();
+            return top >= box.top && bottom <= box.bottom;
+          });
+        })).toBe(true);
         await out(); await title(laptop.tab, 'Past matches'); await laptop.tab.waitForTimeout(600);
       }
       expect(laptop.faults).toEqual([]); await laptop.tab.close();

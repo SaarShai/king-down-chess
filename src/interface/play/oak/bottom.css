@@ -14,9 +14,8 @@
     &[data-disc] > .play-own > .play-power .play-power-copy { position: absolute; clip-path: inset(50%); }
     & > .play-own > .play-hand {
       position: absolute; inset: auto; left: var(--t-hand-x); top: var(--t-hand-y); width: var(--t-hand-w); height: var(--t-hand-h); margin: 0; padding: 0; translate: none; opacity: 1; pointer-events: auto;
-      display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, calc((100% - 21px) / 4)); justify-content: start; gap: 7px;
+      display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, calc((100% - 21px) / 4)); justify-content: center; gap: 7px;
       & > .play-card { --in: 0px; width: auto; max-width: none; height: 100%; max-height: none; margin: 0; align-self: stretch; font-size: 1rem; transform: none; transition: filter .25s; }
-      & > .play-card[data-spent=true] { display: block; visibility: hidden; } /* a used card leaves its place empty: the others keep theirs */
       & > .play-card > img { height: min(72px, 100% - 31px); --pxk: 1; }
       & > .play-card [data-button-label] { min-height: 24px; bottom: 2px; }
       /* "Fire Starter" stays inside the narrowest cards: the lighter letters are narrower. All four names take them. */
@@ -30,8 +29,6 @@
     /* Whose turn it is stands in the middle of the window, also beside Look back or Home. Words that need more room give way to the right. */
     &:is([data-back=rest], [data-watching]):not([data-armed]:not([data-armed=''])) > .play-foot:not(#_) { left: var(--t-wait-x); width: var(--t-wait-w); display: flex; align-items: center; justify-content: center; &[hidden] { display: none; }
       &::before, &::after { content: ''; flex: 1 1 0; } &::before { min-width: calc(var(--t-undo-x) + var(--t-undo-w) - var(--t-wait-x) + 6px); } }
-    /* While a move waits or the rival plays, the hand rests. */
-    &:is([data-tray=seal], [data-tray=wait]) .play-own .play-card[data-not-now=true]:not([data-spent=true]) { & > img { filter: brightness(.7) saturate(.6); opacity: 1; } }
 
     /* Your clock stands beside your king; its words stand at its right, or at its left where the scroll ends. */
     & > .play-clock { --clock-w: var(--t-clock-w); --clock-h: var(--t-clock-h); left: var(--t-clock-x); right: auto; top: var(--t-clock-y); bottom: auto; }

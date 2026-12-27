@@ -1,3 +1,4 @@
+import { floorStack, PHONE_EDGE } from '../../interface/play/board-minimum';
 import { wideFit } from './wide';
 import { lookOf } from './look';
 
@@ -54,6 +55,8 @@ export interface MatchFit {
   lower: { dot: number; x: number; y: number };
   /** The first row of squares in visible dots. */
   horizon: number;
+  /** Rows given back by the rival's cards to the far rank on near-square tablets. */
+  cardTrim?: number;
   wide?: boolean;
 }
 
@@ -66,26 +69,43 @@ export function fitting(): boolean {
 
 export function matchFit(width: number, height: number, dpr: number): MatchFit | undefined {
   const snap = (px: number) => Math.round(px * dpr) / dpr;
-  if (width > 500) {
+  if (width > 500 && width > height) return wideFit(width, height, dpr);
+  // The same drawing serves matches with and without a hand. The latter
+  // sets the larger minimum. Use the layout's integer CSS measurements.
+  const minimum = width <= 500 ? width - PHONE_EDGE : floorStack(Math.round(width), Math.round(height), false, 2);
+  if (width >= 718 * .78) {
     // The portrait tablet uses the window drawing. Keep whole device pixels
     // when the difference is small. A different camera draws the slim phone.
-    if (width > height) return wideFit(width, height, dpr);
     const full = Math.min(width / 718, height / 937), whole = Math.floor(full * dpr + .001) / dpr;
-    const dot = whole >= .97 * full ? whole : full;
-    if (dot < .78) return;
-    const x = snap((width - 718 * dot) / 2), y = snap((height - 937 * dot) / 2);
-    return { cols: 718, rows: 937, x, y, dot, top: y + 105.22 * dot, board: 694.306 * dot, lower: { x, y, dot }, horizon: 175 };
+    const k = whole >= .97 * full && whole * 694.306 >= minimum ? whole : full;
+    if (k < .78) return;
+    const lower = { dot: k, x: snap((width - 718 * k) / 2), y: snap((height - 937 * k) / 2) };
+    // Near a square, let the frame take a little more sky while the controls
+    // stay put. Fix row 600 so the far rank clears his hand (ends at 151)
+    // and the labels below the near rank clear our cards (start at 727).
+    const board = Math.max(694.306 * k, minimum), dot = board / 694.306;
+    const x = snap((width - 718 * dot) / 2), y = snap(lower.y - 600 * (dot - k));
+    if (x < 0 || y + 175 * dot < lower.y + 151 * k || y + 720 * dot >= lower.y + 727 * k) return;
+    const horizon = 175 + Math.min(0, y / dot);
+    // Keep four dots of air above the crowns. Group heights in steps of
+    // four so dragging a window only uses a few cached card pictures.
+    const farRank = (y + 175 * dot - lower.y) / k;
+    const cardTrim = y < 0 ? 4 * Math.ceil((179 - farRank) / 4) : 0;
+    return { cols: 718, rows: 937, x, y, dot, top: y + 105.22 * dot, board, lower, horizon, cardTrim };
   }
 
-  const dot = width / 585, high = height / dot;
+  // Keep the slim camera until the tablet drawing fits. A narrow margin
+  // can preserve the sword as long as the board keeps its full minimum.
+  const span = Math.min(width, height * 585 / 975);
+  const dot = span / 585, high = height / dot;
   // Rows 0..135 are sky. The King starts in row 140. The sword ends at
   // 1213 and the letters of the board end by 820. Leave a lip below the blade.
-  if (width < 340 || high < 975) return;
+  if (span < 340 || span - PHONE_EDGE < minimum) return;
   const tight = Math.max(0, 1222 - 136 - high);
   const crop = Math.min(136, Math.max(0, 1266 - high)) + Math.min(42, Math.round(tight * .4));
   const y = snap(-crop * dot), horizon = 318 + Math.round(y / dot);
   const base = y + 820 * dot, k = Math.min(dot, (height - base) / (1222 - 820));
   if (k * 84 < 44) return; // four open cards beside the rival's name
   const lower = { dot: k, x: snap((width - 585 * k) / 2), y: snap(base - 820 * k) };
-  return { cols: 585, rows: 1266, dot, x: 0, y, lower, horizon, board: width - 4, top: y + 188.29 * 1.5 * dot };
+  return { cols: 585, rows: 1266, dot, x: snap((width - span) / 2), y, lower, horizon, board: span - PHONE_EDGE, top: y + 188.29 * 1.5 * dot };
 }

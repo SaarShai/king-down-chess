@@ -50,7 +50,7 @@ export const learningNotes: Record<string, Note> = {
     "Block the square that it would push your piece to. The edge of the board works too."
   ],
   "Paladin": [
-    "Enemy pieces block its path. It cannot capture a Guard, and it never gives check. When it captures anything but a pawn, it leaves the board too, also with a card or a power.",
+    "Enemy pieces block its path. It cannot capture a Guard. It never gives check, so a King can stand next to it. When it captures anything but a pawn, it leaves the board too, also with a card or a power.",
     "Any piece of yours blocks its path. If it captures anything but a pawn, it leaves the board too."
   ],
   "Freeze": [

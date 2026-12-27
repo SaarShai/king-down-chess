@@ -46,6 +46,13 @@
     & .play-opponent-group > .play-power .play-power-copy { position: absolute; clip-path: inset(50%); }
     & .play-power-notches { display: none; } /* the words count the uses */
     & .play-opponent-group > .play-rival-cards { position: absolute; left: var(--t-cards-x); top: var(--t-cards-y); z-index: 2; width: var(--t-cards-w); min-width: 0; height: 44px; margin: 0; pointer-events: auto; & .play-rival-count { bottom: -4px; } }
+    & .play-opponent-group > .play-rival-cards .play-rival-mark[data-seat] {
+      left: 50%; translate: calc(-50% + var(--mark-x));
+    }
+    & .play-opponent-group > .play-rival-cards:has([data-spent=true]) {
+      pointer-events: none;
+      & .play-rival-mark[data-spent=false] { pointer-events: auto; }
+    }
     &[data-form=compact] .play-rival-count { bottom: 3px; } /* the count hangs over the foot of the button, which ends above his scroll */
     & .play-power-copy { width: auto; display: flex; align-items: baseline; gap: 6px; text-align: left; & [data-button-label] { font-size: min(1rem, 18px); line-height: 1.2; white-space: nowrap; } & small { font-size: min(.95rem, 17px); line-height: 1.2; white-space: nowrap; margin: 0; } }
     /* Paper draws the beaten king at the end of a match: he keeps the place of the rival. */

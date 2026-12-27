@@ -456,3 +456,5 @@ The on-board effects use the selected Flame B, Shadow A and Frost C capture mixe
 ## Selected footfalls and the closing sheath, 27 December 2026
 
 The studio supplied the original stereo WAV files in `public/audio/board`. Each of the Pawn, Ogre, Guard, Bishop and Archer walks uses four short takes from set A. The session records and source credits are in the sound team's walk inventory. The closing sheath uses the separate B recording.
+
+The remaining selected studio recordings are the Knight, Maester, Beast, Paladin and King walks in set A, Rook C and Queen B. The four Rook running contacts remain separate. The hand plays Card D with three matched sets of pickup, flight and edge recordings. The two clock sliders use Glass C, including a separate crossing and three lifts and releases. The source label for this clock is clock-p. The eight quiet switch recordings use set G. The files retain their supplied sample levels. The gesture cuts and source records are in the studio's GUI sound handoff.

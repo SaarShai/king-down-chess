@@ -51,13 +51,13 @@ import { missInStone, poolNow, refuseInStone } from '../../render/lands/stone';
 import { fitting, PAINT_LIMIT, startPainting } from '../../render/lands/fit';
 import { savingData } from '../../render/slow-link';
 import { swordAsked } from '../../render/lands/bar-asked';
-import { flyCard, setShortCardSound } from '../../render/lands/card-way';
+import { flyCard, playCardLift, setShortCardSound } from '../../render/lands/card-way';
 import { markWarning, turnWarning, warnsHere, type Warning } from './warn';
 import { foot, matchRule, say, whyMove } from './say';
 import { calmTurn, clipSign, fitWords } from './speech';
 import { clipWindow, filmFits } from './clip-window';
 import { beastCount, lenderLine, lenderOf } from './turn-signs';
-import { reachMarks } from './attacks';
+import { emptyShots, reachMarks } from './attacks';
 import { boardGuide } from './board-guide';
 import type { PaperFlapKind, PaperSkinHandle } from './paper-skin';
 import { historyGroups, moveTranscript, newLine } from './history';
@@ -128,7 +128,7 @@ import { actorMarks, kingSquare, mergeMarks, previewMarks, resultMarks, stateMar
 import { castOf, decreeOf, showReserve } from './cast';
 import { drama } from './drama';
 import { rivalCard } from './rival';
-import { cardUsed, handShifts } from './rival/hand';
+import { cardUsed, keepCardPress, layHand } from './rival/hand';
 import { FIRST_BATTLE, BATTLE_LEVEL, battleAt, battleDraft, type Battle } from './first/battle';
 import { battleLost, crownTurn, isBattle, levelIn, metKings, playOpens } from './first/path';
 import { crownOffer } from './yield';
@@ -1997,7 +1997,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     enteredAt = boardNow();
     return;
   }
-  screen = el('section', 'play-game'); noPressInTheDark(screen);
+  screen = el('section', 'play-game'); noPressInTheDark(screen); keepCardPress(screen);
   readFirstAct(); // Before a result needs it.
   // Even a zero-move Continue has a fresh board. Only Play introduces the armies here.
   if (quick && !clock) screen.dataset.quick = '';
@@ -2833,7 +2833,7 @@ async function stage(move: Move) {
     if (!controller || !await controller.stage(move) || !onlineActive || controller !== people?.controller || draft !== controller.state().draft) return;
   } else draft.stage(move);
   const way = card?.card != null ? cardWay(move, player, card.control.dataset.carried !== undefined) : undefined;
-  // A played card travels to its square; the card in the hand shows it as spent.
+  // Measure the flight from the original slot before the hand changes.
   // Paper's board opens the painting itself for some cards; in Pixel every card goes from the hand to its square.
   if (!way && card?.card != null && card.control.dataset.carried === undefined && (pixel() || !(boardHost.dataset.engine === 'papercraft' && pieceView !== 'symbols' && decreeOf(move)))) { const box = cells[move.to].getBoundingClientRect(); endCardFlight(); endCardFlight = cardFly(card.control, screen, box.left + box.width / 2, box.top + box.height / 2, box.width, move.power === "freeze"); }
   afterStage(before, move, way);
@@ -2970,8 +2970,8 @@ function playReply(steps: readonly ReplayStep[], view: Board, live = false) {
   // Keep his light until the last step lands. A press still skips playback at once.
   if (live) screen.dataset.liveReply = '';
   return boardReplay.play(steps, view, game.context, () => own === generation && board === view,
-    () => { playingAction = null; view.setPosition(draft.position, game.context); screen.dataset.replaying = 'false'; delete screen.dataset.liveReply; drawMarks(); },
-    (pos, step) => { if (step) casting?.cancel(); playingAction = step ? { before: pos, move: step.move, again: !live } : null; drawMarks(); },
+    () => { playingAction = null; view.setPosition(draft.position, game.context); showHands(draft.position); screen.dataset.replaying = 'false'; delete screen.dataset.liveReply; drawMarks(); },
+    (pos, step) => { showHands(step?.after ?? pos, step?.after ?? pos, live); if (step) casting?.cancel(); playingAction = step ? { before: pos, move: step.move, again: !live } : null; drawMarks(); },
     step => { if (playingAction) playingAction.landed = step.after; if (live) scroll?.update(); if (live && newCheck(step.before, step.after)) drawCheckIn(step.after); drawMarks(); if (playingAction?.move === step.move && pieceView !== 'symbols') castBeat(step.move, step.before); },
     live ? (step, play) => flyFirst(step, view, play) : undefined)
     .catch(error => refuse(String(error)));
@@ -3725,7 +3725,7 @@ function markUses(control: HTMLElement, left: number | null, spentNow: boolean) 
 /** A hand stays locked through the Bot's turn. Recheck legal actions when it returns. */
 function resourceLocked(res: Resource, spent: boolean): boolean {
   if (res.side !== player || !res.key || spent || ended) return false;
-  if (thinking) return res.card != null && !onlineActive;
+  if (thinking) return res.card != null;
   return draft.armed !== res.key && !draft.armable(res.key);
 }
 function update() {
@@ -3735,9 +3735,6 @@ function update() {
   // The strip stays while you hold a piece. What you ask about, and a reason why not, take the scroll until the next press.
   // On a phone the rule of the rival's card stands below that card, so the strip stays (sword.ts).
   lineup?.show(lineupOpen() && (!shown || shown.subject.kind === 'card' && shown.side !== player && (parseFloat(screen.style.getPropertyValue('--s-dot')) || 1) !== 1) && !choice.length && (!notice || notice === text.noMoves) && (inspected == null || inspected === selected), selected != null && selected >> 3 === player * 7 ? selected : undefined);
-  // Measure before changing the turn panel, and only when a card leaves or returns to the hand.
-  const hand = !ended && handShifts(resources, draft.position.used) && screen.querySelector('.play-hand');
-  const cardPositions = hand && hand.childElementCount > 1 && !reducedMotion() ? [...hand.children].map(card => ({ card: card as HTMLElement, x: card.getBoundingClientRect().left })) : [];
   // The result replaces the turn history. Keep the board still during the camera move.
   const betweenShots = ended && screen.dataset.seal === 'shot';
   if (!screen.dataset.finale && !betweenShots && screen.dataset.hasHistory !== String(!!game.history.length)) {
@@ -3832,21 +3829,22 @@ function update() {
   screen.dataset.armed = draft.armed ?? ''; screen.dataset.fault = fault ?? '';
   // After the end the power and card row and the finish row are inert; the result card keeps its actions (reading decision 21).
   screen.querySelectorAll<HTMLElement>('.play-own, .play-turn, .play-opp .play-power, .play-opp .play-rival-cards, .play-opp .play-his-hand').forEach(part => part.toggleAttribute('inert', ended || saveBlocked() || confirming && !(screen.hasAttribute('data-away') && part.classList.contains('play-turn'))));
+  // Look back and reply playback set the hands alongside the board at each stop.
+  if (!scroll?.looking && !boardReplay.running && !gameDialog?.matches('.after-look') && reviewing == null) showHands(pos, thinking ? game.pos : pos, !ended);
   for (const res of resources) {
     const coin = res.card == null ? coinState(draft.position, res.side, game.context.rules, game.history, res.side === player && draft.armed === res.key) : null, left = coin?.left ?? null;
-    const spent = res.card == null ? left === 0 : cardUsed(pos.used, res.side, res.card);
+    const spent = res.card == null ? left === 0 : res.control.dataset.spent === 'true';
     if (coin) {
       res.control.dataset.coin = coin.state;
       const count = left == null ? text.unlimited : `${left} left`;
       // Saar removed "Free" and "Always on": a power without a count is always on; its rule says so when read.
       res.control.querySelector('small')!.textContent = coin.state === 'always' ? '' : count;
       markUses(res.control, left, spentNow);
-    } else {
-      res.control.querySelector('.play-card-state')!.textContent = spent ? readingBText.used : '';
+      res.control.dataset.spent = String(spent);
     }
-    // A card or power that cannot act at this step shows "Not now" (design section 6); a tap still gives its reason.
+    // A card or power that cannot act still announces "Not now". Press for the reason.
     const notNow = resourceLocked(res, spent);
-    res.control.dataset.spent = String(spent); res.control.dataset.notNow = String(notNow); res.control.dataset.uses = String(!!res.key);
+    res.control.dataset.notNow = String(notNow); res.control.dataset.uses = String(!!res.key);
     if (res.key === 'mirrorb') {
       showCost(res.control, spent || notNow || ended || thinking || !draft.open ? 'copy'
         : costTag(draft.legal.filter(move => move.via === 'mirrorb'), game.rules));
@@ -3868,20 +3866,6 @@ function update() {
     }
   }
   updateTurnSlip();
-  for (const { card, x } of cardPositions) {
-    if (card.dataset.spent === 'true' || !x) continue;
-    const gap = x - card.getBoundingClientRect().left;
-    if (gap) card.style.translate = `${gap}px`; // at once: the first step of the tween comes one frame later
-    if (gap) tween(300, t => { card.style.translate = `${gap * (1 - t)}px`; }, { curve: ease.EASE, done: () => { card.style.translate = ''; } });
-  }
-  if (rivalGroup) {
-    const used = (thinking ? game.pos : draft.position).used?.[cpu()] ?? 0;
-    rivalGroup.control.querySelectorAll<HTMLElement>('.play-rival-mark').forEach((mark, k) => { mark.dataset.spent = String(!!(used >> k & 1)); });
-    const left = game.context.rules.hands[cpu()].filter((_, k) => !(used >> k & 1)).length;
-    nameHand(rivalGroup.control, left, used);
-    rivalGroup.control.setAttribute('aria-expanded', String(shown === rivalGroup));
-    hisHand.forEach((res, k) => { const spent = !!(used >> k & 1); res.control.dataset.spent = String(spent); res.control.setAttribute('aria-label', spent ? `${res.name}, ${readingBText.used.toLowerCase()}` : res.name); res.control.setAttribute('aria-pressed', String(shown === res)); });
-  }
   screen.dataset.reading = reading; screen.dataset.borrow = 'false';
   danger = screen.dataset.tray === 'seal' && screen.dataset.canFinish === 'true' && warnsHere({ online: onlineActive, puzzle: gauntletActive || !!trySpotlight, marks: dangerMarks() }) ? turnWarning(game.context, draft, player) : null;
   const actions = net ? onlineActions(net) : undefined;
@@ -3919,11 +3903,11 @@ function passTurn(out: boolean, sealed = false) {
   // A king with no power has no ring on a phone: the line then goes to the words that say whose turn it is.
   const to = seat.checkVisibility?.() === false ? nodes.title : seat;
   endSeal();
-  // One quiet sound when the turn goes, one chime when it comes back.
+  // Only the sheath sounds at handover. The line and the haptics still travel both ways.
   if (out) pulse('medium');
   // The own End turn is one moment: a seal on the plate, then a brass line to the turn text (gui-commit).
   if (sealed) {
-    later(60, () => cue('pass')); from.dataset.sealed = '';
+    from.dataset.sealed = '';
     // The turn text is in the online status panel when it shows (a draw offer), else in the reader.
     sealing = [seal(from, () => [...detail.querySelectorAll('.play-turn-state'), nodes.title]),
       tween(SEAL_MS, (_, p) => { from.style.setProperty('--wait-shade', String(ease.out2(Math.max(0, p * SEAL_MS - 300) / 120))); }, { done: endSeal })];
@@ -3934,10 +3918,8 @@ function passTurn(out: boolean, sealed = false) {
   const returning = onlineActive || gauntletActive || trySpotlight ? 0 : 1;
   later(out ? 60 : returning, () => {
     if (!from.isConnected) return;
-    if (out) cue('pass');
     const arrive = () => {
       if (!to.isConnected) return;
-      if (!out) cue('arrive');
       pulse(out ? 'tick' : 'light');
       const pop = new Spring(0, 420, 16); pop.v = out ? 1.6 : 2.6;
       onFrame(dt => { to.style.scale = String(1 + pop.step(dt)); if (pop.still) return false; }, () => { to.style.scale = ''; });
@@ -4108,7 +4090,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
       if (summary) shareFor.set(block, pictureButton(summary, state.view.seat, game.rules.kings, announce, body, refit));
     }
     finishActions(actions);
-    block.dataset.onlineEnd = '';
+    block.dataset.onlineEnd = state.view && state.view.kind !== 'solo' ? 'person' : '';
     // Only the painted scroll splits a long list of actions across two pages.
     if (swordAsked()) {
       const more = button('More', { onPress: () => {
@@ -4804,11 +4786,11 @@ function makeScroll() {
       board!.select(null); board!.setPosition(position, game.context);
       board!.mark(mergeMarks(stateMarks(game.context, position, true), resultMarks(position, action ? [action] : [])));
       holes(action?.move);
-      nameSquares(position); cells.forEach(cell => cell.removeAttribute('aria-description'));
+      showHands(position); nameSquares(position); cells.forEach(cell => cell.removeAttribute('aria-description'));
       const turn = scrollTurns().find(turn => turn.step === step);
       announce(`${turn ? `${said(turn)}. ` : ''}You are looking back.`);
     },
-    home: () => { if (board) { board.setPosition(ended ? game.pos : draft.position, game.context); drawMarks(); announce('Back to the match.'); } },
+    home: () => { if (board) { const pos = ended ? game.pos : draft.position; board.setPosition(pos, game.context); showHands(pos); drawMarks(); announce('Back to the match.'); } },
     over: () => ended,
     replay: () => replySteps.length && !thinking && lookReady() && !draft.length ? replayReply : undefined,
     changed: () => { gameHelp?.close(); shown = null; notice = ''; selected = inspected = null; update(); },
@@ -4825,7 +4807,9 @@ function openLook(kind: 'match' | 'after' | 'past', source?: HTMLElement, turn?:
   const page = lookPage({
     game: screen, kind, phone: reviewPhone(), turns, from: past ? turns.at(-5)?.step ?? 0 : turn?.stop, past, words: lookWords, cost: turn && { step: turn.stop, line: turn.line }, friend: onlineActive ? rivalName() : undefined,
     show: step => {
-      const { position, action } = recording(game).frame(step), last = step === length; view.select(null); view.setPosition(last && kind === 'match' ? draft.position : position, game.context);
+      const { position, action } = recording(game).frame(step), last = step === length;
+      const pos = last && kind === 'match' ? draft.position : position;
+      view.select(null); view.setPosition(pos, game.context); showHands(pos);
       if (last && kind !== 'match' && game.status === 'checkmate') view.crown?.(findKing(game.pos.board, game.pos.turn), 'fall', true);
       view.mark(mergeMarks(stateMarks(game.context, position, true), resultMarks(position, action ? [action] : []))); if (kind !== 'after') pulse('tick'); return lookMarks(game, step, !!turn && step >= turn.stop && turns.find(({ step }) => step >= turn.stop)?.step === step);
     },
@@ -4844,7 +4828,8 @@ function openLook(kind: 'match' | 'after' | 'past', source?: HTMLElement, turn?:
   const phone = reviewPhone(), turned = () => { if (gameDialog !== page.page) return; if (!reviewFits() || phone !== reviewPhone()) { quick = !past; closeGameDialog(); } }; addEventListener('resize', turned);
   page.page.addEventListener('close', () => {
     page.close(quick); removeEventListener('resize', turned); if (!live() && kind !== 'match' || past || !board) return;
-    board.skip(); board.setPosition(kind === 'match' ? draft.position : game.pos, game.context); drawMarks(); if (kind === 'match') { selected = lived; update(); }
+    const pos = kind === 'match' ? draft.position : game.pos;
+    board.skip(); board.setPosition(pos, game.context); showHands(pos); drawMarks(); if (kind === 'match') { selected = lived; update(); }
     else if (fallen()) { const square = findKing(game.pos.board, game.pos.turn); if (square >= 0) void view.play({ kind: 'fall', square, still: true }).then(() => drawMarks()).catch(() => {}); }
   }, { once: true });
   gameHelp?.close(); pointNote?.clear(); showGameDialog(page.page, undefined, source); page.open(); return true;
@@ -4908,7 +4893,7 @@ function lookPlain({ name, day, result }: Omit<Shown, 'left'>, left: () => void)
   // The sheet stands on the place of the result, which stays empty: this match has its result on the shelf.
   reading = 'result'; detail.dataset.mode = reading; detail.replaceChildren(el('div', 'play-result')); update();
   openRecording({
-    game: past, board: view, anchor: detail, leave: 'Back to past matches', verdict: `${name}, ${day}. ${result}.`, current: () => board === view && game === past, reduced: () => !replyMotion(),
+    game: past, board: view, anchor: detail, step: index => showHands(past.positionAfter(index)), leave: 'Back to past matches', verdict: `${name}, ${day}. ${result}.`, current: () => board === view && game === past, reduced: () => !replyMotion(),
     describe: (before, move) => gameWords(sentence(before, move, before.turn !== player, cards(before.turn))), copyMoves: copyMovesButton,
     show: dialog => { dialog.addEventListener('close', () => left(), { once: true }); showGameDialog(dialog); }, close: closeGameDialog, restore: () => {},
   }); return true;
@@ -5014,24 +4999,21 @@ document.addEventListener('click', event => {
   outsidePanel(event);
 }, true);
 
-/** The names of the rival's cards for your scroll: what he can still play, then what he has used. */
 function theirCards() {
-  const used = (thinking ? game.pos : draft.position).used?.[cpu()] ?? 0, names = (spent: boolean) => game.context.rules.hands[cpu()].filter((_, k) => !!(used >> k & 1) === spent).map(id => cardName(id)).join(', ');
-  return [names(false) && `${names(false)}.`, names(true) && `Used: ${names(true)}.`].filter(Boolean).join(' ');
+  const pos = thinking ? game.pos : draft.position;
+  const names = game.context.rules.hands[cpu()].filter((_, k) => !cardUsed(pos.used, cpu(), k)).map(id => cardName(id));
+  return names.length ? names.join(', ') + '.' : '';
 }
-/** The opponent's cards stay readable after use. A tap opens the rule without arming a card. */
+// Keep the original index for the painting even when an earlier card has gone.
 function rivalCardsModel(m: ReaderModel, res: Resource) {
-  const used = (thinking ? game.pos : draft.position).used?.[cpu()] ?? 0;
-  const rows = game.context.rules.hands[cpu()].map((id, k) => {
+  const pos = thinking ? game.pos : draft.position;
+  const rows = game.context.rules.hands[cpu()].flatMap((id, k) => {
+    if (cardUsed(pos.used, cpu(), k)) return [];
     const row = button(cardName(id), { onPress: () => {
       openGameGuide(row, { kind: 'card', id });
     } });
     row.classList.add('play-rival-row');
     row.prepend(decorativeImage(el('img'), cardArt(cpu(), k)));
-    if (used >> k & 1) {
-      row.dataset.spent = 'true';
-      row.append(el('small', '', readingBText.used));
-    }
     return row;
   });
   const close = closeX(`Close ${res.name}`, () => { shown = null; notice = ''; update(); focusOrBoard(res.control); });
@@ -5093,7 +5075,7 @@ function addCards(parent: HTMLElement) {
     const face = cardArt(player, k), picture = decorativeImage(el('img'), face.replace('/card-faces/', '/hand/'));
     // The hand crop is not in the offline install. The small face is.
     picture.addEventListener('error', () => { picture.style.visibility = ''; decorativeImage(picture, face); }, { once: true });
-    res.control.prepend(picture); res.control.append(el('small', 'play-card-state'));
+    res.control.prepend(picture);
     // Keep words intact when a two-word card name wraps at the top edge.
     const words = res.name.split(' '), label = res.control.querySelector('[data-button-label]')!;
     label.replaceChildren(...words.flatMap((word, i) => [...(i ? [' '] : []), el('span', '', word)]));
@@ -5115,25 +5097,53 @@ function addCards(parent: HTMLElement) {
     });
   });
 }
-/** The accessible name of the computer's card group: each name and its used state (design section 5, b1). */
 const handName = () => onlineActive || gauntletActive || trySpotlight ? gameWords(readingBText.rivalCards) : `${rivalName()}’s cards`;
-const rivalLine = (used: number) => `${handName()}: ${game.context.rules.hands[cpu()].map((id, k) => `${cardName(id)}${used >> k & 1 ? `, ${readingBText.used.toLowerCase()}` : ''}`).join('; ')}.`;
+/** Hidden buttons leave the accessibility tree. Keep the names and used state on the group. */
+function handLine(side: Color, used: number) {
+  const name = side === player ? text.yourCards : handName();
+  const names = game.context.rules.hands[side].map((id, k) => cardName(id) + (used >> k & 1 ? `, ${readingBText.used.toLowerCase()}` : ''));
+  return gameWords(`${name}: ${names.join('; ')}.`);
+}
+/** Paint the dealt slots from the displayed position, including Undo, a saved draft and Look back. */
+function showHands(pos: Position, rival = pos, animate = false) {
+  const mine = pos.used?.[player] ?? 0;
+  const hand = screen.querySelector('.play-hand');
+  if (hand) {
+    layHand([...hand.querySelectorAll<HTMLElement>('.play-card')], mine, 'own', animate);
+    hand.setAttribute('aria-label', mine ? handLine(player, mine) : text.yourCards);
+  }
+  if (!rivalGroup) return;
+  const control = rivalGroup.control, side = cpu(), used = rival.used?.[side] ?? 0;
+  const marks = [...control.querySelectorAll<HTMLElement>('.play-rival-mark')];
+  layHand(marks, used, 'marks', animate);
+  layHand(hisHand.map(res => res.control), used, 'rival', animate);
+  const left = marks.filter(mark => mark.dataset.spent !== 'true').length;
+  hisHand.forEach(res => {
+    if (res.control.disabled && shown === res) shown = null;
+    res.control.setAttribute('aria-pressed', String(shown === res));
+  });
+  if (!left && shown === rivalGroup) shown = null;
+  control.disabled = !left;
+  control.setAttribute('aria-expanded', String(shown === rivalGroup));
+  nameHand(control, left, used);
+}
 function nameHand(control: HTMLElement, left: number, used: number) {
   const count = control.querySelector<HTMLElement>('.play-rival-count')!;
-  count.textContent = String(left);
-  count.dataset.unit = left === 1 ? 'card' : 'cards';
-  control.setAttribute('aria-label', `${handName()}: ${text.cardsLeft(left)}`);
-  control.setAttribute('aria-description', gameWords(rivalLine(used)));
+  count.textContent = left ? String(left) : '';
+  count.dataset.unit = !left ? '' : left === 1 ? 'card' : 'cards';
+  const line = handLine(cpu(), used);
+  control.setAttribute('aria-label', used ? line : `${handName()}: ${text.cardsLeft(left)}`);
+  if (used) control.removeAttribute('aria-description'); else control.setAttribute('aria-description', line);
+  hisHand[0]?.control.parentElement?.setAttribute('aria-label', used ? line : handName());
 }
 /** The computer's four cards as one group in its strip (option b1): four small marks in the dealt order and one 44 px target. */
 function addRivalCards(parent: HTMLElement): Resource {
   const res: Resource = { subject: { kind: 'card', id: game.context.rules.hands[cpu()][0] }, side: cpu(), key: null, name: handName(), short: '', card: -1, control: button(handName(), { onPress: () => {
     if (shown === res) { closeFloating(); return; } // the second press closes the panel, as aria-expanded says
-    res.short = rivalLine((thinking ? game.pos : draft.position).used?.[cpu()] ?? 0); pressResource(res);
+    res.short = handLine(cpu(), (thinking ? game.pos : draft.position).used?.[cpu()] ?? 0); pressResource(res);
   } }) };
   res.control.classList.add('play-rival-cards');
   res.control.append(el('span', 'play-rival-count'));
-  nameHand(res.control, game.context.rules.hands[cpu()].length, 0);
   res.control.prepend(...game.context.rules.hands[cpu()].map((_, k) => { const mark = el('span', 'play-rival-mark'); mark.style.backgroundImage = `url('${cardArt(cpu(), k)}')`; return mark; }));
   parent.append(res.control); return res;
 }
@@ -5228,8 +5238,9 @@ function pressResource(res: Resource) {
   else {
     draft.arm(res.key); keepChosen(); notice = '';
     if (draft.armed === res.key) paperSkin.playFlap('card-arm', res.key);
-    if (res.key !== 'freeze') {
-      cue('lift'); cue('clink'); pulse('light');
+    if (res.key !== 'freeze' || res.card != null) {
+      if (res.card == null || draft.armed !== res.key || !playCardLift()) { cue('lift'); cue('clink'); }
+      pulse('light');
       if (res.card != null) later(90, () => { if (res.control.isConnected && draft.armed === res.key) edgeLight(res.control, { ms: 300, width: 2.4 }); });
     } resources.forEach(r => { r.hint = undefined; });
     const key = subjectKey(res.subject); if (!readHints().has(key)) res.hint = stepLine(res.subject);
@@ -5353,6 +5364,8 @@ function drawMarks(looking?: number) {
   const enemy = cells.length && inspected != null && inspected !== selected && looking == null && pos.board[inspected]
     && colorOf(pos.board[inspected]) !== player && !shown && !notice && !choice.length && !playingAction && !ended && !fault ? inspected : null;
   const attacks = enemy == null ? null : reachMarks(game.context, pos, enemy);
+  const shots = screen.dataset.puzzle && picked && looking == null && !draft.armed && !choice.length && !playingAction
+    ? emptyShots(game.context, pos, source) : [];
   const line = detail.querySelector<HTMLElement>('.play-mark-line');
   if (line) {
     const height = line.getBoundingClientRect().height;
@@ -5364,6 +5377,7 @@ function drawMarks(looking?: number) {
   if (!playingAction) for (const cell of cells) {
     const square = Number(cell.dataset.square), moves = picked ? draft.at(source, square) : options.filter(m => m.from === square);
     const descriptions = states.filter(state => state.squares.includes(square)).map(state => state.line);
+    if (shots.includes(square)) descriptions.push('Guarded by your Archer.');
     if (enemy != null && attacks?.has(square)) descriptions.push(attacks.get(square) === 'capture'
       ? `The ${nameOf(pos.board[enemy])} on ${sqName(enemy)} can capture this piece.` : `Attacked by the ${nameOf(pos.board[enemy])} on ${sqName(enemy)}.`);
     if (moves.length) descriptions.push(chooseActor ? `Choose this piece for ${armedResource()?.name}.` : `${readingText.possible} ${moves.map(m => sentence(draft.now, m, false, cards(player))).join(' ')}`);
@@ -5391,6 +5405,7 @@ function drawMarks(looking?: number) {
       guides.lineup = source != null && source >> 3 === player * 7 && lineupOpen();
       if (readingPiece != null) guides.squares.set(readingPiece, 'inspect');
       attacks?.forEach((cue, sq) => { if (!guides.squares.has(sq)) guides.squares.set(sq, cue); });
+      for (const sq of shots) if (!guides.squares.has(sq)) guides.squares.set(sq, 'attack');
       carried?.forEach((cue, sq) => guides.squares.set(sq, cue));
       preview.rings = preview.rings.filter(ring => !guides.squares.has(ring.square) || ring.role === 'landing');
       const drawn = guides.outcomes && !screen.dataset.seal; // the marks over the board already show the outcome
@@ -6090,7 +6105,7 @@ function reviewLastMove(verdict: string, turn?: CostlyTurn) {
       copyMoves: copyMovesButton,
       turn: turn && { ...turn, play: () => { closeGameDialog(); playFrom(turn.moves, control); } },
       show: dialog => showGameDialog(dialog, undefined, control), close: closeGameDialog,
-      step: index => { reviewing = index < recording.history.length ? index : undefined; scroll?.update(); },
+      step: index => { reviewing = index < recording.history.length ? index : undefined; showHands(recording.positionAfter(index)); scroll?.update(); },
       restore: () => {
         drawMarks();
         if (fallen()) {

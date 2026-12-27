@@ -95,7 +95,6 @@
   &:not([data-folded]) > .play-own > .play-hand > .play-card > img:is([src*='card-salvation.'], [src*='card-strike.']) { content: image-set(var(--new) 1x); object-fit: none; object-position: 50% 50%; inset: calc(5 * var(--b-dot)) auto auto calc(5 * var(--b-dot)); width: calc(100% - 10 * var(--b-dot)) !important; height: calc(100% - 31px - 5 * var(--b-dot)) !important; margin: 0 !important; clip-path: none !important; }
   &:not([data-folded], [data-bar^='718']) > .play-own > .play-hand > .play-card > img:is([src*='card-salvation.'], [src*='card-strike.']) { content: image-set(var(--new) 1.5x); }
   /* These pictures are dark by themselves. What tells that a card can be played is its light paper and rim; a picture that rests loses its colour, not its light. */
-  & > .play-own > .play-hand > .play-card:is([data-not-now=true], [data-spent=true]) > img:is([src*='card-salvation.'], [src*='card-strike.']) { filter: grayscale(.85) brightness(.85) !important; }
   & .play-hand > .play-card > img[src*='card-salvation.'] { --new: url('/ui/lands/hand/salvation.webp'); }
   & .play-hand > .play-card > img[src*='card-strike.'] { --new: url('/ui/lands/hand/strike.webp'); }
   /* A long name on a phone: all four names are one step smaller, so that they stay one set. */

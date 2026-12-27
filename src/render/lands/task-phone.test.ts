@@ -41,6 +41,13 @@ it('gives your side and what to do a row each', () => {
   expect(taskRows({ goal: 'Trap the King', line: 'Not this move.', told: '' }).map(({ text, y }) => [text, y])).toEqual([['Trap the King', 1008], ['Not this move.', 1052]]);
 });
 
+it('keeps the painted Daily goal on the same row through a wrong move and the solution', () => {
+  for (const line of ['You play Black', 'Not this move.', 'You play Black', 'Checkmate']) {
+    const rows = taskRows({ goal: 'Checkmate in 1', line, told: '' });
+    expect(rows.filter(row => row.goal)).toMatchObject([{ text: 'Checkmate in 1', y: 1008 }]);
+  }
+});
+
 it('gives a finger 44 pixels on every button', () => {
   for (const name of ['next', 'menu', 'foe', 'power', 'again'] as const) { const [, , w, h] = TASK_PLACES[name]; expect(Math.min(w, h) * 2 / 3, name).toBeGreaterThanOrEqual(43.9); }
 });

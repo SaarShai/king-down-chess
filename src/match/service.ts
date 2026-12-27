@@ -955,7 +955,9 @@ export class GameService {
   const commands = await this.store.commands(game.id, since, client);
   // Read the identity and metadata together. A concurrent rotation must not split this read.
   const inviteMeta = game.kind === 'friend' && me.user_id && contact ? await this.invitationRow(db, me.user_id, game.id, true) : null;
-  const invitation = game.kind === 'friend' ? { invite_id: inviteMeta?.invite_id ?? null } : {};
+  const linkId = !contact && me.user_id && game.kind === 'friend' && game.status === 'waiting'
+   ? await this.store.senderLinkId(db, me.user_id, game.id) : null;
+  const invitation = game.kind === 'friend' ? { invite_id: inviteMeta?.invite_id ?? linkId } : {};
   const vacant = !opponent.user_id && !opponent.guest_id && !opponent.computer && !opponent.handle_at_start && !await this.store.hasJoined(game.id, db);
   const rating = rules && !deleted && me.user_id && opponent.user_id ? await opponentRating(db, opponent.user_id) : undefined;
   const outcome = rules && game.status === 'finished' ? me.user_id ? await gameOutcome(db, me.user_id, game.id) : { rating_before: null, rating: null, provisional: true, badges: [] } : undefined;

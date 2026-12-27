@@ -160,12 +160,6 @@
   .play-game .play-own .play-card [data-button-label], .play-game .play-own .play-card [data-button-label] span {
     color: #2c1a0a; text-shadow: none;
   }
-  .play-game .play-own .play-card:is([data-not-now=true],[data-spent=true])::after {
-    filter: grayscale(.35) brightness(.78) drop-shadow(0 3px 3px #0b0300c0);
-  }
-  .play-game .play-own .play-card:is([data-not-now=true],[data-spent=true]) > img {
-    filter: grayscale(.75) brightness(1.1); opacity: .55;
-  }
   /* The card owns the finger: an upward pull lifts it (card-lift.ts). */
   .play-game .play-own .play-card { touch-action: none; }
   .play-game .play-own .play-card[aria-pressed=true] {

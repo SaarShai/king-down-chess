@@ -43,7 +43,8 @@ export async function checkBodies(page, name) {
 
 /** Play again swaps the armies on a live board. The two new Kings are the only uncached figures. */
 export async function checkRematchKings(browser, viewport) {
-  const url = new URL('/next.html?board=paper', env('PLAYABLE_URL')).href;
+  // Choose two exact kings on the inline setup before testing the paper board's texture cache.
+  const url = new URL('/next.html?board=paper&home=plain', env('PLAYABLE_URL')).href;
   const phone = viewport.width < 700;
   const context = await browser.newContext({ viewport, isMobile: phone, hasTouch: phone, serviceWorkers: 'block',
     reducedMotion: 'reduce', deviceScaleFactor: phone ? 2 : 1 });

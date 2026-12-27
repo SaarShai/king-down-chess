@@ -35,15 +35,15 @@ test('The clip of a solved Daily: Share result opens it over the page, the devic
         expect(await share.getAttribute('aria-disabled')).toBe('true');
         await tab.waitForFunction(() => document.querySelector('.shelf-clip-share')?.ariaDisabled !== 'true'); expect(await share.textContent()).toBe('Save'); await share.press('Enter'); await tab.waitForFunction(() => document.querySelector('.shelf-clip-share')?.textContent === 'Saved');
         const made = await files(tab); expect(made).toHaveLength(1); expect(video ? ['mp4', 'GIF89a'] : ['GIF89a']).toContain(made[0]);
-        await tab.keyboard.press('Escape'); await expect.poll(() => clips(tab)).toBe(0); expect(await focus(tab)).toBe('share');
-        if (video) for (const out of [() => tab.goBack(), () => tab.locator('.shelf-clip-shut').click()]) { await tab.waitForTimeout(600); await key.click(); await tab.locator('.shelf-clip').waitFor(); await tab.waitForTimeout(600); await out(); await expect.poll(() => clips(tab)).toBe(0); expect(await focus(tab)).toBe('share'); }
+        await tab.keyboard.press('Escape'); await tab.locator('.shelf-clip').waitFor({ state: 'detached' }); expect(await focus(tab)).toBe('share');
+        if (video) for (const out of [() => tab.goBack(), () => tab.locator('.shelf-clip-shut').click()]) { await tab.waitForTimeout(600); await key.click(); await tab.locator('.shelf-clip').waitFor(); await tab.waitForTimeout(600); await out(); await tab.locator('.shelf-clip').waitFor({ state: 'detached' }); expect(await focus(tab)).toBe('share'); }
         expect(faults).toEqual([]); await tab.close();
       }
       // On a phone of 390 x 844 the clip has the dots of that screen, and the way out leads back to the page of the end.
       const small = await solve(TRIAL, true, 390, 844, 3), press = small.tab.locator('.look-page [data-key=share]'); await press.waitFor(); await small.tab.waitForTimeout(600); await press.click(); await small.tab.locator('.shelf-clip').waitFor(); await small.tab.waitForFunction(() => document.querySelector('.shelf-clip-share')?.ariaDisabled !== 'true');
       expect(await small.tab.evaluate(() => { const art = document.querySelector<HTMLCanvasElement>('.shelf-clip-art')!, { width, height } = art.getBoundingClientRect(); return [art.width, art.height, width, height]; })).toEqual([585, 1266, 390, 844]);
       expect(await small.tab.evaluate(() => [...document.querySelectorAll('.shelf-clip > button')].every(one => { const { left, right, top, bottom } = one.getBoundingClientRect(); return left >= 0 && top >= 0 && right <= 390 && bottom <= 844 && right - left >= 44 && bottom - top >= 44; }))).toBe(true);
-      await small.tab.locator('.shelf-clip-shut').click(); await expect.poll(() => clips(small.tab)).toBe(0); expect(await focus(small.tab)).toBe('share'); expect(small.faults).toEqual([]); await small.tab.close();
+      await small.tab.locator('.shelf-clip-shut').click(); await small.tab.locator('.shelf-clip').waitFor({ state: 'detached' }); expect(await focus(small.tab)).toBe('share'); expect(small.faults).toEqual([]); await small.tab.close();
       // The previous look shares the picture on either screen. Phone density alone no longer selects the previous look.
       for (const [query, wide, tall] of [['look=before&bar=plain', 718, 937], ['look=before&bar=plain', 390, 844]] as const) { const { tab, faults } = await solve(query, true, wide, tall); const plain = tab.getByRole('button', { name: 'Share result' }); await plain.waitFor({ timeout: 15_000 }).catch(error => {
         throw new Error(`Plain Daily ${wide}x${tall}: ${faults.join(', ')}. ${error.message}`);

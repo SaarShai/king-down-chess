@@ -41,3 +41,18 @@ for (const boards of ['new', 'lower']) it(`puts the squares of the match on the 
 it('moves the board of a match by the place that the drawing gives', () => {
   expect(readFileSync(file('./lands.css'), 'utf8')).toContain('.play-game[data-table] { --board-y: var(--drawn-y) !important; }');
 });
+
+it('keeps either hand on the painted Daily and leaves the card exercise on its own page', async () => {
+  vi.stubGlobal('location', { search: '?bar=sword' });
+  try {
+    const { canFit } = await import('./table'), { matchFit } = await import('./fit');
+    for (const [w, h] of [[390, 844], [1440, 900]]) for (const own of [true, false]) {
+      const { game, dataset } = table(0, own ? 100 : 0);
+      Object.assign(game, { querySelector: () => own ? null : {} });
+      dataset.puzzle = 'daily';
+      expect(canFit(game, matchFit(w, h, 1)!)).toBe(true);
+      dataset.puzzle = 'lesson';
+      expect(canFit(game, matchFit(w, h, 1)!)).toBe(false);
+    }
+  } finally { vi.unstubAllGlobals(); }
+});

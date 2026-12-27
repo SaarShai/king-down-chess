@@ -1,5 +1,16 @@
 /* Every sheet and dialog: Settings, Menu, the questions before a big step, the choices of New game, messages and the pages that wait. */
 :root:not(#_#_#_)[data-gui=pixel] {
+  /* The return rows share the blue stone of the lineup book. Leave their
+     scroll room and the painted choice over a match unchanged. */
+  @media (forced-colors: none) {
+    &[data-kingdown-site] .kd-sheet.daylight-help-sheet[data-help-sheet=promotion] {
+      background: #11192d;
+      & .kd-sheet-head {
+        background: linear-gradient(#4f627e 2px, #354361 2px, #1c2741 98%, #485574 98%);
+        box-shadow: inset 0 2px #7685a2, inset 0 -2px #080e20;
+      }
+    }
+  }
   /* The case. A wide page shows the iron frame; on a phone the beam closes the sheet. */
   & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet, .kd-gauntlet-start)::after { border-image: var(--px-frame); }
   /* No wood outside the iron: the page ends where the drawn frame ends. */

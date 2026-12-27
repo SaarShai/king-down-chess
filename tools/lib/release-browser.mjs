@@ -89,6 +89,8 @@ export function releaseRequestFailures(page) {
     const error = request.failure()?.errorText;
     // The page cancels its own pending requests when it leaves a screen; a cancel is not a network failure.
     if (error === 'net::ERR_ABORTED' || error === 'cancelled') return;
+    // Switching scores aborts the pending part. WebKit reports that fetch with a longer cancellation message.
+    if (error === 'Load request cancelled' && new URL(request.url()).pathname.startsWith('/audio/music/')) return;
     bad.push(`${error} ${new URL(request.url()).pathname}`);
   });
   page.on('response', response => {

@@ -6,7 +6,7 @@
 import type { CardName } from '../../rules/rules';
 import { shortCardSound } from '../../render/lands/card-way';
 import { onDrama } from '../play/drama';
-import { held, onTouch, pixel, poses, second, settle, still, unit, whole } from './play';
+import { held, onTouch, pixel, second, settle, still, unit, whole } from './play';
 import { POSE, STEP } from './times';
 import './cards.css';
 
@@ -207,12 +207,11 @@ export function hisCard(item: HTMLElement, table: HTMLElement, from: { x: number
 }
 
 let screen: HTMLElement | undefined, forgetWait = () => {};
-const played: HTMLElement[] = [];
 const handOf = () => screen?.isConnected ? screen.querySelector<HTMLElement>('.play-own > .play-hand') : null;
 
 /** The cards wait until the kings have met and the window of the match is open. A touch before that shows them at once. */
 onDrama('matchStart', ({ resumed, over, arranging }) => {
-  forgetWait(); played.length = 0;
+  forgetWait();
   const table = screen, hand = handOf();
   if (!table || !hand || resumed || over || arranging || !pixel() || still() || !table.hasAttribute('data-log')) return;
   hand.dataset.undealt = '';
@@ -227,7 +226,6 @@ onDrama('matchStart', ({ resumed, over, arranging }) => {
 onDrama('cardPlayed', ({ yours, staged, name, to, targets }) => {
   const card = yours && staged && handOf()?.querySelector<HTMLElement>(':scope > .play-card[aria-pressed=true]');
   if (!card || !screen) return;
-  played.push(card);
   if (!pixel() || still()) return;
   const stands = card.dataset.carried === undefined && getComputedStyle(card).visibility === 'visible';
   if (stands) spend(card, screen, endingOf(name));
@@ -239,13 +237,6 @@ onDrama('cardPlayed', ({ yours, staged, name, to, targets }) => {
     card.dataset.carried = 'ended';
   }
 });
-onDrama('undo', ({ yours, cast }) => {
-  const card = yours && cast?.kind === 'card' ? played.pop() : undefined;
-  if (!card?.isConnected || !pixel()) return;
-  poses(card, [{ y: 20 }, { y: 5 }]);
-});
-onDrama('handOver', () => { played.length = 0; });
-
 export function watchCards(match: HTMLElement): void {
   screen = match;
   if (pixel() && !still() && back) back.src = BACK;

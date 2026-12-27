@@ -1,5 +1,5 @@
 import type { GameRules } from '../../game-rules';
-import { K, N, colorOf, piece, typeOf, type Color, type Move, type Position } from '../../rules/engine';
+import { A, K, N, colorOf, piece, typeOf, type Color, type Move, type Position } from '../../rules/engine';
 import { pieces } from './texts';
 import { armKey } from './turn';
 
@@ -64,6 +64,12 @@ export function reachMarks(rules: GameRules, pos: Position, from: number): Map<n
     if (!marks.has(sq) && (!code || colorOf(code) === side || typeOf(code) === K)) marks.set(sq, 'attack');
   }
   return marks;
+}
+
+/** The Archer guards these empty squares. They are never landing squares or selectable shots. */
+export function emptyShots(rules: GameRules, pos: Position, from: number) {
+  if (!pos.board[from] || typeOf(pos.board[from]) !== A) return [];
+  return [...attackSquares(rules, pos.board, from)].filter(sq => !pos.board[sq]);
 }
 
 /** One line for a chain: a piece that captures once needs no count. "Up to" when more pieces are marked than one chain can reach. */

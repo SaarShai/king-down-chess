@@ -38,6 +38,24 @@ it.skipIf(!process.env.PLUGIN_TEST_DATABASE_URL)('keeps links and both save read
 
     const options = { ...DEFAULT_OPTIONS, arrangement: false };
     const start = (reads: number) => games.create(a, { kind: 'friend', options, open_link: true }, randomUUID(), 'web', reads);
+    const pending = await start(1);
+    const checkLink = async (expected: string | null) => {
+      const view = await games.view(a, pending.game_id);
+      expect(view.invitation).toBeUndefined();
+      expect(view.invite_id === expected, 'the sender sees the current open link on the board').toBe(true);
+      const list = await games.inbox(a);
+      expect(list.find(row => row.game_id === pending.game_id)?.invite_id === expected, 'the inbox agrees').toBe(true);
+    };
+    expect(pending.invite_id === pending.invite!.invite_id, 'the first response retains the new link').toBe(true);
+    await checkLink(pending.invite!.invite_id);
+    const rotated = await games.invite(a, pending.game_id, { open_link: true, rotate: true });
+    expect(rotated.invite_id !== pending.invite!.invite_id).toBe(true);
+    await checkLink(rotated.invite_id);
+    await open(false);
+    await checkLink(null);
+    await open(true);
+    await games.join(b, rotated.token, 1);
+    await checkLink(null);
     for (const [sender, joining] of [[1, 1], [1, 0], [0, 1]]) {
       const link = await start(sender);
       const token = link.invite!.token;

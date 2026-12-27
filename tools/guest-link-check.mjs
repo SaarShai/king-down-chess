@@ -289,9 +289,11 @@ try {
     await page.waitForTimeout(1000);
   }
   const storedSeat = page => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? 'null'), SEAT_STORE);
+  // The browser requests bundled reads. Compare the route without that flag, retaining any unexpected query.
+  const routeOf = response => `${response.request().method()} ${response.url().replace(origin, '').replace(/\?reads=1$/, '')}`;
   const funnel = async () => Object.fromEntries((await pool.query("select event, sum(count)::int as n from public.funnel_counts where source='friend' and day=(now() at time zone 'UTC')::date group by event")).rows.map(row => [row.event, row.n]));
   /** The names of the visible controls of Home. */
-  const homeControls = async page => {
+  const homeControls = async (page, guest = false) => {
     await page.goto(origin + '/');
     await page.locator('.play-home').waitFor();
     await page.waitForLoadState('networkidle');
@@ -302,6 +304,9 @@ try {
     await page.waitForTimeout(520); // on a wide screen X stands where Settings was pressed: until then the press is a double tap (play/double-hit.ts)
     await page.getByRole('button', { name: 'Close settings', exact: true }).click();
     await page.locator('dialog[open]').waitFor({ state: 'hidden' });
+    // The seat read can finish after the settings sheet closes, especially after reconnecting.
+    if (guest) await page.getByRole('button', { name: /^Continue: / }).waitFor();
+    await page.getByRole('button', { name: 'New match', exact: true }).waitFor();
     return page.evaluate(() => [...document.querySelectorAll('button, a[href], [role="button"]')].filter(node => node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden')
       .map(node => `${node.tagName.toLowerCase()}:${(node.getAttribute('aria-label') || node.textContent || '').trim().replace(/\s+/g, ' ')}`));
   };
@@ -364,7 +369,7 @@ try {
     // FORBIDDEN when the seat moves between its two reads (the key, then the game).
     const errors = trapErrors(page, [...CANCELLED, { pattern: /^Failed to load resource: the server responded with a status of 40[39]\b/, reason: 'Each refusal is checked against its route and error code at the end of the journey' }]);
     const conflicts = [];
-    page.on('response', response => { if (response.status() >= 400) conflicts.push(response.json().then(body => `${response.request().method()} ${response.url().replace(origin, '')} ${response.status()} ${body.code}`, () => `${response.url()} ${response.status()} without JSON`)); });
+    page.on('response', response => { if (response.status() >= 400) conflicts.push(response.json().then(body => `${routeOf(response)} ${response.status()} ${body.code}`, () => `${routeOf(response)} ${response.status()} without JSON`)); });
     lastPage = page;
     page.setDefaultTimeout(15_000 * STEP);
     await page.goto(game.url);
@@ -472,11 +477,11 @@ try {
     {
       const home = await context.newPage(), homeErrors = trapErrors(home, CANCELLED);
       const blank = await guestContext(viewport), other = await blank.newPage(), otherErrors = trapErrors(other, CANCELLED);
-      const [withSeat, without] = [await homeControls(home), await homeControls(other)];
-      // The guest's match stands on Home: Continue takes the place of Play, and New match stands beside it. All else is the same, also Play a friend.
-      const ofMatch = withSeat.filter(name => /^button:(?:Continue: |New match$)/.test(name));
-      assert.equal(ofMatch.length, 2, `Home shows a guest the match with Continue and New match: ${withSeat.join(' | ')}`);
-      assert.deepEqual(withSeat.filter(name => !ofMatch.includes(name)), without.filter(name => !/^button:Play(?! a friend$)\b/.test(name)), 'Home keeps its other controls for a guest');
+      const [withSeat, without] = [await homeControls(home, true), await homeControls(other)];
+      // Continue replaces the first visit's guided Play. Both devices keep New match and Play a friend.
+      assert.equal(withSeat.filter(name => name.startsWith('button:Continue: ')).length, 1, 'One Continue for the guest match');
+      assert(withSeat.includes('button:New match'), 'The guest can start a new match');
+      assert.deepEqual(withSeat.filter(name => !name.startsWith('button:Continue: ')), without.filter(name => !/^button:Play(?! a friend$)\b/.test(name)), 'Home keeps its other controls for a guest');
       row.home_controls = withSeat.length;
       await shot(home, `guest-home-${viewport.name}`);
       await home.close(); await blank.close(); assertNoErrors(homeErrors); assertNoErrors(otherErrors);
@@ -495,8 +500,9 @@ try {
       // A session that this device already holds (signed in on another tab): Keep this match names it and asks one time.
       await page.evaluate(session => localStorage.setItem('kingdown.auth', JSON.stringify(session)), sessionOf(C));
       await page.reload();
-      await keep.waitFor();
-      await keep.locator('[data-guest="keep-action"]').click();
+      // Wait for the painted controls. The reminder can move from its loading position onto the scroll.
+      await page.locator('.play-game[data-sword][data-keep][data-state=ready]').waitFor();
+      await keep.getByRole('button', { name: 'Keep this match', exact: true }).click();
       const own = page.getByRole('button', { name: /^Keep it as / });
       await own.waitFor(); await sheetRests(page);
       await shot(page, `guest-keep-whose-${viewport.name}`);
@@ -524,20 +530,35 @@ try {
     {
       const view = await http(A, `/api/games/${game.id}`);
       await http(A, `/api/games/${game.id}/commands`, { command_id: randomUUID(), expected_revision: view.revision, action: { type: 'resign' } });
+      const ended = await http(C, `/api/games/${game.id}`);
+      assert.equal(ended.status, 'finished');
       const actions = page.locator('.play-result .play-result-actions');
+      await page.locator('.play-game[data-ends] > .kd-sword').waitFor();
       await actions.waitFor();
       await page.locator('.play-result-actions [data-guest="challenge"]:not(.motion-copy)').waitFor(); // a copy of each button moves in first (motion)
-      const labels = await actions.locator('button:not(.motion-copy) [data-button-label]').allTextContents();
-      assert.deepEqual(labels, ['Rematch', 'Home', LOOK_BACK, 'Challenge a friend']);
+      const plates = actions.locator('button:visible:not(.motion-copy) [data-button-label]');
+      const labels = await plates.allTextContents();
+      assert.deepEqual(labels, ended.rematch_allowed === false ? [LOOK_BACK, 'Challenge a friend', 'Home'] : ['Rematch', 'Home', LOOK_BACK, 'Challenge a friend']);
+      await page.locator('.play-result .crown-print[data-net=link]').waitFor();
       row.result_plates = labels;
       await shot(page, `guest-result-card-${viewport.name}`);
-      await page.getByRole('button', { name: 'Menu', exact: true }).click();
+      // Open the same controls on the painted result without submitting either action.
+      const menuButton = page.getByRole('button', { name: 'Menu', exact: true });
       const menu = page.locator('dialog.game-menu-dialog[open]');
-      await menu.getByRole('button', { name: 'Share result', exact: true }).waitFor();
-      // The card has no Report or block: Menu holds both for this opponent.
-      for (const name of [/^Report/, /^Block/]) await menu.getByRole('button', { name }).waitFor();
-      await page.keyboard.press('Escape');
-      await menu.waitFor({ state: 'hidden' });
+      for (const name of ['Report player', 'Block player']) {
+        await menuButton.click();
+        await menu.getByRole('button', { name: 'Share result', exact: true }).waitFor();
+        await sheetRests(page);
+        if (name === 'Report player') await shot(page, `guest-result-menu-${viewport.name}`);
+        await menu.getByRole('button', { name, exact: true }).click();
+        const sheet = page.getByRole('dialog', { name: name === 'Block player' ? 'Block player?' : name, exact: true });
+        await sheet.waitFor();
+        await sheetRests(page);
+        await sheet.locator('.people-sheet-close').click();
+        await sheet.waitFor({ state: 'hidden' });
+        await menuButton.waitFor();
+        assert.deepEqual(await plates.allTextContents(), labels);
+      }
       // Challenge a friend for an account: the present send-link flow makes a link at once.
       const made = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/games');
       made.catch(() => {});
@@ -545,7 +566,7 @@ try {
       assert.equal((await made).status(), 201, 'Challenge a friend makes a link');
       await page.keyboard.press('Escape');
     }
-    // A second device opens the used link: Play now, then the ended line with the Bot button.
+    // A second device opens the used link. The desktop hall offers a fresh invitation.
     {
       const other = await guestContext(viewport), late = await other.newPage();
       const lateErrors = trapErrors(late, [...CANCELLED, { pattern: /^Failed to load resource: the server responded with a status of 40[1349]\b/, reason: 'Each refusal is checked against its route, status and error code below' }]);
@@ -553,9 +574,9 @@ try {
       const refusals = [];
       late.on('response', response => {
         if (response.status() >= 400) refusals.push(response.json().then(body => [
-          `${response.request().method()} ${response.url().replace(origin, '')}`,
+          routeOf(response),
           response.status(), body.code,
-        ], () => [`${response.request().method()} ${response.url().replace(origin, '')}`, response.status(), 'Unexpected error without JSON']));
+        ], () => [routeOf(response), response.status(), 'Unexpected error without JSON']));
       });
       const dead = async (url, state, recover) => {
         await late.goto(url);
@@ -572,11 +593,18 @@ try {
         await play.click();
         await late.locator(`.people-landing[data-state="${state}"]`).waitFor();
         assert.deepEqual(await Promise.all(refusals.splice(0)), [['POST /api/guest/join', state === 'bad' ? 404 : 409, 'INVITE_UNAVAILABLE']]);
-        assert(await late.getByRole('button', { name: 'Play Bot', exact: true }).isVisible(), `The ${state} line has the Bot button`);
+        if (state === 'ended' && viewport.name === 'desktop') {
+          const letter = late.locator('.past-invite[data-ready]');
+          await letter.waitFor();
+          assert.equal(await words(letter.locator('h1')), 'This link has expired.');
+          await letter.getByRole('button', { name: 'Invite a friend', exact: true }).click({ trial: true });
+        } else {
+          if (state === 'ended') assert.equal(await words(late.locator('#people-landing-title')), 'This invite has ended');
+          assert(await late.getByRole('button', { name: 'Play Bot', exact: true }).isVisible(), `The ${state} line has the Bot button`);
+        }
         await shot(late, `guest-${state}-${viewport.name}-${url === game.url ? 'used' : 'other'}`);
       };
       await dead(game.url, 'ended', false);
-      assert.equal(await words(late.locator('#people-landing-title')), 'This invite has ended');
       const expired = await link(A);
       await pool.query("update public.game_invites set expires_at=now()-interval '1 second' where game_id=$1", [expired.id]);
       await dead(expired.url, 'ended', true);

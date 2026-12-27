@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
+import { matchFit } from '../../render/lands/fit';
 import { gameLayout, type Box, type Setup } from './layout';
 
 /**
@@ -28,6 +29,19 @@ it.each(['pieces', 'powers', 'cards', 'both'] as const)('never makes the board o
 });
 it('never makes the board over one panel smaller than today', () => {
   expect(floor.rows.flatMap(row => [...smaller(row, 'pieces', true, row.panel), ...smaller(row, 'both', true, row.panelCards)])).toEqual([]);
+});
+
+it('keeps the minimum when the painting replaces a portrait match layout', () => {
+  const failures: string[] = [];
+  for (const { w, plain, cards } of floor.rows) for (const [i, h] of floor.heights.entries()) {
+    if (w > h) continue; // The laptop has its own composition.
+    for (const dpr of [1, 1.25, 2, 2.625, 3]) {
+      const fit = matchFit(w, h, dpr);
+      const minimum = Math.max(plain[i], cards[i]);
+      if (fit && fit.board < minimum - .01) failures.push(`${w}x${h} at ${dpr}: ${fit.board} < ${minimum}`);
+    }
+  }
+  expect(failures.slice(0, 5)).toEqual([]);
 });
 
 /**

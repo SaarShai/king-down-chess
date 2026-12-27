@@ -52,14 +52,22 @@ it('keeps each switch, pool box and spent pip state at 3:1 or more against what 
   expect(readFileSync('src/interface/play/reading-b.css', 'utf8')).toMatch(/\.play-power-notch\[data-used='true'\] \{[^}]*0 0 0 1px var\(--text\)/);
 });
 
-it('keeps the armed mark and the board edge in forced colours, a focused card undimmed and the Rematch ring whole', () => {
+it('keeps the armed mark and the board edge in forced colours, all remaining cards undimmed and the Rematch ring whole', () => {
   const css = readFileSync('src/interface/play/reading-b.css', 'utf8');
   const forced = css.slice(css.indexOf('@media (forced-colors: active)'));
   expect(forced).toMatch(/\.play-card\[aria-pressed='true'\]::before \{ border: 3px solid CanvasText; \}/);
   expect(forced).toMatch(/\.play-power\[aria-pressed='true'\] \.play-power-coin \{ outline: 3px solid CanvasText;/);
   expect(forced).toMatch(/\.play-board \{ outline: 1px solid CanvasText; \}/);
-  expect(css).toMatch(/\.play-card:not\(\[aria-pressed='true'\], :focus-visible\) img \{ opacity: \.45; \}/);
+  expect(css).not.toMatch(/\.play-card:not\([^{]+\) img \{ opacity: \./);
+  expect(css).toContain(':is(.play-card, .play-his-card, .play-rival-mark):is([data-spent=true], [data-returning]) { visibility: hidden; pointer-events: none; }');
   expect(css).toMatch(/\.play-result-actions \.kd-button\[data-kind='main'\] \{[^}]*margin-inline: calc\(var\(--focus-width\) \+ var\(--focus-offset\)\)/);
+});
+
+it('keeps a temporarily unavailable card in full colour across match skins', () => {
+  for (const file of ['reading-b', 'table-game', 'paper-skin-hud', 'oak/match', 'oak/tray', 'oak/bottom', '../pixel/skin', '../../render/lands/bar']) {
+    const skin = readFileSync('src/interface/play/' + file + '.css', 'utf8');
+    expect(skin, file).not.toMatch(/\.play-card\[data-not-now[^{]*\{[^}]*(?:filter|opacity|color|border-image):/);
+  }
 });
 
 it('keeps the turn edge of a seat ring at 3:1 or more on both papers, with a gap from the rim, and tells turn, armed and check apart in forced colours', () => {

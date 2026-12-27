@@ -25,6 +25,7 @@ const noop = () => {};
 function match(clip: Clip) {
   const script = compile(clip), game = new Game('RNBQKBNR', script.rules.rules); game.load(script.start);
   const scope: any = {
+    playCardLift: () => false,
     game, draft: new DraftTurn(game), isDirect, S, colorOf, typeOf, sqName, blockedReason, refusalReason, unsafeTarget, player: 0, cpu: () => 1, selected: null, inspected: null, shown: null, ended: false, thinking: false,
     refuse: noop, asked: [], showChoice: (_square: number, options: unknown[]) => { if (!clip.beats.some(b => b[1][0] === '=')) throw new Error('the match asks which move'); scope.offered = scope.asked = options; }, cardCondition: noop, onlineActive: false, enemyRule: noop, PLAIN_KINGS: [], nameOf: noop, reading: 'normal', notice: '', gameHelp: null, arrangement: null, fault: null,
     resources: [], text: {}, sideText: {}, gameWords: (s: string) => s, readingText: {}, opponentLines: {}, saveBlocked: () => false, armedResource: () => null, lockedLine: noop, stagedLine: noop, readHints: () => new Set(['x']), subjectKey: () => 'x', paperSkin: { playFlap: noop },

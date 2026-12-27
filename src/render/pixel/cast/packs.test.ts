@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { CastPlayer, Reel, type PaintedMarks } from './clips';
 import { castArt, castWhole } from './load';
 import { walkOf } from '../walk-takes';
-import { P, O, G, B, A, N, M, S, L, R } from '../../../rules/engine';
+import { P, O, G, B, A, N, M, S, L, R, Q } from '../../../rules/engine';
 import { Actor, meeting, type Clips, type Encounter, type Meetings } from './meet';
 import table from './meetings.json';
 
@@ -62,7 +62,7 @@ it('gives a Paladin who gives himself up his fall without a blow', () => {
 });
 
 it('matches the selected step recordings to the footfalls on the shipped sheets', () => {
-  for (const code of [P, O, G, B, A, N, M, S, L, R]) {
+  for (const code of [P, O, G, B, A, N, M, S, L, R, Q]) {
     const walk = walkOf(code)!;
     for (const [i, count] of walk.plants.entries()) {
       if (!count) continue;

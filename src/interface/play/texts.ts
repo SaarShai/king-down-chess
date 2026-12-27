@@ -35,11 +35,11 @@ export const pieces: Record<number, { name: string; short: string; full: string 
   [R]: piece(R, 'Rook', 'Moves straight. Pieces block its path.'),
   [Q]: piece(Q, 'Queen', 'Moves straight or diagonally. Pieces block it.'),
   [K]: piece(K, 'King', 'Moves 1 safe square. Only Kings capture Guards.'),
-  [A]: piece(A, 'Archer', 'Moves 1 square. Only its shots capture, over any piece: 2 straight, 2 diagonally ahead.'),
+  [A]: piece(A, 'Archer', 'Moves 1 square. Only shots capture, exactly 2 straight or diagonally ahead over pieces.'),
   [S]: piece(S, 'Beast', 'Moves 1 square. Or captures next to it and moves there, up to 3 times.'),
   [G]: piece(G, 'Guard', 'Moves 1 square. Never captures. Only a King can capture it.'),
   [M]: piece(M, 'Maester', 'Moves or captures 1 square. Swaps with friendly pieces next to it, your King too.'),
-  [O]: piece(O, 'Ogre', 'Moves or captures 1 square. Pushes any piece but a King 1 square and follows.'),
+  [O]: piece(O, 'Ogre', 'Moves or captures 1 square. Pushes friend or foe 1 square and follows. Never a King.'),
   [L]: piece(L, 'Paladin', 'Moves like a Queen over your pieces. No check. Leaves after capturing a non-pawn.'),
 };
 /** Short lines of the powers and cards, by engine ID. The Vault card shows as "Hop" (cardName). */
@@ -47,7 +47,7 @@ export const powerLines: Partial<Record<CardName, string>> = {
   CrashLanding: 'Fly any piece except a King or pawn into a one-square gap between two enemy non-kings.',
   GiftRing: 'Give your rival a piece and freeze it and adjacent enemies for one turn, except kings.',
   Freeze: 'An enemy piece misses its next turn. You can still move.', IceWall: 'Your piece cannot be captured next turn. You can still move.',
-  Strike: 'Move a piece like a Queen, without a capture.', Haste: 'Move 1 piece once or twice, without captures.',
+  Strike: 'Move a piece like a Queen, without a capture.', Haste: 'Move 1 piece once or twice without captures. A push counts as a move.',
   Flight: 'Fly a piece to any empty square in your half.', Sacrifice: 'Turn your pawn into a piece you lost.',
   March: 'Your pawns can move 2 empty squares ahead.', Leap: 'A Rook, Bishop or Queen jumps over friendly pawns.',
   HolyLight: 'Pawns cannot check your King. Your pieces on his 4 sides are safe.', Mercy: 'King: 1 or 2 squares, captures only pawns and Guards. Only pawns capture your pieces next to him.',

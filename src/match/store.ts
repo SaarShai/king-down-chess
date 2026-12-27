@@ -7,6 +7,9 @@ import type { CardName } from '../rules/rules';
 import type { MatchSetup, MatchSnapshot, PublicMatchRules } from './index';
 import { TOO_MANY_TRIES } from './invite-notices';
 import type { EndReason, ErrorCode, RatingPolicy, GameStatus, InboxEntry, LobbyEntry, LoggedCommand, Preset, Seat, SeatAction, Surface, LimitDetails, InvitationPage, FoundPlayer, Friend, FriendsPage } from './protocol';
+// A link-only reader can invalidate an old code without reading a recipient's profile.
+// Both the board and the inbox bind $1 to the signed-in sender.
+const senderLink = "i.created_by=$1 and i.recipient_id is null and i.state='open' and i.expires_at>statement_timestamp()";
 export class MatchServiceError extends Error {
  constructor(public code: ErrorCode, public status: number, message: string, public details?: LimitDetails | { busy: true }) { super(message); this.name = 'MatchServiceError'; }
 }
@@ -246,6 +249,11 @@ export class PostgresMatchStore {
   const { rows } = await client.query('select enabled from public.web_account_access where singleton=true');
   return rows.length === 1 && rows[0].enabled === true;
  }
+ async senderLinkId(client: Client, actor: string, game: string): Promise<string | null> {
+  if (!await this.linksOpen(client)) return null;
+  const result = await client.query(`select i.token_hash from public.game_invites i where i.game_id=$2 and ${senderLink}`, [actor, game]);
+  return result.rows[0]?.token_hash ?? null;
+ }
  async contactOpen(client: Client = this.pool): Promise<boolean> {
   if (this.contactEnabled !== 'account') return this.contactEnabled === true;
   const { rows } = await client.query(`select enabled and ${HAS_FRIENDS} as allowed from public.web_account_access where singleton=true`);
@@ -391,15 +399,16 @@ export class PostgresMatchStore {
  }
  async inbox(actor: string): Promise<InboxEntry[]> {
   const contact = await this.contactOpen();
+  const invite = contact ? 'true' : await this.linksOpen() ? senderLink : 'false';
   const result = await this.pool.query(`select g.id as game_id,g.rating_policy,g.kind,g.speed,g.status,me.seat,me.action,g.turn,g.revision,g.deadline_at,g.updated_at,g.options,g.level,g.created_at,
     nullif(split_part(g.snapshot->>'fen',' ',6),'')::int as move,
-    case when g.kind='friend' and g.status='waiting' then (select token_hash from public.game_invites where game_id=g.id) end as invite_id,
+    case when g.kind='friend' and g.status='waiting' then (select i.token_hash from public.game_invites i where i.game_id=g.id and ${invite}) end as invite_id,
     case when g.status='waiting' then case when g.kind='random' then g.created_at+interval '24 hours' else (select expires_at from public.game_invites where game_id=g.id) end end as open_until,
     op.user_id as op_user,to_jsonb(op)->>'guest_id' is not null as op_guest,op.computer as op_computer,case when ${online('$1', 'op.user_id', 'pr.online_visible_to')} then (extract(epoch from statement_timestamp()-op.last_seen_at)*1000)::double precision end as op_seen,${nameOf('$1')} as op_handle,pr.icon as op_icon
    from public.game_players me join public.games g on g.id=me.game_id
    join public.game_players op on op.game_id=me.game_id and op.seat<>me.seat left join public.profiles pr on pr.id=op.user_id
    where me.user_id=$1 and me.active order by me.action='ready' desc,g.deadline_at asc nulls last,g.updated_at desc limit 100`, [actor]);
-  return result.rows.map(({ op_user, op_guest, op_computer, op_seen, op_handle, op_icon, ...r }) => ({ ...r, invite_id: contact ? r.invite_id : null, created_at: r.created_at.toISOString(), open_until: r.open_until?.toISOString() ?? null, deadline_at: r.deadline_at?.toISOString() ?? null, updated_at: r.updated_at.toISOString(),
+  return result.rows.map(({ op_user, op_guest, op_computer, op_seen, op_handle, op_icon, ...r }) => ({ ...r, created_at: r.created_at.toISOString(), open_until: r.open_until?.toISOString() ?? null, deadline_at: r.deadline_at?.toISOString() ?? null, updated_at: r.updated_at.toISOString(),
    opponent: r.status === 'waiting' && !op_user ? null : { handle: op_handle ?? null, icon: op_icon ?? null, avatar: null, computer: op_computer, deleted: !op_user && !op_computer && !op_guest, ...(op_guest && { guest: true }), last_seen_ms: contact ? op_seen : null } }));
  }
  /** Open random games, oldest first. `switches` (JSON) keeps only games whose options contain those values. */

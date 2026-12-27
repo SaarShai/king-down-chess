@@ -71,6 +71,8 @@ async function checkKingCapture(reducedMotion) {
     const card = page.locator('.play-result[data-outcome="win"]');
     const skip = button('Skip result animation');
     await pauseClock(page);
+    // A quick End turn waits for the moving Rook. Finish its flight before freezing the start of the win.
+    if (reducedMotion === 'no-preference') await page.clock.runFor(2000);
     await end.click();
     const light = () => page.locator('.play-game[data-moment="win"] .play-board').evaluate(board => Number(getComputedStyle(board, '::after').opacity));
     if (reducedMotion === 'no-preference') {

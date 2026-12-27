@@ -8,7 +8,7 @@ import { inNight, turnLight } from './turn-light';
 import { drawSheath, Sheath } from './sheath';
 import { onDrama } from '../../interface/play/drama';
 import { still } from '../../interface/motion/play';
-import { CardFront, CROP, handPicture } from './card-front';
+import { CardFront, fanDrop, paintOrder, CROP, handPicture, type FrontCard } from './card-front';
 import './cards.css';
 import { imprint, sizeFor, widthOf, type Metal } from './imprint';
 import { covers, fit, isReady, ready, widthOf as lettersOf } from '../../interface/play/page/letters';
@@ -18,7 +18,7 @@ import { readyEndPhone } from '../../interface/play/after/end-phone';
 import { beside, hangLineup, lineupOf, SHORT } from './lineup';
 import { answersOf, hangAnswers, isLong, SHEETS, type Answers, type Sheet } from './answers';
 import * as small from './sword-phone';
-import { cardFlight, readyFlight } from './card-flight';
+import { cardFlight, cardSounds, readyFlight } from './card-flight';
 import { setCardWay } from './card-way';
 import { Clocks } from './clocks';
 import { wing } from './power-signs';
@@ -115,7 +115,7 @@ export function moveOf(text: string, piece: string | undefined, army: 'w' | 'b')
   const mate = /^(.+), (check(?:mate)?)$/.exec(said); return mate ? { army, piece, text: mate[1], after: mate[2] } : { army, piece, text: said };
 }
 interface Slot { text: string; at: Box; sign?: keyof typeof PARTS; main?: boolean; /** One of two answers of the same weight. */ pair?: boolean; id: string }
-interface Card { id: string; name: string; live: boolean; spent: boolean; up: boolean; away: boolean }
+interface Card extends FrontCard { id: string }
 interface Speech { title: string; body: string; figure?: string; film: boolean; red: boolean; /** Beside a clock: one row, also in smaller letters. */ line?: boolean }
 interface View { daily?: DailyView; /** "Capture or push?" */ ask?: Ask; /** Another question: the scroll holds its answers (answers.ts). */ more?: Answers; strip: string; /** A clock stands over the last moves (clocks.ts). */ clock: boolean; end?: End; speech?: Speech; tag: string; menu: boolean; gone: boolean; hand: readonly Card[]; theirs: readonly HisCard[]; /** What his open card does, for a phone: there it stands below the card, and the scroll keeps the moves. */ rule?: string; foeKing: string; foePose: string; king: string; army: string; pose: string; name: string; metal: Metal; power: string; live: boolean; uses: number; left: number; rests: boolean; list: boolean; words: boolean; back: '' | 'on' | 'off'; open: boolean; moves: readonly Move[]; slots: readonly Slot[]; foe: string; his: string; hisLive: boolean; pressed: string }
 
@@ -176,10 +176,15 @@ function look(game: HTMLElement, pressed: string, phone = false, lowSky = false,
   }
   // While your move waits, the board shows it: the scroll keeps the last two moves, unless the match has more to say than the move itself.
   const copy = one('.play-reader .play-narr-copy'), calm = tray === 'seal' && !game.dataset.armed && !game.hasAttribute('data-loss') && (game.dataset.notice ?? '0') === '0' && !!copy && [...copy.children].every(part => part.matches('.play-headline') || !words(part));
-  const cards = [...game.querySelectorAll<HTMLElement>('.play-own > .play-hand > .play-card')].map(card => ({ id: cardOf(card.querySelector('img')?.getAttribute('src')), name: words(card.querySelector('[data-button-label]')), live: tray !== 'wait' && card.dataset.spent !== 'true' && card.dataset.notNow !== 'true', spent: card.dataset.spent === 'true', up: card.getAttribute('aria-pressed') === 'true', away: card.dataset.carried !== undefined }));
+  const place = (card: HTMLElement) => ({
+    seat: Number(card.dataset.seat ?? 0),
+    spent: card.dataset.spent === 'true' || card.hasAttribute('data-returning'),
+    up: card.getAttribute('aria-pressed') === 'true',
+  });
+  const cards = [...game.querySelectorAll<HTMLElement>('.play-own > .play-hand > .play-card')].map(card => ({ id: cardOf(card.querySelector('img')?.getAttribute('src')), name: words(card.querySelector('[data-button-label]')), ...place(card), away: card.dataset.carried !== undefined }));
   const [, foeKing = '', foeArmy = 'b'] = /king-(\w+)-([bw])\b/.exec((one<HTMLImageElement>('.play-opp .rival-seat img[src*="king-"]') ?? one<HTMLImageElement>('.play-opp img[src*="king-"]'))?.getAttribute('src') ?? '') ?? []; // the last move, before the seat, can hold the picture of your King
   const clock = one(':scope > .play-clock'), above = game.dataset.sword === 'hand' && !one('.play-his-card'); // in an exercise with cards the time still stands on the anvil
-  const marks = [...game.querySelectorAll<HTMLElement>('.play-opp .play-rival-mark')], theirs = [...game.querySelectorAll<HTMLElement>('.play-opp .play-his-card')].map((card, i) => ({ id: cardOf(marks[i]?.style.backgroundImage), name: words(card.querySelector('[data-button-label]')) || words(card), spent: card.dataset.spent === 'true', up: card.getAttribute('aria-pressed') === 'true' })), hisCard = theirs.find(card => card.up);
+  const marks = [...game.querySelectorAll<HTMLElement>('.play-opp .play-rival-mark')], theirs = [...game.querySelectorAll<HTMLElement>('.play-opp .play-his-card')].map((card, i) => ({ id: cardOf(marks[i]?.style.backgroundImage), name: words(card.querySelector('[data-button-label]')) || words(card), ...place(card) })), hisCard = theirs.find(card => card.up);
   const strip = over ? '' : lineupOf(game), asked = !over && !strip && !more && (!!ask || says === 'theirs' || says === 'words' && !list && !calm), speaks = asked && !(phone && hisCard && !lowSky);
   // The first move of a match waits: it stands already where it will stand after End turn.
   if (!speaks && !moves.length && calm) { const text = words(copy?.querySelector('.play-headline')).replace(/\.$/, ''), piece = new RegExp(`^(${PIECES})\\b`, 'i').exec(text)?.[1].toLowerCase(); if (text) moves.push(moveOf(text, piece, army as 'w' | 'b')); }
@@ -228,7 +233,7 @@ class Sword {
     this.canvas.className = 'kd-sword'; this.canvas.ariaHidden = 'true'; this.canvas.width = wide; this.canvas.height = tall; Object.assign(this.canvas.style, { left: `${-origin.x}px`, top: `${-origin.y}px`, width: `${wide * dot}px`, height: `${tall * dot}px` });
     this.seat.className = 'kd-opposite'; this.seat.ariaHidden = 'true'; this.seat.width = 240; this.seat.height = 340; Object.assign(this.seat.style, { left: `${-origin.x}px`, top: `${-origin.y}px`, width: `${240 * dot}px`, height: `${340 * dot}px` });
     this.clocks = new Clocks(game, picture); this.his = new HisHand(this.phone && !this.lowSky, () => this.again()); this.watch = new MutationObserver(this.draw);
-    this.watch.observe(game, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['data-keep', 'data-look-past', 'data-live-reply', 'data-tray', 'data-armed', 'data-says', 'data-back', 'data-scroll-open', 'data-looking', 'data-state', 'data-moment', 'data-notice', 'data-loss', 'aria-current', 'aria-expanded', 'aria-disabled', 'disabled', 'hidden', 'data-spent', 'data-not-now', 'data-used', 'data-check', 'src', 'aria-pressed', 'data-carried', 'data-giant', 'data-low', 'data-running', 'data-reading', 'data-outcome', 'data-lineup', 'data-finale', 'data-answer'] });
+    this.watch.observe(game, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['data-keep', 'data-look-past', 'data-live-reply', 'data-tray', 'data-armed', 'data-says', 'data-back', 'data-scroll-open', 'data-looking', 'data-state', 'data-moment', 'data-notice', 'data-loss', 'aria-current', 'aria-expanded', 'aria-disabled', 'disabled', 'hidden', 'data-spent', 'data-seat', 'data-returning', 'data-used', 'data-check', 'src', 'aria-pressed', 'data-carried', 'data-giant', 'data-low', 'data-running', 'data-reading', 'data-outcome', 'data-lineup', 'data-finale', 'data-answer'] });
     this.page.observe(document.body, { childList: true });
     game.addEventListener('pointerdown', this.down); for (const end of ['pointerup', 'pointercancel', 'pointerleave'] as const) game.addEventListener(end, this.up);
   }
@@ -247,7 +252,10 @@ class Sword {
     this.game.querySelector(':scope > .play-board')?.after(this.canvas);
     if (this.phone) this.game.querySelector(':scope > .play-opp')?.before(this.seat);
     this.draw();
-    if (this.hand) setCardWay(cardFlight);
+    if (this.hand) {
+      cardSounds.warm();
+      setCardWay(cardFlight, () => cardSounds.lift());
+    }
     this.warm = window.setTimeout(() => {
       if (this.hand) {
         const { hand, theirs } = look(this.game, '', this.phone);
@@ -257,7 +265,7 @@ class Sword {
     }, 1200);
     void document.fonts?.ready.then(this.again);
   }
-  end(): void { this.cue?.stop(); clearTimeout(this.warm); if (this.hand) setCardWay(undefined); cancelAnimationFrame(this.crossing); clearTimeout(this.falling); this.falling = 1; lightDaily(this.game); this.clocks.take(); this.his.end(); this.watch.disconnect(); this.page.disconnect(); this.front.end(); turnLight(this.canvas, undefined, () => undefined); delete this.game.dataset.lettered; delete this.game.dataset.asked; delete this.game.dataset.ends; this.canvas.remove(); this.seat.remove(); this.game.removeEventListener('pointerdown', this.down); for (const end of ['pointerup', 'pointercancel', 'pointerleave'] as const) this.game.removeEventListener(end, this.up); delete this.game.dataset.quiet; }
+  end(): void { this.cue?.stop(); clearTimeout(this.warm); if (this.hand) { cardSounds.stop(); setCardWay(undefined); } cancelAnimationFrame(this.crossing); clearTimeout(this.falling); this.falling = 1; lightDaily(this.game); this.clocks.take(); this.his.end(); this.watch.disconnect(); this.page.disconnect(); this.front.end(); turnLight(this.canvas, undefined, () => undefined); delete this.game.dataset.lettered; delete this.game.dataset.asked; delete this.game.dataset.ends; this.canvas.remove(); this.seat.remove(); this.game.removeEventListener('pointerdown', this.down); for (const end of ['pointerup', 'pointercancel', 'pointerleave'] as const) this.game.removeEventListener(end, this.up); delete this.game.dataset.quiet; }
   private readonly down = (event: PointerEvent): void => {
     const button = (event.target as Element).closest<HTMLElement>('button'); if (!button || button.matches('[aria-disabled=true], :disabled')) return;
     this.pressed = button.matches('.play-menu-button') ? 'menu' : button.matches('.ask-answer') ? `ask-${[...button.parentElement!.children].indexOf(button)}` : button.matches('.ask-cancel') ? 'undo' : button.matches('.kd-daily-next-puzzle, .daily-answer-again, .first-actions > .table-primary, .kd-learn-cheer .kd-gauntlet-primary') ? 'next' : button.matches('.daily-answer-less') ? 'less' : button.matches('.daily-answer-more') ? 'more' : button.matches('.task-replay') ? 'again' : button.closest('.play-result') ? button.matches('.play-result-home') ? 'to-home' : button.matches('.play-result-review, .play-result-turn') ? 'to-past' : button.matches('.crown-print, .play-result-full') ? 'to-share' : 'to-next' : button.matches('.play-card') ? `card-${[...button.parentElement!.children].indexOf(button)}` : button.matches('.play-rival-cards') ? 'cards' : button.matches('.play-his-card') ? `his-${[...button.parentElement!.children].indexOf(button)}` : button.matches('.play-own > .play-power') ? 'power' : button.matches('.play-opp .play-power') ? 'foe' : button.matches('.foot-later') ? 'later' : button.matches('.foot-now') ? 'now' : button.matches('.foot-first') ? { rest: 'back', past: 'earlier' }[this.game.dataset.back ?? ''] ?? 'undo'
@@ -277,7 +285,7 @@ class Sword {
     const held = this.game.querySelector<HTMLImageElement>(':scope > .card-carried > img'), art = cardOf(held?.getAttribute('src')); if (held && art && held.getAttribute('src') !== artOf(art)) held.src = artOf(art);
     const view = look(this.game, this.pressed, this.phone, this.lowSky, this.dot, this.origin.x);
     if (this.layout?.wide) view.menu = false; // The button itself hangs from the outer corner.
-    this.front.keep(view.hand, this.game.dataset.tray === 'hand'); const key = JSON.stringify(view); if (view.clock) this.clocks.wake(); if (key === this.key) return; this.key = key; lightDaily(this.game, view.daily);
+    const key = JSON.stringify(view); if (view.clock) this.clocks.wake(); if (key === this.key) return; this.key = key; lightDaily(this.game, view.daily);
     this.lower(view.clock || view.list && !!this.low); if (view.clock) { const [x, y] = this.open ? this.phone ? [320, 870] : [489, 14] : this.phone ? [292, 1035] : [448, 765]; this.clocks.hang(this.canvas, x, y, this.dot, this.origin, this.open); } else this.clocks.take();
     // The words of the match lie on the paper, or the last moves do: never both.
     if (view.words) delete this.game.dataset.quiet; else if (this.game.dataset.quiet === undefined) this.game.dataset.quiet = '';
@@ -501,10 +509,10 @@ class Sword {
   }
   /** Your hand: each card leans a little, and the sword lies before their lower edge. The card that you choose comes to the front (card-front.ts). */
   private fan(g: CanvasRenderingContext2D, { hand, pressed }: View): void {
-    const phone = this.phone, n = hand.length, up = hand.findIndex(card => card.up), { at, front } = phone
-      ? { at: hand.map((card, i) => [Math.round(small.FAN.middle + (i - (n - 1) / 2) * small.FAN.step), small.FAN.y + (Math.abs(i - (n - 1) / 2) > 1 ? 5 : 0) - (!card.up ? 0 : i ? 14 : 3)] as const), front: -1 } : this.front.lay(hand);
-    for (const i of [...hand.keys()].sort((a, b) => phone ? Number(a === up) - Number(b === up) : a - b)) {
-      const card = hand[i], d = i - (n - 1) / 2; if (card.away || i === front) continue;
+    const phone = this.phone, up = hand.findIndex(card => card.up && !card.spent && !card.away), { at, front } = phone
+      ? { at: hand.map((card, i) => [Math.round(small.FAN.middle + card.seat * small.FAN.step), small.FAN.y + fanDrop(card.seat) - (!card.up ? 0 : i ? 14 : 3)] as const), front: -1 } : this.front.lay(hand);
+    for (const i of paintOrder(hand, phone ? up : -1)) {
+      const card = hand[i], d = card.seat; if (i === front) continue;
       const face = cardFace(card, this.again), x = at[i][0], y = at[i][1] + (pressed === `card-${i}` && !(phone && card.up) ? 2 : 0);
       // It leans in whole dots, a few columns at a time, so that the picture stays as it is drawn. Its name lies level.
       const lean = phone && card.up ? 0 : d * CARD.lean, half = CARD.wide / 2, top = y - CARD.tall / 2;
@@ -512,12 +520,12 @@ class Sword {
         const drop = Math.round((from - half) * lean); let to = from + 1; while (to < CARD.wide && Math.round((to - half) * lean) === drop) to++;
         if (shade) { g.fillStyle = '#110c17'; g.fillRect(x - half + from + 3, top + drop + 6, to - from, CARD.tall - 3); } else g.drawImage(face, from, 0, to - from, CARD.tall, x - half + from, top + drop, to - from, CARD.tall); from = to;
       }
-      if (phone && card.up && !card.spent) goldEdge(g, x - half, top, CARD.wide, CARD.tall);
+      if (phone && card.up) goldEdge(g, x - half, top, CARD.wide, CARD.tall);
       imprint(g, card.name, x, y + 42, sizeFor(card.name, 18, 110, 12), phone && card.up ? 'gold' : 'silver', .5);
     }
   }
   /** His cards lie open under his name. */
-  private theirs(g: CanvasRenderingContext2D, { theirs, pressed, rule }: View): void { this.his.draw(g, theirs, Number(/^his-(\d)/.exec(pressed)?.[1] ?? -1), this.get, rule); }
+  private theirs(g: CanvasRenderingContext2D, { theirs, pressed, rule }: View): void { this.his.draw(g, theirs, Number(/^his-(\d)/.exec(pressed)?.[1] ?? -1), this.get, rule, this.layout?.cardTrim); }
   private readonly get = (name: string) => picture(name, this.again);
 }
 const artOf = (id: string) => handPicture(id) ?? (PAINTED as readonly string[]).includes(id) ? `/ui/lands/hand/${handPicture(id) ?? id}.webp` : `/ui/pixel-art/card-${id || 'back'}.webp`;
@@ -525,16 +533,15 @@ const artOf = (id: string) => handPicture(id) ?? (PAINTED as readonly string[]).
 const cropOf = (art: HTMLImageElement, id: string): Box => { const w = Math.min(120, art.naturalWidth), h = Math.min(84, art.naturalHeight); return [CROP[id] ?? Math.floor((art.naturalWidth - w) / 2), 0, w, h]; };
 const block = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, cut: number, ink: string) => { g.fillStyle = ink; for (let k = 0; k < cut; k++) g.fillRect(x + cut - k, y + k, w - 2 * (cut - k), 1); g.fillRect(x, y + cut, w, h - 2 * cut); for (let k = 0; k < cut; k++) g.fillRect(x + k + 1, y + h - cut + k, w - 2 * (k + 1), 1); };
 const faces = new Map<string, HTMLCanvasElement>();
-/** One card of the hand: its picture, and its name set below it. What cannot be played now, or is used, is grey: nothing else shows it. */
-function cardFace({ id, live, spent }: Card, again: () => void): HTMLCanvasElement {
-  const art = picture(artOf(id), again), key = `${id}|${live}|${spent}|${!!art}`, known = faces.get(key); if (known) return known;
+/** One card of the hand: its picture, and its name set below it. It keeps its colour at every step of the turn. */
+function cardFace({ id }: Card, again: () => void): HTMLCanvasElement {
+  const art = picture(artOf(id), again), key = `${id}|${!!art}`, known = faces.get(key); if (known) return known;
   const canvas = document.createElement('canvas'); canvas.width = CARD.wide; canvas.height = CARD.tall; const g = canvas.getContext('2d')!, pale = '#fff2c0', dark = '#0c0b1b';
   block(g, 0, 0, 126, 112, 6, '#0c0815'); block(g, 1, 1, 124, 110, 5, '#c6854d'); block(g, 2, 2, 122, 108, 4, dark);
   if (art) { const [x, y, w, h] = cropOf(art, id); g.drawImage(art, x, y, w, h, 3 + (120 - w) / 2, 3 + (84 - h) / 2, w, h); }
   g.fillStyle = dark; g.fillRect(3, 87, 120, 22);
   g.fillStyle = pale; g.fillRect(7, 1, 112, 1); g.fillRect(1, 5, 1, 26); g.fillRect(124, 5, 1, 14); g.fillStyle = '#b38456'; g.fillRect(4, 86, 118, 1);
   for (const x of [4, 121]) diamond(g, x, 4, 4, '#ffbb4c', pale);
-  if (spent || !live) { const sheet = g.getImageData(0, 0, 126, 112), { data } = sheet; for (let i = 0; i < data.length; i += 4) { data[i] = data[i + 1] = data[i + 2] = data[i] * .299 + data[i + 1] * .587 + data[i + 2] * .114; } g.putImageData(sheet, 0, 0); }
   faces.set(key, canvas); return canvas;
 }
 /** The moon of Darkness beside his name. */
@@ -578,6 +585,8 @@ let sword: Sword | undefined;
 onDrama('handOver', ({ yours }) => { if (!yours) sword?.sheath.pass(performance.now()); });
 /** Hangs the sword under this match, or takes it away. */
 export function setSword(game: HTMLElement, origin?: { x: number; y: number }, hand = false, dot = 1, layout?: MatchFit): void {
+  // Daily cards have a separate place above the board. Keep the goal and its buttons on the sword.
+  if (game.dataset.puzzle === 'daily') hand = false;
   const open = hand && !!game.querySelector('.play-his-card');
   if (!origin && sword && !sword.belongsTo(game)) return;
   if (!origin) { if (sword || game.dataset.sword !== undefined) { sword?.end(); sword = undefined; delete game.dataset.sword; delete game.dataset.tasked; delete document.documentElement.dataset.cards; for (const name of [...game.style]) if (name.startsWith('--s-')) game.style.removeProperty(name); } return; }
@@ -592,6 +601,7 @@ export function setSword(game: HTMLElement, origin?: { x: number; y: number }, h
     if (short && part === 'foe') Object.assign(box, {
       x: (daily ? 24 : open ? 109 : 385) * dot - origin.x, y: (daily ? 68 : open ? 78 : 45) * dot - 22, h: 44,
     });
+    if (layout?.cardTrim && part === 'cards') box.h -= layout.cardTrim * dot;
     if (short && part === 'cards') {
       const fan = small.rivalFan(origin.y, dot);
       Object.assign(box, { x: fan.x * dot - origin.x, y: fan.y * dot - origin.y, w: 400 * fan.scale * dot, h: 92 * fan.scale * dot });

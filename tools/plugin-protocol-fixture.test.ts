@@ -53,6 +53,17 @@ it('refuses an unfinished player turn and keeps the computer to one action for e
  } finally {choose.mockRestore();await s.close();}
 });
 
+it.each(['white','black'] as const)('switches the %s player to the opposite seat for a solo rematch', async colour => {
+ const s = fixtureService();
+ try {
+  const game = await s.create('alice',{kind:'solo',colour,options:{...DEFAULT_OPTIONS,arrangement:false}});
+  const end = await s.command('alice',game.game_id,{command_id:'end',expected_revision:game.revision,action:{type:'resign'}});
+  const offer = await s.command('alice',game.game_id,{command_id:'again',expected_revision:end.revision,action:{type:'rematch',choice:'offer'}});
+  const next = await s.view('alice',offer.rematch_game_id!);
+  expect(next.seat).toBe(colour === 'white' ? 1 : 0);
+ } finally {await s.close();}
+});
+
 it('supports the screen tools, hidden setup choices, board selection and rematch in the fixture', async () => {
  const s = fixtureService();
  try {

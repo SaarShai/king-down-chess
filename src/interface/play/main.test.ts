@@ -10,6 +10,7 @@ import { PRESETS, designCode, fromPreset } from '../../workshop/model';
 import * as reasons from './help/reasons';
 import { armKey, DraftTurn, isDirect } from './turn';
 import { said } from './scroll';
+import { cardUsed } from './rival/hand';
 import { foot, say } from './say';
 import { calmTurn } from './speech';
 import { lessonWords } from '../lesson-words';
@@ -231,6 +232,9 @@ it('explains a locked card above the hand, its condition once below, and keeps i
   expect(page.resourceLocked(shown, false)).toBe(true);
   page.thinking = true;
   expect(page.resourceLocked(shown, false)).toBe(true);
+  page.onlineActive = true;
+  expect(page.resourceLocked(shown, false)).toBe(true);
+  expect(page.resourceLocked(shown, true)).toBe(false);
   page.thinking = false;
   game.load(game.context.fromFen('7k/6pp/8/8/3p4/8/5PPP/3R2K1 w - - 0 9'));
   expect(page.resourceLocked(shown, false)).toBe(true);
@@ -239,23 +243,24 @@ it('explains a locked card above the hand, its condition once below, and keeps i
   expect(page.resourceLocked(shown, false)).toBe(false);
 });
 
-it('shows the opponent’s paintings in deal order and keeps the rule for a used card readable', () => {
+it('closes the opposing hand and still opens the correct Guide page', () => {
   const hand = ['Freeze', 'Vault', 'Flight', 'SkyLift'];
   const node = () => ({ dataset: {} as Record<string, string>, classList: { add: vi.fn() }, prepend: vi.fn(), append: vi.fn() });
   const button = vi.fn((name: string, { onPress }: { onPress(): void }) => ({ ...node(), name, onPress }));
-  const openGameGuide = vi.fn();
+  const openGameGuide = vi.fn(), list = node();
   const scope = {
     cpu: () => 1, thinking: false, draft: { position: { used: [1, 4] } }, game: { context: { rules: { hands: [[], hand] } } },
-    button, closeX: vi.fn(), el: node, cardName: (name: string) => name, readingBText: { used: 'Used' }, openGameGuide,
+    button, closeX: vi.fn(), el: (tag: string) => tag === 'div' ? list : node(), cardName: (name: string) => name, cardUsed, openGameGuide,
     cardArt: (side: number, index: number) => `${side}/${hand[index]}`, decorativeImage: (_image: unknown, src: string) => src,
   };
-  bind(['rivalCardsModel'], scope);
+  bind(['rivalCardsModel', 'theirCards'], scope);
   (scope as typeof scope & { rivalCardsModel(m: object, res: object): void }).rivalCardsModel({}, { name: 'Bot’s cards' });
   const rows = button.mock.results.map(result => result.value as ReturnType<typeof button>);
-  expect(rows.map(row => row.prepend.mock.calls[0]?.[0])).toEqual(hand.map(id => '1/' + id));
-  expect(rows.filter(row => row.dataset.spent === 'true').map(row => row.name)).toEqual(['Flight']);
+  expect(rows.map(row => row.prepend.mock.calls[0]?.[0])).toEqual(['1/Freeze', '1/Vault', '1/SkyLift']);
+  expect(list.append.mock.calls[0].map(row => row.name)).toEqual(['Freeze', 'Vault', 'SkyLift']);
+  expect((scope as typeof scope & { theirCards(): string }).theirCards()).toBe('Freeze, Vault, SkyLift.');
   rows[2].onPress();
-  expect(openGameGuide).toHaveBeenCalledWith(rows[2], { kind: 'card', id: 'Flight' });
+  expect(openGameGuide).toHaveBeenCalledWith(rows[2], { kind: 'card', id: 'SkyLift' });
 });
 
 it('keeps the chosen piece when a card or a power opens, and drops it only when it cannot use the armed one', () => {
@@ -658,6 +663,7 @@ it('puts the raised card down when another card is pressed, also a locked one', 
   const res = (key: string, card: number) => ({ name: key, key, side: 0, card, subject: { kind: 'card', id: key }, control: { dataset: {} }, short: '' });
   const flight = res('flight', 0), salvation = res('salvation', 1);
   const scope = {
+    playCardLift: vi.fn(() => true),
     draft, player: 0, cpu: () => 1, selected: null, inspected: null, shown: null as unknown, reading: 'normal', notice: '', gameHelp: null, arrangement: null, ended: false, onlineActive: false,
     thinking: false, fault: null, resources: [], game, colorOf, isDirect, text, readingText, opponentLines: {}, saveBlocked: () => false, armedResource: () => draft.armed ? flight : null, refusalReason: reasons.refusalReason, cardCondition: () => 'You have not lost a piece yet.',
     lockedLine: () => undefined, readHints: () => new Set(['x']), subjectKey: () => 'x', paperSkin: { playFlap: noop }, armedCost: () => '', armedStep: () => '', cancelLine: () => '',
@@ -667,6 +673,7 @@ it('puts the raised card down when another card is pressed, also a locked one', 
   const press = (scope as typeof scope & { pressResource(r: typeof flight): void }).pressResource;
   press(flight); expect(draft.armed).toBe('flight');
   press(salvation);
+  expect(scope.playCardLift).toHaveBeenCalledOnce();
   expect([draft.armed, scope.shown, scope.notice]).toEqual([null, salvation, 'You have not lost a piece yet.']);
   expect(scope.announce).toHaveBeenLastCalledWith(expect.not.stringContaining('still armed'));
 });
@@ -681,7 +688,7 @@ it.each([
     draft, player: 0, cpu: () => 1, selected: null, inspected: null, shown: null, reading: 'normal', notice: '', gameHelp: null, arrangement: null, ended: false, onlineActive: false,
     thinking: false, fault: null, resources: [], game, colorOf, isDirect, text, readingText, opponentLines: {}, saveBlocked: () => false, armedResource: () => draft.armed ? card : null, refusalReason: () => null, cardCondition,
     lockedLine: () => undefined, stagedLine: () => undefined, readHints: () => new Set(['x']), subjectKey: () => 'x', paperSkin: { playFlap: noop }, armedCost, armedStep, whereLine, cancelLine: () => '',
-    skipBoard: noop, clearChoice: noop, update: noop, announce, cue: noop, pulse: noop, later: noop, shake: noop, stepLine: noop, markHintSeen: noop, freezeArmed: () => false,
+    skipBoard: noop, clearChoice: noop, update: noop, announce, playCardLift: noop, cue: noop, pulse: noop, later: noop, shake: noop, stepLine: noop, markHintSeen: noop, freezeArmed: () => false,
   };
   bind(['pressResource', 'keepChosen', 'joinSentences'], scope);
   (scope as typeof scope & { pressResource(r: typeof card): void }).pressResource(card);
@@ -717,11 +724,12 @@ it('names the squares of the old moment that the board shows, and says its move'
   const spoken: string[] = [];
   const cell = () => { const a = new Map([['aria-description', 'Possible result.']]); return { a, getAttribute: (k: string) => a.get(k) ?? null, setAttribute: (k: string, v: string) => { a.set(k, v); }, removeAttribute: (k: string) => { a.delete(k); } }; };
   const cells = [cell(), cell()], scope = {
-    cells, screen: {}, matchScroll: (_screen: unknown, host: object) => host, said, scrollTurns: () => [{ step: 7, who: 'You', words: 'Pawn to e4', check: 'check' }], announce: (line: string) => { spoken.push(line); }, lookReady: null, recording: () => ({ frame: (step: number) => ({ position: { board: [step, 0] } }) }),
+    cells, screen: {}, showHands: vi.fn(), matchScroll: (_screen: unknown, host: object) => host, said, scrollTurns: () => [{ step: 7, who: 'You', words: 'Pawn to e4', check: 'check' }], announce: (line: string) => { spoken.push(line); }, lookReady: null, recording: () => ({ frame: (step: number) => ({ position: { board: [step, 0], used: [2, 5] } }) }),
     game: {}, gameHelp: null, pointNote: null, pulse() {}, board: { select() {}, setPosition() {}, mark() {} }, mergeMarks() {}, stateMarks() {}, resultMarks() {}, holes() {}, squareLabel: (pos: { board: number[] }, square: number) => `${square}: ${pos.board[square]}`,
   };
   bind(['makeScroll', 'nameSquares'], scope);
   (scope as unknown as { makeScroll(): { show(step: number): void } }).makeScroll().show(7);
+  expect(scope.showHands).toHaveBeenCalledWith({ board: [7, 0], used: [2, 5] });
   expect(cells.map(({ a }) => [a.get('aria-label'), a.has('aria-description')])).toEqual([['0: 7', false], ['1: 0', false]]);
   expect(spoken).toEqual(['You: Pawn to e4, check. You are looking back.']);
   // The match names its own squares again only when the board shows it.
@@ -881,4 +889,22 @@ it('requests just the figures on the playable board, once each, after the board 
   expect(await warm('RNBAKBNR')).not.toContain('queen');
   expect(await warm('RNBQKBNR', true)).toEqual([]);
   expect(await warm('RNBQKBNR', false, true)).toEqual([]);
+});
+
+it('leaves the handover to the sheath without a pass or return chime', () => {
+  const cue = vi.fn(), handOver = vi.fn(), node = { isConnected: true, dataset: {} };
+  const scope = {
+    cue, drama: { handOver }, game: {}, onlineActive: false, gauntletActive: false, trySpotlight: null,
+    scroll: { foe: node }, controls: { finish: node }, seatRings: [node, node], endSeal() {}, pulse() {},
+    seal() {}, sealing: [], SEAL_MS: 60, tween() {}, edgeLight() {}, at() {}, onFrame() {}, Spring: class {},
+    later: (_ms: number, run: () => void) => run(),
+    streak: (from: unknown, to: unknown, options: { onArrive(): void }) => { void from; void to; options.onArrive(); },
+  };
+  bind(['passTurn'], scope);
+  const { passTurn } = scope as typeof scope & { passTurn(out: boolean, sealed?: boolean): void };
+  passTurn(true, true);
+  passTurn(false);
+  passTurn(true);
+  expect(handOver.mock.calls.map(([out]) => out)).toEqual([true, false, true]);
+  expect(cue).not.toHaveBeenCalled();
 });
