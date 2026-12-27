@@ -44,7 +44,10 @@ export function reportPlayer(api: Pick<SafetyClient, 'report' | 'onAccountChange
       sheet.show({ title: 'Report sent', body: [node('p', '', `Reference ${receipt.id}. Keep this number if you contact Support.`), support(), button('Done', { kind: 'main', onPress: sheet.close })] });
     } catch { if (sheet.isOpen) { setButtonState(send, {}); say(status, 'No answer yet. Your report may have arrived. If you try again, we may get it twice.'); } }
   });
-  sheet.show({ title: 'Report player', body: [form, button('Cancel', { onPress: sheet.close })] });
+  // In the hall the header already closes the sheet. Keep the form in place without a second cross.
+  const hall = document.documentElement.matches('[data-kingdown-site][data-hall-ui][data-gui=pixel]');
+  if (hall) form.classList.add('people-report');
+  sheet.show({ title: 'Report player', body: hall ? [form] : [form, button('Cancel', { onPress: sheet.close })] });
   return sheet;
 }
 

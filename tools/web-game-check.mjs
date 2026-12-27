@@ -214,12 +214,14 @@ try {
   const keyBody = key => key.length === 43 ? { token: key } : { code: key };
   let code = await linkKey();
   await page.unroute('**/api/games', shortInvite);
-  await pool.query("update public.game_invites set expires_at=now()-interval '1 second' where game_id=$1", [gameId]);
-  assert.equal((await http(1, '/api/invites/preview', keyBody(code), 409)).code, 'INVITE_UNAVAILABLE');
+  // Expire the displayed link first. A database expiry while its client deadline is still in the future
+  // looks like a replacement to a poll. The rotation check below covers a real replacement separately.
   await page.clock.fastForward(60_001);
   await page.locator('#friend-new').waitFor();
   assert.match(await page.locator('#friend-help').innerText(), /expired/);
   assert.equal(await page.locator('#friend-actions').isVisible(), false);
+  await pool.query("update public.game_invites set expires_at=now()-interval '1 second' where game_id=$1", [gameId]);
+  assert.equal((await http(1, '/api/invites/preview', keyBody(code), 409)).code, 'INVITE_UNAVAILABLE');
   assert.equal((await pool.query('select expires_at < now() as expired from public.game_invites where game_id=$1', [gameId])).rows[0].expired, true, 'Expiry does not renew the invite');
   await shot(page, 'web-expired-friend-code');
   await page.clock.setSystemTime(new Date());

@@ -2,6 +2,17 @@
    feedback, scrolling lists). Use the same parts even if a page or the cut letters fail to load. */
 @media (forced-colors: none) {
   :root[data-hall-ui]:not(#_#_#_#_) {
+    --hall-stone: #0a0e1a;
+    /* Both the static sheet and the tile drawn on a match inherit this case.
+       The iron beam and the frame are separate layers. */
+    &[data-kingdown-site][data-gui=pixel] {
+      --px-stone: var(--hall-stone);
+      --px-oak: var(--px-stone);
+      --px-slot: var(--px-plate-off);
+      --px-in-slot: var(--px-in-plate-off);
+      --px-rule: #354361;
+      & .people-report { margin-bottom: calc(44px + var(--space-3)); }
+    }
     & :is(.people-sheet, .page-wait, .online-recovery, .people-recovery, .runtime-recovery, .kd-slow, .platform-message:not(.new-version-pictures + *), .people-loading, .play-fault, .kd-toast) {
       --text: #fffdf2;
       --text-muted: #d3def4;
@@ -11,7 +22,7 @@
       --silver: #d3def4;
       --divider: #475b7b;
       --surface-raised: #10182a;
-      --surface-page: #0a0e1a;
+      --surface-page: var(--hall-stone);
       color: var(--text);
       background: var(--surface-page);
       border: 0;

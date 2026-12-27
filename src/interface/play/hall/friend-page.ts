@@ -45,7 +45,8 @@ export function paintFriend(table: HTMLElement, own: { seats(): Seats; change(ne
     const back = one('.setup-head button'), name = one('[data-focus=invite-name]'), main = one('[data-focus=invite-link], [data-focus=choose-friend]');
     return [
       ...back ? [{ id: 'close', at: at.close, to: back, name: back.ariaLabel ?? 'Close' }] : [],
-      ...rows.map((row, i) => ({ ...row, at: [LEFT - 10, at.rows[0] + i * at.rows[1] + (3 - rows.length) * at.rows[1] / 2, RIGHT - LEFT + 20, at.rows[1]] as const })),
+      // Reserve the first row for Your king, even before Powers is on.
+      ...rows.map((row, i) => ({ ...row, at: [LEFT - 10, at.rows[0] + (3 - rows.length + i) * at.rows[1], RIGHT - LEFT + 20, at.rows[1]] as const })),
       ...name ? [{ id: 'name', at: [LEFT - 10, at.name[0], RIGHT - LEFT + 20, at.name[1]] as const, to: name, name: said('[data-focus=invite-name]') }] : [],
       ...main ? [{ id: 'main', at: at.main, to: main, name: said('[data-focus=invite-link], [data-focus=choose-friend]') }] : [],
     ];

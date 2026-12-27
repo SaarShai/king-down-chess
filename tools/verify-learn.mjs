@@ -394,7 +394,7 @@ const sealsStored = page => page.evaluate(() => localStorage.getItem('kingdown.t
 /** The Beast belongs to both the opening and the campaign. `title`: the words of the solved exercise. */
 const opening = [
   { seal: 'shot', title: 'Queen captured', steps: ['d5', 'd7', 'undo', 'd5', 'd7', 'end'] },
-  { seal: 'chain', title: 'Checkmate', steps: ['d4', 'e5', 'f6', 'g7', 'end'] },
+  { seal: 'chain', title: '3 in a row', steps: ['d4', 'e5', 'f6', 'g7', 'end'] },
   { seal: 'trap', title: '3 puzzles solved', steps: ['c8', 'b8', 'end', { bot: 'a6' }, 'b8', 'b7', 'b6', 'end'] },
 ];
 async function playOpening(page, reload = false) {
@@ -500,11 +500,12 @@ try {
   }
   assert.deepEqual(errors, [], 'the default page has no console or page error');
 
-  // Fixtures measuring the plain course map and saved-game rows request that Home explicitly.
+  // The strip and its opt-in Hint belong to the plain board. On the painted board the strip is transparent.
+  // Keep the default route above on the website look.
   // 2. The phone.
   {
     const { context, page } = await open({ width: 375, height: 667 });
-    await page.goto(`${origin}/?home=plain&learn=1&hints=on`);
+    await page.goto(`${origin}/?home=plain&bar=plain&learn=1&hints=on`);
     await page.locator('.kd-learn-map').waitFor();
     const map = await page.evaluate(() => {
       const r = document.querySelector('.kd-learn-map').getBoundingClientRect(), scrim = document.querySelector('.kd-learn-scrim');
@@ -563,7 +564,7 @@ try {
   {
     // A direct link still opens the original campaign board for hints and wrong moves.
     const { context, page } = await open({ width: 375, height: 667 });
-    await page.goto(`${origin}/?home=plain&learn=2&hints=on`);
+    await page.goto(`${origin}/?home=plain&bar=plain&learn=2&hints=on`);
     await puzzleOn(page, 1);
     // The natural wrong try (the campaign trap): the Beast stops one capture early, and the board gives no clue.
     for (const s of ['d4', 'e5', 'f6', 'end']) await step(page, s);
@@ -600,7 +601,7 @@ try {
   // 3. The strip at 390x844, and at 375x667 with 150% text.
   for (const [viewport, textScale] of [[{ width: 390, height: 844 }, 100], [{ width: 375, height: 667 }, 150]]) {
     const { context, page } = await open(viewport, { textScale, seed: archerSave });
-    await page.goto(`${origin}/?learn=1`);
+    await page.goto(`${origin}/?home=plain&bar=plain&learn=1`);
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await puzzleOn(page, 0);
     await stripFits(page, 'Act I', { hints: false });
@@ -616,7 +617,7 @@ try {
   // 4. The desktop: all 22 puzzles to the end screen.
   {
     const { context, page } = await open({ width: 1280, height: 800 });
-    await page.goto(`${origin}/?home=plain&learn=1&hints=on`);
+    await page.goto(`${origin}/?home=plain&bar=plain&learn=1&hints=on`);
     await page.locator('.kd-learn-map').waitFor();
     await shot(page, '06-map-1280.png');
     await page.getByRole('button', { name: 'Start', exact: true }).click();

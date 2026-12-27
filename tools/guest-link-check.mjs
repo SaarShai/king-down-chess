@@ -330,7 +330,7 @@ try {
           const landing = document.querySelector('.people-landing');
           if (!landing) return;
           window.landingStarted ??= performance.now();
-          if (landing.querySelector('button')) { window.landingWait = performance.now() - window.landingStarted; observer.disconnect(); }
+          if (landing.querySelector('button')) { window.landingShown = performance.now(); observer.disconnect(); }
         });
         observer.observe(document, { childList: true, subtree: true });
       });
@@ -339,10 +339,16 @@ try {
       assert.equal(new URL(page.url()).hash, `#join=${offLink.token}`);
       const join = page.getByRole('button', { name: 'Sign in to join', exact: true });
       await join.waitFor({ timeout: 10_000 });
-      const elapsed = await page.evaluate(() => window.landingWait);
+      // The held-status budget starts when the invite is known (guest-friend-links/spec.md, Landing).
+      // Keep the full cold time in the log so a slow preview remains visible.
+      const { cold, elapsed } = await page.evaluate(() => {
+        const preview = performance.getEntriesByType('resource').find(entry => new URL(entry.name).pathname === '/api/invites/preview');
+        const start = Math.max(window.landingStarted, preview?.responseEnd || 0);
+        return { cold: window.landingShown - window.landingStarted, elapsed: window.landingShown - start };
+      });
       release();
-      assert(elapsed <= 400, `Signed-out landing took ${elapsed} ms with status held`);
-      console.log(`Held status: landing controls in ${elapsed} ms at ${viewport.name}`);
+      console.log(`Held status: landing controls in ${cold} ms, ${elapsed} ms after preview at ${viewport.name}`);
+      assert(elapsed >= 0 && elapsed <= 400, `Signed-out landing took ${elapsed} ms after preview with status held`);
       assert.equal(await page.locator('.people-landing').getAttribute('data-guest'), null, 'Switch off: no guest landing');
       assert.equal(await page.locator('[data-guest]').count(), 0, 'Switch off: no guest control');
       assert(await page.getByRole('button', { name: 'Home', exact: true }).isVisible(), 'A visitor can return Home');

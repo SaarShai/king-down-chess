@@ -6,7 +6,7 @@
     &[data-kingdown-site] .kd-sheet.daylight-help-sheet[data-help-sheet=promotion] {
       background: #11192d;
       & .kd-sheet-head {
-        background: linear-gradient(#4f627e 2px, #354361 2px, #1c2741 98%, #485574 98%);
+        background: linear-gradient(#4f627e 0 2px, #1c2741 0 98%, #485574 0 100%);
         box-shadow: inset 0 2px #7685a2, inset 0 -2px #080e20;
       }
     }
@@ -30,10 +30,10 @@
   }
   /* The word between the two kings of New game stays behind the open choices. */
   & .setup-figures { isolation: isolate; }
-  & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) { background: var(--px-oak); --groove: linear-gradient(#4a1f16 0 0) 50% 100% / calc(100% - 12 * var(--u)) var(--u) no-repeat; }
+  & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) { background: var(--px-oak); --groove: linear-gradient(var(--px-joint) 0 0) 50% 100% / calc(100% - 12 * var(--u)) var(--u) no-repeat; }
   & :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) :is(.sheet-head, .menu-head, .panel-head, .people-sheet-head, .kd-sheet-head) { background: var(--groove); }
-  & :is(.sheet-dialog, .setup-sheet) :is(.segment-row, .switch-setting, .settings-group) { border-color: #5a2413; }
-  & .panel-body { scrollbar-color: #a8641e #33170e; }
+  & :is(.sheet-dialog, .setup-sheet) :is(.segment-row, .switch-setting, .settings-group) { border-color: var(--px-rule, #5a2413); }
+  & .panel-body { scrollbar-color: var(--px-rule, #a8641e) var(--px-stone, #33170e); }
 
   /* A choice: the chosen word stands on brass. */
   & .kd-segments .kd-segment { background: none; }

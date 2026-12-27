@@ -82,6 +82,11 @@ export async function checkRematchKings(browser, viewport) {
     await result.waitFor({ state: 'hidden' });
     await ready.waitFor();
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('kingdown.save'))?.moves.length > 0);
+    // The position can be ready while the board is still covered. Keep both textures held until the figures are visible.
+    await page.waitForFunction(() => {
+      const board = document.querySelector('.play-board');
+      return board?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && getComputedStyle(board).opacity === '1';
+    }, null, { timeout: 10_000 });
     const name = `rematch-kings-${viewport.width}`;
     await checkBodies(page, name + '-held');
     fail();

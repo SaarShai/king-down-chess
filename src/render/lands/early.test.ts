@@ -2,11 +2,11 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { loadSword } from './sword';
 import { readyPainting } from './painted';
 import { startPainting, finishPainting } from './fit';
-import { prepareTable, tablePictures } from './early';
+import { prepareTable, tablePictures, warmTable } from './early';
 
 vi.mock('./sword', () => ({ loadSword: vi.fn(async () => {}) }));
 vi.mock('./giant', () => ({ loadGiant: async () => {} }));
-vi.mock('./pick', () => ({ landAsked: () => 'rival', ownLand: () => 'mud' }));
+vi.mock('./pick', () => ({ landAsked: () => 'rival', ownLand: () => 'mud', landOf: () => 'earth' }));
 vi.mock('./painted', () => ({ hasPainting: () => true, readyPainting: vi.fn(async () => []) }));
 vi.mock('../../interface/play/window-size', () => ({ windowSize: () => [718, 937] }));
 
@@ -19,6 +19,22 @@ function tablet() {
   return { isConnected: true, dataset: {}, matches: () => false } as unknown as HTMLElement;
 }
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+it.each([{ saveData: true }, { effectiveType: '3g' }, { downlink: 1.5 }])('reserves the line for Play on %j', async connection => {
+  const game = tablet();
+  vi.stubGlobal('navigator', { connection });
+  vi.clearAllMocks();
+  const seats = { king: 'mud', army: 'w', clock: false, hand: [], theirs: [] };
+  warmTable('shadow', seats);
+  expect(loadSword).not.toHaveBeenCalled();
+  expect(readyPainting).not.toHaveBeenCalled();
+  expect(await prepareTable(game, 'shadow')).toBe(true);
+  expect(loadSword).toHaveBeenCalledTimes(1);
+  expect(readyPainting).toHaveBeenCalledTimes(1);
+  vi.stubGlobal('navigator', { connection: { effectiveType: '4g', downlink: 10 } });
+  warmTable('shadow', seats);
+  expect(readyPainting).toHaveBeenCalledTimes(2);
+});
 
 it.each(['king', 'board'])('uncovers a timed match on the first failed %s picture after an offline king change', async missing => {
   const game = tablet();

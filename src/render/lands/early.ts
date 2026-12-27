@@ -4,7 +4,7 @@ import { swordAsked } from './bar-asked';
 import { loadGiant, readyGiant } from './giant';
 import { loadSword, readySword, type Seats } from './sword';
 import { fitting, matchFit } from './fit';
-import { savingData } from '../slow-link';
+import { slowLink } from '../slow-link';
 import { windowSize } from '../../interface/play/window-size';
 
 // Request the hand and both seats while the board starts, not after its
@@ -21,6 +21,7 @@ export function tablePictures(game: HTMLElement, phone: boolean, rival = game.da
 // Use the same picture caches as the renderer. A speculative request must
 // neither start the clock nor bind a failed download to the next game.
 export function warmTable(rival: string, seats: Seats): void {
+  if (slowLink()) return;
   const fit = matchFit(...windowSize(), devicePixelRatio), asked = landAsked();
   const name = asked === 'rival' ? landOf(rival) : asked;
   if (!fit || !name || !hasPainting(name, fit.cols, fit.rows)) return;
@@ -59,6 +60,6 @@ function bring(): void {
   known = key; void readyPainting(name, cols, rows).catch(() => {}); if (swordAsked()) readyGiant(rival);
 }
 export function early(): void {
-  void import('./Land').catch(() => {}); if (swordAsked() && (!fitting() || !savingData())) readySword();
+  void import('./Land').catch(() => {}); if (swordAsked() && (!fitting() || !slowLink())) readySword();
   bring(); if (typeof MutationObserver !== 'undefined') new MutationObserver(bring).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-rival', 'data-foe'] });
 }

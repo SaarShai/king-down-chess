@@ -177,20 +177,26 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
   }
   /** Where the figure `i` of a choice stands. */
   const choiceAt = (i: number) => { const m = script.marks.find(m => m.asks)!; return choiceSpot(i, m.asks!.length, ...square(m.sources[0]), SIZE, WIDTH); };
+  // Read the room's surface once, including when the clip is in a short Guide window.
+  const stone = canvas.ownerDocument?.defaultView?.getComputedStyle(canvas.ownerDocument.documentElement).getPropertyValue('--px-stone').trim();
   function plaque(word: string, x: number, y: number, w: number, h: number, on: boolean, pressed: boolean): void { // the gold plaque of End turn, the steel one of Undo, or their dark rest state
     const steel = word === 'Undo', [base, high, low] = on ? steel ? ['#5b6b86', '#93a7c6', '#36425a'] : ['#efab2f', '#ffd768', '#b06a1d'] : ['#343443', '#4b4b5c', '#23222f'], dy = pressed ? 2 : 0;
     rect(x - w / 2 - 2, y - h / 2 - 2, w + 4, h + 5, LINE); rect(x - w / 2, y - h / 2 + dy, w, h, base); rect(x - w / 2, y - h / 2 + dy, w, 2, high); rect(x - w / 2, y + h / 2 - 3 + dy, w, 3, low); rect(x - w / 2, y - h / 2 + dy, 2, h - 3, high);
-    write(word, Math.round(x - wideOf(word) / 2), y - 8 + dy, on ? steel ? '#ffffff' : LINE : '#77778a');
+    write(word, Math.round(x - wideOf(word) / 2), y - 8 + dy, on ? steel ? '#ffffff' : LINE : stone ? '#a3b4e0' : '#77778a');
   }
   function wideOf(word: string): number { return [...word].reduce((s, c) => s + FONT[c][0].length + 1, -1) * 2; }
   function write(word: string, x: number, y: number, ink: string): void {
     if (words) for (const c of word) { FONT[c].forEach((row, j) => [...row].forEach((bit, i) => { if (bit === '1') rect(x + i * 2, y + j * 2, 2, 2, ink); })); x += (FONT[c][0].length + 1) * 2; }
   }
+  function trayBase(x: number, w: number, inset = 6): void {
+    rect(x, trayTop + inset, w, TRAY - inset, stone || '#6f3519');
+    if (stone) return;
+    for (const [y, c] of [[27, '#5a2a14'], [28, '#824222'], [52, '#5a2a14'], [53, '#824222']] as const) rect(x, trayTop + y, w, 1, c);
+  }
   function tray(t: number): void {
     if (script.tray === 'none') return;
-    rect(0, trayTop, WIDTH, TRAY, '#6f3519'); rect(0, trayTop, WIDTH, 4, '#4b5560'); rect(0, trayTop, WIDTH, 1, '#7d8b92'); rect(0, trayTop + 4, WIDTH, 1, LINE);
-    for (const [y, c] of [[27, '#5a2a14'], [28, '#824222'], [52, '#5a2a14'], [53, '#824222']] as const) rect(0, trayTop + y, WIDTH, 1, c);
-    for (let i = 0; i < 16; i++) rect(noise(i + 3) * WIDTH, trayTop + 8 + Math.floor(noise(i * 5 + 1) * 60), 10 + Math.floor(noise(i) * 22), 1, i % 2 ? '#5f2d16' : '#7d3d1f');
+    trayBase(0, WIDTH, 0); rect(0, trayTop, WIDTH, 4, '#4b5560'); rect(0, trayTop, WIDTH, 1, '#7d8b92'); rect(0, trayTop + 4, WIDTH, 1, LINE);
+    if (!stone) for (let i = 0; i < 16; i++) rect(noise(i + 3) * WIDTH, trayTop + 8 + Math.floor(noise(i * 5 + 1) * 60), 10 + Math.floor(noise(i) * 22), 1, i % 2 ? '#5f2d16' : '#7d3d1f');
     const say = clip.says?.filter(l => t >= l[0]).at(-1)?.slice(1) as string[] | undefined ?? clip.say;
     if (!STRIP) say?.forEach((line, i, all) => { const from = script.tray === 'cards' ? 14 + cards.length * NEXT : script.tray === 'power' ? 90 : 18; const step = all.length > 2 ? 20 : 24; write(line, from, trayTop + 42 - all.length * step / 2 + i * step, '#fff3e0'); });
     if (script.plays.some(p => p.bite) || live && script.start.board.some((c, sq) => (c & 15) === 11 && seen(sq) && colorOf(c) === ME)) { // the Beast has three captures in a turn: each one fills a stone, and End turn empties them
@@ -255,7 +261,7 @@ export function clipView(canvas: HTMLCanvasElement, script: Script, art: Art, op
   const areaCard = clip.hand?.find(c => AREAS[c] && script.taps.some(p => p.spot === c && !p.rests)), chosenArea = areaCard ? AREAS[areaCard]! : [];
   function disc(x: number, y: number, r: number, colour: string): void { for (let d = -r; d <= r; d++) { const half = Math.round(Math.sqrt(r * r - d * d)); rect(x - half, y + d, 2 * half, 1, colour); } }
 
-  const more = extras(script, { rect, put, write, wideOf, disc, font: FONT, board: [LEFT, TOP, FILES * SIZE, RANKS * SIZE], WIDTH, top: trayTop, tray: TRAY });
+  const more = extras(script, { trayBase, rect, put, write, wideOf, disc, font: FONT, board: [LEFT, TOP, FILES * SIZE, RANKS * SIZE], WIDTH, top: trayTop, tray: TRAY });
 
   // ---- the hand ------------------------------------------------------------------------------------------------------------
   const spotAt = (i: number): readonly [number, number] => { const tap = script.taps[i]; if (tap.square === undefined) return controlAt(tap.spot); const [x, y] = square(tap.square); return [x + 36, y + 40]; };

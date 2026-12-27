@@ -6,7 +6,7 @@
   @media (max-width: 599px) and (orientation: portrait) { & .match-replay { left: 0 !important; width: 100% !important; padding-inline: calc(6 * var(--u)); } }
   /* On a wide page the tray keeps the brass corners, and this panel has a thin iron line. */
   @media (min-aspect-ratio: 5/4) and (min-height: 560px) { & .match-replay::before { border-image: url('./parts/slot.webp') 4 / calc(4 * var(--u)) repeat; background: none; } }
-  & .match-replay-head { background: linear-gradient(#4a1f16 0 0) 50% 100% / 100% var(--u) no-repeat; }
+  & .match-replay-head { background: linear-gradient(var(--px-joint) 0 0) 50% 100% / 100% var(--u) no-repeat; }
   & .match-replay .kd-button:not(.kd-x, .table-primary) { background: var(--px-in-plate); border-image: var(--px-plate); }
   & .match-replay .kd-button:not(.kd-x, .table-primary):active { border-image: var(--px-plate-down); }
   & .match-replay .kd-button.table-primary { background: var(--px-in-bar); border-image: var(--px-bar); color: var(--p-dark); }

@@ -15,6 +15,20 @@ test('Learn, the Daily, the Guide and Settings stand painted beside the hall: on
       const tab = await browser.newPage({ viewport: { width: 718, height: 937 }, deviceScaleFactor: 2, reducedMotion: 'reduce' }); tab.setDefaultTimeout(60_000); const faults: string[] = []; tab.on('pageerror', error => faults.push(error.message));
       await tab.addInitScript(() => { for (const [key, value] of [['kingdown.board-style', 'pixel'], ['kingdown.solo-launch-seen', '1'], ['kingdown.three-seals.v1', '2']]) localStorage.setItem(key, value); });
       await tab.goto(`${at}?home=hall`);
+      // Choosing a king adds a row. A second tap must still hit the same switch.
+      await tab.locator('[data-stone=friend]').click();
+      const friend = tab.locator('.friend-page'), powers = friend.locator('[data-key=powers]');
+      await powers.waitFor();
+      const switchRows = () => friend.locator('[role=switch]').evaluateAll(rows => rows.map(row => row.getBoundingClientRect().y));
+      const initial = await switchRows(), on = await powers.getAttribute('aria-checked');
+      expect(initial).toHaveLength(2);
+      for (const next of [on !== 'true', on === 'true']) {
+        await powers.click();
+        await friend.locator(`[data-key=powers][aria-checked=${next}]`).waitFor();
+        expect(await friend.locator('[data-key=king]').count()).toBe(Number(next));
+        expect(await switchRows()).toEqual(initial);
+      }
+      await friend.locator('[data-key=close]').click();
       const key = (name: string) => tab.locator('.look-page').getByRole('button', { name, exact: true }), title = (text: string) => tab.waitForFunction(text => document.querySelector('.look-page:not([data-leaving]) h1')?.textContent === text, text), home = (stone: string) => tab.waitForFunction(stone => !document.querySelector('dialog') && (document.activeElement as HTMLElement | null)?.dataset.stone === stone, stone);
       for (const [stone, name, own] of [['learn', 'Learn', 'Home'], ['daily', 'Daily Puzzles', 'Close']]) for (const out of [() => tab.keyboard.press('Escape'), () => tab.goBack(), () => key(own).click()]) {
         await tab.locator(`[data-stone=${stone}]`).click(); await title(name); expect(await UNEVEN(tab), name).toBe(0); await out(); await home(stone);

@@ -80,6 +80,26 @@ it('block waits for confirm, retries failure and keeps the current game', async 
     expect(await page.evaluate(() => (window as any).calls)).toEqual([['block', { game_id: 'game', blocked: true }], ['block', { game_id: 'game', blocked: true }]]);
   } finally { await page.close(); }
 });
+it('leaves one close control in each Pixel safety sheet and returns focus without sending anything', async () => {
+  const page = await open();
+  try {
+    await page.evaluate(() => {
+      const root = document.documentElement;
+      root.setAttribute('data-kingdown-site', ''); root.dataset.hallUi = ''; root.dataset.gui = 'pixel';
+    });
+    for (const action of ['reportPlayer', 'blockPlayer']) {
+      await page.evaluate(action => {
+        const w = window as any;
+        w.safety[action](w.api, { game_id: 'game' }, document.querySelector('#source'), () => {});
+      }, action);
+      expect(await page.locator('dialog .kd-x').count()).toBe(1);
+      await page.locator('.people-sheet-close').click();
+      expect(await page.locator('dialog').count()).toBe(0);
+      expect(await page.evaluate(() => document.activeElement?.id)).toBe('source');
+    }
+    expect(await page.evaluate(() => (window as any).calls)).toEqual([]);
+  } finally { await page.close(); }
+});
 it('offers only Report player for a guest, and asks nothing about a block', async () => {
   const page = await open();
   try {

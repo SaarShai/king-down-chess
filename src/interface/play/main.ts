@@ -49,7 +49,7 @@ import { bindNameSquares, namesControl, pieceLabels } from './piece-names';
 import { heldBy, showGuides, turnGuides, type Guides } from './turn-guides';
 import { missInStone, poolNow, refuseInStone } from '../../render/lands/stone';
 import { fitting, PAINT_LIMIT, startPainting } from '../../render/lands/fit';
-import { savingData } from '../../render/slow-link';
+import { slowLink } from '../../render/slow-link';
 import { swordAsked } from '../../render/lands/bar-asked';
 import { flyCard, playCardLift, setShortCardSound } from '../../render/lands/card-way';
 import { markWarning, turnWarning, warnsHere, type Warning } from './warn';
@@ -357,7 +357,7 @@ function warmStyleCode(): Promise<typeof import('../../render/papercraft/Papercr
 }
 /** The picture sheet of the Pixel figures. A board asks for it itself when it mounts. */
 function warmPixelSheet() {
-  if (fitting() && !boardAsked && savingData()) return;
+  if (fitting() && !boardAsked && slowLink()) return;
   return boardStyle === 'pixel' ? import('../../render/pixel/PixelBoardSheet').then(m => m.loadPixelArt()).then(() => {}, () => {}) : undefined;
 }
 // The board code (the renderer and the sounds) loads when a game starts or continues, or in idle time after home
@@ -6371,10 +6371,10 @@ function idle(task: () => void) {
 }
 
 function warmHomeMatch(match: { game: Game; player: Color }) {
-  if (!fitting() || savingData()) return;
+  if (!fitting() || slowLink()) return;
   const choice = ++homeMatch;
   idle(async () => {
-    if (document.hidden || document.body.dataset.page !== 'home' || boardStyle !== 'pixel' || pieceView === 'symbols' || savingData()) return;
+    if (document.hidden || document.body.dataset.page !== 'home' || boardStyle !== 'pixel' || pieceView === 'symbols' || slowLink()) return;
     const art = await import('../../render/lands/early').catch(() => undefined);
     if (!art || choice !== homeMatch || document.body.dataset.page !== 'home') return;
     const { game: { rules }, player: mine } = match, other = mine ? 0 : 1;

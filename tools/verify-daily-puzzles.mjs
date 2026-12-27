@@ -107,7 +107,12 @@ async function open(viewport, time, { noShare = false, use = browser, timezoneId
     });
     window.__writes = [];
     const set = Storage.prototype.setItem, remove = Storage.prototype.removeItem;
-    Storage.prototype.setItem = function (key, value) { window.__writes.push({ key, local: this === localStorage, size: String(value).length }); return set.call(this, key, value); };
+    Storage.prototype.setItem = function (key, value) {
+      // On Back, Home reapplies the same setup. Count every changed option and every match write, even a repeated one.
+      if (key !== 'kingdown.game-options' || this !== localStorage || this.getItem(key) !== String(value))
+        window.__writes.push({ key, local: this === localStorage, size: String(value).length });
+      return set.call(this, key, value);
+    };
     Storage.prototype.removeItem = function (key) { window.__writes.push({ key, local: this === localStorage, removed: true }); return remove.call(this, key); };
     if (noShare) { Object.defineProperty(Navigator.prototype, 'share', { value: undefined, configurable: true }); Object.defineProperty(Navigator.prototype, 'canShare', { value: undefined, configurable: true }); }
   }, { noShare, text, seed, key: KEY, adjustOnly });
@@ -234,12 +239,14 @@ async function layoutFaults(page, { fit = false } = {}) {
   return page.evaluate(async fit => {
     await document.fonts.ready;
     const faults = [], W = innerWidth, H = innerHeight;
-    const shown = n => { const r = n.getBoundingClientRect(), cs = getComputedStyle(n); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
+    const shown = n => n.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+      && n.getBoundingClientRect().width > 0 && n.getBoundingClientRect().height > 0;
     const overlap = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
     const name = n => `${n.className || n.tagName} "${n.textContent.trim().slice(0, 24)}"`;
     if (document.documentElement.scrollWidth > W + 1) faults.push(`the page scrolls sideways (${document.documentElement.scrollWidth} px)`);
     const hud = document.querySelector('.play-game .kd-daily-hud');
-    if (hud && shown(hud)) {
+    // The painted board hides the DOM strip. Continue checking all visible controls on that board.
+    if (hud && (shown(hud) || hud.closest('[data-sword][data-tasked]'))) {
       // The board leans back: its grid is a flat box and higher than the squares that are drawn. Only the round face of Menu can be hit, not the corners of its box.
       const area = n => {
         if (n.matches('.play-menu-button')) { const { left, top, right, bottom } = n.getBoundingClientRect(), corner = (right - left) * .15; return { left: left + corner, top: top + corner, right: right - corner, bottom: bottom - corner }; }
@@ -247,7 +254,12 @@ async function layoutFaults(page, { fit = false } = {}) {
         const boxes = [...n.querySelectorAll('.play-square')].map(cell => cell.getBoundingClientRect());
         return { left: Math.min(...boxes.map(b => b.left)), top: Math.min(...boxes.map(b => b.top)), right: Math.max(...boxes.map(b => b.right)), bottom: Math.max(...boxes.map(b => b.bottom)) };
       };
-      const pairs = (parts, what) => parts.forEach((a, i) => parts.slice(i + 1).forEach(b => { if (overlap(area(a), area(b)) > .5) faults.push(`${what} overlap: ${name(a)} / ${name(b)}`); }));
+      const pairs = (parts, what) => parts.forEach((a, i) => parts.slice(i + 1).forEach(b => {
+        // A single painted scroll holds the reader and goal. Check both against every other control.
+        const scroll = '.play-game[data-sword][data-tasked] > :is(.task-paper, .play-reader:not([data-floating=true]))';
+        if (a.parentElement === b.parentElement && a.matches(scroll) && b.matches(scroll)) return;
+        if (overlap(area(a), area(b)) > .5) faults.push(`${what} overlap: ${name(a)} / ${name(b)}`);
+      }));
       pairs([...hud.children].filter(shown), 'strip parts');
       // The two kings stand behind the strip and the paper, so they are not in this list.
       pairs([...document.querySelectorAll('.play-menu-button, .play-opponent-name, .kd-daily-hud, .play-grid, .task-paper, .play-reader, .play-own :is(.play-power, .play-book, .play-card), .play-turn-buttons button, .kd-daily-next-puzzle')].filter(shown), 'parts of the screen');
@@ -267,7 +279,7 @@ async function layoutFaults(page, { fit = false } = {}) {
       // Each block with words on the paper and in the place of the words, against each box that clips it and the screen.
       const blocks = new Set();
       for (const n of document.querySelectorAll(':is(.task-words, .play-reader) *')) {
-        if (![...n.childNodes].some(c => c.nodeType === 3 && c.data.trim())) continue;
+        if (!shown(n) || ![...n.childNodes].some(c => c.nodeType === 3 && c.data.trim())) continue;
         let block = n;
         while (getComputedStyle(block).display === 'inline') block = block.parentElement;
         if (shown(block) && block.getBoundingClientRect().width > 1) blocks.add(block);

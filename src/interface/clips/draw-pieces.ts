@@ -4,7 +4,7 @@ import { SPEED_TIMES, clockFace, incrementFlash } from '../play/solo-clock';
 import type { Script } from './script';
 import { KIND, army, face, nameOf, type Actor, type Scene } from './motion';
 
-interface Kit { rect(x: number, y: number, w: number, h: number, ink: string): void; put(key: string, x: number, y: number): void; write(word: string, x: number, y: number, ink: string): void; wideOf(word: string): number; disc(x: number, y: number, r: number, ink: string): void; font: Record<string, string[]>; WIDTH: number; /** the board: its upper left corner and its size */ board: readonly [x: number, y: number, w: number, h: number]; /** the upper edge of the tray, and its height */ top: number; tray: number }
+interface Kit { trayBase(x: number, w: number): void; rect(x: number, y: number, w: number, h: number, ink: string): void; put(key: string, x: number, y: number): void; write(word: string, x: number, y: number, ink: string): void; wideOf(word: string): number; disc(x: number, y: number, r: number, ink: string): void; font: Record<string, string[]>; WIDTH: number; /** the board: its upper left corner and its size */ board: readonly [x: number, y: number, w: number, h: number]; /** the upper edge of the tray, and its height */ top: number; tray: number }
 /** Letters that only these clips need. */
 export const GLYPHS: Record<string, string[]> = {
   K: ['1001', '1001', '1010', '1100', '1010', '1001', '1001'], Q: ['0110', '1001', '1001', '1001', '1001', '1010', '0101'], x: ['00000', '00000', '10001', '01010', '00100', '01010', '10001'],
@@ -13,19 +13,18 @@ export const GLYPHS: Record<string, string[]> = {
   5: ['1111', '1000', '1110', '0001', '0001', '1001', '0110'], 6: ['0110', '1000', '1000', '1110', '1001', '1001', '0110'], 7: ['1111', '0001', '0001', '0010', '0010', '0100', '0100'], 8: ['0110', '1001', '1001', '0110', '1001', '1001', '0110'], 9: ['0110', '1001', '1001', '0111', '0001', '0001', '0110'],
 };
 
-const LINE = '#241827', GOLD = '#ffd768', PALE = '#fff3e0', WOOD = '#6f3519';
+const LINE = '#241827', GOLD = '#ffd768', PALE = '#fff3e0';
 const part = (t: number, from: number, ms: number) => { const k = Math.max(0, Math.min(1, (t - from) / ms)); return k * k * (3 - 2 * k); };
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 /** The sand glass of the match's clock. */
 const GLASS = ['#######', '.#...#.', '.#sss#.', '..#s#..', '...#...', '..#s#..', '.#.s.#.', '.#sss#.', '#######'];
 
-export function extras(script: Script, { rect, put, write, wideOf, font, board, WIDTH, top, tray }: Kit) {
+export function extras(script: Script, { trayBase, rect, put, write, wideOf, font, board, WIDTH, top, tray }: Kit) {
   const { picks, times, out, same, offer, rules } = script, SLOT = 80, slotAt = (n: number, all: number) => WIDTH / 2 + (n - (all - 1) / 2) * SLOT;
   /** The middle of a control that only these clips have. */
   function controlAt(spot: string): readonly [number, number] | undefined {
     const types = picks[0]?.types; if (spot[0] === '=' && types) return [Math.round(slotAt(types.findIndex(t => LETTERS[t] === spot[1]), types.length)), top + 44];
   }
-  const planks = (x: number, w: number) => { rect(x, top + 6, w, tray - 6, WOOD); for (const [y, c] of [[27, '#5a2a14'], [28, '#824222'], [52, '#5a2a14'], [53, '#824222']] as const) rect(x, top + y, w, 1, c); };
   const says = (word: string, x: number, y: number, ink: string) => write(word, x, y, ink);
   function sheet(t: number): void {
     const pick = picks.find(p => t >= p.at + 60 && t < p.until + 80); if (!pick) return; // the sheet of the match: one figure on each button
@@ -45,7 +44,7 @@ export function extras(script: Script, { rect, put, write, wideOf, font, board, 
     let x = 14; GLASS.forEach((row, j) => [...row].forEach((c, i) => { if (c !== '.') rect(x + i * 3, Y + j * 3 + 1, 3, 3, c === 's' ? GOLD : now.run && Math.floor(t / 250) % 2 ? '#ffffff' : ink); })); x += 28;
     for (const c of clockFace(left)) { font[c].forEach((row, j) => [...row].forEach((bit, i) => { if (bit === '1') { rect(x + i * 4 + 2, Y + j * 4 + 2, 4, 4, LINE); } })); font[c].forEach((row, j) => [...row].forEach((bit, i) => { if (bit === '1') rect(x + i * 4, Y + j * 4, 4, 4, ink); })); x += font[c][0].length * 4 + 4; }
     if (gain && t < gain.at + 1100) { const word = incrementFlash(SPEED_TIMES.fast.incrementMs), X = Math.round(mix(WIDTH - 72, x + 4, rise)), y = Math.round(mix(top + 20, Y, rise)), big = 3; let at = X; for (const c of word) { font[c].forEach((row, j) => [...row].forEach((bit, i) => { if (bit === '1') { rect(at + i * big + 1, y + j * big + 2, big + 1, big + 1, LINE); rect(at + i * big, y + j * big, big, big, GOLD); } })); at += (font[c][0].length + 1) * big; } }
-    if (out !== undefined && t >= out + 300) { planks(WIDTH - 140, 140); says('Time ran out:', WIDTH - 126, top + 18, PALE); says('you lose.', WIDTH - 126, top + 42, GOLD); }
+    if (out !== undefined && t >= out + 300) { trayBase(WIDTH - 140, 140); says('Time ran out:', WIDTH - 126, top + 18, PALE); says('you lose.', WIDTH - 126, top + 42, GOLD); }
   }
   /** Each time that the board of the start is there again, a small picture of it goes into the tray. */
   function boards(t: number): void {
@@ -56,12 +55,12 @@ export function extras(script: Script, { rect, put, write, wideOf, font, board, 
       if (k < 1) { const x = mix(bx, X, k), y = mix(by, Y, k), w = Math.round(mix(bw, W, k)), h = Math.round(mix(bh, H, k)); for (const [a, b, c, d] of [[x, y, w, 4], [x, y + h - 4, w, 4], [x, y, 4, h], [x + w - 4, y, 4, h]] as const) rect(a, b, c, d, GOLD); return; }
       if (done) rect(X - 2, Y - 2, W + 4, H + 4, Math.floor((t - last) / 160) % 2 && t < last + 700 ? '#ffffff' : GOLD);
       for (let r = 0; r < 4; r++) for (let f = 0; f < 5; f++) { const q = script.origin + f + (3 - r) * 8, pc = script.start.board[q]; rect(X + f * 10, Y + r * 10, 10, 10, ((q & 7) + (q >> 3)) % 2 ? '#c4ac89' : '#6d8b8f'); if (pc) { rect(X + f * 10 + 1, Y + r * 10 + 1, 8, 8, LINE); rect(X + f * 10 + 2, Y + r * 10 + 2, 6, 6, colorOf(pc) ? '#3b3f63' : '#ffffff'); } } });
-    if (done) { planks(WIDTH - 140, 140); says('Same board', WIDTH - 136, top + 18, PALE); says('3 times: draw.', WIDTH - 136, top + 42, GOLD); }
+    if (done) { trayBase(WIDTH - 140, 140); says('Same board', WIDTH - 136, top + 18, PALE); says('3 times: draw.', WIDTH - 136, top + 42, GOLD); }
   }
   /** The result follows the King's surrender without another tap. */
   function resignation(t: number): void {
     if (!offer || t < offer.at + 1250) return;
-    planks(0, WIDTH);
+    trayBase(0, WIDTH);
     const word = t < offer.until ? 'He gives up.' : 'You win.';
     says(word, Math.round((WIDTH - wideOf(word)) / 2), top + 32, GOLD);
   }

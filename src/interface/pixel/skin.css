@@ -17,6 +17,7 @@
   --px-disc: url('./parts/disc.webp') 50% / calc(22 * var(--u)) auto no-repeat;
   --px-disc-down: url('./parts/disc-down.webp') 50% / calc(22 * var(--u)) auto no-repeat;
   --px-beam: url('./parts/beam.webp') 50% 0 / calc(48 * var(--u)) auto repeat-x;
+  --px-joint: var(--px-rule, #4a1f16);
   --px-oak: url('./parts/oak.webp') 50% 0 / calc(128 * var(--u)) auto #7b3c1c;
   --px-brackets: url('./parts/brackets.webp') 10 / calc(10 * var(--u)) repeat;
   --px-title: url('./art/title.webp');
