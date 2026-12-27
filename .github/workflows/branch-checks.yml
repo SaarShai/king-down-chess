@@ -1,0 +1,135 @@
+name: Browser and test checks
+on:
+  push:
+    branches: [thousand/lab]
+permissions:
+  contents: read
+jobs:
+  checks:
+    name: checks / ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {"name": "test (1)", "browser": "chromium", "database": true, "python": true, "part": "", "testPages": false, "browsers": "chromium webkit", "history": true}
+          - {"name": "test (2)", "browser": "chromium", "database": false, "python": false, "part": "4", "testPages": true, "browsers": "chromium", "history": true}
+          - {"name": "browser-webkit-board (input)", "browser": "webkit", "database": true, "python": false, "part": "", "testPages": false, "browsers": "webkit", "history": false}
+          - {"name": "browser-webkit-board (drafts)", "browser": "webkit", "database": false, "python": false, "part": "", "testPages": false, "browsers": "chromium webkit", "history": false}
+          - {"name": "browser-default (2)", "browser": "chromium", "database": true, "python": false, "part": "", "testPages": false, "browsers": "chromium", "history": false}
+          - {"name": "browser-default (3)", "browser": "chromium", "database": true, "python": false, "part": "", "testPages": false, "browsers": "chromium webkit", "history": false}
+          - {"name": "play-scenes (1)", "browser": "chromium", "database": false, "python": false, "part": "1", "testPages": true, "browsers": "chromium", "history": false}
+    services:
+      postgres:
+        image: ${{ matrix.database && 'postgres:17' || '' }}
+        env:
+          POSTGRES_USER: kingdown_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: kingdown_plugin_test
+        ports: ['127.0.0.1:5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PLUGIN_TEST_DATABASE_URL: ${{ matrix.database && 'postgresql://kingdown_test@127.0.0.1:5432/kingdown_plugin_test' || '' }}
+      PLAYABLE_BROWSER: ${{ matrix.browser }}
+      PLAYABLE_CPU_CANVAS: ${{ (matrix.browser == 'webkit' || matrix.name == 'browser-ui (http)') && '1' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ matrix.history && '0' || '1' }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Select the same files and browser checks as the full run
+        id: selected
+        env:
+          GROUP: ${{ matrix.name }}
+          BROWSERS: ${{ matrix.browsers }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { appendFileSync } from 'node:fs'
+          import { checkShards, filePattern } from './tools/ci-shards.mjs'
+          const job = checkShards().find(j => j.name === process.env.GROUP)
+          if (!job || job.browsers.join(' ') !== process.env.BROWSERS) throw Error('Check group changed')
+          const review = 'tools/plugin-db/seed-review.db.test.ts'
+          const files = job.tests.filter(f => f !== review)
+          for (const [name, value] of Object.entries({
+            review_test: job.tests.includes(review) ? review : '',
+            tests: files.length ? filePattern(files) : '',
+            checks: job.checks.join(' ')
+          })) {
+            if (/[\r\n]/.test(value)) throw Error('Invalid file list')
+            appendFileSync(process.env.GITHUB_OUTPUT, name+'='+value+'\n')
+          }
+          NODE
+      - if: matrix.python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - if: matrix.python
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ runner.arch }}-3.13-Pillow-12.3.0-numpy-2.5.1
+      - if: matrix.python
+        run: python3 -m pip install Pillow==12.3.0 numpy==2.5.1
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ matrix.browsers }}-${{ hashFiles('package-lock.json') }}
+      - id: debs
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/apt-debs
+          key: apt-debs-${{ runner.os }}-${{ runner.arch }}-${{ matrix.browsers }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: apt-debs-${{ runner.os }}-${{ runner.arch }}-${{ matrix.browsers }}-
+      - run: bash tools/ci/browser-deps.sh $PLAYWRIGHT_BROWSERS
+        timeout-minutes: 12
+        env:
+          PLAYWRIGHT_BROWSERS: ${{ matrix.browsers }}
+      - run: npx playwright install $PLAYWRIGHT_BROWSERS
+        timeout-minutes: 5
+        env:
+          PLAYWRIGHT_BROWSERS: ${{ matrix.browsers }}
+      - if: matrix.database
+        run: npm run plugin:db:init-test
+      - if: steps.selected.outputs.review_test != ''
+        name: Check the review account before browser tests
+        run: npm test
+        timeout-minutes: 20
+        env:
+          KINGDOWN_TEST_FILE: ${{ steps.selected.outputs.review_test }}
+          KINGDOWN_TEST_NO_TYPECHECK: '1'
+      - if: steps.selected.outputs.tests != ''
+        run: npm test
+        timeout-minutes: 30
+        env:
+          KINGDOWN_TEST_FILE: ${{ steps.selected.outputs.tests }}
+          KINGDOWN_TEST_NO_TYPECHECK: '1'
+      - run: npm run check:browser -- --no-gpu
+        if: steps.selected.outputs.checks != ''
+        timeout-minutes: 26
+        env:
+          KINGDOWN_CI_BROWSER_CHECKS: ${{ steps.selected.outputs.checks }}
+          KINGDOWN_PLUGIN_UI_PART: ${{ matrix.part }}
+          KINGDOWN_CHECK_PART: ${{ matrix.part }}
+          KINGDOWN_TEST_PAGES: ${{ matrix.testPages && '1' || '' }}
+      - if: matrix.name == 'play-scenes (1)'
+        run: |
+          MENUS_CASES=notice npm run check:browser next-menus
+          npm run check:browser next-skylift
+          npm run check:browser next-rule-text
+        timeout-minutes: 5
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: check-logs-${{ strategy.job-index }}-attempt-${{ github.run_attempt }}
+          path: /tmp/kingdown-check-runs/**/*.log
+          if-no-files-found: ignore
+          retention-days: 1

@@ -123,6 +123,16 @@ it.each([['ArrowRight', false], ['Tab', false], ['Enter', true], [' ', true]])('
   expect(options.onDone.mock.calls).toEqual([[undefined]]);
 });
 
+it.each(['Enter', ' '])('leaves the native Skip button activation to %j during the entrance', key => {
+  const { options } = setup();
+  playEntrance(options);
+  Object.assign(window, { matches: (selector: string) => selector === '.battle-skip' });
+  const event = Object.assign(new Event('keydown', { cancelable: true }), { key });
+  window.dispatchEvent(event);
+  expect(event.defaultPrevented).toBe(false);
+  expect(options.onDone.mock.calls).toEqual([[undefined]]);
+});
+
 it.each([['click', 1, true, true], ['click', 0, false, false], ['keydown', 0, false, true]] as const)('gives back a %s with detail %i as the first press: %s, and swallows it: %s', (type, detail, passes, swallowed) => {
   const { options, stage } = setup(full);
   playEntrance({ ...options, position: full });

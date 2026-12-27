@@ -62,9 +62,9 @@ function play(options: Entrance | Whole) {
   const start = performance.now(), duration = (whole ? 4900 : 2950) * speed;
   const listen = { signal, capture: true };
   function skip(e: Event) {
-    // An arrow, Tab or the double tap of a screen reader (a click with no detail) also does its own work, as a finger's tap does.
-    // On Skip it only ends the entrance (press.ts).
-    const own = e.type === 'click' ? !(e as MouseEvent).detail && !(e.target as Element).closest?.('.battle-skip') : 'key' in e && /^(?:Arrow|Tab)/.test(String(e.key));
+    // A keyboard or screen reader click already targets its control. Let it through exactly once.
+    const activateSkip = 'key' in e && (e.key === 'Enter' || e.key === ' ') && (e.target as Element)?.matches?.('.battle-skip');
+    const own = e.type === 'click' ? !(e as MouseEvent).detail : activateSkip || 'key' in e && /^(?:Arrow|Tab)/.test(String(e.key));
     if (own) { close(true); return; }
     e.stopImmediatePropagation();
     e.preventDefault();
