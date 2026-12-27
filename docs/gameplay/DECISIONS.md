@@ -15,7 +15,7 @@ A scripted comparison of 22,000 Bot deals and 22,000 online deals found six imme
 
 **27 December, the launch version.** Saar on the first-move checkmate: "let's resolve this". The check now also runs when both arranged lineups meet. New cards are dealt, and both lineups stay. When the chosen cards leave no way out, Black's lineup is drawn again. Against the Bot the real start is checked once more: after Ready, in a rematch and for a kept lineup the Bot's pieces get another order, and the player keeps his lineup and cards.
 
-**Replaces** accepting the first card deal unconditionally. Cherry-picked from 62aa5d017 and b56ec9a3c with [rematch coverage](https://github.com/SaarShai/king-down-chess/blob/thousand/launch-2/src/match/first-turn.test.ts).
+**Replaces:** accepting the first card deal unconditionally. Cherry-picked from 62aa5d017 and b56ec9a3c with [rematch coverage](https://github.com/SaarShai/king-down-chess/blob/thousand/launch-2/src/match/first-turn.test.ts).
 
 ## KD-2026-12-26-PIXEL-ONLY
 

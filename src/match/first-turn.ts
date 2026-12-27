@@ -7,14 +7,14 @@ import { GameRules } from '../game-rules';
 import type { Position } from '../rules/engine';
 import type { Rules } from '../rules/rules';
 
-/** White can give checkmate on his first turn: with a move, or with a card and then a move. */
+/** White can give checkmate on his first turn: with a move, or with a card and then a move. A start is a back rank, a FEN or a position. */
 export function wonAtOnce(army: string | Position, rules: Partial<Rules>): boolean {
   const context = new GameRules(rules);
   const wins = (pos: Position, more: boolean): boolean => context.legalMoves(pos).some(move => {
     const after = context.makeMove(pos, move);
     return after.turn !== pos.turn ? context.inCheck(after) && context.status(after) === 'checkmate' : more && wins(after, false);
   });
-  return wins(typeof army === 'string' ? context.startPosition(army) : army, true);
+  return wins(typeof army !== 'string' ? army : army.includes('/') ? context.fromFen(army) : context.startPosition(army), true);
 }
 
 /**

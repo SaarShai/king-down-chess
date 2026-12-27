@@ -5,7 +5,7 @@ import { DEAL_CARDS, DEFAULT_DEAL } from '../content/cards';
  * It lives outside `src/rules/`, so it leaves the engine hash (saved matches) alone.
  * The draw owns the default setup rules, matching the bishops and guard checks in `validateChoice`.
  */
-import { fromFen, POOL, shuffle } from '../rules/setup';
+import { POOL, shuffle } from '../rules/setup';
 import { kingLabel, type CardName, type KingChoice, type PowerName } from '../rules/rules';
 import { CANON, gameConfig } from '../rules/game-config';
 import { dealAgain, handKey, wonAtOnce } from './first-turn';
@@ -121,7 +121,7 @@ export function buildSetup(o: Options, d: Draw, seats: readonly [Choice, Choice]
 export function startSetup(o: Options, d: Draw, seats: readonly [Choice, Choice], admission = setupAdmission(o), rng: () => number = Math.random): MatchSetup {
   const [white, black] = seats, first = buildSetup(o, d, seats, admission);
   const won = ({ backRank, fen, hand }: MatchSetup) =>
-    wonAtOnce(backRank ?? fromFen(fen!), MATCH.baseRules([white.king, black.king], [...hand!], undefined, { classic: o.classic, defaults: true }));
+    wonAtOnce(backRank ?? fen!, MATCH.baseRules([white.king, black.king], [...hand!], undefined, { classic: o.classic, defaults: true }));
   if (!d.hand.length || !won(first)) return first;
   const next = dealAgain(() => buildSetup(o, { ...d, hand: MATCH.dealHand(o.cardPool, { powers: o.kingPowers }, rng) }, seats, admission), won, ({ hand }) => handKey(hand));
   if (!won(next)) return next;
