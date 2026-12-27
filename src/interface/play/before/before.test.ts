@@ -7,7 +7,7 @@ import { hasCards, hasPowers } from '../saved';
 import { homeSeats, pickKing, seatKing, setFeatures } from '../setup-rules';
 import * as cuts from '../page/dots';
 import { covers, open, widthOf } from '../page/letters';
-import { choose, PHONE_KEYS } from './before';
+import { cardReason, choose, PHONE_KEYS } from './before';
 import { heldAt, stopAt, PHONE_CLOCK_KEY } from './clock';
 import { drawnHands, REACH } from './hands';
 import { evenLines, fileOf, PAIR, ROW, RULE_ROOM, ruleLines, ruleSize } from './kings';
@@ -63,6 +63,33 @@ it('cards that a king had no place for come back with the next king, and the oth
   // Flame was chosen, Cards brought Shadow onto his seat, and Shadow stays when you take another king.
   const dealt = setFeatures(pickKing(start('powers'), false, 'Flame')!, ['cards'], true).seats, seen = seatKing(dealt.draft, false);
   const mine = choose(dealt, true, seen === 'Mud' ? 'Shadow' : 'Mud', undefined, true); expect(seatKing(mine.draft, false)).toBe(seen);
+});
+
+it('explains forced Cards changes on either seat, but stays silent for a compatible or deliberate choice', () => {
+  const start = homeSeats(createDraft({ setup: 'both', level: 'casual', sideChoice: 'light', options: readOptions(DEFAULT_OPTIONS) }), false);
+  expect(cardReason(start.draft, true)).toBe('');
+  for (const own of [true, false]) {
+    for (const [king, power, name] of [['Frost', 'Freeze', 'Frost'], ['Flame', 'Strike', 'Flame'], ['Stratus', 'Flight', 'Sky'], ['Mud', 'Leap', 'Leap']] as const) {
+      const picked = choose(start, own, king, power, true);
+      expect(cardReason(picked.draft, true)).toBe(`Choosing ${name} turns Cards off.`);
+      const dealt = setFeatures(picked, ['cards'], true).seats;
+      expect(cardReason(dealt.draft, true)).toBe(`Turn Cards off to use ${name}.`);
+      const restored = setFeatures(dealt, ['cards'], false).seats;
+      expect(restored.draft.game.rules.kings[own ? 0 : 1]).toEqual({ king, power });
+      expect(cardReason(restored.draft, false)).toBe('');
+      expect(cardReason(choose(picked, own, 'Mud', 'March', true).draft, true)).toBe('');
+    }
+  }
+});
+
+it('names both conflicting choices in one line on the short phone', () => {
+  open(cuts);
+  const start = homeSeats(createDraft({ setup: 'both', level: 'casual', sideChoice: 'light', options: readOptions(DEFAULT_OPTIONS) }), false);
+  const picked = choose(choose(start, true, 'Frost', 'Freeze', true), false, 'Flame', 'Strike', true);
+  const off = cardReason(picked.draft, true), on = cardReason(setFeatures(picked, ['cards'], true).seats.draft, true);
+  expect(off).toBe('Choosing Frost or Flame turns Cards off.');
+  expect(on).toBe('Turn Cards off to use Frost and Flame.');
+  for (const line of [off, on]) expect(widthOf(line, 24)).toBeLessThanOrEqual(540);
 });
 
 it('a Pawn of the clock stops on the nearest time and never leaves its row', () => {

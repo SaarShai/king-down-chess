@@ -14,6 +14,7 @@ const row = document.querySelector<HTMLElement>('#options')!;
 const buttons = Array.from(row.querySelectorAll('button'));
 const welcome = document.querySelector<HTMLElement>('#welcome')!;
 const greeting = welcome.textContent;
+const play = document.querySelector<HTMLElement>('#play')!;
 const dialog = document.querySelector('dialog')!;
 const message = document.querySelector<HTMLElement>('#message')!;
 const notice = document.querySelector<HTMLElement>('#notice')!;
@@ -41,6 +42,7 @@ function session(active: boolean) {
   if (dialog.open) dialog.close();
   if (active) forgetEmailCode();
   ways.hidden = active;
+  play.hidden = !active;
   notice.textContent = '';
   welcome.removeAttribute('data-retry');
   welcome.textContent = active ? "You're in." : greeting;

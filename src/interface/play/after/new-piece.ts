@@ -6,6 +6,7 @@ import { PARTS, paperOn, picture, RAISED, THREE } from '../../../render/lands/sw
 import { LEFT, shortPaper } from '../../../render/lands/his-hand';
 import { SHIFT, SHORT, TALL, WIDE } from '../../../render/lands/sword-phone';
 import { reducedMotion } from '../fx';
+import { requireNewPress } from '../help/press';
 import { fit, isReady, ready, write } from '../page/letters';
 
 /** CHOOSE THE NEW PIECE (Saar, 26 December: pc-1, B). The Pawn stands in a light on the last row, the board goes dark, and before it stand the pieces that he can become, in two rows with their names.
@@ -153,7 +154,8 @@ export function newPiece(host: NewPieceHost): { element: HTMLElement; close(): v
   }
   function leave(tell: boolean): void { if (done) return; done = true; end(); if (tell) { host.square.focus({ preventScroll: true }); } host.onCancel(); }
   element.addEventListener('cancel', event => { event.preventDefault(); leave(true); });
-  // The end of the tap that opened this page is no press beside the pieces.
+  requireNewPress(element);
+  // A drag from a piece to the background must not dismiss the question.
   let beside = false; const free = (event: Event) => event.target === element || event.target === canvas;
   element.addEventListener('pointerdown', event => { beside = free(event); }); element.addEventListener('click', event => { if (beside && free(event)) leave(true); });
   element.addEventListener('keydown', event => {

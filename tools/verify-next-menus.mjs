@@ -850,6 +850,8 @@ const cases = {
   async notice(page, context, check, size) {
     if (!['320x568', '360x640', '390x844', '667x375'].includes(size)) return 'skip';
     const portrait = size === '320x568' || size === '360x640', answer = { view: onlineView({ draw_offer: 1 }) };
+    const longName = size === '360x640' || size === '390x844';
+    if (longName) answer.view.opponent.handle = 'w'.repeat(20);
     let release; const held = new Promise(done => { release = done; }), blocks = [];
     await page.route(url => url.pathname === '/api/blocks', async route => { blocks.push(route.request().postDataJSON()); await held; return route.fulfill({ json: { blocked: true } }); });
     await openOnline(page, context, answer);
@@ -857,7 +859,13 @@ const cases = {
     await decline.waitFor();
     check(await page.locator('.play-game[data-online-action="true"]').count() === 1, 'a draw offer sets the mark');
     const before = await handTop(page);
-    if (portrait) { const faults = await noticeFaults(page); check(!faults.length, `the draw offer and its controls show whole: ${faults.join(', ')}`); }
+    if (portrait || longName) {
+      const faults = await noticeFaults(page);
+      check(!faults.length, `the draw offer and its controls show whole: ${faults.join(', ')}`);
+      const message = await page.locator('.online-status .play-turn-state').innerText();
+      const brief = longName && await page.locator('.play-game[data-sword]').count();
+      check(message === (brief ? 'Draw offered.' : `${answer.view.opponent.handle} offers a draw.`), 'one draw message for the current board');
+    }
     await shot(page, 'draw-offer');
     await page.locator('.play-square[data-square="6"]').click();
     await page.locator('.play-reader .play-title', { hasText: 'Knight' }).waitFor();

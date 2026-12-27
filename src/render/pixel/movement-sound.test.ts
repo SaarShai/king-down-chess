@@ -214,3 +214,14 @@ it('a suspended frame does not consume a future effect', () => {
   expect(start).toHaveBeenCalled();
   sound.cancel();
 });
+it('lands the pieces of an Earthquake when the last of them stops', () => {
+  const landing = (pushed: number) => {
+    log.length = 0;
+    const score = new MovementScore('pawn', 'quake', false, 1);
+    score.pushed = pushed; score.cast();
+    for (let at = 0; at < 1200; at += 10) { score.tick(10); const land = log.find(e => e.cue === 'fall-pawn-soft'); if (land) return at + 10; }
+    return NaN;
+  };
+  // A piece slides for 360 ms, and each next one starts 70 ms later.
+  for (const [pushed, stops] of [[1, 360], [2, 430], [3, 500], [4, 570], [8, 570]]) expect(Math.abs(landing(pushed) - stops)).toBeLessThanOrEqual(40);
+});

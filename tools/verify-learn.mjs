@@ -12,9 +12,8 @@
 //      puzzles), the end screen, Play Bot Brain, Review puzzles, Home. Hints on the way: a King's power and three cards pulse,
 //      a hint in the middle of a turn (Ice Wall, the Beast chain) and in the second turn of a two-turn puzzle.
 //   5. 1280x800 with full motion: the board's own win moment with no error.
-//   6. After the three opening puzzles, Learn on Home opens the next puzzle, also after a local move. Learn map in the Menu
-//      opens the map. Back goes Home and Forward opens Learn again without a save write. The Menu and Back return to the map, then Home,
-//      with or without a local save. Back from a direct link needs no board input.
+//   6. After a local move, Learn opens the map. Back from Pieces returns to that map. Go Home and reopen Learn.
+//      Check the next puzzle, Menu, Back and Forward without changing the saved match. Back from a direct link needs no board input.
 //      The online menu gate is checked in controller.test.ts.
 //   7. Back while the board code loads (held by the check): the page goes to the map, then Home, and no game opens or saves.
 //   8. Each goal at 375x667 is whole on the paper, and clear of the Guide. Where the paper is thin, its sentence is whole in the
@@ -67,14 +66,14 @@ const PUZZLES = [
   P(['Death Touch checks 2 ahead', 'Your king also attacks two squares ahead'], 'e5', 'e6', 'end'),
   P(['Haste lets a piece move twice', 'Haste moves one piece twice. No captures'], { use: 'Haste' }, 'e4', 'g5', 'f7', 'end'),
   P(['Ice Wall first, then move', 'Use Ice Wall to stop a capture, then move'], { use: 'Ice Wall' }, 'h5', 'h5', 'f7', 'end'),
-  P(['March a pawn 2 empty squares ahead', 'March moves a pawn two empty squares ahead'], 'e6', 'e8', { pick: 'Queen' }, 'end'),
-  P(['Fly to an empty square in your half', 'Fly a piece to an empty square in your half'], { use: 'Flight' }, 'h7', 'a4', 'end'),
+  P(['March lets pawns go 2 squares', 'March moves a pawn two empty squares ahead'], 'e6', 'e8', { pick: 'Queen' }, 'end'),
+  P(['A piece can fly into your half', 'Fly a piece to an empty square in your half'], { use: 'Flight' }, 'h7', 'a4', 'end'),
   P(['Burn captures in the 4 centre squares', 'With Burn, capture in the centre like a queen'], { use: 'Burn' }, 'd1', 'd5', 'end'),
-  P(['Lift swaps two different types', 'Lift swaps two of your pieces, near or far'], { use: 'Lift' }, 'e1', 'h5', 'end'),
+  P(['Lift swaps 2 of your pieces', 'Lift swaps two of your pieces, near or far'], { use: 'Lift' }, 'e1', 'h5', 'end'),
   P(['Hop lets your Queen jump 1 piece', 'Hop lets your queen jump over one piece'], { use: 'Hop' }, 'h1', 'h8', 'end'),
   P(['Copy the adjacent Bishop', 'With Control, your rook captures like the bishop next to it'], { use: 'Control' }, 'd3', 'h7', 'end'),
   P(['Mimic your Bishop', 'Mimic moves your Archer like your bishop. No captures'], { use: 'Mimic' }, 'c1', 'h6', 'end'),
-  P(['Return one lost piece each turn', 'Use each card to bring back a lost piece'], { use: 'Salvation' }, 'g1', { pick: 'Rook' }, 'end', { bot: 'h8' }, { use: 'Sacrifice' }, 'f6', 'end'),
+  P(['2 captured pieces can come back', 'Use each card to bring back a lost piece'], { use: 'Salvation' }, 'g1', { pick: 'Rook' }, 'end', { bot: 'h8' }, { use: 'Sacrifice' }, 'f6', 'end'),
   P(['Strike, then Freeze', 'Turn 1: Strike. Turn 2: Freeze, then move'], { use: 'Strike' }, 'b4', 'e7', 'end', { bot: 'h8' }, { use: 'Freeze' }, 'b7', 'a1', 'h1', 'end'),
   P(['Flight, then Firewall', 'Turn 1: Flight. Turn 2: Firewall, then move'], { use: 'Flight' }, 'b1', 'h4', 'end', { bot: 'e8' }, { use: 'Firewall' }, 'g1', 'f1', 'f8', 'end'),
 ];
@@ -691,20 +690,22 @@ try {
     const beforeLearn = await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')));
     await page.getByRole('button', { name: 'Home', exact: true }).click();
     // Learn opens its map also when the opening puzzles are done: the Guide is two presses from Home, and so is the next puzzle.
+    const map = page.locator('.kd-learn-map');
     await page.locator('.home-learn').click();
-    await page.locator('.kd-learn-map').waitFor();
+    await map.waitFor();
     assert.equal(new URL(page.url()).hash, '#learn');
-    await page.locator('.kd-learn-map').getByRole('button', { name: 'Pieces', exact: true }).click();
-    await page.locator('.field-guide').waitFor();
-    // The Guide came from Learn. Back returns to that map (shell.ts). Leave it for Home before reopening Learn.
+    await map.getByRole('button', { name: 'Pieces', exact: true }).click();
+    await page.locator('.field-guide').getByRole('button', { name: 'Learn', exact: true }).waitFor();
+    // Back restores the map over Home. Home can appear briefly while the map loads.
     await page.goBack();
-    await page.locator('.kd-learn-map').waitFor();
+    await map.waitFor();
     assert.equal(new URL(page.url()).hash, '#learn');
-    assert.equal(await page.locator('.kd-learn-scrim').count(), 1, 'Back from the Guide returns to one Learn map');
-    await page.locator('.kd-learn-map').getByRole('button', { name: 'Home', exact: true }).click();
+    assert.equal(await page.locator('.kd-learn-scrim').count(), 1, 'Back from Pieces returns to one Learn map');
+    await map.getByRole('button', { name: 'Home', exact: true }).click();
     await page.waitForFunction(() => document.body.dataset.page === 'home' && !document.querySelector('.field-guide') && !document.querySelector('[class*="kd-learn"]'));
     await page.locator('.home-learn').click();
-    await page.locator('.kd-learn-map').waitFor();
+    await map.waitFor();
+    assert.equal(new URL(page.url()).hash, '#learn');
     assert.equal(await page.locator('.kd-learn-scrim').count(), 1, 'Learn opens one map after the Guide');
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await puzzleOn(page, 0);
@@ -746,7 +747,7 @@ try {
     assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved, 'Back and Forward preserve the local save');
     assert.deepEqual(await saveWrites(page), priorWrites, 'practice does not write the local game');
     assert.equal(await page.locator('.kd-learn-hud').count(), 1, 'only one puzzle is active');
-    note('390x844: Moves opens from Menu. Learn on Home opens the map, with the Guide and the next puzzle one press away. Learn map in the Menu opens the map. Back opens the map, then Home. Forward opens the Learn map and Start works. The local save is intact');
+    note('390x844: Back from Pieces returns to one map. Home and Learn reopen it. Continue, Menu, Back and Forward preserve the saved match.');
 
     await leaveBy(page, 'Learn map');
     await page.locator('.kd-learn-map').getByRole('button', { name: 'Home', exact: true }).click();
@@ -759,6 +760,7 @@ try {
     const homeUrl = page.url();
     await page.goto(`${origin}/?home=plain&learn=19`);
     await puzzleOn(page, 18);
+    assert.deepEqual(await saveWrites(page), [], 'opening a puzzle link leaves the match and settings alone');
     await page.goBack();
     assert.equal(page.url(), homeUrl, 'Back from an untouched direct board reaches the previous page');
     await page.locator('.play-home').waitFor();
@@ -800,7 +802,7 @@ try {
     await page.waitForFunction(() => !document.querySelector('.kd-learn-map'));
     await page.locator('.play-home').waitFor();
     after = { ...await left(), search: await page.evaluate(() => location.search) };
-    assert.deepEqual(after, { page: 'home', hud: false, game: false, maps: 0, search: '' }, `Home after the board load: ${JSON.stringify(after)}`);
+    assert.deepEqual(after, { page: 'home', hud: false, game: false, maps: 0, search: '?home=plain' }, `Home after the board load: ${JSON.stringify(after)}`);
     const stray = (await writes(page)).filter(w => ['kingdown.save', 'kingdown.sync'].includes(w.key));
     assert.deepEqual(stray, [], 'Back in the board load writes no kingdown.save and no kingdown.sync');
     note(`375x667: Back while the board code loads (the board code held) opens the map, then Home; no game opens, no kingdown.save or kingdown.sync write`);

@@ -270,6 +270,7 @@ body[data-page=game] #app { background: var(--night); }
   position: absolute; inset: var(--rack-start) var(--col) auto; height: var(--rack-height);
 }
 .play-game .online-status, .play-game .online-status .play-turn-state { color: var(--ivory); font: 700 1.08rem/1.2 var(--font-reading); }
+.play-turn-state .draw-brief { display: none; }
 /* The words start below the panel's rail, so a status with its buttons under it has less room. */
 .play-game[data-layout=portrait] .online-status .play-turn-state { line-height: 1.05; }
 .play-game .online-actions p { color: var(--silver); font: 400 1rem/1.1 var(--font-reading); }

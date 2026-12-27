@@ -235,9 +235,11 @@
 
 .play-game:not([data-ends]) .result-more { display: none !important; }
 
-/* The 360px phone leaves 45px for an offer or a sign-in warning next to the clock. */
-@media (max-width: 375px) {
+/* The clock leaves as little as 80 × 45 px for the offer. The rival's name stays above the board. */
+@media (max-width: 480px) {
   :root:not(#_#_#_#_#_#_#_#_#_#_) .play-game[data-bar][data-sword][data-online-action=true][data-layout=portrait] > .play-reader:not([data-floating=true]) .online-status {
+    & .draw-full { display: none; }
+    & .draw-brief { display: inline; }
     & > :is(p, .play-turn-state) { font-size: min(.875rem, 14px) !important; line-height: 1 !important; }
     & .online-actions > .kd-button ~ .kd-button { padding-inline: 0; white-space: normal; }
     & .online-actions > .kd-button ~ .kd-button [data-button-label] { white-space: normal; font-size: 14px !important; line-height: 1.1 !important; }

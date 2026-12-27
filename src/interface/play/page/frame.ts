@@ -48,6 +48,8 @@ export type Way = 'light' | 'leaf' | 'cut';
 export interface Layers { open(close: () => void, dialog?: HTMLDialogElement, back?: () => boolean): void; view(show: () => void): void; back(): boolean; close(): Promise<void> }
 export interface Page {
   readonly element: HTMLDialogElement;
+  /** The view of the step that stands now. */
+  readonly view: View;
   /** One step further. `way` is also the way back, in the other direction. */
   go(view: View, way?: Way): void;
   /** The same step with other content: another lesson, another King. It adds no step to the way back. `back` turns the leaf the other way. */
@@ -131,7 +133,7 @@ export async function openPage(first: View, { name, from, under = document.query
   // A late picture for an earlier choice must not replace a newer choice on the same step.
   let swapId = 0;
   const page: Page = {
-    element, draw() { if (!way && !gone) draw(); },
+    element, get view() { return steps[at].view; }, draw() { if (!way && !gone) draw(); },
     go(view, kind = 'light') { const to = at + 1; steps.length = to; steps.push({ view, way: kind }); if (layers) layers.view(() => { void land(to); }); else void land(to); },
     async swap(view, kind = 'cut', back = false) {
       const step = at, id = ++swapId;

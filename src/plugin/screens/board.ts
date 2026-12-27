@@ -11,6 +11,7 @@ import { cardName, cardText, coinState, coinWords, needsArming, offered, POWER_T
 import { LESSONS } from '../../lessons';
 import { kingDisplayName } from '../../king-label';
 import { boardFoot } from '../../screen/board-foot';
+import { requireNewPress } from '../../interface/play/help/press';
 import { boardSounds } from '../../render/sounds';
 import { contextLine } from '../../context-line';
 import { waitNotice } from '../../turn';
@@ -94,6 +95,8 @@ export function boardSheet(title: string, ...nodes: HTMLElement[]) {
   sheet.querySelector('h2')!.textContent = title; sheet.querySelector('button')!.onclick = closeBoardSheet;
   sheet.querySelector('.sheet-body')!.append(...nodes); scrim.hidden = false; scrimPressed = false; document.querySelector<HTMLElement>('.page-sheet')!.inert = true; sheet.show(); sheet.querySelector('button')!.focus({preventScroll:true});
   if (nodes.includes($('choices'))) {
+    // The sheet is reused. Its header and answers are new for each question.
+    for (const part of sheet.children) requireNewPress(part);
     const board = $('board'), frame = $('app-frame');
     sheet.classList.add('move-choice'); scrim.classList.add('move-choice-scrim');
     board.classList.add('choosing-move');

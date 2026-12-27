@@ -1,17 +1,17 @@
 /** Two hits inside this time and this distance are one finger that shook, or an old habit of the mouse. */
 const TIME = 500, NEAR = 24;
-const sheetOf = (target: EventTarget | null): Element | null => (target as Element | null)?.closest?.('dialog, .setup-overlay') ?? null;
+const sheetOf = (target: EventTarget | null) => (target as Element | null)?.closest?.<HTMLElement>('dialog, .setup-overlay') ?? null;
 
 /**
- * The second hit of a double tap belongs to what the first one pressed. It never acts on a sheet that the first hit
- * opened (Menu closed again at once, a double click on New game chose a king), nor on the page behind a sheet that it
- * closed. Inside one sheet, and on the page, each hit counts.
+ * Keep a double tap from closing a menu it just opened or pressing the page behind a closed sheet.
+ * Within the same sheet or page, each hit counts.
  */
 export function doubleHits(page: Pick<Document, 'addEventListener'>, now: () => number = () => performance.now()) {
   let last: { at: number; x: number; y: number; sheet: Element | null } | undefined, stray = false;
   page.addEventListener('pointerdown', event => {
     const at = now(), { clientX: x, clientY: y } = event, sheet = sheetOf(event.target);
-    stray = !!last && at - last.at < TIME && Math.hypot(x - last.x, y - last.y) < NEAR && sheet !== last.sheet;
+    // Piece choices already require a fresh press. A second tap on the very same spot can choose a piece.
+    stray = !!last && at - last.at < TIME && Math.hypot(x - last.x, y - last.y) < NEAR && sheet !== last.sheet && sheet?.dataset?.helpSheet !== 'promotion';
     last = { at, x, y, sheet: stray ? last!.sheet : sheet };
   }, true);
   page.addEventListener('click', event => {

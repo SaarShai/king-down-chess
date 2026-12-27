@@ -1202,7 +1202,11 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const burst = () => {
       cast?.hit(action.to);
       playMirror();
-      if (powerVfx && powerVfx !== mirrorVfx && !burstShown && fx()) { showPower(); vfx.play(powerVfx, { toSquare: action.to, victim: cards.get(action.to)?.piece }); }
+      if (powerVfx && powerVfx !== mirrorVfx && !burstShown && fx()) {
+        showPower();
+        // The stone breaks as the Earthquake pushes the pieces away and sounds. The film has no wind-up before that.
+        vfx.play(powerVfx, { toSquare: action.to, victim: cards.get(action.to)?.piece, delayMs: pixels && action.pushes?.length ? -300 : 0 });
+      }
     };
     const promoted = () => (action.promo ? rules.makeMove(before, action).board[action.to] : 0);
     // A guard or a card's piece enters from beside the board: the final sync raises it. A quake may pick an empty square.

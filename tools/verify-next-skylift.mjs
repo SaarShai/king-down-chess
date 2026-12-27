@@ -11,7 +11,8 @@ const repo = fileURLToPath(new URL('../', import.meta.url));
 const { outputFiles: [bundle] } = await build({ stdin: { resolveDir: repo, contents: `export { POWERS_BALANCED } from './src/rules/rules.ts';` }, bundle: true, platform: 'node', format: 'esm', write: false });
 const { POWERS_BALANCED } = await import('data:text/javascript;base64,' + Buffer.from(bundle.contents).toString('base64'));
 const browser = await launch();
-const NEXT = new URL('next.html', env('PLAYABLE_URL')).href;
+// The clip window and field guide belong to the plain layout. The hall opens the painted book directly.
+const NEXT = new URL('next.html?home=plain', env('PLAYABLE_URL')).href;
 const hand = ['SkyLift', 'MirrorB', 'Rally', 'March'];
 // A game with cards after 1. e4 e5: the person moves. Knight b1 and Bishop c1 are a Lift pair (the engine lists it from b1).
 const save = { back: 'RNBQKBNR', fen: '', moves: ['e2-e4', 'e7-e5'], white: 'human', black: 'ai', coords: true, link: null, daily: null, resigned: null, rules: { ...POWERS_BALANCED, kings: [null, null], hands: [hand, hand] } };

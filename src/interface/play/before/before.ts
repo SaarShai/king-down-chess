@@ -3,10 +3,11 @@ import { inTime } from '../../../render/decoration';
 import type { HomeChoice } from '../home-setup';
 import type { KingName, PowerName } from '../../../rules/engine';
 import { POWER_NAME } from '../../../powers-ui';
+import { kingDisplayName } from '../../../king-label';
 import { pulse, sound } from '../fx';
-import { changeDraft, customSetupEnabled } from '../new-game';
+import { changeDraft, customSetupEnabled, kingChoices } from '../new-game';
 import { phoneHall } from '../hall/asked';
-import { bring, openPage, type Key, type Layers, type Line, type Page, type View } from '../page/frame';
+import { bring, openPage, type Key, type Layers, type Line, type Page, type View, type Way } from '../page/frame';
 import { fit, widthOf, write } from '../page/letters';
 import { hasCards, hasPowers, type Level } from '../saved';
 import { chooseRival } from '../crowns/road';
@@ -61,6 +62,20 @@ const powerOf = (seats: Seats, own: boolean): PowerName => {
   const { draft } = seats, side = own ? draft.player : draft.player ^ 1, king = seatKing(draft, own); return draft.game.rules.kings[side]?.power ?? PAIR[king][0];
 };
 
+/** Name only the choice that conflicts with Cards. Earth can play with March, so name Leap instead. */
+export function cardReason(draft: Seats['draft'], wantsCards: boolean): string {
+  if (!wantsCards || !hasPowers(draft.setup)) return '';
+  const on = hasCards(draft.setup), legal = kingChoices('both');
+  const choices = on ? [standIn(draft, true)?.from, standIn(draft, false)?.from] : draft.game.rules.kings;
+  const names = new Set<string>();
+  for (const choice of choices) {
+    if (!choice || legal.some(c => c.power === choice.power)) continue;
+    names.add(legal.some(c => c.king === choice.king) ? POWER_NAME[choice.power] : kingDisplayName(choice.king));
+  }
+  if (!names.size) return '';
+  return on ? `Turn Cards off to use ${[...names].join(' and ')}.` : `Choosing ${[...names].join(' or ')} turns Cards off.`;
+}
+
 /** Opens "Before Play" over the hall. False: it does not stand here, and the page of today opens. */
 export async function openBefore(host: BeforeHost): Promise<boolean> {
   let page: Page | undefined, play = false, mine: HTMLImageElement | undefined, cards = hasCards(host.seats().draft.setup);
@@ -74,6 +89,10 @@ export async function openBefore(host: BeforeHost): Promise<boolean> {
   const draft = () => host.seats().draft, name = (own: boolean) => kingLabel(seatKing(draft(), own), 0);
   const keep = (next: Seats, king?: KingName) => { host.change(next); if (king) sound('impact', { king, volume: .45 }); else sound('tick', { volume: .4 }); pulse('light'); };
   const pair = () => pairOf(draft().options);
+  const cardLine = (): Line[] => {
+    const text = cardReason(draft(), cards);
+    return text ? [{ text, word: { x: phone ? 292 : 359, y: phone ? 846 : 617, size: 26, room: phone ? 540 : 640, tone: 'cream' } }] : [];
+  };
 
   const said = (value: ClockPair['turn'] | ClockPair['match']) => value === 'off' ? text.off : clockWords(SPEED_TIMES[value].initialMs);
   const levelRow = (size: 20 | 24, middle: number) => { const level = text[draft().level], bot = widthOf(text.computer, size), wide = bot + 31 + widthOf(level, size), left = middle - Math.round(wide / 2); return { level, left, second: left + bot + 31, right: left + wide }; };
@@ -82,7 +101,7 @@ export async function openBefore(host: BeforeHost): Promise<boolean> {
     phone: true,
     get scene() { return `${PHONE}vs-${fileOf(seatKing(draft(), false))}.webp`; },
     get pictures() { const own = fileOf(seatKing(draft(), true)); return [`${PHONE}you-${own}.webp`, `${PHONE}you-${own}-box.webp`, SIGNS, PARTS, ...hasPowers(draft().setup) ? [] : [`${PHONE}arch.webp`]]; },
-    get words(): Line[] { const { level, left, second } = levelRow(24, 388), at = { size: 24, edge: EDGE, y: 114 } as const; return [{ text: panelText.yourKing, word: { ...at, tone: WHITE, x: 131 } }, { text: text.computer, word: { ...at, tone: WHITE, x: left, anchor: 0 } }, { text: level, word: { ...at, tone: GOLD, x: second, anchor: 0 } }]; },
+    get words(): Line[] { const { level, left, second } = levelRow(24, 388), at = { size: 24, edge: EDGE, y: 114 } as const; return [{ text: panelText.yourKing, word: { ...at, tone: WHITE, x: 131 } }, { text: text.computer, word: { ...at, tone: WHITE, x: left, anchor: 0 } }, { text: level, word: { ...at, tone: GOLD, x: second, anchor: 0 } }, ...cardLine()]; },
     get keys(): Key[] {
       const powers = hasPowers(draft().setup), own = powerOf(host.seats(), true), rival = powerOf(host.seats(), false), { turn, match } = pair();
       return [
@@ -116,7 +135,7 @@ export async function openBefore(host: BeforeHost): Promise<boolean> {
     get pictures() { const own = fileOf(seatKing(draft(), true)); return [`${MATCH}you-${own}.webp`, `${MATCH}you-${own}-box.webp`, SIGNS, PARTS, ...hasPowers(draft().setup) ? [] : [`${MATCH}arch.webp`]]; },
     get words(): Line[] {
       const level = text[draft().level], bot = widthOf(text.computer, 20), wide = widthOf(level, 20), left = 503 - Math.round((bot + 31 + wide) / 2);
-      return [{ text: panelText.yourKing, word: { size: 20, tone: WHITE, edge: EDGE, x: 184, y: 64 } }, { text: text.computer, word: { size: 20, tone: WHITE, edge: EDGE, x: left, y: 64, anchor: 0 } }, { text: level, word: { size: 20, tone: GOLD, edge: EDGE, x: left + bot + 31, y: 64, anchor: 0 } }];
+      return [{ text: panelText.yourKing, word: { size: 20, tone: WHITE, edge: EDGE, x: 184, y: 64 } }, { text: text.computer, word: { size: 20, tone: WHITE, edge: EDGE, x: left, y: 64, anchor: 0 } }, { text: level, word: { size: 20, tone: GOLD, edge: EDGE, x: left + bot + 31, y: 64, anchor: 0 } }, ...cardLine()];
     },
     get keys(): Key[] {
       const powers = hasPowers(draft().setup), own = powerOf(host.seats(), true), rival = powerOf(host.seats(), false), { turn, match } = pair();
@@ -161,6 +180,8 @@ export async function openBefore(host: BeforeHost): Promise<boolean> {
       part(pen, picture, 'next', 674, 804 + dip); drawClose(pen, picture, pressed);
     },
   };
+  /** A choice counts after its pictures. The player may have taken a step by then: the view that stands now shows the choice, and no other view takes its place. */
+  const shown = (way?: Way) => void page?.swap(page.view, way);
   /** The other pictures come first: the page never shows a king who is not there yet. */
   const turn = async (next: Seats, king?: KingName, rival = false) => {
     const before = host.seats(); const { draft: now } = next, own = fileOf(seatKing(now, true));
@@ -173,7 +194,7 @@ export async function openBefore(host: BeforeHost): Promise<boolean> {
     const { seats } = setFeatures(host.seats(), [feature], on, customSetupEnabled()), kings = () => `${seatKing(draft(), true)} ${seatKing(draft(), false)}`, before = kings();
     if (!await turn(seats)) return; if (feature === 'cards') cards = on;
     // Cards can bring another king onto a seat: then the hall goes dark, and he stands in the new light.
-    void page?.swap(hub, kings() === before ? 'cut' : 'light');
+    shown(kings() === before ? 'cut' : 'light');
   }
 
   /** On a phone the powers of a king stand one above the other: the sign, the name, and the rule in letters of 24. */
@@ -189,8 +210,8 @@ export async function openBefore(host: BeforeHost): Promise<boolean> {
   function ownKing(): View {
     let king = seatKing(draft(), true), wish = 0; const of = ownScene;
     const chosen = () => king === seatKing(draft(), true) ? powerOf(host.seats(), true) : undefined;
-    const look = async (who: KingName) => { const mine = ++wish; if (who === king) return; try { await inTime(bring(of(who))); } catch { if (mine === wish) fallback('own'); return; } if (mine !== wish || !await turn(choose(host.seats(), true, who, undefined, cards), who) || mine !== wish) return; king = who; void page?.swap(view); };
-    const take = async (power: PowerName) => { if (power === chosen() || await turn(choose(host.seats(), true, king, power, cards), king)) page?.back(); };
+    const look = async (who: KingName) => { const mine = ++wish; if (who === king) return; try { await inTime(bring(of(who))); } catch { if (mine === wish) fallback('own'); return; } if (mine !== wish || !await turn(choose(host.seats(), true, who, undefined, cards), who) || mine !== wish) return; king = who; shown(); };
+    const take = async (power: PowerName) => { if (power === chosen() || await turn(choose(host.seats(), true, king, power, cards), king)) { if (page?.view === view) page.back(); else shown(); } };
     const view: View = {
       phone, get scene() { return of(king).scene; }, get pictures() { return of(king).pictures; }, get words() { return [phone ? heading(kingLabel(king, 0), 292, 92) : heading(kingLabel(king, 0), 359, 34)]; },
       get keys(): Key[] {
@@ -219,10 +240,10 @@ export async function openBefore(host: BeforeHost): Promise<boolean> {
     const now = () => seatKing(draft(), false);
     const walk = async (by: number) => {
       const mine = ++wish, who = ROW[(ROW.indexOf(now()) + by + ROW.length) % ROW.length]; try { await inTime(bring(hall(who))); } catch { if (mine === wish) fallback('other'); return; } if (mine !== wish) return;
-      if (await turn(choose(host.seats(), false, who, undefined, cards), who, true)) void page?.swap(view, 'light'); for (const n of [1, -1]) void bring(hall(ROW[(ROW.indexOf(who) + n + ROW.length) % ROW.length])).catch(() => {});
+      if (await turn(choose(host.seats(), false, who, undefined, cards), who, true)) shown('light'); for (const n of [1, -1]) void bring(hall(ROW[(ROW.indexOf(who) + n + ROW.length) % ROW.length])).catch(() => {});
     };
     const level = (next: Level) => { if (next === draft().level) return; keep({ ...host.seats(), draft: changeDraft(draft(), { level: next }) }); void page?.swap(view); };
-    const take = async (power: PowerName) => { if (power === powerOf(host.seats(), false) && hasPowers(draft().setup)) return; if (await turn(choose(host.seats(), false, now(), power, cards), undefined, true)) void page?.swap(view); };
+    const take = async (power: PowerName) => { if (power === powerOf(host.seats(), false) && hasPowers(draft().setup)) return; if (await turn(choose(host.seats(), false, now(), power, cards), undefined, true)) shown(); };
     const PLACES: Record<Level, Key['at']> = { casual: [136, 790, 112, 84], clever: [300, 786, 118, 88], club: [474, 786, 114, 88] }, MIDDLE: Record<Level, number> = { casual: 192, clever: 359, club: 531 };
     const BOWLS: Record<Level, number> = { casual: 125, clever: 292, club: 464 };
     const view: View = {

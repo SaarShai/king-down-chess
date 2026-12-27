@@ -1,9 +1,34 @@
+import { readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { chromium, webkit } from 'playwright';
 import { createServer } from 'vite';
 import { expect, test } from 'vitest';
 import { HALL, PLACES, phoneHome } from '../../interface/play/hall/homes';
 import type { HomeName } from '../../interface/play/hall/asked';
+
+test('opening Resign never restarts the dark board entrance on the question', async () => {
+  const browser = await chromium.launch({ args: ['--mute-audio'] });
+  try {
+    const tab = await browser.newPage();
+    await tab.setContent(`<html data-drawings style="--kd-dark: 7.5s"><body>
+      <div class="play-game"><div class="play-board-host"></div><dialog class="kd-confirm">Resign?</dialog></div>
+    </body></html>`);
+    await tab.addStyleTag({ content: readFileSync(new URL('./lands.css', import.meta.url), 'utf8') });
+    const opacity = await tab.evaluate(() => {
+      const board = document.querySelector('.play-board-host')!, question = document.querySelector('dialog')!;
+      const opening = getComputedStyle(board).opacity;
+      for (const animation of board.getAnimations()) animation.finish();
+      const ask = () => {
+        question.showModal();
+        const visible = getComputedStyle(question).opacity;
+        question.close();
+        return visible;
+      };
+      return [opening, getComputedStyle(board).opacity, ask(), ask()];
+    });
+    expect(opacity).toEqual(['0', '1', '1', '1']);
+  } finally { await browser.close(); }
+}, 30_000);
 
 test('the ordinary website opens the hall on a phone and in a window, with a way back', async () => {
   const server = await createServer({

@@ -18,6 +18,11 @@ function page() {
 }
 const menu = {}, king = {};
 
+it('accepts a fresh tap on a piece immediately but still protects the board when the choice closes', () => {
+  const { press } = page(), choice = { dataset: { helpSheet: 'promotion' } };
+  expect([press(0, null), press(40, choice), press(80, null)]).toEqual([true, true, false]);
+});
+
 it('keeps the second hit of a double tap away from the sheet that the first one opened', () => {
   const { press, stray } = page();
   expect([press(0, null), press(160, menu)]).toEqual([true, false]);

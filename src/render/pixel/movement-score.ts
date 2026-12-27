@@ -48,6 +48,8 @@ export class MovementScore {
   private effect?: ReturnType<typeof movementTrack>;
   /** The renderer gives the actual stride after the turn toward the destination. */
   stride?: (ms: number) => void;
+  /** How many pieces an Earthquake moves. */
+  pushed = 0;
   constructor(readonly by: string, readonly power: string | undefined, readonly attack: boolean, readonly pace: number, _card = false, private king?: { frames: FrameSounds; name: string }) {}
 
   private add(player: Player) {
@@ -81,9 +83,11 @@ export class MovementScore {
     const duration: Record<string, number> = flat
       ? { freeze: 280, quake: 230, burn: 400 + 38 * distance, lift: 1120, darkness: 790, 'card-march': 650, hop: 480 + 55 * distance }
       : { hop: 480, lift: 620, darkness: 560, mercy: hops ? 460 : 0, 'card-march': 230 + 80 + 230 };
-    let scale = duration[name] && mark ? (mark - origin) / duration[name] : 1;
     const anchors = land || name === 'burn' || name === 'strike';
-    let ms = origin, landed = false;
+    // The recordings of Hop and Mercy begin with a wind-up. The board has none: he leaves the floor at once.
+    let ms = flat ? origin : ({ hop: 325, mercy: 225 } as Record<string, number>)[name] ?? origin, landed = false, scale = duration[name] && mark ? (mark - ms) / duration[name] : 1;
+    // The board slides the pushed pieces for 360 ms, 70 ms apart. One or two of them stop long before the landings of the recording.
+    if (name === 'quake' && !flat && this.pushed) scale = Math.max(1, 567 / (270 + 70 * this.pushed));
     tellEffect(.26, 'elem-' + name);
     if (anchors && mark) {
       this.stride = duration => { if (duration > 0 && !landed && ms < mark) scale = (mark - ms) / duration; };
@@ -172,5 +176,9 @@ export function scoreMove(rules: GameRules, before: Position, move: Move, pace: 
     ? { frames, name: (rules.rules.kings[before.turn]?.king ?? PLAIN_KINGS[before.turn]).toLowerCase() } : undefined;
   if (king) frames!.warmCapture(king.name);
   const card = !!move.power && !!rules.rules.hands[before.turn].length;
-  if (power || card || move.captures.length) return new MovementScore(by, power, attack, pace, card, king);
+  if (power || card || move.captures.length) {
+    const score = new MovementScore(by, power, attack, pace, card, king);
+    score.pushed = move.pushes?.length ?? 0;
+    return score;
+  }
 }

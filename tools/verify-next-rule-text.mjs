@@ -16,7 +16,8 @@ const { outputFiles: [bundle] } = await build({
 });
 const { BUILT, powerLines } = await import('data:text/javascript;base64,' + Buffer.from(bundle.contents).toString('base64'));
 const browser = await launch();
-const NEXT = new URL('next.html', env('PLAYABLE_URL')).href;
+// The clip window and field guide belong to the plain layout. The hall opens the painted book directly.
+const NEXT = new URL('next.html?home=plain', env('PLAYABLE_URL')).href;
 // Each word stays on one line, and nothing overflows sideways.
 const whole = locator => locator.evaluate(node => {
   const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);

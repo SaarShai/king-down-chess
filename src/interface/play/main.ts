@@ -102,6 +102,7 @@ import { beginBot } from './bot-switch';
 import { botPaceMs, PACE_KEY, paceWaitMs, thinkPauseOn } from '../../ai/pace';
 import { learningEntry, firstMinute, newPieces, stepLine, subjectKey, type LearnSubject } from './learning';
 import { createGameHelp } from './help/panel';
+import { requireNewPress } from './help/press';
 import { blockedReason, refusalReason, shutIn, unsafeTarget, type Refusal } from './help/reasons';
 import { markHintSeen, readHints } from './hints';
 import { refusalForTap } from './refusals';
@@ -1483,8 +1484,8 @@ function home(newArmy = false) {
     // Back of the browser closes an open choice on Home.
     onChoice: close => { if (close) shell.settled(() => shell.openLayer(close)); else void shell.closeLayer(); },
     // Home holds the choices of the next match and hands each change back.
-    // A stored game type says that a full match was played (firstMatch), so only a choice of the player stores it: a battle that waits keeps its Skip.
-    onSetup: (draft, chosen) => { next = draft; warmHomeMatch(draft); beforeTry = null; ({ setup, level, sideChoice, options } = draft); if (chosen) { store(GAME_KEY, setup); store(LEVEL_KEY, level); } keepOptions(); },
+    // Home prepares the seats even under Learn. Only a player's choice saves settings and marks a full match for firstMatch.
+    onSetup: (draft, chosen) => { next = draft; warmHomeMatch(draft); beforeTry = null; ({ setup, level, sideChoice, options } = draft); if (chosen) { store(GAME_KEY, setup); store(LEVEL_KEY, level); keepOptions(); } },
     onLearn: afterWarmup => shell.go({ place: 'play', practice: 'learn', afterWarmup }),
     onSeal: openSeal,
     onGuide: () => shell.settled(() => shell.go({ place: 'guide' })),
@@ -3103,6 +3104,8 @@ function showChoice(square: number, options: Move[]) {
   const cancel = closeX(screen.dataset.sword === undefined ? 'Close this choice' : text.cancel, () => { clearChoice(); selected = inspected = null; update(); cells[square].focus(); });
   cancel.classList.add('play-choice-cancel'); choiceCancel = cancel;
   askBox?.remove(); askBox = screen.dataset.sword === undefined || split ? undefined : askStrip(choicePrompt(options), [...choiceBox.querySelectorAll('button')], cancel); if (askBox) screen.append(askBox);
+  // Guard the new controls, including the strip that forwards presses to the reader.
+  for (const surface of [choiceBox.firstElementChild, cancel, askBox]) if (surface) requireNewPress(surface);
   // After a tap the square keeps the focus: a frame of the keys around one answer would look like a choice already made.
   update(); if (screen.dataset.sword === undefined || byKeys) (askBox ?? choiceBox).querySelector<HTMLButtonElement>('button')?.focus(); announce(`${choicePrompt(options)} ${sqName(square)}.`);
 }
@@ -4218,10 +4221,16 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     if (actions.childElementCount || state.phase === 'sending') {
       const status = el('section', 'online-status');
       status.setAttribute('role', 'status');
-      const message = actions.hasAttribute('data-draw')
-        ? state.connection === 'offline' ? 'You are offline. Your answer to the draw is not sent yet.' : `${!state.opponent?.deleted && state.opponent?.handle || 'Your opponent'} offers a draw.`
-        : personTurn(state) ?? text.ready;
-      status.append(el('p', 'play-turn-state', message), actions); placeTurnClock(status); detail.append(status); return;
+      const message = el('p', 'play-turn-state');
+      if (actions.hasAttribute('data-draw')) {
+        const offline = state.connection === 'offline';
+        const rival = !state.opponent?.deleted && state.opponent?.handle || 'Your opponent';
+        message.append(
+          el('span', 'draw-full', offline ? 'You are offline. Your answer to the draw is not sent yet.' : `${rival} offers a draw.`),
+          el('span', 'draw-brief', offline ? 'Offline. Reply not sent.' : 'Draw offered.'),
+        );
+      } else message.textContent = personTurn(state) ?? text.ready;
+      status.append(message, actions); placeTurnClock(status); detail.append(status); return;
     }
   }
   if (spotlightIdle()) reader.dataset.spotlight = 'true'; else delete reader.dataset.spotlight;

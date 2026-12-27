@@ -710,6 +710,8 @@ try {
       await screen.evaluate(() => document.fonts.ready);
       await screen.mouse.move(0, 0);
       await shot(screen, touch ? 'settings-logout-phone' : 'settings-logout-desktop');
+      // A pending settings read disables the row. Focusing a disabled button leaves focus on the previous control.
+      await logout.and(screen.locator(':enabled')).waitFor();
       await screen.keyboard.press('Tab'); await logout.focus();
       assert(await logout.evaluate(button => button.matches(':focus-visible') && getComputedStyle(button).outlineStyle !== 'none'), 'Log out has visible keyboard focus');
       const receiptKey = `kingdown.account-command.${actors[0]}`;

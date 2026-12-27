@@ -40,6 +40,7 @@ import { pieceArt } from '../ui/guide';
 import { connectLinks } from './links';
 import { gameJSON, isRetry, readSave, savedGame, writeSave, type Save } from './save';
 import { botOf, keepBot } from '../interface/play/bot-switch';
+import { requireNewPress } from '../interface/play/help/press';
 import { gameBotOptions as matchOptions } from '../interface/play/tempers-on';
 import { canWriteLocal, gameTime } from '../account/local';
 import type { connectSettings } from './settings';
@@ -109,6 +110,7 @@ export function connectPlay(view: BoardView, c: {
   /** Closes an open promotion picker (resolving it with null). Set only while one is on screen. */
   let closePromo: (() => void) | null = null;
   let closeMoveChoice: (() => void) | null = null;
+  document.querySelectorAll('#promo, #move-choice').forEach(requireNewPress);
   /** Squares lit by Hint. Cleared by a move, another selection, the power button and Esc. */
   let hintSquares: number[] = [];
   /** The date (YYYY-MM-DD) when this game is that day's army, for the shareable result. */

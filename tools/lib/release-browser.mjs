@@ -228,7 +228,7 @@ export function releaseDriver(page, url, touch = false) {
       await action(skip);
       const toMatch = button(page, 'Skip to a full match');
       await toMatch.waitFor();
-      // A press during the entrance only dismisses it. Keep the readiness check on the tap itself.
+      // Exercise the settled button here. The entrance also forwards an early press to Skip.
       const battle = page.locator('.play-game[data-state=ready]:not(:has([data-mustering], .kd-muster))');
       await action(toMatch.and(battle.locator('.battle-skip')));
       await square('e2 White Pawn').waitFor();

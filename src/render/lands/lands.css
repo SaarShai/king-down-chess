@@ -75,8 +75,8 @@
 /* A painted board (painted.ts) reaches down to the edge of the window: his place, not the table, lies under your King and your buttons. */
 .play-game.play-game[data-board=painted]::after { background: none !important; border: 0 !important; box-shadow: none !important; }
 
-/* Dark until the place hangs there, and never longer than 2.5 seconds (with the bar --kd-dark, painted.ts): then the match shows as it is. A puzzle or a lesson has no King opposite and never waits, the first exercises have one; Symbols have no painting to wait for. In the dark a press goes nowhere (play/main.ts, noPressInTheDark). */
-:root[data-drawings]:not([data-gauntlet=on]) .play-game:not([data-board], [data-plain], [data-symbols], [data-seal]:not([data-foe]), [data-state=result]) { background: #140a12 !important; &::before, &::after, & > :not(.play-versus) { animation: kd-dark var(--kd-dark, 2.5s) step-end !important; } }
+/* Dark until the place hangs there or --kd-dark expires (painted.ts). A confirmation opens after the entrance and must not replay it. A puzzle or a lesson has no King opposite and never waits, the first exercises have one; Symbols have no painting to wait for. In the dark a press goes nowhere (play/main.ts, noPressInTheDark). */
+:root[data-drawings]:not([data-gauntlet=on]) .play-game:not([data-board], [data-plain], [data-symbols], [data-seal]:not([data-foe]), [data-state=result]) { background: #140a12 !important; &::before, &::after, & > :not(.play-versus, .kd-confirm) { animation: kd-dark var(--kd-dark, 2.5s) step-end !important; } }
 /* A battle whose armies march in stays dark until they do: nobody sees them stand there first. */
 :root[data-drawings] .play-game[data-waits]:not([data-symbols], [data-plain]) { background: #140a12 !important; &::before, &::after, & > :not(.play-versus) { animation: kd-dark var(--kd-dark, 2.5s) step-end !important; } }
 /* A lesson and the Daily wait for the same painting, including between puzzles. */

@@ -651,9 +651,8 @@ try {
     row.conflicts = (await Promise.allSettled(conflicts)).map(answer => answer.value);
     for (const conflict of row.conflicts) assert([`GET /api/guest 409 SEAT_CLAIMED`, `GET /api/games/${game.id} 409 SEAT_CLAIMED`, `GET /api/games/${game.id} 403 FORBIDDEN`].includes(conflict), `Only a question with the claimed key meets a conflict: ${conflict}`);
     await context.close();
-    // Only network faults while the device is offline.
-    // While offline: network faults only. WebKit names a sound file that cannot load (sfx.ts catches it and plays the synth).
-    const network = /Failed to fetch|Load failed|NetworkError|net::ERR_INTERNET_DISCONNECTED|network connection was lost|Could not connect|King Down connection failed|Failed to load resource|\/audio\/[\w/-]+\.mp3\.?$/;
+    // While offline WebKit can name the missing sound alone. Board effects use WAV (frame-sound.ts), the cast uses MP3.
+    const network = /Failed to fetch|Load failed|NetworkError|net::ERR_INTERNET_DISCONNECTED|network connection was lost|Could not connect|King Down connection failed|Failed to load resource|\/audio\/[\w/-]+\.mp3\.?$|\/audio\/board\/[\w-]+\.wav\.?$/;
     for (const error of row.offline_errors) assert.match(String(error), network, `Offline: network faults only: ${row.offline_errors.join(' | ')}`);
     assertNoErrors([...errors.slice(0, offlineFrom), ...errors.slice(offlineTo)]);
     console.log(`guest-link ${env('PLAYABLE_BROWSER')} ${viewport.name}: link, Play now, board, move 1, keep line, reload, offline, ${viewport.claim} claim, result card, dead links`);

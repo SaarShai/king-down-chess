@@ -1,3 +1,4 @@
+import { placePaperGrid } from '../../interface/play/board-cursor';
 import { mini } from './mini';
 import './letters.css';
 import { bar, beam, brokenCrown, chevron, crown, disc, dots, ENAMEL, frame, glint, grow, medal, oak, plate, tinyCrown, type Cells } from './paint';
@@ -178,6 +179,8 @@ export const moved = (own: string[]): string => own.map((v, i) => `calc(${v} ${i
  * A part that moves by itself (`translate`) is left alone until it stands. A King who stands taller on his turn stands still, so he is put on the grid. Outer parts go first, because their contents move with them. */
 let one = 1, stand = 1, queued = 0;
 const PARTS = '.play-board-host, .rival-seat, .motion-king, .motion-glint, .crown-glint, .match-scroll, .foe-scroll, .play-power, .play-seat-ring, .play-result-body, .result-tools, .kd-paper-diorama, .kd-button, .opening-crown, [data-pxt], img[data-pxi], svg[data-ico]';
+/** The squares that take a tap were placed over the board before it moved here, and no size changes: they follow it now. */
+const follow = (part: Element): void => { const grid = part.matches('.play-board-host') && part.parentElement?.querySelector<HTMLElement>(':scope > .play-grid'); if (grid) placePaperGrid(grid); };
 function settle(): void {
   queued = 0; const game = document.querySelector('.play-game'); if (!game || !worn) return; whenStill(game);
   // The wood of a tall window can start a little outside the glass.
@@ -195,11 +198,11 @@ function settle(): void {
     const grid = part.matches('.play-board-host') ? stand : one, [x, y] = [box.x - old[0], (part.matches('.play-board-host') ? box.bottom : box.y) - old[1]].map((at, i) => +(Math.round(at / (i ? grid : one)) * (i ? grid : one) - at).toFixed(4));
     // It stands well already. The browser keeps places in parts of 1/64 px, so the last figures of these two never come to rest: written again and again, they made it measure the page forty times in one frame.
     if (part.dataset.oneAt && Math.abs(x - old[0]) < .02 && Math.abs(y - old[1]) < .02) continue;
-    if (Math.abs(x) < .01 && Math.abs(y) < .01) { if (part.dataset.oneAt) loose(part); continue; }
+    if (Math.abs(x) < .01 && Math.abs(y) < .01) { if (part.dataset.oneAt) { loose(part); follow(part); } continue; }
     // The part moves in the layout, so that the browser rounds the letters and pictures inside from the new place.
     const flow = look.position === 'static' || look.position === 'relative' && look.left === 'auto' && look.top === 'auto';
     if (!flow && !part.dataset.oneAt) say(part, '--one-m', moved([look.marginTop, look.marginRight, look.marginBottom, look.marginLeft]));
-    say(part, '--one-x', `${x}px`); say(part, '--one-y', `${y}px`); part.dataset.oneAt ||= flow ? 'flow' : 'free';
+    say(part, '--one-x', `${x}px`); say(part, '--one-y', `${y}px`); part.dataset.oneAt ||= flow ? 'flow' : 'free'; follow(part);
   }
   fill(game); raise(game, one, soon);
 }

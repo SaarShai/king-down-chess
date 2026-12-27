@@ -670,6 +670,11 @@ it.each([
     const sheet = frame.getByRole('dialog', { name: 'Choose a move', exact: true });
     expect(await sheet.isVisible()).toBe(true);
     expect((await frame.locator('#choices button').evaluateAll(buttons => buttons.map(b => (b as HTMLElement).title))).sort()).toEqual(lans);
+    // The opening tap can also land on the newly placed answers or Close.
+    for (const button of [frame.locator('#choices button').first(), sheet.getByRole('button', { name: 'Close', exact: true })]) {
+      await button.dispatchEvent('click', { detail: 1 });
+      expect(await sheet.isVisible()).toBe(true);
+    }
     // The touch's mousedown on the scrim keeps focus in the sheet, so Escape still closes it.
     expect(await sheet.getByRole('button', { name: 'Close', exact: true }).evaluate(b => b === document.activeElement)).toBe(true);
     await page.keyboard.press('Escape');

@@ -19,12 +19,12 @@ it('gives the board a whole touch, so its own picker finds the figure', () => {
   expect(events).toEqual(['pointerdown', 'pointerup']);
 });
 
-it('presses the control under the finger, but never Skip', () => {
+it('presses the control under the finger once, including Skip to a full match', () => {
   const menu = control(), skip = control(true);
   under({ 'button, a': menu }); passOn(press);
   expect(menu.click).toHaveBeenCalledOnce();
   under({ 'button, a': skip }); passOn(press);
-  expect(skip.click).not.toHaveBeenCalled();
+  expect(skip.click).toHaveBeenCalledOnce();
 });
 
 it('does nothing where nothing stands', () => {
