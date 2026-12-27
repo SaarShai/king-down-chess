@@ -22,7 +22,7 @@
       </picture></h1>
       <p>Chess, like it was never meant to be played.</p>
     </header>
-    <div class="cinema" data-film="">
+    <div class="cinema" data-film="" data-phone-film="" data-sound="">
       <picture>
         <source media="(max-aspect-ratio: 10/19)" srcset="/ui/early/challenge.webp">
         <img src="/ui/early/duel.webp" width="960" height="336" alt="A little Pawn raises a spear against the Shadow King on a chessboard under an eclipse." fetchpriority="high">
@@ -36,12 +36,12 @@
     <div class="gate" data-signup="off" data-entry="/src/early/account.ts">
       <p id="welcome" role="status" tabindex="-1">The gates open tonight.</p>
       <div id="ways" aria-busy="true">
+        <p id="checking" role="status">Checking sign-up options…</p>
         <div id="options">
           <button id="google" aria-label="Sign up with Google" title="Sign up with Google" disabled>
             <span>Sign up with Google</span>
           </button>
           <button id="apple" aria-label="Sign in with Apple" title="Sign in with Apple" disabled>
-            <svg aria-hidden="true" viewBox="0 0 384 512" fill="white"><path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.5 4 272.6q0 39 14.2 80.6c12.7 36.7 58.3 126.7 105.9 125.2 24.9-.6 42.5-17.7 75-17.7 31.5 0 47.8 17.7 75.6 17.7 48-1 89.3-82.8 101.4-119.6-64.4-30.4-57.4-88.4-57.4-90.1Zm-56.1-164.2c26.9-31.8 24.5-60.8 23.7-71.2-23.8 1.4-51.3 16.2-67 34.3-17.3 19.6-27.5 43.8-25.3 71 25.7 2 49.2-11.2 68.6-34.1Z"/></svg>
             <span>Sign in with Apple</span>
           </button>
           <button id="facebook" aria-label="Continue with Facebook" title="Continue with Facebook" disabled>

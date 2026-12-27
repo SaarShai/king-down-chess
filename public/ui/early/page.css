@@ -134,6 +134,7 @@ video { position: absolute; inset: 0; width: 100%; height: 100%; background: #0e
   box-shadow: inset 0 -3px #0a0e1a, inset 0 2px #29304a;
 }
 #options button:not(.gold) span { display: none }
+#apple::before { content: ''; display: block; width: 44px; height: 44px; background: url(apple.png) center/contain no-repeat; image-rendering: auto }
 #options #apple { color: white; background: black; border: 1px solid white; box-shadow: none; border-radius: 6px }
 #options button:not(.gold):hover { border-color: #ffe3a1; background-color: #262d46 }
 #options button:not(.gold):active { padding-top: 3px }
@@ -165,3 +166,6 @@ video { position: absolute; inset: 0; width: 100%; height: 100%; background: #0e
 #ways { position: relative }
 #embedded { position: absolute; width: 100%; left: 0 }
 .gate:has(#notice:not(:empty)) #embedded { display: none }
+#checking { display: none; position: absolute; width: 100%; top: 14px; color: #e8d6cd }
+#ways[aria-busy=true] #checking { display: block }
+.gate:has(#notice:not(:empty)) #checking { display: none }

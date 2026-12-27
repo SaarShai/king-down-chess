@@ -4,55 +4,84 @@ if (entry) {
   const image = document.querySelector('.cinema img');
   const timeout = new Promise(resolve => setTimeout(resolve, 2500));
   Promise.race([image.decode().catch(() => {}), timeout]).then(() => import(entry)).catch(() => {
+    document.querySelector('#ways').hidden = true;
     document.querySelector('#notice').textContent = 'Sign-up could not load. Reload the page to try again.';
   });
 }
 
-// The poster owns the space, even if the trailer is slow or cannot play.
+// The poster owns the space. The two video files are silent and the audio has no URL until a press.
 (() => {
   const frame = document.querySelector('.cinema');
-  if (!frame?.dataset.film) return;
-  const film = frame.querySelector('video');
+  if (!frame?.dataset.film || !frame.dataset.phoneFilm) return;
+  const video = frame.querySelector('video');
+  const poster = frame.querySelector('img');
   const controls = frame.querySelector('.controls');
   const play = controls.querySelector('.playback');
   const sound = controls.querySelector('.sound');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  const quiet = () => {
-    sound.setAttribute('aria-pressed', String(!film.muted));
-    sound.textContent = film.muted ? 'Sound off' : 'Sound on';
-    sound.setAttribute('aria-label', film.muted ? 'Sound off. Turn sound on' : 'Sound on. Mute trailer');
-  };
+  const phone = matchMedia('(max-aspect-ratio: 1/1)');
+  const track = new Audio();
+  track.preload = 'none';
+  let audible = false;
+  let started = false;
   const refresh = () => {
-    play.classList.toggle('playing', !film.paused);
-    play.setAttribute('aria-label', film.paused ? 'Play trailer' : 'Pause trailer');
+    play.classList.toggle('playing', !video.paused);
+    play.setAttribute('aria-label', video.paused ? 'Play trailer' : 'Pause trailer');
+    sound.setAttribute('aria-pressed', String(audible));
+    sound.textContent = audible ? 'Sound on' : 'Sound off';
+    sound.setAttribute('aria-label', audible ? 'Sound on. Mute trailer' : 'Sound off. Turn sound on');
   };
+  const mute = () => { audible = false; track.pause(); refresh(); };
   const still = () => {
-    film.pause();
-    film.muted = true;
-    film.hidden = true;
-    refresh();
+    video.pause();
+    video.hidden = true;
+    mute();
+  };
+  const align = () => {
+    if (audible && track.readyState && Math.abs(track.currentTime - video.currentTime) > 0.16) {
+      track.currentTime = video.currentTime;
+    }
+  };
+  const listen = () => {
+    if (!audible) return;
+    align();
+    track.play().catch(error => { if (error.name !== 'AbortError') mute(); });
   };
   const start = () => {
-    if (!film.hasAttribute('src')) film.src = frame.dataset.film;
-    film.play().catch(still);
+    started = true;
+    if (!video.hasAttribute('src')) {
+      video.poster = poster.currentSrc || poster.src;
+      video.src = phone.matches ? frame.dataset.phoneFilm : frame.dataset.film;
+    }
+    video.muted = true;
+    // Low power mode can reject autoplay. Keep the still and the explicit Play button.
+    video.play().catch(error => { if (error.name !== 'AbortError') still(); });
   };
-  play.onclick = () => film.paused ? start() : film.pause();
+  play.onclick = () => video.paused ? start() : video.pause();
+  sound.hidden = !frame.dataset.sound;
   sound.onclick = () => {
-    film.muted = !film.muted;
-    if (!film.muted && film.paused) start();
+    if (audible) { mute(); return; }
+    if (!track.hasAttribute('src')) track.src = frame.dataset.sound;
+    audible = true;
+    if (video.paused) start();
+    listen();
+    refresh();
   };
-  film.onvolumechange = quiet;
-  film.onplaying = () => { film.hidden = false; refresh(); };
-  film.onpause = refresh;
-  film.onended = still;
-  film.onerror = () => { still(); controls.hidden = true; };
+  track.onloadedmetadata = align;
+  track.onerror = () => { mute(); sound.hidden = true; };
+  video.onplaying = () => { video.hidden = false; listen(); refresh(); };
+  video.onpause = () => { track.pause(); refresh(); };
+  video.onwaiting = () => track.pause();
+  video.ontimeupdate = align;
+  video.onended = still;
+  video.onerror = () => { still(); controls.hidden = true; };
   motion.addEventListener('change', () => { if (motion.matches) still(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) film.pause(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) video.pause(); });
   controls.hidden = false;
-  film.muted = true;
-  quiet();
-  frame.querySelector('img').decode().catch(() => {}).then(() => {
-    if (!motion.matches && !navigator.connection?.saveData && !film.hasAttribute('src') && !document.hidden) start();
+  video.muted = true;
+  refresh();
+  poster.decode().catch(() => {}).then(() => {
+    if (!motion.matches && !navigator.connection?.saveData && !started && !document.hidden) start();
   });
 })();
 
