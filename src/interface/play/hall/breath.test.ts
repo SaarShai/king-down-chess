@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { AIR, breath, ROUND, type Breathing } from './breath';
+
+const W = 718, H = 937, SIZE = W * H, still = Uint32Array.from({ length: SIZE }, (_, at) => 0xff000000 + at);
+/** A small land: the upper rows are sky, one block is a stone that nothing may cover, the lowest rows go up and down their colours. */
+function land(rows: number): Uint8ClampedArray {
+  const air = new Uint8ClampedArray(SIZE * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const at = (y * W + x) * 4; if (x > 300 && x < 400) air[at] = 255; else if (y < 300) { air[at] = 1; air[at + 1] = 180; } else if (y > 800) air[at + 2] = (1 + x % rows) << 4 | 2; }
+  return air;
+}
+const draw = (name: Breathing, f: number, move = breath(name, still, land(AIR[name].rows.length))) => { const out = new Uint32Array(SIZE); move(out, f); return out; };
+
+describe('the Homes that move', () => {
+  it.each(Object.keys(AIR) as Breathing[])('%s: moves, keeps the stone clear, and begins again without a seam', name => {
+    const move = breath(name, still, land(AIR[name].rows.length)), first = draw(name, 0, move), half = draw(name, 50, move);
+    const differ = (a: Uint32Array, b: Uint32Array) => a.reduce((n, dot, at) => n + Number(dot !== b[at]), 0);
+    expect(differ(draw(name, ROUND, move), first)).toBe(0); expect(differ(half, first)).toBeGreaterThan(500);
+    for (const frame of [first, half]) for (let y = 0; y < H; y += 7) for (let x = 301; x < 400; x += 3) expect(frame[y * W + x]).toBe(0);
+  });
+  it('glides a cloud with its own dots of the same height, and never with the stone', () => {
+    const out = draw('b', 0); let moved = 0;
+    for (let at = 0; at < 300 * W; at++) { if (!out[at] || out[at] === 0xffcfe3e5) continue; const from = out[at] - 0xff000000; if (from < 0 || from >= SIZE) continue; moved++; expect(Math.floor(from / W)).toBe(Math.floor(at / W)); expect(from % W > 300 && from % W < 400).toBe(false); }
+    expect(moved).toBeGreaterThan(1000);
+  });
+  it('has a map beside each picture', () => { for (const file of [...'bcdef'].map(name => `${name}/air`).concat('e/air-lineup')) expect(readFileSync(new URL(`../../../../public/ui/lands/home/${file}.webp`, import.meta.url)).length).toBeGreaterThan(1000); });
+});

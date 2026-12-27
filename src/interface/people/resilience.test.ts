@@ -46,7 +46,7 @@ function move(c: PeopleController, from: string, to: string): Move {
   const found = c.state().draft!.at(parseSq(from), parseSq(to))[0];
   expect(found, `${from}-${to}`).toBeTruthy(); return found;
 }
-const posts = (server: FakeServer, actor: string, type?: string) => server.calls.filter(call => call.method === 'POST' && call.path.endsWith('/commands') && call.actor === actor
+const posts = (server: FakeServer, actor: string, type?: string) => server.calls.filter(call => call.method === 'POST' && call.path.split('?')[0].endsWith('/commands') && call.actor === actor
   && (!type || (call.body as { action: { type: string } }).action.type === type));
 const applied = async (w: World, type: string) => (await w.games.view('alice', w.id, 0)).last_commands.filter(c => c.action.type === type).length;
 

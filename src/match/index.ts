@@ -6,7 +6,7 @@ import { DEFAULT_RULES, type CardName, type Rules } from '../rules/rules';
 import type { SkillName } from '../ai/skill';
 import type { Move, Position, Status } from '../rules/engine';
 /** `classic`: chess castling and en passant (`Rules.classicChess`). `hand`: a public mirror deal, the same cards for both sides. */
-export interface MatchSetup { backRank?: string; fen?: string; preset?: 'current' | '2017' | '2021'; kings?: string; classic?: boolean; hand?: CardName[] }
+export interface MatchSetup { promotion?: 'lineup'; backRank?: string; fen?: string; preset?: 'current' | '2017' | '2021'; kings?: string; classic?: boolean; hand?: CardName[] }
 export interface MoveCommand { id: string; expectedRevision: number; lan: string }
 export type PublicMatchRules = Omit<Rules, 'piles' | 'cardPool'>;
 /** `level`: the website's skill settings (`skillPlan`); `maxTimeMs` then shortens its time cap. Old engines keep their built-in strength. */
@@ -64,6 +64,12 @@ export class LocalMatch {
       if (error) p.reject(new MatchError(error, code));
       else {
         if (archived && value?.rules && typeof value.rules === 'object' && !Object.hasOwn(value.rules, 'beastChainMax')) value.rules.beastChainMax = 0;
+        // A runtime search expects every key. Preserve the bytes of archived saves.
+        if (archived && value?.kind === 'runtime-search' && value.rules) {
+          for (const key of ['freezeHalf', 'sacrificeHome', 'sacrificeNoQueen', 'marchStep']) {
+            if (!Object.hasOwn(value.rules, key)) value.rules[key] = undefined;
+          }
+        }
         if (worker === this.worker && (p.op === 'snapshot' || p.op === 'apply') && value?.rules) {
           // The two engines before public hands also reject level options.
           this.supportsLevels = value.rules.hands !== undefined;

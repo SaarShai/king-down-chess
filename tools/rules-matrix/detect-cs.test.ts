@@ -2,6 +2,7 @@
  * The gate of the card and status detectors and their fixtures (SPEC 3.3; scout/cards-a.md,
  * cards-b.md, statuses.md part 1).
  */
+import { matrixCards } from './factors';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { CardName, Rules } from '../../src/rules/rules';
 import { loadEngine } from './bundle';
@@ -49,10 +50,10 @@ const firedCards = (f: Fixture, p: Ply): string[] => under(f.rules, () => cards.
 
 describe('card detectors and fixtures', () => {
   it('has one detector and two fixtures (White, Black) per card', () => {
-    expect(cards.map(d => d.item.id)).toEqual(api.CARDS_LIST.map(c => c.id));
-    expect(CARD_SHAPES.map(s => s.card)).toEqual(api.CARDS_LIST.map(c => c.id));
+    expect(cards.map(d => d.item.id)).toEqual(matrixCards(api).map(c => c.id));
+    expect(CARD_SHAPES.map(s => s.card)).toEqual(matrixCards(api).map(c => c.id));
     const fx = cardFixtures(api);
-    for (const c of api.CARDS_LIST) expect(fx.filter(f => f.item.id === c.id)).toHaveLength(2);
+    for (const c of matrixCards(api)) expect(fx.filter(f => f.item.id === c.id)).toHaveLength(2);
   }, 20_000);
 
   it('reproduces the scout FEN of each constructor', () => {

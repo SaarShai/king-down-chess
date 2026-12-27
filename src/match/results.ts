@@ -1,7 +1,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { GLICKO2, growRd, provisional, rateGame, type Rating } from '../online/glicko2';
 import type { GameFeatures, GameOutcome, HistoryEntry, HistoryPage, PlayerRecord, Seat } from './protocol';
-import type { Game } from './store';
+import { nameOf, type Game } from './store';
 import { earnedBadges, type Badge } from './badges';
 import type { KingName } from '../rules/rules';
 import type { PublicMatchRules } from './index';
@@ -63,7 +63,7 @@ export async function gameHistory(pool: Pool, actor: string, before: [string, st
  const rows = (await pool.query(`select g.id as game_id,g.finished_at,to_char(g.finished_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_at,
   g.rating_policy,g.kind,g.result,g.end_reason as reason,g.level,g.options,g.setup,
   jsonb_build_object('kings',g.rules->'kings','hands',g.rules->'hands','classicChess',g.rules->'classicChess') as rules,
-  me.seat,op.user_id as op_user,to_jsonb(op)->>'guest_id' is not null as op_guest,op.computer as op_computer,coalesce(pr.handle,case when to_jsonb(op)->>'guest_id' is not null then op.handle_at_start end) as handle,pr.icon
+  me.seat,op.user_id as op_user,to_jsonb(op)->>'guest_id' is not null as op_guest,op.computer as op_computer,${nameOf('$1')} as handle,pr.icon
   from public.game_players me join public.games g on g.id=me.game_id
   join public.game_players op on op.game_id=me.game_id and op.seat<>me.seat left join public.profiles pr on pr.id=op.user_id
   where me.user_id=$1 and g.status='finished' and ($2::timestamptz is null or (g.finished_at,g.id)<($2::timestamptz,$3::uuid))

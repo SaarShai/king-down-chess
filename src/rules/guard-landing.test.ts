@@ -72,8 +72,8 @@ const ROWS: Row[] = [
   { rule: 'maester long swap, maesterSwapAny (own guard)', key: 'guardNoSecondRank', fen: '4k3/8/8/5G2/8/8/2M5/4K3 w - - 0 1', rules: { maesterSwapAny: true }, guard: 'f5', banned: 'c2', via: VIA.maesterSwap },
   { rule: 'design swap with a friend (own guard)', key: 'guardNoCapital', fen: '4k3/8/8/8/3T4/2G5/8/4K3 w - - 0 1', rules: { design: design({ a: 'swap', with: 'friend' }) }, guard: 'c3', banned: 'd4', via: VIA.designSwap },
   { rule: 'design swap with an enemy (enemy guard)', key: 'guardNoSecondRank', fen: '4k3/2T5/2g5/8/8/8/8/4K3 w - - 0 1', rules: { design: design({ a: 'swap', with: 'enemy' }) }, guard: 'c6', banned: 'c7', via: VIA.designSwap },
-  { rule: 'Sky Lift (own guard)', key: 'guardNoCapital', fen: '4k3/8/8/8/3N4/8/8/G3K3 w - - 0 1', rules: hand('SkyLift'), guard: 'a1', banned: 'd4', via: VIA.power('skylift') },
-  { rule: 'Sky Lift (own guard)', key: 'guardNoSecondRank', fen: '4k3/8/8/5G2/8/8/2N5/4K3 w - - 0 1', rules: hand('SkyLift'), guard: 'f5', banned: 'c2', via: VIA.power('skylift') },
+  { rule: 'Lift (own guard)', key: 'guardNoCapital', fen: '4k3/8/8/8/3N4/8/8/G3K3 w - - 0 1', rules: hand('SkyLift'), guard: 'a1', banned: 'd4', via: VIA.power('skylift') },
+  { rule: 'Lift (own guard)', key: 'guardNoSecondRank', fen: '4k3/8/8/5G2/8/8/2N5/4K3 w - - 0 1', rules: hand('SkyLift'), guard: 'f5', banned: 'c2', via: VIA.power('skylift') },
   { rule: 'MorphS (own guard)', key: 'guardNoCapital', fen: '4k3/8/8/8/3N4/8/8/G3K3 w - - 0 1', rules: hand('MorphS'), guard: 'a1', banned: 'd4', via: VIA.power('morphs') },
   { rule: 'MorphS (own guard)', key: 'guardNoSecondRank', fen: '4k3/8/8/5G2/8/8/2N5/4K3 w - - 0 1', rules: hand('MorphS'), guard: 'f5', banned: 'c2', via: VIA.power('morphs') },
 ];

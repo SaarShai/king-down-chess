@@ -14,6 +14,7 @@ import { fixtureService, type FixtureEngine } from './plugin-protocol-fixture';
 import { ART_HEADERS, artType } from './plugin-art-headers.mjs';
 import { pluginSymbols } from './lib/plugin-symbols.mjs';
 import { harnessAssetTables } from './lib/harness-asset-tables';
+import { nameTag } from './lib/name-tag.mjs';
 type UiMeta = { ui?: { csp?: { connectDomains?: string[]; resourceDomains?: string[]; frameDomains?: string[]; baseUriDomains?: string[] }; permissions?: Record<string, unknown> } };
 /** The frame rules of a real host, from the resource's _meta.ui. The MCP Apps spec (2026-01-26, apps.mdx,
  * https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/2026-01-26/apps.mdx) says: "Host MUST
@@ -210,7 +211,7 @@ export async function startHarness({ boardPath = 'plugin-server-dist/board.html'
     resource = await board(client);
   }
   // The in-memory fixture keeps the Profile text width fixed at 150% text.
-  const tag = endpoint ? randomUUID().slice(0, 8) : '294255f7';
+  const tag = endpoint ? nameTag(randomUUID()) : '294255f7';
   for (const [i, persona] of [client,buddy,laterBuddy].entries()) if (persona) { const result = await persona.callTool({name:'kingdown_handle',arguments:{handle:`host${i}-${tag}`}}); if (result.isError) throw new Error('The harness cannot set its disposable handles'); }
   return { url, close };
   } catch (error) { await close(); throw error; }

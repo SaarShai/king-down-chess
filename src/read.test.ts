@@ -27,7 +27,7 @@ it('reads an enemy knight from its own side without changing the position', () =
 
 it('reads the first guide sentence and the piece name', () => {
   const pos = fromFen('7k/8/8/8/3R4/8/8/K7 w - - 0 1');
-  expect(readText(new GameRules(RULES), pos, at('d4'))).toBe('rook · Moves any distance orthogonally.');
+  expect(readText(new GameRules(RULES), pos, at('d4'))).toBe('rook · Moves any distance along its row or column.');
 });
 
 it('reads Frozen and Ice Wall from both live mark slots', () => {
@@ -49,7 +49,7 @@ it('keeps every short read sentence within eight words', () => {
 });
 
 it('shows the full pawn guide in the tip, with the double step', () => {
-  expect(readText(new GameRules(RULES), fromFen('7k/8/8/8/8/8/4P3/K7 w - - 0 1'), at('e2'))).toBe('pawn · Moves 1 square forward. Moves 2 from its start rank.');
+  expect(readText(new GameRules(RULES), fromFen('7k/8/8/8/8/8/4P3/K7 w - - 0 1'), at('e2'))).toBe('pawn · Moves 1 square ahead, or 2 from its start row if both are empty.');
 });
 
 it('names the Guard refusal in eight words', () => {
@@ -88,7 +88,7 @@ it('keeps the state words on a second short line', () => {
   const pos = fromFen('7k/8/8/8/3Q4/8/8/K7 w - - 0 1');
   pos.marks = [undefined, { sq: at('d4') }];
   const lines = readText(new GameRules(RULES), pos, at('d4')).split('\n');
-  expect(lines).toEqual(['queen · Moves any distance in a straight line.', 'Frozen']);
+  expect(lines).toEqual(['queen · Moves any distance in any direction.', 'Frozen']);
 });
 
 it.each(['haste', 'strike'] as const)('names the quiet %s power', tag => {
@@ -194,7 +194,7 @@ it('names the check when a piece that cannot stop it is tapped', () => {
   const pos = fromFen('4k3/4r3/8/8/8/8/8/N3K3 w - - 0 1');
   expect(unmarkedTap(new GameRules(RULES), pos, at('a1'), null, null, []).notice).toBe('Your king is in check. This knight cannot stop the check.');
   const boxed = fromFen('4k3/4r3/8/8/8/8/3P1P2/R2QKB2 w - - 0 1');
-  expect(unmarkedTap(new GameRules(RULES), boxed, at('e1'), null, null, []).notice).toBe('Your king is in check and has no safe square. Block or capture the attacker.');
+  expect(unmarkedTap(new GameRules(RULES), boxed, at('e1'), null, null, []).notice).toBe('Your king is in check and has no safe square. Stop the check another way.');
 });
 
 // A move that needs an armed power can still stop the check, so the check line must not deny it.
@@ -258,7 +258,7 @@ it('reads the clear-middle restriction only on far forward diagonals', () => {
 });
 
 it.each([
-  ['L', 'paladin · Jumps over its own pieces.'],
+  ['L', 'paladin · Jumps friendly pieces.'],
   ['G', 'guard · Only a king can capture it.'],
   ['M', 'maester · Swaps places with a friendly piece.'],
   ['S', 'beast · Can capture up to 3 times per turn.'],
@@ -290,7 +290,7 @@ it('names and describes the design that plays as T (ticket 17), and the Templar 
   expect(whyNot(new GameRules(RULES), pos, at('d4'), at('e5'))).toBe('My Rook cannot reach e5.');
   // A design's name takes no article (review nit 8).
   const take = fromFen('4k3/8/8/8/3t4/8/8/3RK3 w - - 0 1');
-  expect(describeMove(new GameRules(RULES), take, legalMoves(take).find(m => m.from === at('d1') && m.to === at('d4'))!)).toBe('White rook d1 to d4, taking My Rook on d4.');
+  expect(describeMove(new GameRules(RULES), take, legalMoves(take).find(m => m.from === at('d1') && m.to === at('d4'))!)).toBe('White rook d1 captures My Rook on d4.');
   // Sacrifice brings back the design with no article, and a pool piece with the right one (review 17b, item 1).
   const sac = { from: at('a2'), to: at('a2'), captures: [], power: 'sacrifice' } as unknown as Parameters<typeof describeMove>[2];
   expect(describeMove(new GameRules(RULES), take, { ...sac, promo: T })).toBe('White sacrifices the pawn on a2 and brings back My Rook there.');
@@ -301,12 +301,12 @@ it('names and describes the design that plays as T (ticket 17), and the Templar 
 });
 
 it.each([
-  ['3a4/8/3P4', (m: Move) => m.from === m.to, {}, 'shot', 'Their archer took without moving; it shoots 2 squares straight or diagonally forward.'],
-  ['3a4/8/3P4', (m: Move) => m.from === m.to, { archerShots: 'classic' }, 'shot', 'Their archer took without moving; it shoots near diagonals or 2 squares straight.'],
+  ['3a4/8/3P4', (m: Move) => m.from === m.to, {}, 'shot', 'Their archer stayed put. It shoots 2 squares straight or diagonally forward.'],
+  ['3a4/8/3P4', (m: Move) => m.from === m.to, { archerShots: 'classic' }, 'shot', 'Their archer stayed put. It shoots near diagonals or 2 squares straight.'],
   ['3o4/3P4/8', (m: Move) => !!m.shove, {}, 'shove', 'Their ogre pushed a piece 1 square and stepped into its place.'],
   ['3o4/3P4/8', (m: Move) => !!m.shove, { ogreMode: 'repel' }, 'shove', 'Their ogre pushed a piece 1 square and stayed in place.'],
   ['3s4/3P4/3P4', (m: Move) => m.captures.length === 2, {}, 'chain', 'Their Beast captured 2 pieces. It can capture up to 3 times per turn.'],
-  ['3l4/8/3N4', (m: Move) => m.captures.length === 1, {}, 'leave', 'Their paladin leaves the board after it captures a non-pawn. This includes card captures and captures with a king power.'],
+  ['3l4/8/3N4', (m: Move) => m.captures.length === 1, {}, 'leave', 'Their paladin leaves the board after it captures anything but a pawn, also with a card or a power.'],
   ['3l4/8/3N4', (m: Move) => m.captures.length === 1, { paladinKamikaze: 'always' }, 'leave', 'Their paladin leaves the board after every capture. This includes card captures and captures with a king power.'],
   ['3m4/3n4/8', (m: Move) => !!m.swap, {}, 'swap', 'Their maester swapped places with one of their pieces.'],
 ] as const)('teaches the enemy %s move once in the rule words (option A)', (ranks, pick, rules, kind, words) => {
@@ -319,13 +319,13 @@ it.each([
 });
 
 it('uses Select in the shared Beast and Reaver rules', () => {
-  expect(pieceGuide(new GameRules(RULES), S).special).toBe('Can capture up to 3 times per turn. Select each enemy from the new square. A chain cannot continue onto a king. Select "Stop here" to end the chain.');
+  expect(pieceGuide(new GameRules(RULES), S).special).toBe('Can capture up to 3 times per turn. Select each enemy from the new square. A chain cannot continue onto a king. You can stop early if your king is safe.');
   expect(pieceGuide(new GameRules({ beastChainMax: 0 }), S).special).toContain('Can capture again from each new square.');
   expect(pieceGuide(new GameRules(RULES), V).special).toBe('Select the enemy piece, then the landing square.');
 });
 
 it.each([
-  ['3a4/8/3P4', (move: Move) => move.from === move.to, { archerShots: 'classic' }, { archerShots: 'far2' }, 'shot', 'Their archer took without moving; it shoots near diagonals or 2 squares straight.'],
+  ['3a4/8/3P4', (move: Move) => move.from === move.to, { archerShots: 'classic' }, { archerShots: 'far2' }, 'shot', 'Their archer stayed put. It shoots near diagonals or 2 squares straight.'],
   ['3o4/3P4/8', (move: Move) => !!move.shove, { ogreMode: 'repel' }, { ogreMode: 'push' }, 'shove', 'Their ogre pushed a piece 1 square and stayed in place.'],
   ['3l4/8/3N4', (move: Move) => move.captures.length === 1, { paladinKamikaze: 'always' }, { paladinKamikaze: 'never' }, 'leave', 'Their paladin leaves the board after every capture. This includes card captures and captures with a king power.'],
 ] as const)('teaches the stored %s rule while the ambient rules differ', (ranks, pick, owned, other, kind, words) => {

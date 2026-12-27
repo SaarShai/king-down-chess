@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { chromium } from 'playwright';
 import { expect, it } from 'vitest';
 import { releaseDriver, releaseRequestFailures } from './lib/release-browser.mjs';
@@ -11,7 +12,7 @@ it.each([true, false])('opens Home only when its action is visible (action prese
     await page.route('**/poster.webp', () => {}); // Leave the image request pending.
     await page.route(url, route => route.fulfill({
       contentType: 'text/html',
-      body: `<!doctype html><img src="/poster.webp">${showAction ? '<div class="play-home"><button class="home-hero-new">Play</button></div>' : ''}`,
+      body: `<!doctype html><img src="/poster.webp">${showAction ? '<div class="play-home"><button class="home-quick">Play</button></div>' : ''}`,
     }));
 
     const opened = releaseDriver(page, url).openHome();
@@ -33,7 +34,7 @@ it('reports a film network failure when Home opens', async () => {
     await page.route(`**${film}`, route => route.abort('connectionreset'));
     await page.route(url, route => route.fulfill({
       contentType: 'text/html',
-      body: `<!doctype html><video src="${film}"></video><div class="play-home"><button class="home-hero-new">Play</button></div>`,
+      body: `<!doctype html><video src="${film}"></video><div class="play-home"><button class="home-quick">Play</button></div>`,
     }));
 
     await Promise.all([
@@ -45,3 +46,15 @@ it('reports a film network failure when Home opens', async () => {
     await browser.close();
   }
 }, 15_000);
+
+it('accepts a cancelled WebKit score change but reports a missing or disconnected track', () => {
+  const page = new EventEmitter();
+  const bad = releaseRequestFailures(page);
+  const url = () => 'http://release-check.test/audio/music/tune-battle.mp3';
+  const fail = (errorText: string) => page.emit('requestfailed', { url, failure: () => ({ errorText }) });
+  fail('Load request cancelled');
+  expect(bad).toEqual([]);
+  fail('Connection closed');
+  page.emit('response', { url, status: () => 404 });
+  expect(bad).toEqual(['Connection closed /audio/music/tune-battle.mp3', '404 /audio/music/tune-battle.mp3']);
+});

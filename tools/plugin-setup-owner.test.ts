@@ -137,12 +137,12 @@ it('F-113 closes the options by default and starts with the defaults', async () 
   try {
     await frame.locator('#home-games:not(:disabled)').click(); await frame.locator('[data-screen="play"]:not([hidden])').waitFor();
     expect(await frame.locator('#setup-options').evaluate(e => (e as HTMLDetailsElement).open)).toBe(false);
-    for (const name of ['Bot Brain','A friend','Random']) expect(await frame.getByRole('radio', {name,exact:true}).isVisible()).toBe(true);
+    for (const name of ['Bot','A friend','Random']) expect(await frame.getByRole('radio', {name,exact:true}).isVisible()).toBe(true);
     expect(await frame.locator('.new-game-panel #new-game-head').textContent()).toBe('New game');
     await frame.locator('#setup-options summary').click();
     await frame.getByRole('radio', {name:'A friend',exact:true}).locator('..').click();
     expect(await frame.locator('#setup-options').evaluate(e => (e as HTMLDetailsElement).open)).toBe(true);
-    await frame.getByRole('radio', {name:'Bot Brain',exact:true}).locator('..').click();
+    await frame.getByRole('radio', {name:'Bot',exact:true}).locator('..').click();
     await frame.locator('#setup-options summary').click();
     const calls = await sent(page, 'kingdown_create');
     await frame.locator('#setup-start').click();
@@ -159,7 +159,7 @@ it.each([[1280, 'light'], [390, 'light'], [1280, 'dark'], [390, 'dark']] as cons
     await frame.locator('[data-screen="play"]:not([hidden])').waitFor();
     const modes = frame.locator('#setup-body .modes');
     expect(await modes.locator('img').count()).toBe(0);
-    for (const [value, name, symbol] of [['solo', 'Bot Brain', 'brain'], ['friend', 'A friend', 'smiling-pawn'], ['random', 'Random', 'die']]) {
+    for (const [value, name, symbol] of [['solo', 'Bot', 'brain'], ['friend', 'A friend', 'smiling-pawn'], ['random', 'Random', 'die']]) {
       const radio = modes.getByRole('radio', { name, exact: true }), label = radio.locator('..');
       expect(await radio.inputValue()).toBe(value);
       expect(await label.locator('b').textContent()).toBe(name);
@@ -169,7 +169,7 @@ it.each([[1280, 'light'], [390, 'light'], [1280, 'dark'], [390, 'dark']] as cons
       expect(box.width).toBeGreaterThanOrEqual(48); expect(box.height).toBeGreaterThanOrEqual(48);
       await label.click(); expect(await radio.isChecked()).toBe(true);
     }
-    await modes.getByRole('radio', { name: 'Bot Brain', exact: true }).focus();
+    await modes.getByRole('radio', { name: 'Bot', exact: true }).focus();
     await page.keyboard.press('ArrowRight');
     expect(await modes.getByRole('radio', { name: 'A friend', exact: true }).isChecked()).toBe(true);
     expect(await modes.locator('label:has(input:focus-visible)').evaluate(e => getComputedStyle(e).outlineStyle)).toBe('solid');
@@ -316,7 +316,7 @@ it.each([1280,390,320])('F-117 shows all cards in a bounded box at %s pixels', a
     expect(await grid.locator('.out').count()).toBe(DEAL_CARDS.length - DEFAULT_DEAL.length + 1);
     const tile=grid.locator('[data-card="Haste"] button'); await tile.click();
     expect(await frame.locator('#menu-sheet small').textContent()).not.toBe('');
-    expect(await frame.locator('#menu-sheet .cf-cost').textContent()).not.toBe('');
+    expect(await frame.locator('#menu-sheet .cf-cost').count()).toBe(0); // a card that uses the turn names no cost
     await frame.locator('#menu-close').click();
     expect(await tile.evaluate(e=>e===document.activeElement)).toBe(true);
     await frame.locator('#setup-toggle-cards').uncheck();
@@ -331,7 +331,7 @@ it('F-117 selects the default deal on enable, refuses the fourth removal and kee
     await frame.locator('#setup-toggle-cards').check();
     expect(await frame.locator('#fairy-body').isHidden()).toBe(true);
     expect(await frame.locator('#setup-card-pool input:checked').evaluateAll(boxes => boxes.map(box => (box as HTMLInputElement).value))).toEqual(DEFAULT_DEAL);
-    expect(await count.innerText()).toBe('Randomized 4 cards hand.');
+    expect(await count.innerText()).toBe('4 random cards.');
     for (const box of (await cards.all()).slice(0, 4)) await box.check();
     for (const box of (await cards.all()).slice(4).reverse()) await box.uncheck();
     expect(await count.innerText()).toBe('Your 4 cards: Freeze, Ice Wall, Strike and Haste.');
@@ -340,11 +340,11 @@ it('F-117 selects the default deal on enable, refuses the fourth removal and kee
     expect(await fourth.isChecked()).toBe(true);
     expect(await fourth.evaluate(e => e === document.activeElement)).toBe(true);
     expect(await live.getAttribute('role')).toBe('status');
-    expect(await live.innerText()).toBe('You must select at least 4 cards');
+    expect(await live.innerText()).toBe('Choose at least 4 cards.');
     await frame.locator('#setup-level').fill('0');
     expect(await live.textContent()).toBe('');
     await fourth.focus(); await page.keyboard.press('Space');
-    expect(await live.innerText()).toBe('You must select at least 4 cards');
+    expect(await live.innerText()).toBe('Choose at least 4 cards.');
     const options = frame.locator('#setup-options summary');
     await options.click();
     await expect.poll(() => live.textContent()).toBe('');
@@ -353,7 +353,7 @@ it('F-117 selects the default deal on enable, refuses the fourth removal and kee
     const sheet = frame.locator('#menu-sheet');
     await sheet.getByRole('checkbox').click();
     expect(await sheet.getByRole('checkbox').isChecked()).toBe(true);
-    expect(await sheet.locator('.foot-count').innerText()).toBe('You must select at least 4 cards');
+    expect(await sheet.locator('.foot-count').innerText()).toBe('Choose at least 4 cards.');
     await frame.locator('#setup-done').click();
     await frame.locator('#setup-toggle-cards').uncheck();
     await frame.locator('#setup-toggle-cards').check();
@@ -374,9 +374,9 @@ it('opens one section and restores the preferred king power when cards go off', 
     expect(await frame.locator('#kingPowers-body').isHidden()).toBe(true);
     await frame.locator('#kingPowers-heading').click();
     expect(await frame.locator('#cards-body').isHidden()).toBe(true);
-    expect(await frame.locator('#setup-king-reason').innerText()).toContain('Turn cards off to restore it.');
+    expect(await frame.locator('#setup-king-reason').innerText()).toContain('Turn cards off to get it back.');
     await frame.locator('#setup-king').click();
-    expect(await frame.locator('[data-king="Frost"]').getAttribute('title')).toBe("With cards, this king's powers come as cards.");
+    expect(await frame.locator('[data-king="Frost"]').getAttribute('title')).toBe('With cards, the powers of this king come as cards.');
     await frame.locator('#setup-done').click();
     await frame.locator('#setup-toggle-cards').uncheck();
     expect(await frame.locator('#setup-king-name').innerText()).toBe('Frost · Freeze');

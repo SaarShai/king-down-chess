@@ -38,6 +38,13 @@ it('assigns every test file once and keeps the five extra WebKit test files', ()
   expect(chromiumBoardJobs).toHaveLength(2);
 });
 
+it('installs both browsers for the site fixture, including when it runs alone', () => {
+  const site = 'src/render/lands/site.browser.test.ts';
+  for (const jobs of [checkShards(), checkShards({ selection: { mode: 'selected', tests: [site], checks: [] } })]) {
+    expect(jobs.filter(job => job.tests.includes(site))).toMatchObject([{ browsers: ['chromium', 'webkit'] }]);
+  }
+});
+
 it('provisions each DB check and groups Python and database test files on one ordinary shard', () => {
   const jobs = checkShards();
   const provisioned = jobs.filter(job => job.python);
@@ -57,7 +64,7 @@ it('places each baseline browser check once per browser with both fixture parts'
     'ux-defects', 'verb-marks', 'visual-design',
   ]));
   chromium.push('plugin-oauth', 'plugin-ui:opening', 'plugin-ui:board', 'plugin-ui-http', 'web-online', 'signin-speed', 'web-game', 'guest-link',
-    'daylight-tabs', 'next-save', 'next-art-wait', 'layout-result', 'play-scenes:1', 'play-scenes:2', 'release-site', 'release-history',
+    'daylight-tabs', 'next-save', 'next-art-wait', 'layout-result', 'play-scenes:1', 'play-scenes:2', 'play-scenes:3', 'play-scenes:4', 'release-site', 'release-history',
     'plugin-skylift', 'plugin-privacy', 'muse-docs', 'learn', 'daily-puzzles', 'turn-slip', 'try-king-down-hints');
   const webkit = ['plugin-ui:opening', 'plugin-ui:board', 'web-online', 'signin-speed', 'guest-link', 'daylight-tabs', 'next-art-wait', 'release-site', 'release-history'];
   const jobs = checkShards();
@@ -90,16 +97,20 @@ it('assigns a new default and a new WebKit check without a workflow edit', () =>
   ]);
 });
 
-it('runs scenes on their own runner with test pages and shares a runner for both release checks', () => {
+it('shares desktop scenes with the app test and shares a runner for both release checks', () => {
   const jobs = checkShards();
+  const second = jobs.find(job => job.name === 'test (2)');
+  const engines = second?.tests.includes('src/render/lands/site.browser.test.ts') ? ['chromium', 'webkit'] : ['chromium'];
   const newChecks = ['play-scenes', 'release-site', 'release-history'];
   expect(jobs.filter(job => job.checks.some(name => newChecks.includes(name)))).toMatchObject([
+    { name: 'test (app)', checks: ['play-scenes'], tests: ['tools/plugin-app.test.ts'], browsers: ['chromium'], part: '3', testPages: true },
+    { name: 'test (2)', checks: ['play-scenes'], browsers: engines, part: '4', testPages: true },
     { name: 'browser-webkit-board (drafts)', checks: ['release-site', 'release-history'],
       tests: ['tools/plugin-board-drafts.test.ts'], browsers: ['chromium', 'webkit'], testPages: false },
     { name: 'play-scenes (1)', checks: ['play-scenes'], tests: [], browsers: ['chromium'], part: '1', testPages: true },
     { name: 'play-scenes (2)', checks: ['play-scenes'], tests: [], browsers: ['chromium'], part: '2', testPages: true },
   ]);
-  expect(jobs.filter(job => job.testPages).map(job => job.name)).toEqual(['play-scenes (1)', 'play-scenes (2)']);
+  expect(jobs.filter(job => job.testPages).map(job => job.name)).toEqual(['test (app)', 'test (2)', 'play-scenes (1)', 'play-scenes (2)']);
 });
 
 it('keeps both compiled HTTP widget parts on one Chromium runner with the Sky Lift and privacy checks', () => {

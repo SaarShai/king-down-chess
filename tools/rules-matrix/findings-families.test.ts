@@ -84,7 +84,11 @@ describe('rules matrix walk families and floors', () => {
 
   it('reports a mutant rank-1 guard drop as FAIL, not as a known finding', async () => {
     const { api } = await loadEngine(W, { mutations: MUTANTS['rank12-rank1-twice'] });
-    const r = walk(api, { seed: 20261206, plies: 2000, lab: true, fullEvery: 0, stopOnUnknown: 'state.lan-unique', classify: (v, labKeys) => (labKeys.length ? isKnown(v) : null) });
+    // This walk reaches an open back rank with a Guard in reserve under rank12.
+    const probe = (engine: Api) => walk(engine, { seed: 1, plies: 2000, lab: true, fullEvery: 0, stopOnUnknown: 'state.lan-unique', classify: (v, labKeys) => (labKeys.length ? isKnown(v) : null) });
+    expect(probe(clean).unknown['state.lan-unique'] ?? 0).toBe(0);
+    const r = probe(api);
+    expect(r.violations.some(v => v.invariant === 'state.lan-unique' && /^LAN G@[a-h][18] twice /.test(v.message))).toBe(true);
     expect(r.unknown['state.lan-unique'] ?? 0).toBeGreaterThan(0);
     for (const v of r.violations.filter(x => x.invariant === 'state.lan-unique')) expect(isKnown(v), v.message).toBeNull();
     expect(walkVerdict(r, true).verdict).toBe('FAIL');

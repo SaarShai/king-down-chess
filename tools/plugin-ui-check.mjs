@@ -27,6 +27,7 @@ const { DEFAULT_OPTIONS, RANKED_OPTIONS } = await import('../src/match/setup.ts'
 // The widget build reads the stage; the staging build offers Ranked (ticket 67).
 const rankedStage = process.env.VITE_KINGDOWN_STAGE === 'staging';
 const { policyLabel } = await import('../src/account-game/rating-policy.ts');
+const { figureOf, ICONS } = await import('../src/account/profile.ts');
 const { applyLan, cardCoins, replayHistory, replayLans } = await import('../src/plugin/screens/board-model.ts');
 const { threatsIn, shortMove } = await import('../src/move-text.ts');
 const { GameRules } = await import('../src/game-rules.ts');
@@ -35,12 +36,13 @@ const { POP_MS } = await import('../src/render/marks.ts');
 const iconNames = { P:'pawn', N:'knight', B:'bishop', R:'rook', Q:'queen', K:'king', A:'archer', L:'paladin', G:'guard', M:'maester', S:'beast', O:'ogre' };
 const iconSources = Object.fromEntries(await Promise.all(Object.values(iconNames).map(async name => [name, await readFile(`public/ui/icons/${name}.svg`, 'utf8')])));
 import { assertNoErrors, env, launch, shot, STEP, trapErrors } from './lib/checks.mjs';
+import { nameTag } from './lib/name-tag.mjs';
 const base = env('PLAYABLE_URL');
 const part = process.env.KINGDOWN_PLUGIN_UI_PART || 'all';
 assert(['all', 'opening', 'board'].includes(part), 'Choose opening or board for the plugin UI check');
 // Code typing and code tiles are parked (docs/PARKED.md): the friend screen shows the invite link, which holds the code.
 const linkCode = async scope => (await scope.locator('#friend-link').textContent()).split('#')[1];
-const testHandle = `mvp_${randomUUID().replaceAll('-', '').slice(0,12)}`;
+const testHandle = `mvp_${nameTag(randomUUID(), 12)}`;
 const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 1000, height: 1000 }, hasTouch: true });
 page.setDefaultTimeout(30_000 * STEP);
@@ -539,7 +541,7 @@ try {
         assert.equal(await li.locator('time').getAttribute('datetime'),row.finished_at);
         assert((await li.locator('time').textContent()).trim());
         assert.equal(await li.locator('img').getAttribute('alt'),`${row.colour} king`);
-        assert.equal(await li.locator('b').textContent(),op.computer?`Bot Brain${op.level?' · '+op.level[0].toUpperCase()+op.level.slice(1):''}`:op.deleted?'Deleted player':op.handle??'A player');
+        assert.equal(await li.locator('b').textContent(),op.computer?(op.level?op.level[0].toUpperCase()+op.level.slice(1)+' Bot':'Bot'):op.deleted?'Deleted player':op.handle??'A player');
         assert.equal(await li.locator('.res').textContent(),{won:'W',drawn:'D',lost:'L'}[row.result]);
         assert(['legacy','casual','ranked-v1'].includes(row.rating_policy),'History retains its stored rating policy');
         assert.equal(await li.locator('small').textContent(),`${policyLabel(row.rating_policy,row.kind)} · ${WHY[row.reason]}`);
@@ -569,8 +571,10 @@ try {
     const reads=await page.evaluate(()=>window.harnessCalls.filter(c=>c.name==='kingdown_profile').length); await remountFrame();
     await page.waitForFunction(n=>window.harnessCalls.filter(c=>c.name==='kingdown_profile').length>n,reads); await frame.locator('#profile-open button').first().waitFor();
     assert.equal(await page.evaluate(()=>window.harnessWidgetState.privateContent.screen),'profile');
-    // The Collection showed every piece, king and card; it is parked (docs/PARKED.md), so only the profile's own art loads here.
-    for(const basename of ['spirit']) assert([...seenImages].some(src=>src.includes('/'+basename+'-')&&src.endsWith('.webp')),`${basename}.webp loads on the page`);
+    // The Collection showed every piece, king and card; it is parked (docs/PARKED.md), so only the profile's own art loads here:
+    // the figure that the player chose, else the one that the name gives (owner, 26 December: every picture is a figure of the game).
+    const figure=ICONS[figureOf(data.icon,data.handle)].split('/').at(-1).replace('.webp',''), shown=await frame.locator('#profile-picture').evaluate(img=>img.src);
+    assert(shown.includes(`/${figure}-`)&&shown.endsWith('.webp')&&seenImages.has(shown),`${figure}.webp, the figure of ${data.handle}, loads on the page: ${shown}`);
     assert.deepEqual(faults,[],'No page response is 4xx'); page.off('response',responseFault);
     for(const game_id of openIds) await profileTool('kingdown_abort',{game_id});
     await openPlay(); console.log(`Profile: two open games, ${mode==='fixture'?'23 rows in two pages, no badges shown, provisional change':'three real PostgreSQL results and private handles'}, no Collection row, remounts and three viewport sizes. Look: ${look}`);
@@ -647,22 +651,22 @@ try {
     }
     assert.equal(await frame.locator('#setup-options').evaluate(e => e.open), false, 'Game options starts closed');
     await frame.locator('#setup-options summary').click();
-    await chooseKind('Bot Brain');
+    await chooseKind('Bot');
     assert.equal(await frame.locator('#setup-start').count(), 1, 'Setup has the game controls and its fixed Start footer');
-    assert(await frame.getByRole('checkbox', { name: 'Fairy pieces', exact: true }).isChecked());
+    assert(await frame.getByRole('checkbox', { name: 'New pieces', exact: true }).isChecked());
     assert(await frame.locator('#setup-sorting').getByRole('radio', { name: 'Manual', exact: true }).isChecked());
     assert(!await frame.getByRole('checkbox', { name: 'Cards', exact: true }).isChecked());
     assert(!await frame.getByRole('checkbox', { name: 'King powers', exact: true }).isChecked());
     assert.equal(await frame.locator('#setup-colour').inputValue(), '0');
     assert.equal(await frame.locator('#setup-level').inputValue(), '2');
     await chooseKind('A friend'); assert(!await frame.locator('#setup-level').isVisible());
-    await chooseKind('Bot Brain');
-    await frame.getByRole('checkbox', { name: 'Fairy pieces', exact: true }).uncheck();
+    await chooseKind('Bot');
+    await frame.getByRole('checkbox', { name: 'New pieces', exact: true }).uncheck();
     assert(!await frame.locator('#setup-sorting').isVisible()); assert(!await frame.locator('#fairy-body').isVisible());
     await frame.getByRole('checkbox', { name: 'Classic chess', exact: true }).check();
-    await frame.getByRole('checkbox', { name: 'Fairy pieces', exact: true }).check();
+    await frame.getByRole('checkbox', { name: 'New pieces', exact: true }).check();
     assert(await frame.locator('#setup-sorting').getByRole('radio', { name: 'Manual', exact: true }).isChecked()); assert(!await frame.locator('#classic-row').isVisible());
-    await frame.getByRole('checkbox', { name: 'Fairy pieces', exact: true }).uncheck(); assert(await frame.getByRole('checkbox', { name: 'Classic chess', exact: true }).isChecked());
+    await frame.getByRole('checkbox', { name: 'New pieces', exact: true }).uncheck(); assert(await frame.getByRole('checkbox', { name: 'Classic chess', exact: true }).isChecked());
     await setupMount({ ...baseSetup, colour: 'random', options: { ...DEFAULT_OPTIONS, arrangement: false, kingPowers: true } });
     await frame.locator('#kingPowers-heading').click(); await frame.locator('#setup-king').click(); await frame.locator('#setup-done').click();
     await page.evaluate(() => { window.holdNext = 'kingdown_settings'; });
@@ -677,7 +681,9 @@ try {
     const { checkCardChoices } = await import('./lib/plugin-cards-check.mjs');
     await checkCardChoices(page, frame, setupMount, { ...baseSetup, options: { ...DEFAULT_OPTIONS, cards: true } }, DEAL_CARDS);
     await setupMount({ ...baseSetup, options: { ...DEFAULT_OPTIONS, cards: true } }); await frame.locator('#cards-heading').click(); await frame.locator('#setup-card-Freeze').click();
-    assert((await frame.locator('#menu-sheet small').innerText()).startsWith('As your move, freeze'), 'Card text uses the rules of a game with king powers off');
+    const freezeFace = frame.locator('#menu-sheet .card-face');
+    assert.equal(await freezeFace.locator('.cf-cost').innerText(), 'Free', 'Freeze stays free with king powers off');
+    assert.match(await freezeFace.locator('small').innerText(), /you can still move/i, 'Freeze leaves the ordinary move available');
     await frame.locator('#setup-done').click();
     const sampleSetup = { ...baseSetup, options: { ...DEFAULT_OPTIONS, cards: true, kingPowers: true, cardPool: DEAL_CARDS.filter((_, i) => ![9,12,13,16,18].includes(i)) }, king: { king: 'Mud', power: 'March' } };
     for (const state of ['setup','setup-classic','setup-pieces','setup-cards','setup-king']) {
@@ -729,7 +735,7 @@ try {
     for (const card of sampleSetup.options.cardPool.filter(c => !keep.includes(c))) await frame.locator(`.card-grid input[value="${card}"]`).uncheck();
     await frame.locator('.card-grid input[value="Haste"]').click();
     assert.equal(await frame.locator('.card-grid input:checked').count(), 4, 'The last four cards stay checked');
-    assert.equal(await frame.locator('#setup-start-status').innerText(), 'You must select at least 4 cards');
+    assert.equal(await frame.locator('#setup-start-status').innerText(), 'Choose at least 4 cards.');
     await frame.locator('.card-grid input[value="Leap"]').check();
     assert.equal(await frame.locator('.card-grid input:checked').count(), 5);
     const freeze = frame.locator('.card-grid input[value="Freeze"]');
@@ -821,7 +827,7 @@ try {
       await openPlay();
       assert(await frame.locator('#setup-body .modes').getByRole('radio', { name: kind === 'friend' ? 'A friend' : 'Random', exact: true }).isChecked());
       assert(await frame.locator('#setup-sorting').getByRole('radio', { name: 'Manual', exact: true }).isChecked());
-      await chooseKind('Bot Brain');
+      await chooseKind('Bot');
       assert.equal(await frame.locator('#setup-level').getAttribute('aria-valuetext'), 'Club', 'New game uses Club for an old Strong draft');
       await abortSetup(quick.game_id);
     }
@@ -836,7 +842,7 @@ try {
       assert.equal(pending.name, name);
       assert.equal(pending.quick, true, `${name} keeps the Play now marker`);
       if (name === 'kingdown_create') assert.equal(pending.args.mode,'casual','A pending Play now keeps its Casual mode');
-      assert(await frame.getByRole('radio', { name: 'Bot Brain', exact: true }).isChecked());
+      assert(await frame.getByRole('radio', { name: 'Bot', exact: true }).isChecked());
       assert.equal(await frame.locator('#setup-level').getAttribute('aria-valuetext'), 'Casual');
       assert(!await frame.locator('#setup-sorting').getByRole('radio', { name: 'Manual', exact: true }).isChecked());
       assert.doesNotMatch(await frame.locator('#setup-start').innerText(), /Strong|Arrangement/);
@@ -861,8 +867,8 @@ try {
       const options = { ...DEFAULT_OPTIONS, fairy, arrangement: fairy && secondary, classic: !fairy && secondary, cards, kingPowers: powers };
       const last = { ...baseSetup, options, colour: ['white','black'][mix % 2], level: levels[mix++ % 3] };
       // Abort keeps the last game's king. Give each toggle case the same starting draft.
-      await setupMount(baseSetup); await chooseKind('Bot Brain');
-      await frame.getByRole('checkbox', { name: 'Fairy pieces', exact: true }).setChecked(fairy);
+      await setupMount(baseSetup); await chooseKind('Bot');
+      await frame.getByRole('checkbox', { name: 'New pieces', exact: true }).setChecked(fairy);
       if (fairy) await frame.locator('#setup-sorting').getByRole('radio', {name: secondary ? 'Manual' : 'Random', exact:true}).locator('..').click();
       else await frame.getByRole('checkbox', {name:'Classic chess',exact:true}).setChecked(secondary);
       await frame.getByRole('checkbox', { name: 'Cards', exact: true }).setChecked(cards);
@@ -902,7 +908,7 @@ try {
     const privateState = await page.evaluate(() => window.harnessWidgetState.privateContent);
     assert.deepEqual(Object.keys(privateState).sort(), ['board_id','pending','screen','sheet']);
     assert.equal(await page.evaluate(() => JSON.stringify(window.harnessWidgetState.modelContent)), '{}', 'Setup puts no choice or draw in model context');
-    await openPlay(); await chooseKind('Bot Brain');
+    await openPlay(); await chooseKind('Bot');
     assert.equal(await frame.locator('#setup-body .modes label').count(), 3, 'Setup still builds after a restored Start');
     const recovered = await page.evaluate(() => window.harnessView); await abortSetup(recovered.game_id);
     await setupMount({ ...baseSetup, kind: 'random', options: { ...DEFAULT_OPTIONS, arrangement: false } }); await frame.locator('#setup-start').click(); await frame.locator('[data-screen="wait"]:not([hidden])').waitFor();
@@ -1016,7 +1022,7 @@ try {
     }
     const seatLine = async () => {
       assert.equal(await frame.locator('[data-seat-id="last-move"]').textContent(), '', 'N03: the arrangement has no engine letters');
-      assert(!await frame.locator('body').innerText().then(text => text.includes('Your back rank')), 'N03: the page has no back-rank text');
+      assert(!await frame.locator('body').innerText().then(text => text.includes('Your lineup')), 'N03: the page has no lineup text');
     };
     const swapped = (order, a, b) => { const row = [...order]; [row[a], row[b]] = [row[b], row[a]]; return row.join(''); };
     async function seatFits(state) {
@@ -1172,7 +1178,7 @@ try {
     await seatShow(fullRead);
     const boardLabel = await frame.locator('#board').getAttribute('aria-label');
     await frame.locator('#board').press('ArrowRight');
-    assert.equal(await frame.locator('#board').getAttribute('aria-label'), 'Your back rank, b1. Enter selects a piece.');
+    assert.equal(await frame.locator('#board').getAttribute('aria-label'), 'Your lineup, b1. Enter selects a piece.');
     await page.evaluate(() => { window.rejectNextGet = true; });
     await clickButton(page, frame.locator('#seat-ready:not(:disabled):not([aria-disabled="true"])')); await frame.locator('#retry').waitFor({ timeout: 5000 * STEP });
     assert.equal(await page.evaluate(() => window.harnessWidgetState.privateContent.pending.name),'kingdown_get','A failed start read stays pending');
@@ -1282,7 +1288,7 @@ try {
   await savedGame.waitFor();
   const inbox = await (await page.request.post(new URL('/fixture-tool', base).href, { data: { name: 'kingdown_games', arguments: {} } })).json();
   assert.deepEqual(await frame.locator('#games-list button[data-game-id]').evaluateAll(rows => rows.map(row => row.dataset.gameId)), inbox._meta.games.map(row => row.game_id), 'The shared rows keep the private server order');
-  assert.equal(await savedGame.locator('.row-title').innerText(), 'Bot Brain · Club');
+  assert.equal(await savedGame.locator('.row-title').innerText(), 'Club Bot');
   assert.equal(await savedGame.locator('.turn-mark').innerText(), 'Your turn');
   assert.match(await savedGame.locator('.line').innerText(), /^Move 1\b/);
   assert.equal(await savedGame.locator('.feats use[href="#i-fairy"]').count(), 1);
@@ -1402,7 +1408,7 @@ try {
     await frame.locator('#friend-link span').waitFor();
     const code = await linkCode(frame); assert(code.length === 6, 'The invite link holds the six-character code');
     if (friend.invite) assert.equal(code, friend.invite.code, 'Create shows its returned code');
-    const fullInvite = `Join my King Down game: ${await frame.locator('#friend-link').textContent()} Rules: Fairy pieces.`;
+    const fullInvite = `Join my King Down game: ${await frame.locator('#friend-link').textContent()} Rules: New pieces.`;
     assert.deepEqual(await frame.locator('#friend-actions button').allTextContents(), ['Share', 'Copy']);
     assert(await frame.locator('#friend-share').evaluate(button => button.classList.contains('primary')), 'Share is the main action');
     assert((await frame.locator('#friend-expiry').innerText()).startsWith('Ends '), 'The Ends line stays');
@@ -1747,7 +1753,7 @@ try {
     const lobbyRow = frame.locator('#lobby-list .game-row').filter({ hasText: longName });
     assert.equal(await lobbyRow.locator('.row-title').innerText(), longName);
     assert(await lobbyRow.locator('.row-title').evaluate(el => { const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.x+r.width/2, r.y+r.height/2); return el.contains(hit) || hit?.closest('button')?.classList.contains('menu-row'); }), 'The name stays visible beside Accept');
-    assert.equal(await lobbyRow.locator('.feats [title="Fairy pieces"]').count(), 1);
+    assert.equal(await lobbyRow.locator('.feats [title="New pieces"]').count(), 1);
     await lookAt('lobby', 'lobby');
     assert(await lobbyRow.locator('.row-title').evaluate(el => getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth), 'The long handle has an ellipsis on the phone');
     await remount('lobby'); await frame.locator('#lobby-list .game-row').filter({ hasText: longName }).waitFor();
@@ -2818,7 +2824,7 @@ try {
   }
   await frame.locator('#over #retry').click();
   await page.waitForFunction(id=>window.harnessView.game_id===id,rematchGame); await idleBoard();
-  assert.equal(await page.evaluate(()=>window.harnessView.seat),ended.seat,'Play again keeps the player colour');
+  assert.equal(await page.evaluate(()=>window.harnessView.seat),1-ended.seat,'Play again exchanges the player colours');
   const rematchSent = await page.evaluate(n=>window.harnessCalls.slice(n),rematchCalls);
   assert.equal(rematchSent.find(c=>c.name==='kingdown_rematch').arguments.choice,'offer','Solo rematch offers, never accepts');
   assert.deepEqual(rematchSent.filter(c=>c.name==='kingdown_rematch').map(c=>c.arguments.command_id),[pendingRematch.args.command_id,pendingRematch.args.command_id],'A lost rematch reply retries the same command');
@@ -2860,7 +2866,7 @@ try {
   await frame.locator('#board-sheet').getByRole('button',{name:'Abort',exact:true}).click();
   await frame.locator('[data-screen="play"]:not([hidden])').waitFor(); await idleBoard();
   assert.equal(await frame.locator('#over[open], #board[data-toppling]').count(),0,'A bot abort returns to the draft with no ceremony');
-  assert(await frame.getByRole('radio',{name:'Bot Brain',exact:true}).isChecked());
+  assert(await frame.getByRole('radio',{name:'Bot',exact:true}).isChecked());
   assert.equal(await frame.locator('#setup-colour').inputValue(), '0');
   if (capabilities.friend) {
     // harnessShow returns when the host sends the chat result, before the frame mounts it, so #reload can still show the
@@ -3086,7 +3092,7 @@ try {
   const scaledPart = mode === 'fixture' && part === 'board';
   const scaled = [], used = new Set(), scaleStart = Date.now();
   let scaleMs = 0;
-  // At 320x568 the 100% Home fails fits() ("Your games" is under the composer), so that size runs the 150% pass alone.
+  // The narrow Home stacks its actions. Check their reach at both text sizes.
   for (const [width,height] of [[390,844],[400,900],[1440,900],...(scaledPart ? [[320,568]] : [])]) {
     await freshHost();
     await page.setViewportSize({width,height});
@@ -3098,7 +3104,7 @@ try {
         window.harnessNextView = route ? { ...base, status: route[0], kind: route[1], options: route[2], ...(screen === 'end' ? { result: { winner: 0, reason: 'resign' } } : {}) } : undefined;
         window.harnessWidgetState = { modelContent: {}, privateContent: { screen, sheet: undefined, board_id: window.harnessWidgetState.privateContent.board_id, pending: undefined } };
       }, {screen,base:routeBase,route});
-      await remount(screen); if (width > 320) await fits(screen,width);
+      await remount(screen); if (width > 320 || screen === 'home') await fits(screen,width);
       assert.deepEqual(await page.evaluate(() => window.harnessCalls.findLast(c => c.name === 'kingdown_get').arguments), { board_id: routeBoard }, 'A mount reads with the board ID alone');
       assert.equal(await page.evaluate(() => window.harnessCalls.filter(c => c.name === 'kingdown_settings').length), settingsReads + 1, 'Each mount reads server settings and me');
       assert.deepEqual(await page.evaluate(() => Object.keys(window.harnessWidgetState.privateContent).sort()), ['board_id','pending','screen','sheet']);
@@ -3556,7 +3562,8 @@ try {
       await seedBoard(`picks&fen=${encodeURIComponent(fen)}`);
       const calls = await page.evaluate(()=>window.harnessCalls.filter(c=>c.name==='kingdown_move').length);
       await clickSquare(from&7,from>>3); await clickSquare(target&7,target>>3);
-      assert.equal(await frame.locator('#status').textContent(),`Select again to ${action}.`);
+      const prompt = `Select again to ${action === 'shove' ? 'push' : action}.`;
+      assert.equal(await frame.locator('#status').textContent(),prompt);
       assert.equal(await frame.locator('#undo').getAttribute('aria-disabled'),'true','The first tap adds no draft step');
       // The status changes before the canvas paints its new marks.
       await boardBox();
@@ -3566,7 +3573,7 @@ try {
       assert.equal(await frame.locator('#undo').getAttribute('aria-disabled'),'true','A tap elsewhere plays no move');
       const box=await boardBox(), point=sq=>({x:box.x+(32+((sq&7)+.5)*112)*box.width/960,y:box.y+(96+(7-(sq>>3)+.5)*112)*box.width/960}), a=point(from), b=point(target);
       await page.mouse.move(a.x,a.y); await page.mouse.down(); await page.mouse.move(b.x,b.y,{steps:8}); await page.mouse.up();
-      assert.equal(await frame.locator('#status').textContent(),`Select again to ${action}.`,'A drag shows the same preview');
+      assert.equal(await frame.locator('#status').textContent(),prompt,'A drag shows the same preview');
       assert.equal(await frame.locator('#undo').getAttribute('aria-disabled'),'true','A drag adds no draft step');
       await clickSquare(target&7,target>>3); await boardBox();
       assert.equal(await frame.locator('#undo').getAttribute('aria-disabled'),'false','A second tap adds the draft step');

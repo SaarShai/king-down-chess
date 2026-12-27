@@ -7,8 +7,8 @@ import { errorText } from '../../account-game/types';
 import { ALWAYS_ON, DEAL_CARDS, DOUBLE_KINDS, POOL_KINDS, cardLocked, countedPool, validate, type Options } from '../../match/setup';
 import { LETTERS, NAMES } from '../../rules/engine';
 import type { SetupAdmission } from '../../match/setup';
-import { DEFAULT_RULES, POWERS_BALANCED, KINGS, type KingChoice, type KingName, type CardName, type PowerName } from '../../rules/rules';
-import { POWER_NAME, cardName, cardCost, cardText, powerText, powerTitle, powerOptions, powersRules, ruleLine } from '../../powers-ui';
+import { KINGS, type KingChoice, type KingName, type CardName, type PowerName } from '../../rules/rules';
+import { POWER_NAME, cardName, cardPreview, powerText, powerTitle, powerOptions, powersRules, ruleLine } from '../../powers-ui';
 import type { View } from '../../match/protocol';
 import { locks, type Page } from '../../account-game/state';
 import { availablePowers, cleanKing, createArguments, gameSetup, hasCopy, pieceLocked, quickSetup, rankedOffered, readSetup, setupOptions, shownKing, soloChoice, withCard, withPiece, withToggle, withMode, type SetupState } from './setup-model';
@@ -24,9 +24,9 @@ const icon = (name: string) => `<svg class="icon" aria-hidden="true"><use href="
 const image = (path: string, cls = '') => `<img class="${cls}" src="${art(path)}" alt="">`;
 const name = (word: string) => word[0].toUpperCase() + word.slice(1);
 export const ANY_RULES = 'Join the oldest open game, whatever its rules.';
-const pieceLines = { A: 'Shoots without moving.', L: 'Jumps over its own pieces.', G: 'Only a king takes it.', M: 'Swaps with a friend.', S: 'Up to 3 captures per turn.', O: 'Shoves a neighbour.', R: 'Moves in straight lines.', B: 'Moves on diagonals.', N: 'Jumps in an L.', Q: 'Moves in any line.' };
-/** The rules of a game with king powers; a game without them plays DEFAULT_RULES (src/match/worker.ts). */
-export const kingRules = powersRules({ ...DEFAULT_RULES, ...POWERS_BALANCED });
+const pieceLines = { A: 'Shoots without moving.', L: 'Jumps friendly pieces.', G: 'Only a king captures it.', M: 'Swaps nearby.', S: 'Up to 3 captures per turn.', O: 'Pushes a neighbour.', R: 'Moves in straight lines.', B: 'Moves on diagonals.', N: 'Jumps in an L.', Q: 'Moves in any line.' };
+/** The match uses these rules with cards, powers or both (gameConfig.baseRules). */
+export const kingRules = powersRules();
 let stopped = false;
 let openSection: 'fairy' | 'cards' | 'kingPowers' | undefined;
 const pieceLetters = Object.keys(pieceLines).filter(letter => POOL_KINDS.includes(letter)) as (keyof typeof pieceLines)[];
@@ -55,14 +55,14 @@ function cardTiles() {
   return `<div id="setup-card-pool" class="card-grid" role="group" aria-label="Card pool">${DEAL_CARDS.map(card => `<div class="setup-card" data-card="${card}"><button id="setup-card-${card}" type="button" class="card-face" aria-haspopup="dialog" aria-label="${cardName(card)}"><span class="cf-art">${cardArt(card, true)}</span><span class="cf-text"><b>${cardName(card)}</b></span></button><label class="card-use"><input type="checkbox" value="${card}" aria-label="Use ${cardName(card)}"></label></div>`).join('')}</div>`;
 }
 function build() {
-  $('setup-body').innerHTML = `<fieldset class="modes"><legend class="sr-only">Who you play</legend>${(['solo','friend','random'] as const).map(kind => `<label class="mode"><input type="radio" name="setup-mode" value="${kind}" aria-label="${{ solo: 'Bot Brain', friend: 'A friend', random: 'Random' }[kind]}">${icon({ solo: 'brain', friend: 'smiling-pawn', random: 'die' }[kind])}<span class="mode-text"><b>${{ solo: 'Bot Brain', friend: 'A friend', random: 'Random' }[kind]}</b></span></label>`).join('')}</fieldset>
+  $('setup-body').innerHTML = `<fieldset class="modes"><legend class="sr-only">Who you play</legend>${(['solo','friend','random'] as const).map(kind => `<label class="mode"><input type="radio" name="setup-mode" value="${kind}" aria-label="${{ solo: 'Bot', friend: 'A friend', random: 'Random' }[kind]}">${icon({ solo: 'brain', friend: 'smiling-pawn', random: 'die' }[kind])}<span class="mode-text"><b>${{ solo: 'Bot', friend: 'A friend', random: 'Random' }[kind]}</b></span></label>`).join('')}</fieldset>
     <details id="setup-options"><summary>Game options</summary>
     ${segment('setup-rating', 'Game mode', ['casual','ranked'])}<p id="setup-rating-line" class="quiet-line">${rankedOffered() ? 'Casual does not change ratings. Ranked uses your existing rating.' : 'A game with a random player is Casual. Casual does not change ratings.'}</p><p id="setup-ranked-rules" class="quiet-line" hidden>${RANKED_RULES} ${RANKED_HELP}</p>
     ${toggle('anyRules', 'globe', 'Any rules', ANY_RULES)}
     <button id="play-open" class="menu-row has-lead"><span class="row-art fan">${['frost','flame','stratus'].map(k => image(`ui/emblems/${k}.webp`)).join('')}</span><span class="row-title">Open games</span><span class="line">Join a game that another player opened.</span><i aria-hidden="true">›</i></button>
     ${levelSlider('setup-level')}<p id="level-line" class="seg-line"></p>
     ${levelSlider('setup-colour', 'Side', [sideText.light, sideText.dark], 'colour-line')}<p id="colour-line" class="seg-line"></p>
-    ${section('fairy', 'Fairy pieces', segment('setup-sorting', panelText.arrangement, [panelText.random, panelText.manual]) + pieceList())}
+    ${section('fairy', 'New pieces', segment('setup-sorting', panelText.arrangement, [panelText.random, panelText.manual]) + pieceList())}
     ${toggle('classic', 'classic', 'Classic chess', '', true)}
     ${section('cards', 'Cards', cardTiles())}
     ${section('kingPowers', 'King powers', '<div id="setup-your-king" class="king-pick your-king"><div class="coin-row"><button id="setup-king" class="coin" data-state="always" aria-label="Choose your king"><img alt=""></button></div><div class="grow"><h3>Your king</h3><div id="setup-king-name"></div><p id="setup-power-text" class="power-text"></p></div><span class="chev" aria-hidden="true">›</span></div><p id="setup-king-reason" class="quiet-line" role="status"></p>')}
@@ -144,7 +144,7 @@ function render(cardError = '') {
   const kingLine = (choice: KingChoice) => `${kingDisplayName(choice.king)} · ${POWER_NAME[choice.power]}`;
   $('kingPowers-count').textContent = o.kingPowers ? kingLine(pick) : '';
   $('setup-king-name').textContent = kingLine(pick);
-  $('setup-king-reason').textContent = setup.king && kingLine(setup.king) !== kingLine(pick) ? panelText.changedKing(kingLine(setup.king), kingLine(pick)) : '';
+  $('setup-king-reason').textContent = setup.king && kingLine(setup.king) !== kingLine(pick) ? `${kingLine(setup.king)} cannot play with cards, so ${kingLine(pick)} does. Turn cards off to get it back.` : '';
   $('setup-power-text').textContent = ruleLine(powerText(pick.power, kingRules));
   // The button is disabled and busy at once (F5). Its words are the owner's items W3 b ('Starting…' after 1 s) and W6 a
   // ('Start game' again while the error and Retry show).
@@ -178,8 +178,8 @@ function cardSheet(card: CardName) {
   const tile = () => $(`setup-card-${card}`);
   tile().focus();
   const dialog = sheet(`card:${card}`, cardName(card), () => { if (!stopped && !queue.closed()) { render(); tile().focus({ preventScroll: true }); } });
-  const body = dialog.querySelector<HTMLElement>('.sheet-body')!, rules = draft.options.kingPowers ? kingRules : DEFAULT_RULES;
-  body.innerHTML = `<div class="card-face"><span class="cf-art">${cardArt(card)}</span><span class="cf-text"><b>${cardName(card)}</b><small>${ruleLine(cardText(card, rules))}</small><span class="cf-cost">${cardCost(card, rules)}</span></span></div><label class="check"><input type="checkbox" aria-label="Use ${cardName(card)}"><span>Use ${cardName(card)}</span></label>`;
+  const body = dialog.querySelector<HTMLElement>('.sheet-body')!, { cost, line } = cardPreview(card);
+  body.innerHTML = `<div class="card-face"><span class="cf-art">${cardArt(card)}</span><span class="cf-text"><b>${cardName(card)}</b><small>${line}</small>${cost ? `<span class="cf-cost">${cost}</span>` : ''}</span></div><label class="check"><input type="checkbox" aria-label="Use ${cardName(card)}"><span>Use ${cardName(card)}</span></label>`;
   const input = body.querySelector<HTMLInputElement>('input')!, count = dialog.querySelector('.foot-count')!;
   count.setAttribute('role', 'status');
   const sync = (error = '') => {
@@ -226,7 +226,7 @@ function blocked(setup: SetupState) {
   if (!error) return false;
   openSection = setup.options.cards && setup.options.cardPool.length < 4 ? 'cards' : 'fairy';
   $<HTMLDetailsElement>('setup-options').open = true;
-  render(openSection === 'cards' ? panelText.needFour : error);
+  render(openSection === 'cards' ? panelText.needFour : error.replace('Fairy pieces', 'New pieces'));
   return true;
 }
 async function launch(setup = draft, saveSetup = true) {

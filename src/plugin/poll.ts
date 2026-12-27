@@ -3,7 +3,7 @@ import type { View } from '../match/protocol';
  * The service caps this window at 50 commands; no client history grows between polls. */
 export function pollSince(view: View): number { return Math.max(0, (view.last_commands?.[0]?.seq ?? view.revision + 1) - 1); }
 export type PollView = View | 'waiting for a join' | undefined;
-export function pollDelay(view: PollView, waitingMs: number, hidden: boolean, { fastStart = false } = {}): number | undefined {
+export function pollDelay(view: PollView, waitingMs: number, hidden: boolean, { fastStart = false, activeBoard = false } = {}): number | undefined {
   if (hidden || !view) return;
   if (view === 'waiting for a join') return waitingMs < 120000 ? 5000 : 15000;
   if (view.status === 'finished' || view.status === 'aborted') return;
@@ -23,13 +23,16 @@ export function pollDelay(view: PollView, waitingMs: number, hidden: boolean, { 
   // The new page also watches the first move after a join or setup, without using private presence.
   if (fastStart && Math.min(age(true, ['join', 'ready']), age(false, ['join', 'ready'])) < 120000) return 3000;
   const seen = view.opponent?.last_seen_ms ?? Math.max(0, age(false));
+  // Only a visible game needs prompt draw offers and resignations while you think.
+  // A recent move is public even if the opponent keeps presence private.
+  if (activeBoard && Math.min(seen, age(false, ['turn', 'draw', 'rematch'])) < 120000) return 3000;
   if (view.turn !== view.seat && seen < 120000) return 3000;
   return view.speed === 'daily' ? 30000 : 15000;
 }
 
 /** One poll target: the view that sets the delay, and the read that a tick runs (design §4). */
 /** `maxMs` caps the wait (Home: an invite shows within 15 s whatever the pace of its games). */
-export type PollTarget = { view: PollView; read: () => Promise<unknown>; fastStart?: boolean; maxMs?: number };
+export type PollTarget = { view: PollView; read: () => Promise<unknown>; fastStart?: boolean; activeBoard?: boolean; maxMs?: number };
 /**
  * The page's one poll. A tick runs only while the page shows, a target exists and `gate()` is true; a closed gate skips
  * the tick and waits one more delay. `visibilitychange` and `pageshow` start one fresh read; missed ticks do not run.
@@ -49,7 +52,7 @@ export function runPoll(target: () => PollTarget | undefined, gate: () => boolea
       if (named) began.clear();
       began.set(key, named && join !== undefined ? join : Date.now());
     }
-    const delay = pollDelay(view, key === undefined ? 0 : Date.now() - began.get(key)!, page.hidden, { fastStart: next?.fastStart });
+    const delay = pollDelay(view, key === undefined ? 0 : Date.now() - began.get(key)!, page.hidden, { fastStart: next?.fastStart, activeBoard: next?.activeBoard });
     if (delay !== undefined) timer = setTimeout(tick, Math.min(delay, next?.maxMs ?? Infinity));
   }
   async function tick() {

@@ -8,8 +8,10 @@ import type { CardName, Move, Position } from '../../rules/engine';
 import type { MountOptions } from '../../interface/board-api';
 
 const sound = vi.hoisted(() => ({ stop: vi.fn(), cue: { start: vi.fn(), contact: vi.fn(), finish: vi.fn() } }));
-vi.mock('../sounds', () => ({ boardSounds: () => ({ stop: sound.stop, move: () => sound.cue }) }));
+vi.mock('../sounds', () => ({ boardSounds: () => ({ stop: sound.stop, move: () => sound.cue, kingElement() {}, promote() {} }) }));
 vi.mock('../sfx', () => ({ snd: { check: vi.fn() } }));
+// The sheet has its own tests (PixelBoardSheet.test.ts).
+vi.mock('./PixelBoardSheet', async original => ({ ...await original<object>(), pixelSheet: async () => ({ sheet: { id: 'art' } }), loadPixelArt: async () => ({ id: 'art' }) }));
 import { mountPixelBoard, warmPixelBoard } from './PixelBoard';
 
 /** A canvas that writes down each drawing call. The board's own canvas is the first one. */
@@ -33,7 +35,7 @@ beforeEach(() => {
   vi.clearAllMocks(); canvases = []; frames = []; listeners = new Map(); page = { hidden: false };
   vi.stubGlobal('document', { get hidden() { return page.hidden; }, createElement: canvas,
     addEventListener: (type: string, run: () => void) => { listeners.set(type, (listeners.get(type) ?? new Set()).add(run)); }, removeEventListener: (type: string, run: () => void) => listeners.get(type)?.delete(run) });
-  vi.stubGlobal('window', { setInterval: () => 0 });
+  vi.stubGlobal('window', { setInterval: () => 0, addEventListener() {}, removeEventListener() {} });
   vi.stubGlobal('devicePixelRatio', 1);
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
@@ -149,6 +151,17 @@ async function plays(context: GameRules, at: Position, move: Move): Promise<{ mi
 }
 const CARDS = RELEASED_CARDS.map(card => SHARED_MECHANICS.find(row => row.id === card.fixtureId)!);
 const cardGame = (hand: CardName[], kings?: string) => new GameRules({ ...POWERS_BALANCED, ...(kings ? { kings: parseKings(kings) } : {}), hands: [hand, hand] });
+it.each([
+  ['CrashLanding', '6k1/3q4/4a1a1/8/8/8/8/KN6 w - - 13 8', 'Nb1-f6!CL', '#ffc25b'],
+  ['GiftRing', '7k/8/8/8/1r6/2Pn4/8/1R5K w - - 0 1', '!GR:c3', '#44d8e0'],
+] as const)('%s shows the effect, settles and skips to the same position', async (id, fen, lan, colour) => {
+  const context = cardGame([id]), at = context.fromFen(fen);
+  const move = context.legalMoves(at).find(m => context.toLan(at, m) === lan)!;
+  const { middle, target } = await plays(context, at, move);
+  expect(middle.some(frame => frame.includes(colour))).toBe(true);
+  expect(target).not.toContain(colour);
+});
+
 it.each(CARDS.map(row => [row.id, row] as const))('%s: each action plays to the picture of the new position', async (_id, row) => {
   const context = cardGame(row.setup.hand as CardName[], row.setup.kings); let at = context.fromFen(row.setup.fen!);
   for (const lan of row.actions) { const move = context.legalMoves(at).find(m => context.toLan(at, m) === lan)!; expect(move, lan).toBeDefined(); await plays(context, at, move); at = context.makeMove(at, move); }
@@ -230,5 +243,18 @@ it('fetches its code, its sheet and each still picture for play without a connec
   const load = vi.fn(async (_url: string) => new Response('')); vi.stubGlobal('fetch', load);
   await warmPixelBoard(); const urls = load.mock.calls.map(([url]) => url);
   expect(urls.filter(url => url.startsWith('/ui/')).sort()).toEqual(readdirSync('public/ui/pixel').map(file => `/ui/pixel/${file}`).sort());
-  expect(urls.filter(url => !url.startsWith('/ui/')).map(url => url.replace(/^.*\/|\?.*$/g, ''))).toEqual(['PixelBoard.ts', 'atlas.webp']);
+  expect(urls.filter(url => !url.startsWith('/ui/')).map(url => url.replace(/^.*\/|\?.*$/g, ''))).toEqual(['PixelBoard.ts', 'atlas.bin']);
+});
+
+it('rings a square that a shot hit, fills the last move clearly, and outlines it for more contrast', async () => {
+  const { board } = await mount(), shadows = [{ square: 12, opacity: .12 }, { square: 28, opacity: .24 }], marks = { rings: [], paths: [], steps: [], shadows };
+  const count = (ink: string) => picture().split('\n').filter(call => call === `fillStyle=${ink}`).length;
+  board.setPosition(rules.fromFen('7k/8/8/8/8/8/8/KN6 w - - 0 1'), rules);
+  board.mark({ ...marks, hits: [28] }); expect(count('#c22f3b')).toBeGreaterThan(0);
+  board.mark(marks); expect(count('#c22f3b')).toBe(0);
+  const fills = [...picture().matchAll(/fillStyle=rgba\(242,183,61,([\d.]+)\)/g)].map(m => Number(m[1]));
+  expect(fills).toHaveLength(2); expect(Math.min(...fills)).toBeGreaterThanOrEqual(.5);
+  const plain = count('#241827');
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('prefers-contrast') }));
+  board.mark({ ...marks }); expect(count('#241827')).toBeGreaterThan(plain);
 });

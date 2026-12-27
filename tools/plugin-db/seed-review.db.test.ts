@@ -28,7 +28,7 @@ describe('the imported review seed guard', () => {
 });
 
 suite('the review account seed', () => {
- let pool: pg.Pool; const users: string[] = [], tag = randomUUID().slice(0, 8);
+ let pool: pg.Pool; const users: string[] = [], tag = randomUUID().replace(/\d/g, d => 'ghijkmnopq'[+d]).slice(0, 8); // a name holds at most 4 digits
  const account = async (name: string) => { const id = randomUUID(); users.push(id); await pool.query('insert into auth.users(id,email) values($1,$2)', [id, `${name}-${tag}@example.test`]); return `${name}-${tag}@example.test`; };
  // The MCP tools need the current schema, including their per-tool counters.
  beforeAll(async () => { pool = new pg.Pool({ connectionString: (await ownTestDatabase('seedreview')).href, max: 2 }); });

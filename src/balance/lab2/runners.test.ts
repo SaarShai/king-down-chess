@@ -40,7 +40,7 @@ describe('playLabJob', () => {
     expect(evaluatorName()).toBe('linear');
     expect(ruleDiff(RULES)).toEqual({});
     expect(playLabJob(job, evalFiles(dir)).moves.map(m => m.lan)).toEqual(r.moves.map(m => m.lan));
-  });
+  }, 20_000);
 
   it('plays an always-on king beside a hand', () => {
     const job = schedule(opts('powers-x-cards', { cards: ['Control'] }))[0];

@@ -21,6 +21,7 @@
  * Each witness is one move from a FEN; the FEN keeps every status field (scout/statuses.md 1.5), and
  * the state keeps the ply that FEN drops.
  */
+import { matrixCards } from './factors';
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -288,7 +289,7 @@ export function composeStatusWitnesses(api: Api, pairWitnesses: readonly PairWit
   const items: ItemRef[] = [
     ...[...new Set(HOOK_FIXTURES.map(f => f.item.id))].map(id => ({ factor: 'hook' as const, id })),
     ...api.POWERS_LIST.map(p => ({ factor: 'power' as const, id: p.id })),
-    ...api.CARDS_LIST.map(c => ({ factor: 'card' as const, id: c.id })),
+    ...matrixCards(api).map(c => ({ factor: 'card' as const, id: c.id })),
   ].filter(i => !options.onlyItems || options.onlyItems.includes(`${i.factor}:${i.id}`));
   const statuses = AXIS_STATUSES.filter(s => !options.onlyStatus || options.onlyStatus.includes(s));
   const any = new Map<string, StatusWitness>(), car = new Map<string, StatusWitness>();

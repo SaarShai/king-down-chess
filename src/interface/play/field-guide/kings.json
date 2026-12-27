@@ -2,17 +2,17 @@
   {
     "id": "Spirit",
     "art": "spirit",
-    "summary": "Protects the 4 squares next to your King"
+    "summary": "Shield friendly pieces near your King."
   },
   {
     "id": "Shadow",
     "art": "shadow",
-    "summary": "King captures in place. Pawns step diagonally."
+    "summary": "Capture in place or change pawn moves."
   },
   {
     "id": "Flame",
     "art": "flame",
-    "summary": "Moves fast: one piece moves like a Queen, or one piece moves twice."
+    "summary": "Move like a Queen or move twice. No captures."
   },
   {
     "id": "Frost",
@@ -22,11 +22,11 @@
   {
     "id": "Earth",
     "art": "mud",
-    "summary": "Pawns rush 2 squares. Big pieces jump your pawns."
+    "summary": "Step 2 with pawns or jump friendly pawns."
   },
   {
     "id": "Sky",
     "art": "stratus",
-    "summary": "Flies pieces home and brings lost pieces back."
+    "summary": "Fly home or bring a lost piece back."
   }
 ]

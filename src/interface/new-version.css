@@ -1,0 +1,19 @@
+/* The pictures of a new version (new-version.ts): the whole page, the words on the dark foot. One picture is 718 x 937 dots. */
+@property --light { syntax: '<length>'; inherits: true; initial-value: 0px; }
+.new-version-pictures { position: fixed; inset: 0; z-index: 0; margin: auto; max-width: calc(100dvh * 718 / 937); overflow: hidden; pointer-events: none; --x: 68%; --y: 40%; }
+.new-version-pictures > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; visibility: hidden; }
+/* A narrow phone shows a part of the width: the Pawn at the gate, the Maester's face, the Queen. */
+.new-version-pictures > [data-picture=gate] { object-position: 56% 50%; }
+.new-version-pictures > [data-picture=forge] { object-position: 32% 50%; }
+.new-version-pictures > [data-picture=harbour] { object-position: 4% 50%; }
+.new-version-pictures > [data-on] { visibility: visible; }
+/* The light starts at the candle, at the sun behind the clouds, or at the sun in the gate. */
+.new-version-pictures[data-light=forge] { --x: 8%; --y: 40%; }
+.new-version-pictures[data-light=harbour] { --x: 75%; --y: 15%; }
+.new-version-pictures > [data-on=light] { z-index: 1; mask-image: radial-gradient(circle at var(--x) var(--y), #000 var(--light), #0000 0); }
+.new-version-pictures > i { position: absolute; inset: 0; z-index: 2;
+  background: radial-gradient(circle at var(--x) var(--y), #0000 calc(var(--light) - 26px), #c86539 0 calc(var(--light) - 20px), #f58d36 0 calc(var(--light) - 12px), #fee686 0 calc(var(--light) - 4px), #fffefb 0 calc(var(--light) + 3px), #fcae4f 0 calc(var(--light) + 9px), #0000 0); }
+/* Both stay at the end of the light: the whole new picture, and an edge that has left the page. */
+.new-version-pictures > :is([data-on=light], i) { animation: new-version-light .7s cubic-bezier(.4, 0, .7, 1) both; }
+@keyframes new-version-light { from { --light: 0px; } to { --light: 150vmax; } }
+@media (prefers-reduced-motion: reduce) { .new-version-pictures > [data-on=light] { animation: none; mask-image: none; } .new-version-pictures > i { display: none; } }

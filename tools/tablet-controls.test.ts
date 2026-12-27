@@ -175,7 +175,7 @@ it.each([false, true])('keeps both focus rings around enabled and off banners (p
 // The lesson controls in the table bar (Show me, Next lesson) are parked (docs/PARKED.md).
 
 it('gives both setup section buttons a clear 48 pixel target', async () => {
-  const page = await fixture(true, '<div id="app-root"><dialog open id="new-game" class="page-sheet"><div class="section-head"><button id="fairy-heading">Fairy pieces <small>10 kinds</small></button><label class="section-switch"><input type="checkbox" aria-label="Fairy pieces"></label></div><div class="section-head"><button id="cards-heading">Cards <small>21 cards</small></button><label class="section-switch"><input type="checkbox" aria-label="Cards"></label></div></dialog></div>');
+  const page = await fixture(true, '<div id="app-root"><dialog open id="new-game" class="page-sheet"><div class="section-head"><button id="fairy-heading">New pieces <small>10 kinds</small></button><label class="section-switch"><input type="checkbox" aria-label="New pieces"></label></div><div class="section-head"><button id="cards-heading">Cards <small>21 cards</small></button><label class="section-switch"><input type="checkbox" aria-label="Cards"></label></div></dialog></div>');
   try {
     await checkButtonContent(page, '#fairy-heading, #cards-heading');
     for (const button of await page.locator('.section-head > button').all()) { const box=(await button.boundingBox())!; expect(box.height).toBeGreaterThanOrEqual(48); expect(box.width).toBeGreaterThanOrEqual(48); }
@@ -216,8 +216,8 @@ it('gives Take, Shove, and Cancel the shared tablet face on the web', async () =
   const page = await fixture(false, '');
   try {
     await webParts(page, ['#move-choice']);
-    await page.locator('#choose-capture').evaluate(el => { el.textContent = 'Take on c5'; });
-    await page.locator('#choose-push').evaluate(el => { el.textContent = 'Shove to c6'; });
+    await page.locator('#choose-capture').evaluate(el => { el.textContent = 'Capture on c5'; });
+    await page.locator('#choose-push').evaluate(el => { el.textContent = 'Push to c6'; });
     await checkTabletButtons(page, '#move-choice button');
     await checkButtonContent(page, '#move-choice button');
   } finally { await page.close(); }

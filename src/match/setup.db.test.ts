@@ -175,6 +175,10 @@ suite('game setup through PostgreSQL', () => {
    await service.command(a, game.game_id, command(2, { type: 'rematch', choice: 'offer' }));
    const accepted = await service.command(b, game.game_id, command(3, { type: 'rematch', choice: 'accept' }));
    const next = await service.view(b, accepted.rematch_game_id!);
+   if (!options) {
+    const original = (await admin.query('select setup from public.games where id=$1', [game.game_id])).rows[0].setup;
+    expect((await admin.query('select setup from public.games where id=$1', [next.game_id])).rows[0].setup).toEqual(original);
+   }
    const started = (await admin.query('select started_at from public.games where id=$1', [next.game_id])).rows[0].started_at;
    const deadline = new Date(started.getTime() + 3 * 86_400_000);
    expect(next).toMatchObject({ status: 'playing', revision: 0, seat: 0, deadline_at: deadline.toISOString() });
@@ -185,7 +189,7 @@ suite('game setup through PostgreSQL', () => {
    expect(await service.sweep(deadline)).toBe(0);
   }
  }, 30_000);
- it.each(['white', 'black'] as const)('keeps the player %s in a computer rematch at the move limit', async colour => {
+ it.each(['white', 'black'] as const)('swaps the player from %s in a Bot rematch at the move limit', async colour => {
   const seat = colour === 'white' ? 0 : 1, readySeats = seat === 0 ? [false, true] : [true, false];
   const created = await service.create(a, { kind: 'solo', colour, options: { ...DEFAULT_OPTIONS, kingPowers: true }, level: 'strong' });
   expect(created).toMatchObject({ status: 'setup', options: { arrangement: true, kingPowers: true }, ready: readySeats });
@@ -198,15 +202,16 @@ suite('game setup through PostgreSQL', () => {
   expect(await service.command(a, created.game_id, sent)).toEqual(expect.objectContaining({ revision: accepted.revision, rematch_game_id: accepted.rematch_game_id }));
   expect(accepted.rematch_game_id).toEqual(expect.any(String));
   const next = await service.view(a, accepted.rematch_game_id!);
-  expect(next).toMatchObject({ status: 'setup', revision: 0, seat, opponent: { computer: true }, ready: readySeats, options: created.options });
+  const nextSeat = seat === 0 ? 1 : 0;
+  expect(next).toMatchObject({ status: 'setup', revision: 0, seat: nextSeat, opponent: { computer: true }, ready: [...readySeats].reverse(), options: created.options });
   expect(next.fen).toBe('');
-  const ready = await service.command(a, next.game_id, command(0, { type: 'choose', choice: next.choices![seat], ready: true }));
+  const ready = await service.command(a, next.game_id, command(0, { type: 'choose', choice: next.choices![nextSeat], ready: true }));
   expect(ready).toMatchObject({ status: 'playing', ready: [true, true] });
   expect((await admin.query('select level from public.games where id=$1', [accepted.rematch_game_id])).rows[0].level).toBe('strong');
-  const first = seat === 1 ? await service.command(a, next.game_id, command(1, { type: 'computer' })) : ready;
-  expect(first).toMatchObject({ status: 'playing', turn: seat, action: 'ready' });
+  const first = nextSeat === 1 ? await service.command(a, next.game_id, command(1, { type: 'computer' })) : ready;
+  expect(first).toMatchObject({ status: 'playing', turn: nextSeat, action: 'ready' });
   const moved = await service.command(a, next.game_id, command(first.revision, { type: 'turn', actions: [first.legal[0]] }));
-  expect(moved).toMatchObject({ status: 'playing', turn: 1-seat });
+  expect(moved).toMatchObject({ status: 'playing', turn: seat });
   expect(moved.fen).not.toBe(ready.fen);
  }, 30_000);
  it('shows setup choices safely and carries each toggle mix through the first move', async () => {

@@ -1,4 +1,5 @@
 import { describeMove, moveNumbers } from '../move-text';
+import { LEVEL_NAMES } from '../level-ui';
 import type { SkillName } from '../ai/skill';
 import { type SearchResult } from '../ai/search';
 import type { Engine, Game, Side } from '../game';
@@ -15,7 +16,7 @@ export function resultText(status: Status, pos: Position, resigned: Color | null
   if (resigned != null) return `${resigned ? 'Black' : 'White'} resigns — ${resigned ? 'White' : 'Black'} wins.`;
   return {
     playing: '',
-    checkmate: `${pos.turn ? 'White' : 'Black'} wins ${findKing(pos.board, pos.turn) < 0 ? 'by taking the king' : 'by checkmate'}.`,
+    checkmate: `${pos.turn ? 'White' : 'Black'} wins ${findKing(pos.board, pos.turn) < 0 ? 'by capturing the king' : 'by checkmate'}.`,
     stalemate: 'Draw by stalemate.',
     draw50: 'Draw by the 50-move rule.',
     drawRepetition: 'Draw by repetition.',
@@ -25,9 +26,9 @@ export function resultText(status: Status, pos: Position, resigned: Color | null
 
 /** Why the game ended, for the result dialog; `said` (the last moment line) when no rule ended it. */
 export function endReason(status: Status, pos: Position, resigned: Color | null, said: string): string {
-  return (status === 'checkmate' ? (findKing(pos.board, pos.turn) < 0 ? 'The king was taken.' : 'The king is in check and no legal move escapes it.') : '')
+  return (status === 'checkmate' ? (findKing(pos.board, pos.turn) < 0 ? 'The king was captured.' : 'The king is in check and no legal move escapes it.') : '')
     || (status === 'stalemate' ? 'No legal move, and the king is not in check.' : '')
-    || (status === 'draw50' ? 'Fifty moves with no take and no pawn move.' : '')
+    || (status === 'draw50' ? '100 actions without a capture or pawn move.' : '')
     || (status === 'drawRepetition' ? 'The same position came up three times.' : '')
     || (status === 'drawMaterial' ? 'Neither side has enough material to mate.' : '')
     || (resigned != null ? `${resigned ? 'Black' : 'White'} resigns.` : '')
@@ -45,7 +46,7 @@ export function shareResultText(r: {
   const n = r.moves, people = r.sides.filter(s => s === 'human').length;
   const me = r.sides.indexOf('human') as Color, winner = r.resigned != null ? 1 - r.resigned : r.status === 'checkmate' ? 1 - r.turn : -1;
   const outcome = people !== 1 ? r.result.slice(0, -1).toLowerCase() : winner < 0 ? 'drew' : winner === me ? 'won' : 'lost';
-  const vs = people === 1 ? ` against Bot Brain (${r.skill})` : '';
+  const vs = people === 1 ? ` against ${LEVEL_NAMES[r.skill]} Bot` : '';
   return `King Down daily ${r.daily} (${r.army}): ${outcome} in ${n} move${n === 1 ? '' : 's'}${vs}. ${r.page}`;
 }
 

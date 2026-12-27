@@ -144,6 +144,7 @@ Every element id is kept. Two kinds of tool selectors changed: the Guide's `#rul
 |---|---|---|---|
 | [Cinzel](https://github.com/NDISCOVER/Cinzel) (variable, 400–900) | wordmark, header, dialog headings, piece names, result | `public/fonts/cinzel-latin.woff2` (24 KB) | [OFL-Cinzel.txt](../../public/fonts/OFL-Cinzel.txt) |
 | [Alegreya Sans](https://github.com/huertatipografica/Alegreya-Sans) 400, 400 italic, 700 | body, buttons, labels | `public/fonts/alegreya-sans-{regular,italic,bold}-latin.woff2` (19–20 KB each) | [OFL-AlegreyaSans.txt](../../public/fonts/OFL-AlegreyaSans.txt) |
+| [STIX Two Text](https://github.com/stipub/stixfonts), cut on whole dots | the pixel letters of the painted pages (a trial) | `src/interface/play/page/dots.ts`, no font file | [OFL-STIXTwo.txt](../../public/fonts/OFL-STIXTwo.txt) |
 
 Source: the `google/fonts` repository. Subset with `pyftsubset` to Basic Latin, Latin-1 and the
 punctuation the game prints (— – … ‘ ’ “ ” · × ← →), as woff2: 82 KB in all, so the game still works

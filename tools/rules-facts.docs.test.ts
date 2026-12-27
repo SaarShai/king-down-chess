@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
+import { cardName } from '../src/powers-ui';
 import { CANON, SURFACES } from '../src/rules/game-config';
 import { ALWAYS_ON_POWERS, CARDS_LIST, FAIR_BAND, KINGS_LIST, PIECES, POWERS_LIST, RELEASED_DEAL } from '../src/rules/registry';
 import { DEFAULT_RULES } from '../src/rules/rules';
@@ -20,7 +21,7 @@ it('checks the player-visible settings against the registry, game profiles and r
   const pieces = PIECES.filter(p => p.status === 'pool');
   expect(pieces.map(p => p.letter).join('')).toBe(CANON.newTypes);
   expect(facts).toEqual({
-    'Random army pool': CANON.pool,
+    'Random lineup pool': CANON.pool,
     'New piece types': pieces.map(p => p.ui.label).join(', '),
     'Require two different new types when available': `Play: ${yes(SURFACES.play.twoNewTypes)}; Match: ${yes(SURFACES.match.twoNewTypes)}`,
     'Guard starts next to its king': yes(DEFAULT_RULES.guardNextToKing),
@@ -29,7 +30,7 @@ it('checks the player-visible settings against the registry, game profiles and r
     'Powers allowed with cards': names(POWERS_LIST, ALWAYS_ON_POWERS).join(', '),
     'Cards in each shared deal': String(CANON.handSize),
     'Default deck': names(CARDS_LIST, FAIR_BAND).join(', '),
-    'Full deck in catalogue order': names(CARDS_LIST, RELEASED_DEAL).join(', '),
+    'Full deck in catalogue order': RELEASED_DEAL.map(cardName).join(', '),
   });
 });
 

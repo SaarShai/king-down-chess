@@ -237,6 +237,21 @@ describe('paper-skin activation & lifecycle', () => {
     expect(closeCtx).toHaveBeenCalledOnce();
   });
 
+  it('opens no audio when the page repeats its sound setting, only when the player changes it', () => {
+    const made = vi.fn(); resetSharedAudioContextForTest();
+    const AudioContext = class { state = 'suspended'; destination = {}; constructor() { made(); } resume() { return Promise.resolve(); } };
+    vi.stubGlobal('AudioContext', AudioContext);
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    vi.stubGlobal('window', { AudioContext, addEventListener() {}, removeEventListener() {} });
+    const { root } = mockRoot({ canvas2d: false });
+    const skin = initPaperSkin({ enabled: true, sound: true, reducedMotion: false, root });
+    skin.setSound(true); // The board code has arrived.
+    expect(made).not.toHaveBeenCalled();
+    skin.setSound(false); skin.setSound(true);
+    expect(made).toHaveBeenCalledOnce();
+    skin.dispose(); resetSharedAudioContextForTest();
+  });
+
   it('uses the shared page audio context and keeps it open on dispose', async () => {
     const listeners = new Map<string, Set<() => void>>();
     const closeCtx = vi.fn(() => Promise.resolve()), disconnect = vi.fn();
@@ -273,6 +288,14 @@ describe('paper-skin activation & lifecycle', () => {
 });
 
 describe('paper-skin CSS static audit', () => {
+  it('keeps the New game sunset behind Versus and lets the seal fade with the scene', () => {
+    const stage = readFileSync(new URL('./table-versus.css', import.meta.url), 'utf8');
+    const hud = readFileSync(new URL('./paper-skin-hud.css', import.meta.url), 'utf8');
+    expect(stage).toMatch(/\.play-versus::before\s*\{[^}]*var\(--vista\)[^}]*var\(--night\)/);
+    expect(hud).not.toMatch(/\.play-versus::before\s*\{[^}]*vellum/);
+    expect(hud).toMatch(/kd-paper-versus-crest [^;]+ backwards;/);
+  });
+
   const tokensPath = new URL('./paper-skin-tokens.css', import.meta.url);
   const rootCssPath = new URL('./paper-skin.css', import.meta.url);
   const cssFiles = ['paper-skin-tokens.css', 'paper-skin.css', 'paper-skin-hud.css', 'paper-skin-screens.css'];
@@ -367,8 +390,8 @@ describe('paper-skin CSS static audit', () => {
   it('uses the darker caption ink on both Home surfaces and gates paper hover feedback by pointer precision', () => {
     const base = readFileSync(new URL('./menus.css', import.meta.url), 'utf8');
     const screens = readFileSync(new URL('./paper-skin-screens.css', import.meta.url), 'utf8');
-    expect(base).toMatch(/\.home-welcome \.home-intro\s*\{[^}]*color: #5c4632/);
-    expect(screens).toMatch(/\.home-welcome \.home-intro\s*\{[^}]*color: var\(--kd-ink-2, #5c4632\)/);
+    expect(base).toMatch(/\.home-secondary-actions \.kd-button\s*\{[^}]*color: #5c4632/);
+    expect(screens).toMatch(/\.home-secondary-actions \.kd-button\s*\{[^}]*color: var\(--kd-ink-2, #5c4632\)/);
     expect(readFileSync(tokensPath, 'utf8')).toContain('--kd-ink-2: #5c4632');
     for (const query of screens.matchAll(/@media ([^{]*\(hover: hover\)[^{]*)\{/g)) {
       expect(query[1]).toContain('(pointer: fine)');

@@ -1,3 +1,5 @@
+import { isLineup } from '../rules/rules';
+import { matchPromotions } from '../rules/readings';
 import type { Game } from '../game';
 import type { BoardView } from '../render/PaintedView';
 import { snd } from '../render/sfx';
@@ -68,8 +70,16 @@ export function connectPreviously(button: HTMLButtonElement, c: Controls) {
       game = c.game();
       try {
         const army = params.get('army'), lans = params.get('moves')?.split('_').filter(Boolean) ?? [];
-        if (army) game.newGame(army); else game.load(game.context.fromFen(params.get('fen')!));
-        complete = game.playLan(lans) === lans.length;
+        const fen = params.get('fen')!;
+        const rules = { ...game.rules };
+        if (isLineup(rules.promotionSet)) rules.promotionSet = 'standard';
+        if (params.get('promotion') === 'lineup') {
+          const deal = matchPromotions({ backRank: army ?? undefined, fen }, 'lineup');
+          if (!deal.promotionSet) throw new Error('The starting lineup is missing.');
+          rules.promotionSet = deal.promotionSet;
+        }
+        if (army) game.newGame(army, rules); else game.load(game.context.fromFen(fen), rules);
+        complete = game.playLan(lans, 'recorded') === lans.length;
         if (!complete) alert('Part of this game link could not be read; the game stops before that move.');
         finishLinkedTurn(game);
         turn = previouslyTurn(game.history, game.pos.turn, game.context);

@@ -1,6 +1,7 @@
 /** The fair-band cards of the Gauntlet, the legal player kings and their display labels. */
 import type { CardName, KingChoice, KingName, PowerName } from '../rules/engine';
 import { kingDisplayName } from '../king-label';
+import { cardName, POWER_NAME } from '../powers-ui';
 import { DEFAULT_DEAL } from '../content/cards';
 
 export const DEAL_CARDS: readonly CardName[] = DEFAULT_DEAL;
@@ -14,21 +15,8 @@ export const ALWAYS_ON: readonly KingChoice[] = Object.freeze([
   { king: 'Mud', power: 'March' },
 ] as KingChoice[]);
 
-const CARD_LABEL: Partial<Record<CardName, string>> = {
-  Freeze: 'Freeze', Strike: 'Strike', Flight: 'Flight', Sacrifice: 'Sacrifice', Salvation: 'Salvation',
-  Firewall: 'Firewall', Burn: 'Burn', Control: 'Control', Mimic: 'Mimic', Vault: 'Hop', SkyLift: 'Sky Lift',
-};
-
-/** The player-facing name of a card: `Vault` is "Hop", `SkyLift` is "Sky Lift". */
-export const cardLabel = (card: CardName): string => CARD_LABEL[card] ?? card.replace(/([a-z])([A-Z])/g, '$1 $2');
-
-const POWER_LABEL: Record<PowerName, string> = {
-  Freeze: 'Freeze', IceWall: 'Ice Wall', Strike: 'Strike', Haste: 'Haste', Flight: 'Flight', Sacrifice: 'Sacrifice',
-  March: 'March', Leap: 'Leap', HolyLight: 'Holy Light', Mercy: 'Mercy', DeathTouch: 'Death Touch', Darkness: 'Darkness',
-};
-
-/** The player-facing name of a king power, e.g. "Holy Light". */
-export const powerLabel = (power: PowerName): string => POWER_LABEL[power];
+export const cardLabel = cardName;
+export const powerLabel = (power: PowerName): string => POWER_NAME[power];
 
 /** The player-facing name of a king: `Stratus` is "Sky", `Mud` is "Earth" (src/king-label.ts). */
 export const kingName = (king: KingName): string => kingDisplayName(king);

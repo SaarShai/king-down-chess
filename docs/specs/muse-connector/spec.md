@@ -27,7 +27,7 @@ Every result starts with one or two sentences that Muse can speak unchanged (und
 | `kingdown_games` | Read | T, F, T, F | none | Unfinished games, your turn first: against computer or person, your turn, move number, colour, level, link. No opponent handle. |
 | `kingdown_view` | Read | T, F, T, F | `game_id?` (default: the most urgent computer game) | Computer game: status, last moves, check line, piece lists, grid, legend, revision, FEN, link. Person game: status and link only. |
 | `kingdown_explain` | Read | T, F, T, F | `topic`, `game_id?` | The rule of a piece, square, power or card; in a computer game on your turn, what that piece can do now. |
-| `kingdown_new_game` | Write | F, F, T, F | `request_id`, `colour?`, `level?` (default casual), `king_powers?`, `classic?` | A new game against the computer: back rank, colour, the computer's first move when it is White, the board. |
+| `kingdown_new_game` | Write | F, F, T, F | `request_id`, `colour?`, `level?` (default casual), `king_powers?`, `classic?` | A new game against the computer: lineup, colour, the computer's first move when it is White, the board. |
 | `kingdown_move` | Write | F, F, T, F | `game_id`, `expected_revision`, `said?`, `move_ids?` | One fit: plays it and the computer's reply, then the new board. Several: numbered choices, nothing played. None: the reason and options. Unfinished turn: the actions so far and the next choices, nothing played. |
 | `kingdown_end` | Write | F, T, T, F | `game_id`, `action` (`resign`, `abort`), `expected_revision` | The ending sentence. Computer games only. |
 

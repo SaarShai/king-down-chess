@@ -60,7 +60,7 @@ Install the audience hook and runtime-role blocks 1–2 once, through the privat
 ## Online games: 0005 to 0014
 
 Apply only missing files in order, after 0001–0004, through the approved privileged SQL Editor path.
-`npm run plugin:db:migrate` applies 0002–0029. Use it only for a disposable test database. Do not run its
+`npm run plugin:db:migrate` applies 0002–0039. Use it only for a disposable test database. Do not run its
 `tsx` entry against a live database. For the 0014 MVP, apply the third to the eleventh blocks of
 `plugin-deploy/runtime-role.sql` to the existing runtime role. The web section below adds block 12.
 The migrations are safe to run again.
@@ -128,7 +128,7 @@ in one short window:
 
 - `0014_plugin_tool_tries.sql`: one counter for each user and tool. Role block 11 grants the server access. Browser roles have no access.
 
-`npm run plugin:db:init-test` applies 0001–0029 twice to a disposable loopback database, and
+`npm run plugin:db:init-test` applies 0001–0039 twice to a disposable loopback database, and
 `src/match/service.db.test.ts`, `src/match/setup.db.test.ts`, `src/match/matchmaking.db.test.ts`,
 `src/match/results.db.test.ts`, `src/online/jobs.db.test.ts`, `src/online/accounts.db.test.ts` and
 `src/api/http.db.test.ts` check them.
@@ -141,7 +141,7 @@ in one short window:
 
 ## Web account access: 0016
 
-For a new database after 0001–0004, apply 0005–0029, then blocks 3–17 of `plugin-deploy/runtime-role.sql`.
+For a new database after 0001–0004, apply 0005–0039, then blocks 3–18 of `plugin-deploy/runtime-role.sql`.
 An existing database needs only the missing files and blocks, under the authority below.
 
 Apply only missing migrations in order through `0016_web_account_access.sql`, then block 12 of
@@ -315,3 +315,28 @@ where p.guest_id is not null group by g.status;
 - `0029_profile_reads.sql`: signed-in sessions can read their own profile. The game server uses its existing runtime policy.
   Apply 0029 on staging before a deploy that depends on it.
   Apply 0029 on production before the release that carries it.
+
+## Opponent picture after a started game: 0032
+
+- `0032_picture_after_game.sql`: `kingdown_jobs.user_avatar(uuid, uuid)` gives a picture only when both players have a seat in one started game. An invitation does not count. It replaces the body of the function of 0025; owner and rights stay.
+  The server has the same rule (`picture` in `src/match/store.ts`), so each one works without the other.
+  Apply 0032 on staging before a deploy that depends on it.
+  Apply 0032 on production before the release that carries it.
+
+## Friends: 0038
+
+- `0038_friends.sql`: adds two private kinds to `relations`: `decline` ("Not now") and `withdrawn` (a request that was taken back or that a block ended). It adds `friend_tries`, the daily counters of friend requests, of whole names looked up, and of names that nobody has in a block or a report.
+  A follow with no follow back is a request. Two follows are a friendship. No row changes when you apply it.
+  Browser roles have no access. Run block 18 of `plugin-deploy/runtime-role.sql` only when setting up a new runtime role (0038 grants the existing one).
+  The older server works with 0038. A new server without it still plays, invites, blocks and takes a request back: it only skips the daily count of names. A new friend request and "Not now" need it.
+  Run each `-- migrate:next` phase as a separate query, in file order.
+  Apply 0038 on staging before a deploy that depends on it.
+  Apply 0038 on production before the release that carries it.
+  The way back is the older server alone; keep 0038. [undo-0038-friends.sql](ops/undo-0038-friends.sql) is only for a database that must go back too: it forgets each "Not now" and each `withdrawn`.
+
+## Saved solo games on older apps
+
+- `0039_lineup_saves.sql` moves any existing lineup save into its own column. Old readers still select only `settings, lessons, saved_game`. The new sync client compares both game times and shows the newer one.
+  Apply 0039 on staging before deploying this client there. Test invitation links and saves with both readers.
+  Apply 0039 on production before deploying this client there. For the release with links only, apply 0039 directly after 0032 in each place. Omit 0038. Keep both the Friends page and named contact disabled. Invitation links require an open account service. The isolated database test in `tools/plugin-db/links.db.test.ts` exercises the two save readers, the link and the contact gate without 0038.
+  If 0038 is already present on a test database, leave it in place. Keep both columns on rollback. Never copy a lineup game back to the older column.

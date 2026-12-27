@@ -15,14 +15,14 @@ export function ceremonyMoveLabel(pos: Position, move: Move, pieceName: (type: P
   if (move.power) {
     if (move.power === 'flight') return `${piece} flies`;
     if (move.power === 'sacrifice') return `Sacrifice restores ${pieceName(move.promo!)}`;
-    const power = TAG_POWER[move.power].replace(/([a-z])([A-Z])/g, '$1 $2');
+    const power = move.power === 'skylift' ? 'Lift' : TAG_POWER[move.power].replace(/([a-z])([A-Z])/g, '$1 $2').replace('Earth Quake', 'Earthquake');
     return move.from === move.to
       ? `${power} on ${pieceName(typeOf(pos.board[move.to]))}`
       : `${piece} moves with ${power}`;
   }
   if (move.swap) return `${piece} swaps`;
-  if (move.shove) return `${piece} shoves ${pieceName(typeOf(pos.board[move.shove.from]))}`;
-  if (move.captures.length) return `${piece} ${typeOf(pos.board[move.from]) === A && move.from === move.to ? 'shoots' : 'takes'} ${pieceName(typeOf(pos.board[move.captures[0]]))}`;
+  if (move.shove) return `${piece} pushes ${pieceName(typeOf(pos.board[move.shove.from]))}`;
+  if (move.captures.length) return `${piece} ${typeOf(pos.board[move.from]) === A && move.from === move.to ? 'shoots' : 'captures'} ${pieceName(typeOf(pos.board[move.captures[0]]))}`;
   if (move.promo) return `${piece} becomes ${pieceName(move.promo)}`;
   return `${piece} moves`;
 }

@@ -10,12 +10,19 @@ export type PuzzleCategory = 'archer' | 'beast' | 'ogre' | 'paladin' | 'guard' |
  * - `card-mate`: as `mate-in-1`, and a card or a king power is the key move.
  * - `chain-win`: a Beast captures two or more pieces in one move and wins material.
  * - `material-win`: the solution wins 3 or more points of material against every defence.
- * - `mate-in-2`: two turns of the solver; the Bot's reply is in the solution.
+ * - `mate-in-2`: two turns of the solver; the Bot's reply is in the solution, or the Bot sleeps (`sleeps`).
  * - `mate-in-3`: three turns of the solver; the Bot plays its longest defence of the tree (Season 1 only).
  * - `only-save`: the solver's turn is the only one that holds the draw: a stalemate, a draw of material or the
  *   50-move draw (Season 1 only).
+ * - `capture-queen`: the solver captures the Bot's queen within the turns, against every defence (the new pack only).
+ * - `lone-king`: within the turns only the Bot's King is left, against every defence (the new pack only).
+ * - `save-queen`: the solver's queen still stands after the Bot's last answer (the new pack only).
+ * - `stay-alive`: the Bot gives no checkmate within the turns (the new pack only).
+ * - `stuck`: within the turns the solver has no move left, so the game is a draw (the new pack only).
+ * - `crown-pawn`: within the turns one pawn of the solver promotes. The Bot sleeps (the new pack only).
  */
-export type PuzzleGoal = 'mate-in-1' | 'chain-win' | 'material-win' | 'card-mate' | 'mate-in-2' | 'mate-in-3' | 'only-save';
+export type PuzzleGoal = 'mate-in-1' | 'chain-win' | 'material-win' | 'card-mate' | 'mate-in-2' | 'mate-in-3' | 'only-save'
+  | 'capture-queen' | 'lone-king' | 'crown-pawn' | 'save-queen' | 'stay-alive' | 'stuck';
 
 /**
  * One node of a puzzle's proof tree: one child for each action (engine notation), and the position key
@@ -59,6 +66,8 @@ export interface TacticPuzzle {
    */
   solutionLans: readonly string[];
   goal: PuzzleGoal;
+  /** The Bot makes no turn (src/puzzles/sleeping.ts): `solutionLans` holds only the solver's turns, one action each. */
+  sleeps?: true;
   /** Why the solution works: 14 words at most (Season 1: 20 words at most). */
   explanation: string;
   /** The planted wrong first action: the board tells its `why` after it. */

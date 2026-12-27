@@ -39,9 +39,11 @@ export const fileHash = (path: string): string => createHash('sha256').update(re
 
 export { HOLD_DEFAULT };
 export const SHARE_DEFAULT = 0.5;
+// The two study cards did not exist in the registration. Their Bot holds apply only to later hands.
+const { GiftRing: _gift, CrashLanding: _landing, ...registeredCards } = HOLD_DEFAULT;
 /** Frozen holds registered for the 2026-12-01 T1-02 / T1-03 campaign manifests; live play uses `HOLD_DEFAULT`. */
 export const REGISTERED_HOLD = Object.freeze({
-  ...HOLD_DEFAULT,
+  ...registeredCards,
   Freeze: 40, IceWall: 30, Leap: 20, SkyLift: 60, Firewall: 60, Control: 60,
   sacrificeShare: SHARE_DEFAULT, salvationShare: SHARE_DEFAULT,
 });

@@ -35,10 +35,10 @@ it('fills promotion and White power text from the retained game context', () => 
   let context = retained;
   const guide = connectGuide({ context: () => context, shownPos: () => context.fromFen('7k/8/8/8/8/8/P7/K7 w - - 0 1') });
   guide.fill();
-  expect(node('rules-lead').textContent).toContain('A pawn promotes to any piece but a king.');
+  expect(node('rules-lead').textContent).toContain('A pawn can become any piece except a king or Ogre.');
   expect(node('powers-list').innerHTML).toContain('5 times a game');
   context = new GameRules(); guide.fill();
-  expect(node('rules-lead').textContent).toContain('A pawn promotes to a queen, rook, bishop, or knight.');
+  expect(node('rules-lead').textContent).toContain('On the last row, your pawn can become a queen, rook, bishop or knight.');
   expect(node('powers-list').innerHTML).not.toContain('5 times a game');
   context = retained; guide.fill();
   expect(node('powers-list').innerHTML).toContain('5 times a game');

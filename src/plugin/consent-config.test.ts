@@ -9,7 +9,7 @@ describe('public consent configuration', () => {
     expect(html).toContain('<h2>Let ChatGPT use your King Down account?</h2>');
     expect(html).toContain('<p>ChatGPT can:</p>');
     expect([...html.matchAll(/<li>([^<]+)<\/li>/g)].map(match => match[1])).toEqual([
-      'play and continue games against the computer or people',
+      'play and continue games against the Bot or people',
       'make and join friend games, and find a random player',
       'send game messages, offer draws, resign and ask for rematches',
       'show your rating, badges and past games',

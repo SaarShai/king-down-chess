@@ -1,0 +1,28 @@
+/* The frame of a page beside the hall (frame.ts). One canvas shows everything; the headings and buttons above it are real and clear. One wrapper outranks the sheets of the game, as in hall.css. */
+:root:not(#_#_#_#_#_#_) dialog.look-page {
+  all: unset; position: fixed; inset: 0 auto auto 0; box-sizing: border-box; width: 718px; height: 937px; overflow: hidden; background: #060a16; image-rendering: pixelated;
+  &:not([open]) { display: none; }
+  &::backdrop { background: none; backdrop-filter: none; animation: none; }
+  & > .look-art { position: absolute; inset: 0; width: 718px; height: 937px; display: block; image-rendering: pixelated; }
+  & > .look-ground { position: absolute; inset: 0; }
+  /* The phone: 585 dots are 390 px. */
+  &[data-phone] { width: 585px; height: 1266px; zoom: calc(2 / 3); & > .look-art { width: 585px; height: 1266px; } & [data-key]:focus-visible { outline-width: 3px; } }
+  /* The words are seen on the canvas. Here they are for a screen reader. */
+  & > .look-ground > :is(h1, h2, p) { all: unset; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  & [data-key] {
+    all: unset; position: absolute; box-sizing: border-box; display: block; overflow: hidden; color: transparent; font-size: 1px; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+    &::before, &::after { content: none; }
+    &[aria-disabled=true] { cursor: default; }
+    &:focus-visible { outline: 2px solid #fdf5dc; outline-offset: 2px; box-shadow: none !important; }
+  }
+}
+/* Another window than that of the picture (fitOf in hall/asked.ts): the page larger or smaller in the middle, and its picture dark and soft around it. */
+:root[data-hall-fit]:not(#_#_#_#_#_#_) dialog.look-page {
+  inset: var(--hall-y) auto auto var(--hall-x); zoom: var(--hall-k); overflow: visible;
+  &::before { content: ''; position: absolute; z-index: -1; pointer-events: none; left: calc(-40px - var(--hall-x)); top: calc(-40px - var(--hall-y)); width: calc(80px + var(--hall-w)); height: calc(80px + var(--hall-h)); background: var(--around) 50% / cover no-repeat #060a16; image-rendering: auto; }
+}
+/* The key that is the whole picture (hall/player-page.ts, shelf/arrival-page.ts) also covers the dark at its sides. */
+:root[data-hall-fit]:not(#_#_#_#_#_#_) dialog.look-page :is([data-key=beside], [data-key=on]) { left: calc(-1 * var(--hall-x)) !important; top: calc(-1 * var(--hall-y)) !important; width: var(--hall-w) !important; height: var(--hall-h) !important; }
+:root[data-hall-soft]:not(#_#_#_#_#_#_) dialog.look-page, :root[data-hall-soft]:not(#_#_#_#_#_#_) dialog.look-page canvas { image-rendering: auto; }
+/* The picture of a page that waits for the board (held.ts). */
+.page-held[popover] { position: fixed; inset: auto; margin: 0; padding: 0; border: 0; overflow: hidden; background: none; pointer-events: none; image-rendering: pixelated; }

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Crown offer rehearsal</title>
+<link rel="stylesheet" href="/src/interface/ui/tokens.css">
+<link rel="stylesheet" href="/src/interface/ui/components.css">
+<link rel="stylesheet" href="/src/interface/play/oak/menus.css">
+<style>
+  body { margin: 0; color: white; background: #071c22; font: 20px var(--font-reading); text-align: center }
+  main { height: 100dvh; display: grid; place-content: center; gap: 1rem }
+  button { font: inherit }
+</style>
+<main><p aria-live="polite"></p><button>Show offer</button></main>
+<script type="module">
+import { openCrownOffer } from '/src/interface/crown/offer.ts';
+import { kingLabel } from '/src/interface/play/texts.ts';
+
+const query = new URLSearchParams(location.search);
+const board = document.querySelector('main'), play = board.querySelector('button');
+const king = query.get('king') || 'Shadow', side = query.get('side') === '0' ? 0 : 1;
+const pending = 'offer-rehearsal:' + location.search;
+function finish(line) {
+  sessionStorage.removeItem(pending);
+  board.querySelector('p').textContent = line;
+}
+play.onclick = () => {
+  const restore = sessionStorage.getItem(pending);
+  sessionStorage.setItem(pending, 'yes');
+  const offer = openCrownOffer({
+    board, king, side, name: kingLabel(king, side),
+    mode: query.get('mode') || 'paper', motion: query.get('motion') || 'normal', sound: false,
+    onAccept: finish, onDecline: () => finish('Play on'),
+  });
+  if (restore) offer.restore();
+};
+play.focus();
+play.click();
+</script>
+</html>

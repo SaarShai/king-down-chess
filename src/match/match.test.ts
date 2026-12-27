@@ -220,7 +220,7 @@ describe('isolated local matches', () => {
     expect(await (await restart(m)).snapshot()).toEqual(end);
   });
   it.each([
-    ['7k/8/8/2p5/8/2A5/8/4K3 w - - 0 1', ['Ac3*c5', 'Kh8-h7', 'Ac3-c4']],
+    ['7k/p7/8/2p5/8/2A5/8/4K3 w - - 0 1', ['Ac3*c5', 'Kh8-h7', 'Ac3-c4']],
     ['k7/8/8/4r3/3p4/4S3/8/4K3 w - - 0 1', ['Se3xd4xe5']],
     ['7k/P7/8/8/3p4/3O4/8/4K3 w - - 0 1', ['Od3>d4-d5', 'Kh8-h7', 'a7-a8=Q']],
     ['7k/8/8/8/8/8/8/MN5K w - - 0 1', ['Ma1<>b1', 'Kh8-h7', 'Na1-c2']],
@@ -239,7 +239,7 @@ describe('isolated local matches', () => {
     const kings = 'Flame:Haste,none';
     const m = await create({ preset, kings });
     const rules = JSON.parse(await m.exportSave()).rules;
-    const expected = { ...DEFAULT_RULES, ...POWERS_BALANCED, ...(preset === '2017' ? RULES_2017 : {}), kings: parseKings(kings) };
+    const expected = { ...DEFAULT_RULES, ...POWERS_BALANCED, ...(preset === '2017' ? RULES_2017 : { promotionSet: 'standard' }), kings: parseKings(kings) };
     expect(rules).toEqual(JSON.parse(JSON.stringify(expected)));
     expect(rules.hasteCaptures).toBe(preset === '2017');
   });

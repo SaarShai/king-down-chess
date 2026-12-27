@@ -1,3 +1,4 @@
+import { kindest } from '../interface/play/time-up';
 import { UiMotion, checkFrame, handoff } from '../ui/motion';
 import { railsOf, clickPath, landingMoves, marksModel } from '../marks-model';
 import { checkersOf, describeMove, threatsIn, nextMoveNumber } from '../move-text';
@@ -19,11 +20,12 @@ import type { BoardView } from '../render/PaintedView';
 import { momentKind } from '../moment';
 import { setSound, snd } from '../render/sfx';
 import { Color, Move, NAMES, PieceType, Position, POWERS_BALANCED, S, colorOf, file as fileOf, findKing, sqName, typeOf, type Rules } from '../rules/engine';
+import { matchPromotions, POWER_READINGS, readingOf } from '../rules/readings';
 import { toFen } from '../rules/setup';
 import { LESSONS } from '../lessons';
 import { recordLesson } from '../lesson-store';
 import { POWER_TAG, autoQueen, offered } from '../powers-ui';
-import { PARKED_LINK_NOTICE, kingsOf, newGameWarning, parkedLinkPlayers, playersOf, rematchPlayers, type Setup } from '../new-game';
+import { PARKED_LINK_NOTICE, kingsOf, newGameWarning, parkedLinkPlayers, playersOf, promotionForPlayers, rematchPlayers, type Setup } from '../new-game';
 import { pieceIcon } from '../piece-icons';
 import { canUndoTurn, dropTurn, finishLinkedTurn, handOver, modeOf, stagedPlies, turnEnded, turnLine, turnOf } from '../turn';
 import { announceWaiting, connectTurnPress, renderTurnButton, waitingRead } from '../turn-controls';
@@ -36,7 +38,10 @@ import type { initHome } from '../ui/home-view';
 import { connectPreviously } from '../ui/previously';
 import { pieceArt } from '../ui/guide';
 import { connectLinks } from './links';
-import { gameJSON, readSave, savedGame, writeSave, type Save } from './save';
+import { gameJSON, isRetry, readSave, savedGame, writeSave, type Save } from './save';
+import { botOf, keepBot } from '../interface/play/bot-switch';
+import { requireNewPress } from '../interface/play/help/press';
+import { gameBotOptions as matchOptions } from '../interface/play/tempers-on';
 import { canWriteLocal, gameTime } from '../account/local';
 import type { connectSettings } from './settings';
 import { connectMoments, soundsFor } from './moments';
@@ -105,6 +110,7 @@ export function connectPlay(view: BoardView, c: {
   /** Closes an open promotion picker (resolving it with null). Set only while one is on screen. */
   let closePromo: (() => void) | null = null;
   let closeMoveChoice: (() => void) | null = null;
+  document.querySelectorAll('#promo, #move-choice').forEach(requireNewPress);
   /** Squares lit by Hint. Cleared by a move, another selection, the power button and Esc. */
   let hintSquares: number[] = [];
   /** The date (YYYY-MM-DD) when this game is that day's army, for the shareable result. */
@@ -156,7 +162,7 @@ export function connectPlay(view: BoardView, c: {
     afterUndo: () => {
       moments.restore();
       if (game.pos.haste !== undefined && game.pos.rage !== 3) selected = game.pos.haste;
-      $('announce').textContent = 'Move taken back.';
+      $('announce').textContent = 'Move undone.';
       refresh(); save();
       uiMotion.play($('moves-line'), [{ transform: 'translateX(12px)' }, { transform: 'translateX(0)' }], 600);
     },
@@ -278,7 +284,7 @@ export function connectPlay(view: BoardView, c: {
     $('recover-save').hidden = $('recovery-new-game').hidden = recoverySource === undefined;
     const retry = computerFailed && !saveBlocked && !finished() && viewing == null;
     $('retry-computer').hidden = !retry;
-    const turnNotice = saveBlocked ? '' : retry ? 'Bot Brain cannot play. Your game stays saved.' : notice;
+    const turnNotice = saveBlocked ? '' : retry ? 'Bot cannot play. Your game stays saved.' : notice;
     refreshTable({ game, sides, skill, rules: game.rules, flipped, thinking, viewing, lesson, lessonDone, notice: turnNotice, saveNotice: saveWarning(), armed, selected, pending, linkSide, reviewNote: moments.reviewNote(), turn: currentTurn(), mode: turnMode(), power: coins.context, previously: previously.state() });
     home?.refresh();
     const current = document.querySelector<HTMLElement>('.player-strip.is-turn .portrait');
@@ -430,7 +436,8 @@ export function connectPlay(view: BoardView, c: {
     const g = gen, current = game, before = game.pos;
     let move: Move | undefined;
     try {
-      const options = gameBotOptions(current, skill, thinkMs);
+      // New Pixel saves keep their whole Bot, including Friendly. Earlier saves follow this page's original path.
+      const options = (botOf(current).includes('styles') ? matchOptions : gameBotOptions)(current, skill, thinkMs);
       // Strong honors explicit `?think=` durations above its default cap (used by mid-search cancel QA).
       if (thinkMs && skill === 'strong') options.timeMs = thinkMs;
       const res = await engine.think(current, options);
@@ -467,8 +474,11 @@ export function connectPlay(view: BoardView, c: {
     return new Promise(resolve => {
       const done = (m: Move | null): void => { uiMotion.cancel(); closePromo = null; dlg.close(); resolve(m); };
       closePromo = () => done(null);
+      const preferred = kindest(options);
       for (const m of options) {
         const b = document.createElement('button');
+        b.autofocus = m === preferred;
+        b.setAttribute('aria-label', NAMES[m.promo!]);
         const art = pieceArt(m.promo as PieceType, game.pos.turn === 1, game.context);
         b.innerHTML = `${art ? `<img src="${art}" alt="" aria-hidden="true">` : ''}<span>${pieceIcon(m.promo as PieceType, game.pos.turn)} ${NAMES[m.promo as PieceType]}</span>`;
         b.onclick = () => done(m);
@@ -484,7 +494,7 @@ export function connectPlay(view: BoardView, c: {
   }
 
   async function choose(moves: Move[]): Promise<void> {
-    const queen = settings.queen() ? autoQueen(moves) : undefined;
+    const queen = settings.queen() ? autoQueen(moves, game.rules.promotionSet) : undefined;
     if (queen) return commit(queen);
     if (moves.length === 1 || !moves.every(m => m.promo)) return commit(moves[0]);
     const generation = gen;
@@ -505,9 +515,9 @@ export function connectPlay(view: BoardView, c: {
     // The sheet covers the context line on a phone: a lesson keeps its task in the sheet.
     $('move-choice-goal').textContent = lesson == null ? '' : LESSONS[lesson].task;
     $('move-choice-goal').hidden = lesson == null;
-    $('move-choice-detail').textContent = `Take removes the enemy on ${target}. Shove moves it to ${destination}${push.to === push.from ? ' and leaves your Ogre in place' : ` and moves your Ogre to ${target}`}.`;
-    $('choose-capture').textContent = `Take on ${target}`;
-    $('choose-push').textContent = `Shove to ${destination}`;
+    $('move-choice-detail').textContent = `Capture removes the enemy on ${target}. Push moves it to ${destination}${push.to === push.from ? ' and leaves your Ogre in place' : ` and moves your Ogre to ${target}`}.`;
+    $('choose-capture').textContent = `Capture on ${target}`;
+    $('choose-push').textContent = `Push to ${destination}`;
     let stopPlacing = () => {};
     const board = $('board');
     const place = () => {
@@ -586,13 +596,13 @@ export function connectPlay(view: BoardView, c: {
     if (saveBlocked) return refuse(recoveryNotice, sq);
     if (home?.visible) home.resume();
     clearCoinRead();
-    if (busy) { if (thinking) refuse('Bot Brain is thinking. Wait for its move.', sq); view.skip(); return; } // a tap during an animation skips it
+    if (busy) { if (thinking) refuse('Bot is thinking. Wait for its move.', sq); view.skip(); return; } // a tap during an animation skips it
     if (viewing != null) { refuse('', sq); return; }
     if (ended()) return refuse(lesson != null ? '' : 'The game is over. Start a new game.', sq);
     if (lesson == null && currentTurn().waits) return readWaiting(sq);
     if (!myTurn()) {
       return refuse(lessonDone ? 'Lesson done. Select Return to game.'
-        : sides[game.pos.turn] === 'ai' ? "It is Bot Brain's move." : '', sq);
+        : sides[game.pos.turn] === 'ai' ? "It is Bot's move." : '', sq);
     }
     hintSquares = [];
     notice = '';
@@ -710,15 +720,22 @@ export function connectPlay(view: BoardView, c: {
   function newGame(backRank?: string, fen?: string | null, rematch = false, dailyDate: string | null = null, players?: [Side, Side], initial = false): void {
     const setup = c.setup();
     let candidate: Game;
-    // A rematch with a hand gets the balanced readings (decision 188), also after an old printed save.
-    if (rematch) candidate = new Game(undefined, game.rules.hands.some(h => h.length) ? { ...game.rules, ...POWERS_BALANCED } : game.rules);
+    // A rematch is a new match: with a hand (decision 188, also after an old printed save) or with official powers it gets today's.
+    if (rematch) candidate = new Game(undefined, game.rules.hands.some(h => h.length) || readingOf(game.rules) ? { ...game.rules, ...POWERS_BALANCED } : game.rules);
     else {
       const k = kingsOf(setup);
       candidate = new Game(undefined, { ...withPowers(k), ...preset, kings: k });
       if (dailyDate) backRank = candidate.context.randomBackRank(mulberry32(+dailyDate.replace(/-/g, '')));
     }
     // A refused army or position keeps the live game, its turn and the dialog.
-    if (fen) candidate.load(candidate.context.fromFen(fen)); else candidate.newGame(backRank);
+    const seats = players ?? (rematch ? rematchPlayers(sides) : playersOf(setup));
+    const promotion = promotionForPlayers(seats);
+    const useDeal = !dailyDate && (!preset || rematch) && candidate.rules.promotionSet === 'standard';
+    if (fen) candidate.load(candidate.context.fromFen(fen), useDeal && rematch ? { ...candidate.rules, ...matchPromotions({ fen }, promotion) } : undefined);
+    else {
+      const army = backRank ?? candidate.context.randomBackRank();
+      candidate.newGame(army, useDeal ? { ...candidate.rules, ...matchPromotions({ backRank: army }, promotion) } : undefined);
+    }
     home?.close();
     $<HTMLDialogElement>('new-game').close(); // every army choice in the dialog starts here
     reset();
@@ -731,7 +748,7 @@ export function connectPlay(view: BoardView, c: {
     cloudGame = false;
     daily = dailyDate;
     moments.start('');
-    [sides[0], sides[1]] = players ?? (rematch ? rematchPlayers(sides) : playersOf(setup));
+    [sides[0], sides[1]] = seats;
     saveBlocked = false;
     recoverySource = undefined;
     turnStart = 0;
@@ -806,6 +823,9 @@ export function connectPlay(view: BoardView, c: {
       // The rules the game is playing, so opening the save without its URL replays the same game
       // (`?rules=2017`, `?kings=…`; docs/TAKEOVER-PLAN.md §2).
       rules: { ...live.game.rules },
+      // This page plays the Bot of before these switches, but it keeps them for the current page.
+      ...(isRetry(live.game.history) && { retry: true as const }),
+      ...(botOf(live.game).length > 0 && { bot: botOf(live.game) }),
     };
   }
 
@@ -928,6 +948,7 @@ export function connectPlay(view: BoardView, c: {
   function replay(s: Save): { game: Game; staged: number; played: number } | undefined {
     try {
       const candidate = savedGame(s), played = candidate.history.length;
+      keepBot(candidate, s.bot);
       const staged = played < s.moves.length ? 0 : stagedPlies(candidate, s.staged);
       // A staged turn stays open for End turn; only a handed-over turn that stops mid-way (an old link) is finished.
       if (!staged) finishLinkedTurn(candidate);
@@ -966,7 +987,7 @@ export function connectPlay(view: BoardView, c: {
     fen = null;
     preset = undefined;
     const url = new URL(location.href);
-    for (const key of ['fen', 'army', 'moves', 'rules', 'kings', 'design', 'players']) {
+    for (const key of ['fen', 'army', 'moves', 'rules', 'kings', 'design', 'players', 'promotion']) {
       params.delete(key);
       url.searchParams.delete(key);
     }
@@ -1035,7 +1056,9 @@ export function connectPlay(view: BoardView, c: {
     else if (saved) {
       // A kings-only URL does not select a chain limit. A named preset does.
       const savedRules = { ...DEFAULT_RULES, ...recordedRules(saved.rules) };
-      const rulesDiffer = r.urlRules && JSON.stringify(savedRules) !== JSON.stringify({ ...game.rules, beastChainMax: preset?.beastChainMax ?? savedRules.beastChainMax });
+      // It does not end a game that began under older powers either: that game goes on with them (POWER_READINGS).
+      const asked: Partial<Rules>[] = preset ? [{}] : [{}, ...Object.values(POWER_READINGS)];
+      const rulesDiffer = r.urlRules && !asked.some(powers => JSON.stringify(savedRules) === JSON.stringify({ ...game.rules, ...powers, promotionSet: preset?.promotionSet ?? savedRules.promotionSet, beastChainMax: preset?.beastChainMax ?? savedRules.beastChainMax }));
       if (rulesDiffer) {
         // The URL names a rule set and the autosave played a different one. Replaying the moves would
         // reinterpret them, so keep the URL's fresh game and let the next save overwrite the old one.
@@ -1050,6 +1073,10 @@ export function connectPlay(view: BoardView, c: {
           if (typeof saved.daily === 'string') daily = saved.daily;
         }
       }
+    }
+    if (!r.link && !fen && !saved && !preset && game.backRank && game.rules.promotionSet === 'standard') {
+      const deal = matchPromotions({ backRank: game.backRank }, promotionForPlayers(sides));
+      if (deal.promotionSet) game.newGame(game.backRank, { ...game.rules, ...deal });
     }
     turnStart = handOver(game) - staged;
     loadedTime(saved);

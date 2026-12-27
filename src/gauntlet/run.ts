@@ -8,6 +8,7 @@
  *   playing --resolveBattle(loss | draw), no hearts left--> lost
  */
 import { DEFAULT_RULES, LETTERS, type PieceType } from '../rules/engine';
+import { TODAYS_PROMOTION, TODAYS_READING } from '../rules/readings';
 import type { Game } from '../game';
 import { applyOption, draftFor, pieceValue } from './draft';
 import { battleGameAt, battleStartFen, generateLadder, generateStarters } from './encounters';
@@ -31,6 +32,7 @@ function createRun(mode: GauntletMode, seed: string, dateKey: string | null): Ga
   return {
     version: 1,
     beastChainMax: DEFAULT_RULES.beastChainMax,
+    readings: TODAYS_READING, promotion: TODAYS_PROMOTION,
     id: mode === 'daily' ? `daily-${dateKey}` : `practice-${seed}`,
     mode, dateKey, seed,
     dailyNumber: dateKey ? dailyNumber(dateKey) : null,
@@ -198,7 +200,7 @@ export function restoreBattleGame(state: GauntletRunState): RestoredBattle | nul
   if (state.status !== 'playing' || !state.activeStartFen) return null;
   let game: Game;
   try { game = battleGameAt(state, state.battleIndex, state.activeStartFen); } catch { return null; }
-  const replayed = game.playLan(state.activeMoves);
+  const replayed = game.playLan(state.activeMoves, 'recorded');
   const complete = replayed === state.activeMoves.length;
   const lans = complete && game.status === 'playing' ? new Set(game.legal.map(m => game.context.toLan(game.pos, m))) : new Set<string>();
   const staged = state.activeStaged.every(s => lans.has(s)) ? [...state.activeStaged] : [];

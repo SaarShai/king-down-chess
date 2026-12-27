@@ -37,8 +37,8 @@ Each result starts with one or two sentences that Muse can speak as they are. De
 
 | `result` | Meaning |
 |---|---|
-| `played` | Your turn played, and the computer replied in the same call. |
-| `computer` | An earlier call stopped before the computer moved. The computer moved now; say your move again. |
+| `played` | Your turn played, and the Bot replied in the same call. |
+| `computer` | An earlier call stopped before the Bot moved. The Bot moved now; say your move again. |
 | `choices` | The words fit more than one move. The result gives numbered choices with their `move_ids`. Nothing played. |
 | `refused` | The words fit no legal move. The result gives the reason and some legal moves. Nothing played. |
 | `pending` | The turn has more actions (a king power such as Haste). The result gives the next choices. Nothing played. |
@@ -46,7 +46,7 @@ Each result starts with one or two sentences that Muse can speak as they are. De
 | `ended` | The game ended. |
 
 - `kingdown_move` and `kingdown_end` carry `expected_revision`, the revision of the last result for the game. When it is not the revision of the game, the tool changes nothing and gives the current state (`changed`).
-- A write that comes again changes nothing more. The same `kingdown_move` or `kingdown_end` again has an old `expected_revision`, so it gives `changed`, with the current state and the last turns. The same `request_id` again gives the same game in its current position, with `computer: []`: the first move of the computer does not come again. Thus each tool has the idempotent hint.
+- A write that comes again changes nothing more. The same `kingdown_move` or `kingdown_end` again has an old `expected_revision`, so it gives `changed`, with the current state and the last turns. The same `request_id` again gives the same game in its current position, with `computer: []`: the first move of the Bot does not come again. Thus each tool has the idempotent hint.
 - The server makes the command ID of each write from the game ID, the revision and the actions; `kingdown_new_game` makes it from `request_id`. Two equal calls at the same time have the same command ID, and the game service plays the command once: the second call gets the receipt of the first, or `STALE_REVISION`.
 - After a lost reply, send the same call again: the answer gives the current state. Or read the game with `kingdown_view`.
 
@@ -60,7 +60,7 @@ A call that a tool refuses sets `isError`. Its text is one fixed sentence, and i
 | `INVALID_MOVE` | This move is not available. Choose another move. |
 | `WRONG_TURN` | It is not your turn. |
 | `MATCH_TERMINAL` | This game is over. |
-| `RATE_LIMITED` | Too many requests. Wait one minute, then try again. |
+| `RATE_LIMITED` | Too many requests. Wait one minute, then try again. If this comes again, the limit is for one day. |
 | `UNAVAILABLE` | The game server is busy. Try again. |
 | `NOT_FOUND` | There is no game with this ID. |
 | `FORBIDDEN` | You do not have a seat in this game. |
@@ -70,7 +70,7 @@ A call that a tool refuses sets `isError`. Its text is one fixed sentence, and i
 | `MATCH_LIMIT` | This game reached its length limit. |
 | `MATCH_INCOMPATIBLE` | This game uses an older version. Play it on the website. |
 
-The connector has more codes, each with its own fixed sentence: `NO_GAME` (no game against the computer), `PERSON_GAME` (the game is against a person; the sentence gives its link), `NOT_STARTED` (the setup of the game is not complete) and `INTERNAL_ERROR` (any other fault; "Could not update the game. Try again."). The server log records the tool name and a fixed error category only.
+The connector has more codes, each with its own fixed sentence: `NO_GAME` (no game against the Bot), `PERSON_GAME` (the game is against a person; the sentence gives its link), `NOT_STARTED` (the setup of the game is not complete) and `INTERNAL_ERROR` (any other fault; "Could not update the game. Try again."). The server log records the tool name and a fixed error category only.
 
 A call that does not fit the input schema stops in the MCP SDK, before the tool runs. Its result sets `isError` and has no `structuredContent`. Its text starts with "Input validation error:" and names the field and the rule that the input breaks.
 
@@ -94,7 +94,7 @@ The server counts each counted call for the account before the game work starts,
 | `kingdown_create` | `kingdown_new_game` | 60 calls in 60 seconds |
 | `kingdown_computer` | `kingdown_move` | 120 calls in 60 seconds |
 
-A call over the limit gives code `RATE_LIMITED` and "Too many requests. Wait one minute, then try again."
+A call over the limit gives code `RATE_LIMITED` and "Too many requests. Wait one minute, then try again. If this comes again, the limit is for one day."
 
 ## Tools
 
@@ -102,7 +102,7 @@ A call over the limit gives code `RATE_LIMITED` and "Too many requests. Wait one
 
 Class: Read. Limit for each account: none.
 
-> Lists your unfinished King Down games, your turn first. Each game has its ID, whether it is against the computer or a person, whether it is your turn, the move number, your colour, the computer level and a link to the game on the website. It gives no opponent name.
+> Lists your unfinished King Down games, your turn first. Each game has its ID, whether it is against the Bot or a person, whether it is your turn, the move number, your colour, the Bot level and a link to the game on the website. It gives no opponent name.
 
 Side effects: None. It reads the unfinished games of the account.
 
@@ -128,7 +128,7 @@ Output (`structuredContent`):
 
 Class: Read. Limit for each account: none.
 
-> Shows one King Down game. Without game_id, it shows your most urgent game against the computer. A game against the computer gives the status, the last move, the check line, the pieces of each side, a letter grid with its legend, the revision, the FEN, your colour, the number of legal moves and a link. A game against a person gives only its status, the move number and a link.
+> Shows one King Down game. Without game_id, it shows your most urgent game against the Bot. A game against the Bot gives the status, the last move, the check line, the pieces of each side, a letter grid with its legend, the revision, the FEN, your colour, the number of legal moves and a link. A game against a person gives only its status, the move number and a link.
 
 Side effects: None. It reads one game.
 
@@ -136,7 +136,7 @@ Input:
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `game_id` | UUID | no | The game, from kingdown_games or an earlier result. Default: your most urgent game against the computer. |
+| `game_id` | UUID | no | The game, from kingdown_games or an earlier result. Default: your most urgent game against the Bot. |
 
 Output (`structuredContent`):
 
@@ -167,16 +167,16 @@ Output (`structuredContent`):
 
 Class: Read. Limit for each account: none.
 
-> Explains a King Down piece (by name or letter), a square, a king (Sky or Earth, for example), a king power or a card. Without game_id, it uses your most urgent game against the computer, if any. In a game against the computer, a square names its piece, and your piece also gets the moves it can make now. An unknown topic gives the names of the pieces in play.
+> Explains a piece, square, king, power or card. Say “Freeze card” or “Freeze power” when they share a name. Without game_id, it uses your most urgent game against the Bot, if any. In a game against the Bot, a square names its piece, and your piece also gets the moves it can make now. An unknown topic gives the names of the pieces in play.
 
-Side effects: None. It reads the rules, and the position of a game against the computer.
+Side effects: None. It reads the rules, and the position of a game against the Bot.
 
 Input:
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `topic` | string, 1 to 60 characters | yes | A piece name or letter, a square, a king power or a card. |
-| `game_id` | UUID | no | The game, from kingdown_games or an earlier result. Default: your most urgent game against the computer. |
+| `topic` | string, 1 to 60 characters | yes | A piece name or letter, a square, a king, a power or a card. |
+| `game_id` | UUID | no | The game, from kingdown_games or an earlier result. Default: your most urgent game against the Bot. |
 
 Output (`structuredContent`):
 
@@ -189,9 +189,9 @@ Output (`structuredContent`):
 
 Class: Write. Limit for each account: 60 calls in 60 seconds.
 
-> Starts a new King Down game against the computer, with fairy pieces unless classic is true. A new request_id makes a new game; the same request_id on a retry returns the same game. The result gives your colour, the back rank, the computer's first move when it plays White, and the board.
+> Starts a new King Down game against the Bot, with a drawn lineup unless classic is true. A new request_id makes a new game; the same request_id on a retry returns the same game. The result gives your colour, the lineup, the Bot's first move when it plays White, and the board.
 
-Side effects: It makes one casual game against the computer in the account; the game also shows on kingdown.dev. When you play Black, the computer plays its first move. The same `request_id` gives the same game again, not a second game.
+Side effects: It makes one casual game against the Bot in the account; the game also shows on kingdown.dev. When you play Black, the Bot plays its first move. The same `request_id` gives the same game again, not a second game.
 
 Input:
 
@@ -199,9 +199,9 @@ Input:
 |---|---|---|---|
 | `request_id` | string matching `^[A-Za-z0-9_-]{8,64}$` | yes | A new ID for each new game; the same ID on a retry. |
 | `colour` | one of `white`, `black`, `random` | no | Your colour. Default: white. |
-| `level` | one of `beginner`, `casual`, `club`, `strong` | no | The computer level. Default: casual. |
+| `level` | one of `beginner`, `casual`, `club`, `strong` | no | The Bot level. Default: casual. |
 | `king_powers` | boolean | no | King powers on, with your default king. Default: false. |
-| `classic` | boolean | no | Classic chess pieces only, with no fairy pieces. Default: false. |
+| `classic` | boolean | no | Use the Classic chess lineup and rules. Default: false. |
 
 Output (`structuredContent`):
 
@@ -233,9 +233,9 @@ Output (`structuredContent`):
 
 Class: Write. Limit for each account: 120 calls in 60 seconds.
 
-> Plays your move in a King Down game against the computer, from words (said) or from exact move IDs of earlier choices (move_ids), or both: the IDs first, then the words. Words that fit several moves give numbered choices and play nothing; words that fit none give the reason and some legal moves. A turn with more actions (a power or a card) gives the next choices and plays nothing until it is complete. A complete turn plays, and the computer replies in the same call. When expected_revision is not the game's revision, nothing is played and the current state comes back.
+> Plays your move in a King Down game against the Bot, from words (said) or from exact move IDs of earlier choices (move_ids), or both: the IDs first, then the words. Words that fit several moves give numbered choices and play nothing; words that fit none give the reason and some legal moves. A turn with more actions (a power or a card) gives the next choices and plays nothing until it is complete. A complete turn plays, and the Bot replies in the same call. When expected_revision is not the game's revision, nothing is played and the current state comes back.
 
-Side effects: It plays your complete turn and the computer's reply in that game; casual games change no rating. Choices, a refusal, an unfinished turn and an old revision play nothing.
+Side effects: It plays your complete turn and the Bot's reply in that game; casual games change no rating. Choices, a refusal, an unfinished turn and an old revision play nothing.
 
 Input:
 
@@ -283,15 +283,15 @@ Output (`structuredContent`):
 
 Class: Write. Limit for each account: none.
 
-> Ends a King Down game against the computer: resign (the computer wins) or abort (no result; only before each side has played a turn). When expected_revision is not the game's revision, nothing changes and the current state comes back.
+> Ends a King Down game against the Bot: resign (the Bot wins) or abort (no result; only before each side has played a turn). When expected_revision is not the game's revision, nothing changes and the current state comes back.
 
-Side effects: Resign ends the game, and the computer wins. Abort ends the game with no result. A game that ended does not start again. An old revision changes nothing.
+Side effects: Resign ends the game, and the Bot wins. Abort ends the game with no result. A game that ended does not start again. An old revision changes nothing.
 
 Input:
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `action` | one of `resign`, `abort` | yes | resign: the computer wins. abort: no result, only before each side has played a turn. |
+| `action` | one of `resign`, `abort` | yes | resign: the Bot wins. abort: no result, only before each side has played a turn. |
 | `expected_revision` | integer, 0 to 1100 | yes | The revision of the last result for this game. |
 | `game_id` | UUID | yes | The game, from kingdown_games or an earlier result. |
 

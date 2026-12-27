@@ -59,6 +59,8 @@ export interface FeelProfile {
   /** A slip loses more than `slipMin` and less than `slipMax` cp, so a slip at 300 is never a blunder. */
   slipMin: number;
   slipMax: number;
+  /** Draw the slips over the whole band, and never a clumsy one (`walksIntoCapture`). Undefined: the search offers only the mildest slip. */
+  slipSpread?: boolean;
   /** A card or spendable power that is not the best is allowed only within this loss, in cp. */
   cardMargin: number;
   /** Perception: the chance to notice each hard kind of move (`perception.ts`). Undefined: the level sees every move. */
@@ -90,6 +92,16 @@ export const FEEL_PROFILES: Readonly<Record<SkillName, Readonly<FeelProfile>>> =
     temperature: 0, openingTemperature: 12, openingPlies: 6, maxLoss: 15,
     slip: 0, slipMin: 0, slipMax: 0, cardMargin: 10,
   }),
+});
+
+/**
+ * Friendly in a Bot match on the website (KD-2026-12-23-MATCH-END): easier for a newcomer, with the mistakes of a
+ * person. He slips more often and by up to a minor piece, never by a Rook or a Queen; the slip overlooks an attack
+ * and does not walk into one. He also overlooks some of his own captures (`SIGHT` in bot-sight.ts).
+ * The Gauntlet and the match server keep `FEEL_PROFILES.beginner`.
+ */
+export const GENTLE_PROFILE: Readonly<FeelProfile> = Object.freeze({
+  ...FEEL_PROFILES.beginner, slip: 0.65, slipMax: 350, slipSpread: true,
 });
 
 export type FeelReason = 'best' | 'forcedMate' | 'softmax' | 'slip' | 'styleTie' | 'blindSpot';

@@ -45,6 +45,7 @@
     "studyBrowser": { "evaluator": "residual", "weights": "v3", "fallback": "error", "entry": ["src/sim/study-decision.ts"] },
     "studyMatch": { "evaluator": "linear", "weights": null, "fallback": null, "entry": ["src/sim/study-decision.ts"] }
   },
+  "savedPlay": "On the website, a restored match without Bot switches uses originalBotOptions in src/ai/bot-policy.ts. New matches use the current switches in src/interface/play/bot-switch.ts.",
   "fallbackNotes": {
     "v1": "Residual v1 if the v3 blob cannot load; a position with a piece v1 cannot read uses linear evaluation.",
     "linear": "A position with a piece v1 cannot read uses linear evaluation.",

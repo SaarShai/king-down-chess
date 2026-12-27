@@ -93,7 +93,8 @@ function bounded(promise,ms=LOAD_TIMEOUT,signal){
  return new Promise(resolve=>{let done=false;const finish=value=>{if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);resolve(value);},abort=()=>finish(null),timer=setTimeout(abort,Math.max(0,ms));signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();Promise.resolve(promise).then(finish,()=>finish(null));});
 }
 // A function: a module loaded from a blob: URL (verify-character-prepare) has no base for this path.
-const indexUrl=()=>new URL('/character-runtime/index.json',import.meta.url).href;
+// The server generates this index. Rewriting it to /@fs/ would return HTML instead of the figures.
+const indexUrl=()=>new URL(/* @vite-ignore */ '/character-runtime/index.json',import.meta.url).href;
 let earlyIndex=null;
 // The runtime starts at the first drawn frame and after 'load' (scene.mjs), behind the page's other loads. This starts
 // the package-index request at scene creation; the next runtime with the same URL and fetcher takes that response once.

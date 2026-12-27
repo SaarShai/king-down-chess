@@ -15,6 +15,7 @@ it('takes the early package-index request once, and drops one that fails', async
  prefetchCharacterIndex(ok); prefetchCharacterIndex(ok);
  const calls = () => vi.mocked(ok).mock.calls.filter(([url]) => index(String(url))).length;
  await Promise.resolve(); expect(calls()).toBe(1);
+ expect(new URL(String(vi.mocked(ok).mock.calls[0][0])).pathname).toBe('/character-runtime/index.json');
  const first = createCharacterRuntime({ fetcher: ok }); await first.ready(); expect(calls()).toBe(1); first.dispose();
  const second = createCharacterRuntime({ fetcher: ok }); await second.ready(); expect(calls()).toBe(2); second.dispose();
  const down = vi.fn(async () => { throw Error('offline'); }) as unknown as typeof fetch;

@@ -60,7 +60,7 @@ export function createPluginServer({ service, actorId, resourceHtml, publicOrigi
       if (!parsed.success) {
         const issue = parsed.error.issues[0], field = issue?.path.join('.');
         // Our own refine messages are fixed text (setup.ts), so they never echo input.
-        const reason = issue?.code === 'custom' ? ` ${issue.message}` : '';
+        const reason = issue?.code === 'custom' ? ` ${issue.message.replace('Fairy pieces', 'New pieces')}` : '';
         return { isError: true, content: text(field ? `Invalid input: check ${field}.${reason}` : 'Invalid input: check the tool fields.'), _meta: { code: 'INVALID_INPUT' } };
       }
       const args = parsed.data;
@@ -81,7 +81,7 @@ export function createPluginServer({ service, actorId, resourceHtml, publicOrigi
     // A draw offer from either side; the model can answer the opponent's with kingdown_draw.
     const offer = view.draw_offer === null ? null : view.draw_offer === view.seat ? 'yours' : 'opponent';
     return {
-      content: text(view.status === 'waiting' ? 'Waiting for the other player to join.' : view.status === 'setup' ? view.ready?.[view.seat] ? 'Waiting for the other player to choose.' : 'Choose your king and arrangement.' : result ? `Game over: ${result}${result.endsWith('.') ? '' : '.'}`
+      content: text(view.status === 'waiting' ? 'Waiting for the other player to join.' : view.status === 'setup' ? view.ready?.[view.seat] ? 'Waiting for the other player to choose.' : 'Choose your king and lineup.' : result ? `Game over: ${result}${result.endsWith('.') ? '' : '.'}`
         : `${view.action === 'ready' ? 'Your move' : 'The other side moves'}, move ${move}.${offer === 'opponent' ? ' The other side offers a draw.' : ''}`),
       structuredContent: { screen: 'board', game_id: view.game_id, kind: view.kind, days_per_move: view.days_per_move, status: view.status, rating_policy: view.rating_policy,
         colour: view.seat === 0 ? 'white' : 'black', your_turn: view.action === 'ready', ...(move !== undefined && { move }), deadline_at: view.deadline_at, draw_offer: offer, ...(result && { result }) },
@@ -134,7 +134,7 @@ export function createPluginServer({ service, actorId, resourceHtml, publicOrigi
       if (preview) result.content = text('Review the game features before you join.');
       return result;
     });
-  register('kingdown_create', 'Use this when the player wants a new King Down game. New games are Casual unless the player chooses Ranked. A game against a person gives three days for each move; there is no speed or time choice. Ranked uses random opponents and colours, the full fairy pool, four shared cards and always-on king powers in the drawn arrangement. Built-in help is allowed; outside advice on active ranked positions is not. For Casual, choose features, colour and computer level; omitted options use the last setup, then defaults. Casual random matching uses the five feature switches, or any_rules for any Casual rules; the colour applies only to a new table. Ranked never broadens matching. With no board_id, call kingdown_open with the new game_id for board setup and play.',
+  register('kingdown_create', 'Use this when the player wants a new King Down game. New games are Casual unless the player chooses Ranked. A game against a person gives three days for each move; there is no speed or time choice. Ranked uses random opponents and colours, the full piece pool, a drawn lineup, four shared cards and always-on king powers. Built-in help is allowed; outside advice on active ranked positions is not. For Casual, choose features, colour and Bot level; omitted options use the last setup, then defaults. Casual random matching uses the five feature switches, or any_rules for any Casual rules; the colour applies only to a new table. Ranked never broadens matching. With no board_id, call kingdown_open with the new game_id for board setup and play.',
     { kind: z.enum(['solo', 'friend', 'random']), recipient_id: createSchema.shape.recipient_id, recipient_handle: createSchema.shape.recipient_handle, open_link: createSchema.shape.open_link, mode: createSchema.shape.mode, options: optionsSchema.optional(), colour: z.enum(['white', 'black', 'random']).optional(), level: z.enum(['beginner', 'casual', 'club', 'strong']).optional(), any_rules: z.boolean().optional(),
       // RV5-3: the model sees this field, so it must know that one ID names one request.
       command_id: command.command_id.optional().describe('For the King Down board only: leave it out. The same value with other input gives COMMAND_CONFLICT.'), board_id: boardId },
@@ -172,7 +172,7 @@ export function createPluginServer({ service, actorId, resourceHtml, publicOrigi
   register('kingdown_accept', 'Take the open seat with the displayed rating policy.', { game_id: gameId, rating_policy: z.enum(['legacy', 'casual', 'ranked-v1']).optional(), board_id: boardId }, { openWorld: true, visibility: ['app'], destructive: true }, args => select(args.board_id, () => service.accept(actorId, args.game_id, args.rating_policy)));
   register('kingdown_find', 'Find an opponent under the selected Casual or Ranked policy. Any rules applies only to Casual; Ranked uses its fixed family.', { options: optionsSchema.optional(), mode: createSchema.shape.mode, colour: z.enum(['white', 'black', 'random']).optional(), any_rules: z.boolean().optional(), command_id: command.command_id.optional(), board_id: boardId }, { openWorld: true, visibility: ['app'], idempotent: false, destructive: true }, args => select(args.board_id, () => service.find(actorId, args.options, args.colour, args.command_id, args.any_rules, args.mode)));
   register('kingdown_cancel', 'Cancel your waiting random game with no result.', { game_id: gameId }, { visibility: ['app'], destructive: true }, async args => reply(await service.cancel(actorId, args.game_id)));
-  register('kingdown_choose', 'Choose your king and back-rank order, then mark your seat Ready. Sky and Earth are the shown king names; keep the king IDs from the choices.', { ...command, king: choiceSchema.shape.king, order: choiceSchema.shape.order, ready: z.boolean() }, { visibility: ['app'] }, ({ king, order, ready, ...args }) => play(args, { type: 'choose', choice: { king, order }, ready }));
+  register('kingdown_choose', 'Choose your king and the order of your lineup, then mark your seat Ready. Sky and Earth are the shown king names; keep the king IDs from the choices.', { ...command, king: choiceSchema.shape.king, order: choiceSchema.shape.order, ready: z.boolean() }, { visibility: ['app'] }, ({ king, order, ready, ...args }) => play(args, { type: 'choose', choice: { king, order }, ready }));
   register('kingdown_rematch', 'Offer, accept or decline a rematch. The reply stays on this game; resume the rematch to move the board.', { ...command, choice: z.enum(['offer', 'accept', 'decline']) }, { visibility: ['app'], destructive: true }, ({ choice, ...args }) => play(args, { type: 'rematch', choice }));
   // A turn appends to the game record, so it is an additive write (destructiveHint false); docs/submission/review-notes.md has the appeal text.
   register('kingdown_move', "Play the player's whole turn: one to four exact legal moves, in order, all or nothing. Retry with the same command ID and the same input.",
@@ -180,7 +180,7 @@ export function createPluginServer({ service, actorId, resourceHtml, publicOrigi
       if ((lan === undefined) === (actions === undefined)) throw new MatchServiceError('INVALID_INPUT', 400, 'Send lan or actions');
       return play(args, { type: 'turn', actions: actions ?? [lan!] });
     });
-  register('kingdown_computer', 'Ask the computer opponent to play its turn.', command, { visibility: ['app'] }, args => play(args, { type: 'computer' }));
+  register('kingdown_computer', 'Ask the Bot to move.', command, { visibility: ['app'] }, args => play(args, { type: 'computer' }));
   register('kingdown_say', 'Send one preset message to the opponent; each preset goes once in each game.', { ...command, preset: z.enum(PRESETS) }, { openWorld: true, visibility: ['app'], destructive: true }, ({ preset, ...args }) => play(args, { type: 'say', preset }));
   register('kingdown_draw', 'Use this when the player wants to offer a draw in a King Down game, or to accept or decline the other side’s offer (draw_offer "opponent"). Accept ends the game.',
     { ...optional, choice: z.enum(['offer', 'accept', 'decline']) }, { visibility: ['model', 'app'], destructive: true }, ({ choice, ...args }) => decide(args, { type: 'draw', choice }));
@@ -199,7 +199,8 @@ export function createPluginServer({ service, actorId, resourceHtml, publicOrigi
       const key = args.invite_id ? { invite_id: args.invite_id } : args.token ?? args.code;
       return args.preview ? { content: text('Review the game features before you join.'), structuredContent: { screen: 'join' }, _meta: { ...(args.board_id && { board_id: args.board_id }), preview: await service.preview(actorId, key) } } : select(args.board_id, () => service.join(actorId, key)); });
   register('kingdown_friends', 'Find an eligible friend by exact handle, or list your recent opponents and follows.',
-    friendsSchema.shape, { visibility: ['app'] }, async args => ({ content: text('Choose a friend.'), _meta: { ...await service.friends(actorId, args) } }));
+    // The app's own page shows the older list. Friends and requests live on the website.
+    friendsSchema.omit({ mine: true }).shape, { visibility: ['app'] }, async args => ({ content: text('Choose a friend.'), _meta: { ...await service.friends(actorId, args) } }));
   register('kingdown_decline_invite', 'Decline a named invitation. A retry returns its current state.',
     { invite_id: z.string().regex(/^[a-f0-9]{64}$/) }, { visibility: ['app'], destructive: true }, async args => ({ content: text('Invitation state is ready.'), _meta: { invitation: await service.declineInvite(actorId, args.invite_id) } }));
   register('kingdown_block', 'Read whether you block a player (by a shared game or user ID), or set blocked to true to block them or false to unblock them. A block ends follows both ways, prevents matches through Find and joins to open games, and hides their messages. Your current game continues. Unblock does not restore follows.',

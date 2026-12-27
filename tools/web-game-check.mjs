@@ -19,6 +19,7 @@ import { launch, shot, trapErrors, assertNoErrors, env } from './lib/checks.mjs'
 import { checkRecoveryConsumers, checkSharedMechanics } from './lib/shared-mechanics-check.mjs';
 import { checkErrorRecorder } from './lib/error-recorder-check.mjs';
 import { checkDaylightSetup } from './lib/daylight-home-check.mjs';
+import { nameTag } from './lib/name-tag.mjs';
 
 const unregister = register();
 const mechanics = process.argv[2] === 'mechanics';
@@ -80,7 +81,8 @@ try {
   savedAccess = (await pool.query('select enabled from public.web_account_access where singleton=true')).rows[0].enabled;
   await pool.query('update public.web_account_access set enabled=true where singleton=true');
   server = createServer((req, res) => { void (async () => {
-    if (signinSpeed && new URL(req.url, 'http://fixture').pathname === '/ui/pieces/pawn-w.webp') await new Promise(done => setTimeout(done, 12_000));
+    // The held file must be in the offline install (launchPublic, vite.config.ts), or nothing keeps the install busy.
+    if (signinSpeed && new URL(req.url, 'http://fixture').pathname === '/ui/pixel/pawn-w.webp') await new Promise(done => setTimeout(done, 12_000));
     await serveSite({ root: siteRoot, config: siteConfig, handler: app.handler }, req, res);
   })().catch(() => res.destroy()); });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
@@ -92,7 +94,8 @@ try {
   const runtimeSettings = { NODE_ENV: 'test', KINGDOWN_PLUGIN_ORIGIN: origin, KINGDOWN_PLUGIN_DATABASE_URL: connectionString,
     KINGDOWN_INTERNAL_SECRET: randomUUID(), SUPABASE_URL: issuerOrigin, SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_local_test', KINGDOWN_PLUGIN_OAUTH_CLIENT_IDS: randomUUID() };
   const runtimeOptions = { localDev: true, websiteKeys, websiteCurrentUser: async (token, actor) => { assert.equal(tokens[actors.indexOf(actor)], token); } };
-  app = await configurePlugin(runtimeSettings, runtimeOptions);
+  // This local two-account fixture exercises an accepted rematch. Link-only play omits that action.
+  app = await configurePlugin({ ...runtimeSettings, KINGDOWN_FRIEND_CONTACT: '1' }, runtimeOptions);
   // The service reads the stage at each start; the loopback settings above stay local.
   if (rankedStage) process.env.KINGDOWN_STAGE = 'staging';
   let rpcId = 0;
@@ -102,7 +105,7 @@ try {
     assert.equal(response.status, 200);
     const { result, error } = await response.json(); assert(!error, `${name}: RPC error`); assert(!result.isError, `${name}: ${JSON.stringify(result)}`); return result;
   }
-  if (!mechanics && !recovery) for (const seat of [0, 1]) await tool(seat, 'kingdown_handle', { handle: `web${seat}-${actors[seat].slice(0, 8)}` });
+  if (!mechanics && !recovery) for (const seat of [0, 1]) await tool(seat, 'kingdown_handle', { handle: `web${seat}-${nameTag(actors[seat])}` });
   browser = await launch({ headless: true });
   if (!mechanics && !recovery && !desktop && !discovery && !stagingLogin && !signinSpeed) await checkErrorRecorder({ browser, origin, pool, root });
   const context = await browser.newContext({ viewport: { width: 1100, height: 1000 } });
@@ -194,30 +197,38 @@ try {
   await page.locator('#menu-sheet [data-power="Haste"]').click();
   await page.locator('#setup-done').click();
   // Keep the real invitation and shorten only its UI deadline to exercise expiry without a seven-day wait.
+  // Creation carries the reader version in a query, which a glob ending at /games misses.
+  const gamePath = url => url.pathname === '/api/games';
+  let shortDeadline;
   const shortInvite = async route => {
+    if (route.request().method() !== 'POST') return route.fallback();
     const response = await route.fetch(), body = await response.json();
     assert(body.invite);
-    body.invite.expires_at = new Date(await page.evaluate(() => Date.now()) + 60_000).toISOString();
+    shortDeadline = new Date(await page.evaluate(() => Date.now()) + 60_000).toISOString();
+    body.invite.expires_at = shortDeadline;
     await route.fulfill({ response, json: body });
   };
-  await page.route('**/api/games', shortInvite);
-  const created = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/games');
+  await page.route(gamePath, shortInvite);
+  const created = page.waitForResponse(response => response.request().method() === 'POST' && gamePath(new URL(response.url())));
   await page.locator('#setup-start').click();
   const startResponse = await created; assert.equal(startResponse.status(), 201);
   const start = await startResponse.json(); let gameId = start.view.game_id;
   const view = async seat => (await tool(seat, 'kingdown_get', { game_id: gameId }))._meta.view;
+  assert(shortDeadline && start.invite.expires_at === shortDeadline, 'The displayed invitation has the short deadline');
   assert.equal(start.view.options.arrangement, false); assert.equal(start.view.options.kingPowers, true);
   // Code tiles are parked (docs/PARKED.md): the friend screen shows the invite link; its key is the token or the code.
   const linkKey = async () => { await page.locator('#friend-link').filter({ hasText: /\/j#/ }).waitFor(); return (await page.locator('#friend-link').innerText()).trim().split('#')[1]; };
   const keyBody = key => key.length === 43 ? { token: key } : { code: key };
   let code = await linkKey();
-  await page.unroute('**/api/games', shortInvite);
-  await pool.query("update public.game_invites set expires_at=now()-interval '1 second' where game_id=$1", [gameId]);
-  assert.equal((await http(1, '/api/invites/preview', keyBody(code), 409)).code, 'INVITE_UNAVAILABLE');
+  await page.unroute(gamePath, shortInvite);
+  // Expire the displayed link first. A database expiry while its client deadline is still in the future
+  // looks like a replacement to a poll. The rotation check below covers a real replacement separately.
   await page.clock.fastForward(60_001);
   await page.locator('#friend-new').waitFor();
   assert.match(await page.locator('#friend-help').innerText(), /expired/);
   assert.equal(await page.locator('#friend-actions').isVisible(), false);
+  await pool.query("update public.game_invites set expires_at=now()-interval '1 second' where game_id=$1", [gameId]);
+  assert.equal((await http(1, '/api/invites/preview', keyBody(code), 409)).code, 'INVITE_UNAVAILABLE');
   assert.equal((await pool.query('select expires_at < now() as expired from public.game_invites where game_id=$1', [gameId])).rows[0].expired, true, 'Expiry does not renew the invite');
   await shot(page, 'web-expired-friend-code');
   await page.clock.setSystemTime(new Date());
@@ -255,7 +266,7 @@ try {
   await joiner.goto(await page.locator('#friend-link').innerText());
   await joiner.waitForURL(url => new URL(url).pathname === '/next.html');
   assert.equal(new URL(joiner.url()).hash, `#join=${code}`, 'The join page keeps the invite key');
-  const joinGame = joiner.getByRole('button', { name: 'Join the game', exact: true });
+  const joinGame = joiner.getByRole('button', { name: 'Join match', exact: true });
   await joinGame.waitFor();
   await shot(joiner, 'web-join-link');
   const redeemed = joiner.waitForResponse(response => new URL(response.url()).pathname === '/api/invites/redeem');
@@ -407,7 +418,7 @@ try {
       options: { fairy: true, pool: ['Q', 'O', 'L', 'R', 'B', 'N', 'A', 'G', 'M', 'S'], arrangement: false, classic: false, cards: true, cardPool: ['Freeze', 'IceWall', 'March', 'MorphP'], kingPowers: true } }))._meta.view;
     await tool(0, 'kingdown_choose', { game_id: solo.game_id, command_id: randomUUID(), expected_revision: solo.revision, order: solo.draw, king: { king: 'Mud', power: 'March' }, ready: true });
     const refused = await http(0, `/api/games/${solo.game_id}/commands`, { command_id: randomUUID(), expected_revision: solo.revision + 1, action: { type: 'computer' } }, 403);
-    assert.deepEqual([refused.code, refused.message], ['NOT_ALLOWED', 'The computer plays on this device.'], 'The launch server refuses a computer call from the website');
+    assert.deepEqual([refused.code, refused.message], ['NOT_ALLOWED', 'The Bot plays on this device.'], 'The launch server refuses a computer call from the website');
     // The local board syncs a signed-in save with the account project, so the hand-over runs in its own tab, where the
     // fake account project answers locally (answerCheckHost in tools/lib/checks.mjs).
     const tab = await browser.newContext({ viewport: { width: 1100, height: 1000 } });
@@ -699,6 +710,8 @@ try {
       await screen.evaluate(() => document.fonts.ready);
       await screen.mouse.move(0, 0);
       await shot(screen, touch ? 'settings-logout-phone' : 'settings-logout-desktop');
+      // A pending settings read disables the row. Focusing a disabled button leaves focus on the previous control.
+      await logout.and(screen.locator(':enabled')).waitFor();
       await screen.keyboard.press('Tab'); await logout.focus();
       assert(await logout.evaluate(button => button.matches(':focus-visible') && getComputedStyle(button).outlineStyle !== 'none'), 'Log out has visible keyboard focus');
       const receiptKey = `kingdown.account-command.${actors[0]}`;

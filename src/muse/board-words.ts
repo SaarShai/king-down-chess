@@ -1,11 +1,13 @@
+import { onlinePromotionText } from '../promotion-text';
 import { kingDisplayName } from '../king-label';
 /** A position as short words that a voice agent can speak and a chat can show: never 64 squares read aloud. */
 import { GameRules } from '../game-rules';
 import type { PublicMatchRules } from '../match';
 import type { Seat } from '../match/protocol';
 import { checkCause, describeMove } from '../move-text';
-import { cardName, cardText, POWER_NAME, powersRules, powerText, ruleLine } from '../powers-ui';
+import { cardName, cardText, POWER_NAME, powersRules, powerText, ruleLine, usesAllowed } from '../powers-ui';
 import { pieceGuide, pieceStates, readText } from '../read';
+import { RELEASED_CARDS } from '../content/cards';
 import { ALL_CARDS, DEFAULT_RULES, K, KINGS, LETTERS, N, P, Q, R, B, colorOf, moveNumber, parseSq, sqName, typeOf, type PieceType, type PowerName, type Position } from '../rules/engine';
 import { board } from './position';
 import { recordedRules } from '../rules/recorded';
@@ -79,7 +81,7 @@ export function checkWords(rules: PublicMatchRules, fen: string, viewer: Seat): 
 export function backRankWords(rules: PublicMatchRules, fen: string): string {
   const { context, pos } = board(rules, fen);
   const names = [0, 1, 2, 3, 4, 5, 6, 7].map(s => { const p = pos.board[s]; return !p ? 'empty' : `${colorOf(p) ? 'black ' : ''}${context.nameOf(typeOf(p))}`; });
-  return `Back rank from a to h: ${names.join(', ')}.`;
+  return `Lineup from a to h: ${names.join(', ')}.`;
 }
 
 const MOVES_SAID = 6;
@@ -110,16 +112,30 @@ export function explainWords(rules: PublicMatchRules | null, topic: string, at?:
   }
   const type = ORDER.find(x => { const name = context.nameOf(x).toLowerCase(); return t === LETTERS[x].toLowerCase() || t === name || t === `${name}s`; });
   if (type) {
-    const g = pieceGuide(context, type), rule = `${cap(context.nameOf(type))}: ${[g.moves, g.captures, g.special].filter(Boolean).join(' ')}`;
+    const g = pieceGuide(context, type, at?.viewer);
+    if (!rules && type === P) g.special = onlinePromotionText;
+    const rule = `${cap(context.nameOf(type))}: ${[g.moves, g.captures, g.special].filter(Boolean).join(' ')}`;
     if (!pos || !at) return rule;
     const from = [...pos.board.keys()].filter(s => pos.board[s] && colorOf(pos.board[s]) === at.viewer && typeOf(pos.board[s]) === type);
     return [rule, nowWords(context, pos, at.viewer, moves, from)].filter(Boolean).join(' ');
   }
+  const powerRules = rules?.kings.some(Boolean) ? context.rules : powersRules();
+  const explainPower = (id: PowerName) => {
+    const n = usesAllowed(id, powerRules);
+    const uses = n === null || n === 0 ? 'Always on.' : n === 1 ? 'Once per match.' : `${n} uses per match.`;
+    return `${POWER_NAME[id]}: ${ruleLine(powerText(id, powerRules))} ${uses}`;
+  };
   const king = Object.entries(KINGS).find(([id]) => [id, kingDisplayName(id)].some(name => key(name) === key(t) || key(`${name} King`) === key(t)));
-  if (king) return `${kingDisplayName(king[0])} King: ${king[1].map(power => `${POWER_NAME[power]}: ${ruleLine(powerText(power, rules?.kings.some(Boolean) ? context.rules : powersRules()))}`).join(' ')}`;
-  const power = (Object.keys(POWER_NAME) as PowerName[]).find(p => key(p) === key(t) || key(POWER_NAME[p]) === key(t));
-  // As the web Guide does: a game without king powers reads a power under the rules that powers play by.
-  if (power) return `${POWER_NAME[power]}: ${ruleLine(powerText(power, rules?.kings.some(Boolean) ? context.rules : powersRules()))}`;
-  const card = ALL_CARDS.find(c => key(c) === key(t) || key(cardName(c)) === key(t));
-  return card ? `${cardName(card)}: ${ruleLine(cardText(card, context.rules))}` : null;
+  if (king) return `${kingDisplayName(king[0])} King: ${king[1].map(explainPower).join(' ')}`;
+  const asCard = /^card | card$/.test(t), asPower = /^power | power$/.test(t);
+  const name = key(t.replace(/^(card|power) | (card|power)$/g, ''));
+  const power = (Object.keys(POWER_NAME) as PowerName[]).find(p => key(POWER_NAME[p]) === name);
+  const card = RELEASED_CARDS.find(c => key(c.name) === name)?.id ?? ALL_CARDS.find(c => key(c) === name);
+  // With a shared name, explain the copy in the player's hand unless their king has that power.
+  const own = at && context.rules.kings[at.viewer]?.power;
+  const inHand = at && card && context.rules.hands[at.viewer].includes(card);
+  if (power && !asCard && (asPower || !inHand || own === power)) return explainPower(power);
+  if (!card || asPower) return null;
+  const cardRules = context.rules.hands.some(hand => hand.length) ? context.rules : powersRules();
+  return `${cardName(card)}: ${ruleLine(cardText(card, cardRules))} One use per card.`;
 }

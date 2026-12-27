@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { assertNoErrors, env, shot, trapErrors } from './checks.mjs';
 import { checkWidgetState } from './plugin-widget-state-check.mjs';
 import { recoveryOutput } from '../web-online-check.mjs';
+import { nameTag } from './name-tag.mjs';
 
 async function seedMechanic(runtime, pool, actors, setup, engine) {
   const match = engine ? await runtime.createPinnedMatch(setup, engine) : await runtime.createMatch(setup), id = randomUUID();
@@ -134,7 +135,7 @@ export async function checkRecoveryConsumers({ browser, origin, actors, pool, to
       const players = actors.slice(actor, actor + 2);
       for (const seat of [actor, actor + 1]) {
         const profile = (await pool.query('select handle from public.profiles where id=$1', [actors[seat]])).rows[0];
-        if (!profile.handle) await tool(seat, 'kingdown_handle', { handle: `recovery-${actors[seat].slice(0, 8)}` });
+        if (!profile.handle) await tool(seat, 'kingdown_handle', { handle: `recovery-${nameTag(actors[seat])}` });
       }
       // Use the release creation path: a raw fixture row defaults to Legacy and cannot prove Casual recovery.
       const created = (await tool(actor, 'kingdown_create', { kind: 'friend', mode: 'casual', colour: 'white',

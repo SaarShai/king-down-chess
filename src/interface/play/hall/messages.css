@@ -1,0 +1,126 @@
+/* The door's blue stones and lettering for controls that must remain native (form filling, live
+   feedback, scrolling lists). Use the same parts even if a page or the cut letters fail to load. */
+@media (forced-colors: none) {
+  :root[data-hall-ui]:not(#_#_#_#_) {
+    --hall-stone: #0a0e1a;
+    /* Both the static sheet and the tile drawn on a match inherit this case.
+       The iron beam and the frame are separate layers. */
+    &[data-kingdown-site][data-gui=pixel] {
+      --px-stone: var(--hall-stone);
+      --px-oak: var(--px-stone);
+      --px-slot: var(--px-plate-off);
+      --px-in-slot: var(--px-in-plate-off);
+      --px-rule: #354361;
+      & .people-report { margin-bottom: calc(44px + var(--space-3)); }
+    }
+    & :is(.people-sheet, .page-wait, .online-recovery, .people-recovery, .runtime-recovery, .kd-slow, .platform-message:not(.new-version-pictures + *), .people-loading, .play-fault, .kd-toast) {
+      --text: #fffdf2;
+      --text-muted: #d3def4;
+      --danger: #ffc9b8;
+      --info: #d3def4;
+      --honey: #ffe395;
+      --silver: #d3def4;
+      --divider: #475b7b;
+      --surface-raised: #10182a;
+      --surface-page: var(--hall-stone);
+      color: var(--text);
+      background: var(--surface-page);
+      border: 0;
+      border-image-source: none;
+      border-radius: 0;
+      box-shadow: none;
+      clip-path: none;
+      text-shadow: none;
+      font: 18px/1.3 'KD Text 18', Georgia, serif;
+      &::before, &::after { content: none; }
+      &::backdrop { background: rgb(6 9 21 / 78%); }
+      & :is(h1, h2, h3) { color: var(--text); text-shadow: none; font: bold 24px/1.2 'KD Text 24', Georgia, serif; }
+      & :is(.kd-button, button:not(.kd-button)) {
+        min-height: 44px;
+        border: 1px solid #475b7b;
+        border-image-source: none;
+        border-radius: 0;
+        color: #fffdf2;
+        background: #10182a;
+        box-shadow: inset 0 1px #7184a1;
+        text-shadow: none;
+        font: bold 18px/1.2 'KD Text 18', Georgia, serif;
+        &:is([data-kind=main], .runtime-recovery button, .kd-slow button) { background: #18223a; color: #ffe395; border: 2px solid #d9a24c; box-shadow: inset 0 1px #ffe395; }
+        &:is(.people-plain, .kd-x) { background: transparent; border-color: transparent; box-shadow: none; color: #d3def4; }
+        &[aria-disabled=true] { color: #a3b4e0; background: #18223a; }
+        &:focus-visible { outline: 2px solid #ffe395; outline-offset: -4px; }
+      }
+      & :is(.people-muted, .people-small, .people-small a) { color: #d3def4; }
+      & .people-status { color: #ffc9b8; }
+      & .people-row { background: #10182a; border: 0; border-image-source: none; }
+      & .people-field :is(input, textarea, select) {
+        box-sizing: border-box; min-width: 0; width: 100%; min-height: 48px;
+        color: #fffdf2; background: #060915; border: 1px solid #7184a1; border-radius: 0;
+        &:focus { outline: 2px solid #ffe395; outline-offset: 0; }
+      }
+    }
+    & body:has(.platform-message):not(:has(.new-version-pictures)) { background: #060915; }
+    & #app:has(> .people-loading:first-child):not(:has(.play-game)) {
+      background: #060915;
+      & > .people-loading { margin: 0; }
+      & > .people-loading + button { min-height: 48px; color: #fffdf2; background: #10182a; border: 1px solid #475b7b; border-image: none; border-radius: 0; box-shadow: inset 0 1px #7184a1; }
+    }
+    /* Keep the close target alongside the words. The sky is free during play. Once the
+       result hangs there, a notice fits between the edge of the board and the scroll. */
+    & .play-game[data-sword] > .play-toast {
+      left: 50%; top: 92px; bottom: auto; translate: -50% 0;
+      display: flex; flex-wrap: nowrap; max-width: min(calc(100% - 32px), 472px);
+      padding: 0 0 0 16px; gap: 4px;
+      & p { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+      & .kd-x { flex: 0 0 44px; height: 44px; padding: 0; }
+    }
+    & .play-game[data-match-fit=phone][data-sword] > .play-toast { top: 112px; }
+    & .play-game[data-sword][data-ends] > .play-toast {
+      top: auto; bottom: calc(100% - var(--s-to-home-y) + 2px);
+    }
+    & .page-wait[open] {
+      grid-template-rows: auto minmax(4lh, auto) 48px 48px;
+      & h2::before { content: none; }
+      & [data-kind=quiet] { grid-row: 4; }
+      & .kd-button { padding-block: 0; min-height: 0; }
+    }
+    & .people-sheet {
+      margin: auto; width: min(100%, 32rem); max-height: 100dvh;
+      & .people-sheet-panel { padding: 12px 20px 20px; max-height: 94dvh; background: none; border: 0; box-shadow: none; }
+      & .people-sheet-head { padding: 0 0 10px; background: none; border-color: #475b7b; }
+      & .people-sheet-body { min-width: 0; padding: 16px 2px 4px; }
+      & .people-sheet-body > p { margin: 0; overflow-wrap: anywhere; }
+      & .people-sheet-close { width: 44px; padding: 0; }
+      & .people-legal { display: flex; justify-content: center; gap: 30px; }
+      & .people-form { grid-template-columns: minmax(0, 1fr); }
+      /* A failed first read, a retry and an empty list occupy the same space. The X always works. */
+      & .people-sheet-body:has(> .safety-block-list:empty) {
+        grid-template-rows: 0 minmax(3lh, auto) 48px;
+        & .people-status { margin: 0; align-self: center; }
+        & .people-status:not([data-error]) { color: #d3def4; }
+        & button[aria-busy=true], & .people-status + button:not([hidden]) + button { display: none; }
+        & button { grid-row: 3; }
+      }
+      & .people-form input:is([name=email], [name=code]) { height: 56px; }
+      & .people-code { letter-spacing: .24em; }
+      & .people-form .people-status { display: block; margin: 0; min-height: 80px; font: 16px/1.25 'KD Text 16', Georgia, serif; }
+      & .people-form .kd-reason, & .people-plain .kd-reason { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+    }
+    /* The same head, field and action positions for the address, code, resend and error. The door
+       above them gives way to the keyboard. A long address can wrap without widening the panel. */
+    & .people-sheet:has(.people-form input:is([name=email], [name=code])) {
+      & .people-sheet-panel { grid-template-rows: auto auto minmax(0, 1fr); }
+      & .people-sheet-panel::before {
+        content: ''; display: block; position: static; margin: -12px -20px 14px;
+        aspect-ratio: 1.5; background: url('/ui/lands/rooms/sign-in.webp') 50% 0 / 120% auto no-repeat;
+        image-rendering: pixelated;
+      }
+      & .people-sheet-body { height: 370px; grid-template-rows: minmax(3.9em, auto) auto auto; align-content: start; }
+      & .people-sheet-body > p:first-child { color: #d3def4; align-self: center; }
+      @media (max-height: 700px) {
+        & .people-sheet-panel { grid-template-rows: auto minmax(0, 1fr); }
+        & .people-sheet-panel::before { display: none; }
+      }
+    }
+  }
+}

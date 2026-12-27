@@ -575,7 +575,7 @@
         ],
         "kingPowers": false
       },
-      "error": "Arrangement needs Fairy pieces on.",
+      "error": "A manual lineup needs Fairy pieces on.",
       "accepted": false
     },
     {

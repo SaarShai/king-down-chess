@@ -103,7 +103,7 @@
 }
 
 /* Tactile kraft chit base button (excludes specialized HUD & inline text controls) */
-:root[data-skin='paper'] .kd-button:where(:not(.play-card, .play-power, .play-rival-cards, .play-menu-button, .play-sequence-skip, .play-history-toggle, .play-choice-cancel, .kd-x, .text-button, .people-plain, .setup-seat, .setup-feature-edit, .panel-card, .daylight-help-info)) {
+:root[data-skin='paper'] .kd-button:where(:not(.play-card, .play-power, .play-rival-cards, .play-menu-button, .play-sequence-skip, .play-choice-cancel, .kd-x, .text-button, .people-plain, .setup-seat, .setup-feature-edit, .panel-card)) {
   border: 0;
   border-radius: var(--radius-control);
   background: var(--kds-bg-kraft);
@@ -113,7 +113,7 @@
   transition: transform 260ms var(--paper-up), box-shadow 260ms var(--paper-up);
 }
 
-:root[data-skin='paper'] .kd-button:where(:not(.play-card, .play-power, .play-rival-cards, .play-menu-button, .play-sequence-skip, .play-history-toggle, .play-choice-cancel, .kd-x, .text-button, .people-plain, .setup-seat, .setup-feature-edit, .panel-card, .daylight-help-info)):not(:disabled, [aria-disabled='true']):active {
+:root[data-skin='paper'] .kd-button:where(:not(.play-card, .play-power, .play-rival-cards, .play-menu-button, .play-sequence-skip, .play-choice-cancel, .kd-x, .text-button, .people-plain, .setup-seat, .setup-feature-edit, .panel-card)):not(:disabled, [aria-disabled='true']):active {
   transform: translate(1px, 2px);
   box-shadow: var(--kds-pressed);
   transition-duration: 80ms;
@@ -468,12 +468,6 @@
   .home-topbar-modes, .home-topbar-end { gap: 4px; }
 }
 
-/* Frameless hero: the painting lies on the paper tabletop with the soft feathered edges of menus.css, printed into the
-   paper (multiply). The logo floats in its sky; no card, plate or border holds either. */
-:root[data-skin='paper'] .home-art :is(img, video) {
-  mix-blend-mode: multiply;
-}
-
 @media (min-aspect-ratio: 5/4) {
   :root[data-skin='paper'] .play-home {
     padding: calc(14px + var(--safe-top)) max(18px, var(--safe-right)) calc(18px + var(--safe-bottom)) max(18px, var(--safe-left));
@@ -655,7 +649,6 @@
 }
 
 /* Flat brass primary CTA plates (NO pill radius!) */
-:root[data-skin='paper'] .home-welcome .home-hero-new,
 :root[data-skin='paper'] .setup-foot > .kd-button,
 :root[data-skin='paper'] .setup-confirm .kd-button[data-kind='main'] {
   border-radius: var(--radius-plate);
@@ -702,11 +695,6 @@
   box-shadow: none;
 }
 
-:root[data-skin='paper'] .home-welcome .home-intro {
-  color: var(--kd-ink-2, #5c4632);
-}
-
-:root[data-skin='paper'] .home-summary.kd-button,
 :root[data-skin='paper'] .home-start > .all-games {
   min-height: 44px;
   padding: 0 14px;
@@ -1579,83 +1567,12 @@
   box-shadow: var(--kds-lvl1);
 }
 
-/* In-Game Help (info chit, rule diagram, promotions, bubbles, refusal slip) */
-:root[data-skin='paper'] .daylight-help-info.kd-button {
-  color: var(--kd-ink, #33251a);
-  background: transparent;
-  box-shadow: none;
-}
-
-:root[data-skin='paper'] .daylight-help-info::before {
-  border: 0;
-  border-radius: var(--radius-chip);
-  background: var(--kds-bg-kraft);
-  box-shadow: var(--kds-lvl1);
-}
-
-:root[data-skin='paper'] .daylight-help-mark {
-  display: inline-grid;
-  place-items: center;
-  inline-size: 17px;
-  block-size: 17px;
-  border-radius: 50%;
-  border: 1.25px solid currentColor;
-  font: 700 11px/1 var(--font-title);
-  font-style: normal;
-  flex: none;
-}
-
+/* In-Game Help (promotions, bubbles, refusal slip) */
 :root[data-skin='paper'] .daylight-help-badge {
   border-radius: var(--radius-chip);
   border-color: rgb(92 70 50 / .32);
   background: var(--kds-bg-page2);
   color: var(--kd-ink-2, #5c4632);
-}
-
-:root[data-skin='paper'] .daylight-help-diagram {
-  border: 2px solid var(--kd-anchor, #736853);
-  border-radius: var(--radius-chip);
-  background: #d2c9ad;
-  box-shadow:
-    var(--kd-cut),
-    1px 2px 0 var(--kd-kraft-deep, #bfa77f),
-    1px 2px 3px rgb(var(--kd-shadow, 70 48 28) / .32);
-}
-
-:root[data-skin='paper'] .daylight-help-diagram > .daylight-help-dark {
-  background: #8a8980;
-}
-
-:root[data-skin='paper'] .daylight-help-diagram [data-mark]::before,
-:root[data-skin='paper'] .daylight-help-legend span::before {
-  border-color: var(--kd-core, #fbf6ea);
-  box-shadow: 0 0 0 1px rgb(var(--kd-shadow, 70 48 28) / .65);
-}
-
-:root[data-skin='paper'] .daylight-help-legend [data-mark='capture']::before,
-:root[data-skin='paper'] .daylight-help-diagram [data-mark='capture']::before {
-  border-color: var(--kd-wax, #9b3324);
-}
-
-:root[data-skin='paper'] .daylight-help-diagram [data-mark='capture']::before {
-  background: rgb(155 51 36 / .32);
-}
-
-:root[data-skin='paper'] .daylight-help-diagram [data-mark='actor']::before {
-  border-color: var(--kd-brass-deep, #9a6f2c);
-}
-
-:root[data-skin='paper'] .daylight-help-diagram [data-mark='effect']::before {
-  border-color: var(--kd-teal, #2f6f73);
-  background: rgb(47 111 115 / .28);
-}
-
-:root[data-skin='paper'] .daylight-help-diagram [data-mark='frost'] {
-  background: #a5b8bd;
-}
-
-:root[data-skin='paper'] .daylight-help-diagram [data-mark='frost']::before {
-  border-color: var(--kd-teal-deep, #1f4f53);
 }
 
 :root[data-skin='paper'] .daylight-help-sheet .kd-sheet-head {
@@ -1664,10 +1581,6 @@
 
 :root[data-skin='paper'] .daylight-help-sheet[data-help-sheet='promotion'] .kd-sheet-head {
   padding: 14px 12px 10px 20px;
-}
-
-:root[data-skin='paper'] .daylight-help-rule {
-  padding: 8px 20px max(14px, env(safe-area-inset-bottom));
 }
 
 :root[data-skin='paper'] .daylight-help-promotions {
@@ -1731,10 +1644,6 @@
 
 :root[data-skin='paper'] .people-sheet-head {
   padding: 8px 8px 10px 8px;
-}
-
-:root[data-skin='paper'] .people-main {
-  background: var(--kds-bg-page);
 }
 
 :root[data-skin='paper'] .people-row {
@@ -1810,7 +1719,7 @@
    6. Hover feedback for a fine pointer
    ============================================================================ */
 @media (hover: hover) and (pointer: fine) {
-  :root[data-skin='paper'] .kd-button:where(:not(.play-card, .play-power, .play-rival-cards, .play-menu-button, .play-sequence-skip, .kd-x, .text-button, .people-plain, .setup-seat, .setup-feature-edit, .daylight-help-info)):not([aria-disabled='true'], :disabled):hover,
+  :root[data-skin='paper'] .kd-button:where(:not(.play-card, .play-power, .play-rival-cards, .play-menu-button, .play-sequence-skip, .kd-x, .text-button, .people-plain, .setup-seat, .setup-feature-edit)):not([aria-disabled='true'], :disabled):hover,
   :root[data-skin='paper'] .kd-choice:hover,
   :root[data-skin='paper'] .guide-card:hover {
     filter: none;
@@ -1840,14 +1749,6 @@
     transform: none;
   }
 
-  :root[data-skin='paper'] .home-summary.kd-button:hover {
-    background: var(--kds-bg-kraft);
-  }
-
-  :root[data-skin='paper'] .daylight-help-info:hover::before {
-    background: var(--kds-bg-page);
-    transform: translateY(-1px);
-  }
 }
 
 /* ============================================================================

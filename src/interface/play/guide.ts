@@ -22,20 +22,20 @@ export function guideEntries(section: string): GuideEntry[] {
   if (section === 'Kings and powers') return Object.entries(KINGS).flatMap(([king, powers]) => powers.map(power => {
     const uses = usesAllowed(power, context.rules);
     const subject = { kind: 'power' as const, id: power };
-    return { id: power, name: POWER_NAME[power], short: powerLines[power]!, full: effectRule(subject, context), art: pieceArt(`king-${king.toLowerCase()}-w`), subject, kind: `${kingDisplayName(king)} King · ${uses == null || uses === 0 ? 'Always on' : `${uses} ${uses === 1 ? 'use' : 'uses'} per game`}` };
+    return { id: power, name: POWER_NAME[power], short: powerLines[power]!, full: effectRule(subject, context), art: pieceArt(`king-${king.toLowerCase()}-w`), subject, kind: `${kingDisplayName(king)} King · ${uses == null || uses === 0 ? 'Always on' : `${uses} ${uses === 1 ? 'use' : 'uses'} per match`}` };
   }));
   if (section === 'Cards') return RELEASED_CARDS.map(card => {
     const subject = { kind: 'card' as const, id: card.id };
-    return { id: card.id, name: card.name, short: cardLine(card.id), full: effectRule(subject, context), art: `/${card.art}`, kind: 'Card · One use', subject };
+    return { id: card.id, name: card.name, short: cardLine(card.id), full: effectRule(subject, context), art: `/${card.art}`, kind: 'Card · 1 use', subject };
   });
   // One Guide serves solo and online play, so it names the finish button of each.
   const finish = `${text.finish} or ${text.send}`;
   if (section === 'How a turn works') return [
-    ['move', 'Make your move', `Move one piece, then select ${finish}.`, 'Select one of your pieces. Select a marked square. Your king must be safe after each action. Checkmate wins.'],
-    ['power', 'Use a power', 'An always-on power needs no tap.', `With powers only, each king has one power. It can be active or always on. Select an active power to see its rule and legal targets. Freeze and Ice Wall are free actions. ${guideFollowUp} Other active powers use the move.`],
-    ['card', 'Play a card', 'Each card has one use.', `Both players start with the same four cards. With cards only, kings have no powers. With powers and cards, each king has an always-on power. Select a card, then its target. Freeze, Ice Wall and Firewall are free actions. ${guideFollowUp} Other cards use the move.`],
-    ['undo', 'Change your turn', `${text.undo} changes a turn before ${finish}.`, `Your steps are not final until you select ${finish}. ${text.undo} removes the last step. A Beast can capture up to 3 times in one turn.`],
-    ['finish', 'End your turn', `${finish} makes your steps final.`, `Select ${finish} after a legal move or a free action that leaves your king safe. You cannot undo a final turn. Then your opponent plays. A game can end in checkmate, resign, stalemate, repetition, insufficient material or no progress for 100 actions.`],
+    ['move', 'Make your move', `Move 1 piece, then tap ${finish}.`, 'Tap one of your pieces, then a marked square. Your King must be safe after each move. Checkmate wins.'],
+    ['power', 'Use a power', 'An always-on power needs no tap.', `With powers only, each king has 1 power. Some powers are always on. Tap the others to see the rule and where you can use them. Freeze and Ice Wall are free. ${guideFollowUp} The others are your move.`],
+    ['card', 'Play a card', 'Each card has 1 use. Play 1 per turn.', `Both players start with the same 4 cards. With cards only, kings have no powers. With powers and cards, each king has an always-on power. Tap a card, then a marked square. Freeze, Ice Wall and Firewall are free. ${guideFollowUp} The others are your move. Mirror is free when it copies a free card.`],
+    ['undo', 'Change your turn', `${text.undo} changes a turn before ${finish}.`, `Moves are final at ${text.finish} or ${text.send}, and at 0 with a clock for each turn. ${text.undo} removes the last move. A Beast can capture up to 3 times in 1 turn.`],
+    ['finish', 'End your turn', `${finish} makes your moves final.`, `Tap ${finish} when your move is ready. You can also end your turn after a free power or card, if your King is safe. Then you cannot undo it, and your opponent plays. Checkmate, resigning or running out of time ends the match. It is a draw when a side has nothing left to play and is not in check, when the same position comes 3 times, when neither side can checkmate, or after 100 moves in a row, both sides counted, with no capture and no pawn move.`],
   ].map(([id, name, short, full]) => ({ id, name, short, full, kind: 'Turn rule' }));
   return [];
 }
@@ -65,7 +65,7 @@ export const neighbours = (section: string, id: string): { previous?: GuideEntry
   return at < 0 ? {} : { previous: all[at - 1], next: all[at + 1] };
 };
 /** The use count of a power, as the king block shows it. */
-const usesLine = (item: GuideEntry) => item.kind.split(' · ')[1]?.replace(' per game', '') ?? '';
+const usesLine = (item: GuideEntry) => item.kind.split(' · ')[1]?.replace(' per match', '') ?? '';
 /** The row that the person left for an entry: Back to its list returns there (launch decision 29). */
 let left: { section: string; entry: string } | null = null;
 /** The section and the entry on display: the title rule draws only when another entry opens. */
@@ -130,8 +130,26 @@ function restore(page: HTMLElement, target: HTMLElement | null, block: ScrollLog
   });
 }
 export interface GuideOptions {
+  focused?: boolean;
+  /** The player asked about a King on the board: its power leads with the King's own rule. */
+  king?: boolean;
+  custom?: boolean;
+  match?: {
+    /** The normal chess game, with castling and en passant. */
+    classic?: boolean;
+    promotion?: string;
+    pieces: string[]; cards: string[]; powers: string[];
+    rule(id: string): string | undefined;
+    example(id: string): string | undefined;
+    status(id: string): string | undefined;
+    /** The colour of the rival, when this page is about its piece or power. */
+    rival?(id: string): 'White' | 'Black' | undefined;
+    describe?(topic: LearnSubject): ReturnType<typeof import('./learning').learningEntry>;
+  };
   backLabel?: string;
   onBack?: () => void;
+  /** Play the intro film. The Guide of a match has no film. */
+  onIntro?: () => void;
 }
 
 export function guidePage(

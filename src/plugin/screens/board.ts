@@ -11,6 +11,7 @@ import { cardName, cardText, coinState, coinWords, needsArming, offered, POWER_T
 import { LESSONS } from '../../lessons';
 import { kingDisplayName } from '../../king-label';
 import { boardFoot } from '../../screen/board-foot';
+import { requireNewPress } from '../../interface/play/help/press';
 import { boardSounds } from '../../render/sounds';
 import { contextLine } from '../../context-line';
 import { waitNotice } from '../../turn';
@@ -94,6 +95,8 @@ export function boardSheet(title: string, ...nodes: HTMLElement[]) {
   sheet.querySelector('h2')!.textContent = title; sheet.querySelector('button')!.onclick = closeBoardSheet;
   sheet.querySelector('.sheet-body')!.append(...nodes); scrim.hidden = false; scrimPressed = false; document.querySelector<HTMLElement>('.page-sheet')!.inert = true; sheet.show(); sheet.querySelector('button')!.focus({preventScroll:true});
   if (nodes.includes($('choices'))) {
+    // The sheet is reused. Its header and answers are new for each question.
+    for (const part of sheet.children) requireNewPress(part);
     const board = $('board'), frame = $('app-frame');
     sheet.classList.add('move-choice'); scrim.classList.add('move-choice-scrim');
     board.classList.add('choosing-move');
@@ -134,15 +137,15 @@ const text = (words: string) => { const p = document.createElement('p'); p.textC
 const button = (words: string, click: () => void) => { const b = document.createElement('button'); b.textContent = words; b.onclick = click; return b; };
 const element = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', words = '') => { const e = document.createElement(tag); e.className = className; e.textContent = words; return e; };
 // Playtest F-011: All rules gives each piece's moves, takes and special rule, as the web Guide does, with the read piece first.
-function ruleCards(first: PieceType, position: Position) {
+function ruleCards(first: PieceType, position: Position, side: Color) {
   const cards = element('div', 'piece-cards');
   for (const type of [first, ...guideTypes(position).filter(type => type !== first)]) {
-    const guide = pieceGuide(gameRules, type), name = gameRules.nameOf(type), face = art(type === K ? portraitPath(0) : `ui/pieces/${NAMES[type]}-w.webp`);
+    const guide = pieceGuide(gameRules, type, type === first ? side : undefined), name = gameRules.nameOf(type), face = art(type === K ? portraitPath(0) : `ui/pieces/${NAMES[type]}-w.webp`);
     const card = element('article', 'piece-card'), picture = element('div', 'pc-art'), body = element('div', 'pc-body'), rows = element('dl');
     card.dataset.piece = NAMES[type];
     if (face) { const image = element('img'); image.src = face; image.alt = ''; picture.append(image); }
     else picture.append(element('span', 'pc-medallion', (type === T && gameRules.playedDesign()?.letter) || LETTERS[type]));
-    for (const [label, words] of [['Moves', guide.moves], ['Takes', guide.captures], ['Special', guide.special]]) if (words) rows.append(element('dt', '', label), element('dd', '', words));
+    for (const [label, words] of [['Moves', guide.moves], ['Captures', guide.captures], ['Special', guide.special]]) if (words) rows.append(element('dt', '', label), element('dd', '', words));
     body.append(element('h3', '', name[0].toUpperCase() + name.slice(1)), rows); card.append(picture, body); cards.append(card);
   }
   return cards;
@@ -496,14 +499,23 @@ export function boardScreen(store: Store) {
       boardSheet(cardName(card), ...nodes);
       refreshCardSheet = update;
     } else {
-      const coin = coinState(pos, side, gameRules.rules, [], side === view.seat && !!armed, moves.map(c => c.move), canPlay() ? view.seat : null);
+      const read = () => coinState(pos!, side, gameRules.rules, [], side === view!.seat && !!armed, moves.map(c => c.move), canPlay() ? view!.seat : null);
+      const coin = read();
       if (!coin) return;
-      const nodes: HTMLElement[] = [text(coinWords(coin, pos)), text(ruleLine(powerText(coin.power, gameRules.rules)))];
-      if (canPlay() && side === view.seat && ['ready','armed'].includes(coin.state) && POWER_TAG[coin.power]) nodes.push(button('Use', () => {
+      const state = text(''), use = button('Use', () => {
         if (!canPlay()) return;
         armed = coin.power; selected = inspected = held = undefined; closeBoardSheet(); choices(named()); refresh();
-      }));
-      boardSheet(kingDisplayName(coin.king) + ' King', ...nodes);
+      });
+      // The moves can come from the server after this sheet opens: then "Use" comes too, as on a card.
+      const update = () => {
+        const now = read(); if (!now) return;
+        state.textContent = coinWords(now, pos!);
+        const usable = canPlay() && side === view!.seat && ['ready','armed'].includes(now.state) && !!POWER_TAG[now.power];
+        if (!usable && use === document.activeElement) sheet.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.focus({preventScroll:true});
+        if (usable && !use.isConnected) state.parentElement?.append(use); else if (!usable) use.remove();
+      };
+      boardSheet(kingDisplayName(coin.king) + ' King', state, text(ruleLine(powerText(coin.power, gameRules.rules))));
+      update(); refreshCardSheet = update;
     }
   }
   function strips() {
@@ -518,7 +530,7 @@ export function boardScreen(store: Store) {
       strip.innerHTML = '<div class="coin-row"><span class="portrait"><img alt=""></span></div><span class="player-name"><b></b><small></small></span>';
       strip.querySelector('img')!.src = art(portraitPath(side));
 
-      strip.querySelector('b')!.textContent = mine ? memory.me?.handle ?? 'You' : view.opponent?.computer ? 'Bot Brain' : view.opponent?.deleted ? 'Deleted player' : view.opponent?.handle ?? 'Opponent';
+      strip.querySelector('b')!.textContent = mine ? memory.me?.handle ?? 'You' : view.opponent?.computer ? 'Bot' : view.opponent?.deleted ? 'Deleted player' : view.opponent?.handle ?? 'Opponent';
       strip.querySelector('b')!.title = strip.querySelector('b')!.textContent;
       strip.querySelector('small')!.textContent = stripLine(side, mine ? ownRating : view.opponent?.rating, !mine && view.opponent?.computer ? view.level : undefined) + (!mine && thinking ? ' · thinking…' : '');
       const row = strip.querySelector('.coin-row')!, coin = coinState(pos, side, gameRules.rules, [], mine && !!armed, mine ? moves.map(c => c.move) : undefined, canPlay() ? view.seat : null);
@@ -637,7 +649,7 @@ export function boardScreen(store: Store) {
       Object.assign(context, {rank:'armed', line:`${cardName(card)}.`, note:`${squares ? 'Select a marked square.' : 'Choose a marked piece, then a marked square.'} ${ruleLine(cardText(card, gameRules.rules))}`});
     } else if (armed && context.rank === 'armed') Object.assign(context, {note:`${context.note} ${ruleLine(powerText(armed, gameRules.rules))}`});
     // Keep the armed row size while the preview asks for a second tap and names the result.
-    if (hold && !['result','refusal','link'].includes(context.rank)) Object.assign(context, {rank:context.rank === 'armed' ? 'armed' : 'held', line:`Select again to ${hold.move.shove ? 'shove' : 'swap'}.`, note:describeMove(gameRules, pos, hold.move)});
+    if (hold && !['result','refusal','link'].includes(context.rank)) Object.assign(context, {rank:context.rank === 'armed' ? 'armed' : 'held', line:`Select again to ${hold.move.shove ? 'push' : 'swap'}.`, note:describeMove(gameRules, pos, hold.move)});
     if (view.draw_offer != null && (t6 || !['result','refusal','link'].includes(context.rank))) context.note = [context.note, view.draw_offer === view.seat ? 'Draw offered. Waiting for your opponent.' : 'Your opponent offers a draw.'].filter(Boolean).join(' ');
     else if (declinedDraw && Number.isFinite(drawAt) && !['result','refusal','link'].includes(context.rank)) context.note = [context.note, 'Draw offer declined. The game continues.'].filter(Boolean).join(' ');
     if (stale()) Object.assign(context, {rank:'link', line:'Not current', note:''});
@@ -659,7 +671,7 @@ export function boardScreen(store: Store) {
       const face = art(type === K ? portraitPath(colorOf(code)) : `ui/pieces/${NAMES[type]}-${colorOf(code) ? 'b' : 'w'}.webp`);
       all.innerHTML = `<span class="portrait" aria-hidden="true">${face ? `<img id="piece-info-art" alt="" src="${face}">` : ''}</span>`;
       if (!face) all.firstElementChild!.textContent = (type === T && gameRules.playedDesign()?.letter) || LETTERS[type];
-      all.onclick = () => { cancelReplay(); boardSheet('All rules', text(lesson ? `${lesson}\n\n${readText(gameRules, pos!, square!)}` : readText(gameRules, pos!, square!)), ruleCards(type, pos!)); };
+      all.onclick = () => { cancelReplay(); boardSheet('All rules', text(lesson ? `${lesson}\n\n${readText(gameRules, pos!, square!)}` : readText(gameRules, pos!, square!)), ruleCards(type, pos!, colorOf(code))); };
     }
     if ((!drawReply || unarmed) && selected !== undefined && choicesFrom(moves, selected).some(({move}) => !move.pass && needsArming(move))) actions.push(button('Choose a move', () => { cancelReplay(); boardSheet('Choose a move', $('choices')); }));
     if (!unarmed) actions.push(button('Cancel', () => { armed = undefined; armedCard = undefined; held = undefined; choices([]); refresh(); }));
@@ -828,7 +840,7 @@ export function boardScreen(store: Store) {
     choices([]);
     mountTable();
     $('game-table').dataset.empty = String(!next.fen || next.status === 'setup');
-    if (!next.fen || next.status === 'setup') { dropDraft(); $('all-rules').hidden = true; pos = undefined; $('strip-me').replaceChildren(); $('strip-them').replaceChildren(); $('context-actions').replaceChildren(); $('context-note').textContent = ''; $('last-move').textContent = ''; $('short-move-words').textContent = ''; $('move-time-left').textContent = ''; $('status').textContent = next.result ? ending(next) : next.status === 'waiting' ? 'Waiting for your friend. Share an invitation.' : 'Choose your king and arrangement.'; $('computer').hidden = true; $('invite').hidden = next.kind !== 'friend' || next.status !== 'waiting'; return; }
+    if (!next.fen || next.status === 'setup') { dropDraft(); $('all-rules').hidden = true; pos = undefined; $('strip-me').replaceChildren(); $('strip-them').replaceChildren(); $('context-actions').replaceChildren(); $('context-note').textContent = ''; $('last-move').textContent = ''; $('short-move-words').textContent = ''; $('move-time-left').textContent = ''; $('status').textContent = next.result ? ending(next) : next.status === 'waiting' ? 'Waiting for your friend. Share an invitation.' : 'Choose your king and lineup.'; $('computer').hidden = true; $('invite').hidden = next.kind !== 'friend' || next.status !== 'waiting'; return; }
     pos = gameRules.fromFen(next.fen);
     const replayed = before && same ? replayLans(before, next, view.rules!) : undefined;
     const restored = replayHistory(next, view.rules!);

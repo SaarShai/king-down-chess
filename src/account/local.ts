@@ -3,6 +3,8 @@ import type { Save } from '../screen/save';
 /** The local keys move together. Each tab keeps the owner of the data that it loads. */
 type LocalStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'length' | 'key'>;
 const LOCAL_KEYS = ['kingdown.save', 'kingdown.lessons', 'kingdown.sync'];
+/** The matches that are over (interface/play/shelf/matches.ts) and the score against each King (interface/play/rivals.ts): they stay on the device, and go with the account that is deleted here. */
+export const MATCHES_KEY = 'kingdown.matches', SCORES_KEY = 'kingdown.rivals', CROWNS_KEY = 'kingdown.crowns';
 export const KEPT_KEY = 'kingdown.save.kept', OFFERED_KEY = 'kingdown.save.kept-offered';
 export const deletedAccountKey = (userId: string) => `kingdown.deleted-account.${userId}`;
 const OWNER = 'kingdown.sync-owner', COPIES = 'kingdown.local.';
@@ -15,7 +17,7 @@ export function gameTime(save: { gameAt?: unknown } | null | undefined): number 
   return typeof at === 'number' && Number.isFinite(at) && at >= 0 ? at : 0;
 }
 /** screen/save.ts `Save` fields of the saved game; account/sync.ts sends them as one section. */
-export const GAME = ['back', 'fen', 'moves', 'white', 'black', 'link', 'daily', 'resigned', 'rules', 'staged'] satisfies (keyof Save)[];
+export const GAME = ['back', 'fen', 'moves', 'white', 'black', 'link', 'daily', 'resigned', 'rules', 'staged', 'bot', 'retry'] satisfies (keyof Save)[];
 export const pick = (o: Record<string, unknown>, keys: string[]) => Object.fromEntries(keys.filter(k => k in o).map(k => [k, o[k]]));
 /** JSON with sorted keys: the database reorders the keys of what it keeps. */
 export const canon = (v: unknown): string => JSON.stringify(v, (_k, x) =>
@@ -37,13 +39,16 @@ function upgradeGameTime(store: LocalStore): void {
   store.setItem(LOCAL_KEYS[0], JSON.stringify({ ...save, gameAt: at }));
 }
 const tabs = new WeakMap<LocalStore, Access>();
-const ownerOf = (store: LocalStore): Owner | null => JSON.parse(store.getItem(OWNER) ?? 'null');
+const ownerOf = (store: Pick<LocalStore, 'getItem'>): Owner | null => JSON.parse(store.getItem(OWNER) ?? 'null');
+
+// Pending device writes belong only to the account that produced them. Let a failed read propagate.
+export const deviceOwner = (store: Pick<LocalStore, 'getItem'>) => ownerOf(store)?.userId ?? null;
 
 /** Remove only the deleted account's local copy. Anonymous play and other accounts stay. */
 export function clearDeletedAccount(store: LocalStore, userId: string): void {
   const owner = ownerOf(store);
   if (owner?.userId === userId) {
-    for (const key of LOCAL_KEYS) store.removeItem(key);
+    for (const key of [...LOCAL_KEYS, MATCHES_KEY, SCORES_KEY, CROWNS_KEY]) store.removeItem(key);
     // Keep the account-switch path, without the deleted identity or its pending restore.
     store.setItem(OWNER, JSON.stringify({ userId: 'anonymous', accounts: owner.accounts?.filter(id => id !== userId) }));
     tabs.delete(store);

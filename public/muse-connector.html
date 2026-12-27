@@ -33,11 +33,11 @@
 </style>
 </head>
 <body>
-<nav><a href="./">← King Down</a><a href="./support.html">Support</a><a href="./privacy.html">Privacy</a><a href="./terms.html">Terms</a><a href="./delete-data.html">Delete your data</a></nav>
+<nav><a href="./">← King Down</a><a href="./support.html">Support</a><a href="./privacy.html">Privacy</a><a href="./terms.html">Terms</a><a href="./delete-data.html">Delete your data</a><a href="./credits.html">Credits</a></nav>
 <main>
 <h1>Muse tool documentation</h1>
 
-<p>Use the King Down tools in Meta Muse to start, play and end casual games against the computer. This page comes from the tool listing that each MCP client gets.</p>
+<p>Use the King Down tools in Meta Muse to start, play and end casual games against the Bot. This page comes from the tool listing that each MCP client gets.</p>
 
 <p>The listing is the answer to <code>tools/list</code> that each MCP client gets, and so the portal&#39;s MCP snapshot.</p>
 
@@ -78,8 +78,8 @@
 <div class="table-scroll" tabindex="0" role="region" aria-label="Reference table"><table>
 <thead><tr><th scope="col"><code>result</code></th><th scope="col">Meaning</th></tr></thead>
 <tbody>
-<tr><td><code>played</code></td><td>Your turn played, and the computer replied in the same call.</td></tr>
-<tr><td><code>computer</code></td><td>An earlier call stopped before the computer moved. The computer moved now; say your move again.</td></tr>
+<tr><td><code>played</code></td><td>Your turn played, and the Bot replied in the same call.</td></tr>
+<tr><td><code>computer</code></td><td>An earlier call stopped before the Bot moved. The Bot moved now; say your move again.</td></tr>
 <tr><td><code>choices</code></td><td>The words fit more than one move. The result gives numbered choices with their <code>move_ids</code>. Nothing played.</td></tr>
 <tr><td><code>refused</code></td><td>The words fit no legal move. The result gives the reason and some legal moves. Nothing played.</td></tr>
 <tr><td><code>pending</code></td><td>The turn has more actions (a king power such as Haste). The result gives the next choices. Nothing played.</td></tr>
@@ -90,7 +90,7 @@
 
 <ul>
 <li><code>kingdown_move</code> and <code>kingdown_end</code> carry <code>expected_revision</code>, the revision of the last result for the game. When it is not the revision of the game, the tool changes nothing and gives the current state (<code>changed</code>).</li>
-<li>A write that comes again changes nothing more. The same <code>kingdown_move</code> or <code>kingdown_end</code> again has an old <code>expected_revision</code>, so it gives <code>changed</code>, with the current state and the last turns. The same <code>request_id</code> again gives the same game in its current position, with <code>computer: []</code>: the first move of the computer does not come again. Thus each tool has the idempotent hint.</li>
+<li>A write that comes again changes nothing more. The same <code>kingdown_move</code> or <code>kingdown_end</code> again has an old <code>expected_revision</code>, so it gives <code>changed</code>, with the current state and the last turns. The same <code>request_id</code> again gives the same game in its current position, with <code>computer: []</code>: the first move of the Bot does not come again. Thus each tool has the idempotent hint.</li>
 <li>The server makes the command ID of each write from the game ID, the revision and the actions; <code>kingdown_new_game</code> makes it from <code>request_id</code>. Two equal calls at the same time have the same command ID, and the game service plays the command once: the second call gets the receipt of the first, or <code>STALE_REVISION</code>.</li>
 <li>After a lost reply, send the same call again: the answer gives the current state. Or read the game with <code>kingdown_view</code>.</li>
 </ul>
@@ -106,7 +106,7 @@
 <tr><td><code>INVALID_MOVE</code></td><td>This move is not available. Choose another move.</td></tr>
 <tr><td><code>WRONG_TURN</code></td><td>It is not your turn.</td></tr>
 <tr><td><code>MATCH_TERMINAL</code></td><td>This game is over.</td></tr>
-<tr><td><code>RATE_LIMITED</code></td><td>Too many requests. Wait one minute, then try again.</td></tr>
+<tr><td><code>RATE_LIMITED</code></td><td>Too many requests. Wait one minute, then try again. If this comes again, the limit is for one day.</td></tr>
 <tr><td><code>UNAVAILABLE</code></td><td>The game server is busy. Try again.</td></tr>
 <tr><td><code>NOT_FOUND</code></td><td>There is no game with this ID.</td></tr>
 <tr><td><code>FORBIDDEN</code></td><td>You do not have a seat in this game.</td></tr>
@@ -118,7 +118,7 @@
 </tbody>
 </table></div>
 
-<p>The connector has more codes, each with its own fixed sentence: <code>NO_GAME</code> (no game against the computer), <code>PERSON_GAME</code> (the game is against a person; the sentence gives its link), <code>NOT_STARTED</code> (the setup of the game is not complete) and <code>INTERNAL_ERROR</code> (any other fault; &quot;Could not update the game. Try again.&quot;). The server log records the tool name and a fixed error category only.</p>
+<p>The connector has more codes, each with its own fixed sentence: <code>NO_GAME</code> (no game against the Bot), <code>PERSON_GAME</code> (the game is against a person; the sentence gives its link), <code>NOT_STARTED</code> (the setup of the game is not complete) and <code>INTERNAL_ERROR</code> (any other fault; &quot;Could not update the game. Try again.&quot;). The server log records the tool name and a fixed error category only.</p>
 
 <p>A call that does not fit the input schema stops in the MCP SDK, before the tool runs. Its result sets <code>isError</code> and has no <code>structuredContent</code>. Its text starts with &quot;Input validation error:&quot; and names the field and the rule that the input breaks.</p>
 
@@ -148,7 +148,7 @@
 </tbody>
 </table></div>
 
-<p>A call over the limit gives code <code>RATE_LIMITED</code> and &quot;Too many requests. Wait one minute, then try again.&quot;</p>
+<p>A call over the limit gives code <code>RATE_LIMITED</code> and &quot;Too many requests. Wait one minute, then try again. If this comes again, the limit is for one day.&quot;</p>
 
 <h2>Tools</h2>
 
@@ -156,7 +156,7 @@
 
 <p>Class: Read. Limit for each account: none.</p>
 
-<p>Lists your unfinished King Down games, your turn first. Each game has its ID, whether it is against the computer or a person, whether it is your turn, the move number, your colour, the computer level and a link to the game on the website. It gives no opponent name.</p>
+<p>Lists your unfinished King Down games, your turn first. Each game has its ID, whether it is against the Bot or a person, whether it is your turn, the move number, your colour, the Bot level and a link to the game on the website. It gives no opponent name.</p>
 
 <p>Side effects: None. It reads the unfinished games of the account.</p>
 
@@ -185,7 +185,7 @@
 
 <p>Class: Read. Limit for each account: none.</p>
 
-<p>Shows one King Down game. Without game_id, it shows your most urgent game against the computer. A game against the computer gives the status, the last move, the check line, the pieces of each side, a letter grid with its legend, the revision, the FEN, your colour, the number of legal moves and a link. A game against a person gives only its status, the move number and a link.</p>
+<p>Shows one King Down game. Without game_id, it shows your most urgent game against the Bot. A game against the Bot gives the status, the last move, the check line, the pieces of each side, a letter grid with its legend, the revision, the FEN, your colour, the number of legal moves and a link. A game against a person gives only its status, the move number and a link.</p>
 
 <p>Side effects: None. It reads one game.</p>
 
@@ -194,7 +194,7 @@
 <div class="table-scroll" tabindex="0" role="region" aria-label="Reference table"><table>
 <thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Notes</th></tr></thead>
 <tbody>
-<tr><td><code>game_id</code></td><td>UUID</td><td>no</td><td>The game, from kingdown_games or an earlier result. Default: your most urgent game against the computer.</td></tr>
+<tr><td><code>game_id</code></td><td>UUID</td><td>no</td><td>The game, from kingdown_games or an earlier result. Default: your most urgent game against the Bot.</td></tr>
 </tbody>
 </table></div>
 
@@ -230,17 +230,17 @@
 
 <p>Class: Read. Limit for each account: none.</p>
 
-<p>Explains a King Down piece (by name or letter), a square, a king (Sky or Earth, for example), a king power or a card. Without game_id, it uses your most urgent game against the computer, if any. In a game against the computer, a square names its piece, and your piece also gets the moves it can make now. An unknown topic gives the names of the pieces in play.</p>
+<p>Explains a piece, square, king, power or card. Say “Freeze card” or “Freeze power” when they share a name. Without game_id, it uses your most urgent game against the Bot, if any. In a game against the Bot, a square names its piece, and your piece also gets the moves it can make now. An unknown topic gives the names of the pieces in play.</p>
 
-<p>Side effects: None. It reads the rules, and the position of a game against the computer.</p>
+<p>Side effects: None. It reads the rules, and the position of a game against the Bot.</p>
 
 <p>Input:</p>
 
 <div class="table-scroll" tabindex="0" role="region" aria-label="Reference table"><table>
 <thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Notes</th></tr></thead>
 <tbody>
-<tr><td><code>topic</code></td><td>string, 1 to 60 characters</td><td>yes</td><td>A piece name or letter, a square, a king power or a card.</td></tr>
-<tr><td><code>game_id</code></td><td>UUID</td><td>no</td><td>The game, from kingdown_games or an earlier result. Default: your most urgent game against the computer.</td></tr>
+<tr><td><code>topic</code></td><td>string, 1 to 60 characters</td><td>yes</td><td>A piece name or letter, a square, a king, a power or a card.</td></tr>
+<tr><td><code>game_id</code></td><td>UUID</td><td>no</td><td>The game, from kingdown_games or an earlier result. Default: your most urgent game against the Bot.</td></tr>
 </tbody>
 </table></div>
 
@@ -258,9 +258,9 @@
 
 <p>Class: Write. Limit for each account: 60 calls in 60 seconds.</p>
 
-<p>Starts a new King Down game against the computer, with fairy pieces unless classic is true. A new request_id makes a new game; the same request_id on a retry returns the same game. The result gives your colour, the back rank, the computer&#39;s first move when it plays White, and the board.</p>
+<p>Starts a new King Down game against the Bot, with a drawn lineup unless classic is true. A new request_id makes a new game; the same request_id on a retry returns the same game. The result gives your colour, the lineup, the Bot&#39;s first move when it plays White, and the board.</p>
 
-<p>Side effects: It makes one casual game against the computer in the account; the game also shows on kingdown.dev. When you play Black, the computer plays its first move. The same <code>request_id</code> gives the same game again, not a second game.</p>
+<p>Side effects: It makes one casual game against the Bot in the account; the game also shows on kingdown.dev. When you play Black, the Bot plays its first move. The same <code>request_id</code> gives the same game again, not a second game.</p>
 
 <p>Input:</p>
 
@@ -269,9 +269,9 @@
 <tbody>
 <tr><td><code>request_id</code></td><td>string matching <code>^[A-Za-z0-9_-]{8,64}$</code></td><td>yes</td><td>A new ID for each new game; the same ID on a retry.</td></tr>
 <tr><td><code>colour</code></td><td>one of <code>white</code>, <code>black</code>, <code>random</code></td><td>no</td><td>Your colour. Default: white.</td></tr>
-<tr><td><code>level</code></td><td>one of <code>beginner</code>, <code>casual</code>, <code>club</code>, <code>strong</code></td><td>no</td><td>The computer level. Default: casual.</td></tr>
+<tr><td><code>level</code></td><td>one of <code>beginner</code>, <code>casual</code>, <code>club</code>, <code>strong</code></td><td>no</td><td>The Bot level. Default: casual.</td></tr>
 <tr><td><code>king_powers</code></td><td>boolean</td><td>no</td><td>King powers on, with your default king. Default: false.</td></tr>
-<tr><td><code>classic</code></td><td>boolean</td><td>no</td><td>Classic chess pieces only, with no fairy pieces. Default: false.</td></tr>
+<tr><td><code>classic</code></td><td>boolean</td><td>no</td><td>Use the Classic chess lineup and rules. Default: false.</td></tr>
 </tbody>
 </table></div>
 
@@ -308,9 +308,9 @@
 
 <p>Class: Write. Limit for each account: 120 calls in 60 seconds.</p>
 
-<p>Plays your move in a King Down game against the computer, from words (said) or from exact move IDs of earlier choices (move_ids), or both: the IDs first, then the words. Words that fit several moves give numbered choices and play nothing; words that fit none give the reason and some legal moves. A turn with more actions (a power or a card) gives the next choices and plays nothing until it is complete. A complete turn plays, and the computer replies in the same call. When expected_revision is not the game&#39;s revision, nothing is played and the current state comes back.</p>
+<p>Plays your move in a King Down game against the Bot, from words (said) or from exact move IDs of earlier choices (move_ids), or both: the IDs first, then the words. Words that fit several moves give numbered choices and play nothing; words that fit none give the reason and some legal moves. A turn with more actions (a power or a card) gives the next choices and plays nothing until it is complete. A complete turn plays, and the Bot replies in the same call. When expected_revision is not the game&#39;s revision, nothing is played and the current state comes back.</p>
 
-<p>Side effects: It plays your complete turn and the computer&#39;s reply in that game; casual games change no rating. Choices, a refusal, an unfinished turn and an old revision play nothing.</p>
+<p>Side effects: It plays your complete turn and the Bot&#39;s reply in that game; casual games change no rating. Choices, a refusal, an unfinished turn and an old revision play nothing.</p>
 
 <p>Input:</p>
 
@@ -364,16 +364,16 @@
 
 <p>Class: Write. Limit for each account: none.</p>
 
-<p>Ends a King Down game against the computer: resign (the computer wins) or abort (no result; only before each side has played a turn). When expected_revision is not the game&#39;s revision, nothing changes and the current state comes back.</p>
+<p>Ends a King Down game against the Bot: resign (the Bot wins) or abort (no result; only before each side has played a turn). When expected_revision is not the game&#39;s revision, nothing changes and the current state comes back.</p>
 
-<p>Side effects: Resign ends the game, and the computer wins. Abort ends the game with no result. A game that ended does not start again. An old revision changes nothing.</p>
+<p>Side effects: Resign ends the game, and the Bot wins. Abort ends the game with no result. A game that ended does not start again. An old revision changes nothing.</p>
 
 <p>Input:</p>
 
 <div class="table-scroll" tabindex="0" role="region" aria-label="Reference table"><table>
 <thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Notes</th></tr></thead>
 <tbody>
-<tr><td><code>action</code></td><td>one of <code>resign</code>, <code>abort</code></td><td>yes</td><td>resign: the computer wins. abort: no result, only before each side has played a turn.</td></tr>
+<tr><td><code>action</code></td><td>one of <code>resign</code>, <code>abort</code></td><td>yes</td><td>resign: the Bot wins. abort: no result, only before each side has played a turn.</td></tr>
 <tr><td><code>expected_revision</code></td><td>integer, 0 to 1100</td><td>yes</td><td>The revision of the last result for this game.</td></tr>
 <tr><td><code>game_id</code></td><td>UUID</td><td>yes</td><td>The game, from kingdown_games or an earlier result.</td></tr>
 </tbody>

@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { Game } from '../../game';
 import { sqName } from '../../rules/engine';
-import { arrowStep, cellOf, fileLabelRow, rankLabelColumn, resolveSide, sideLine, SIDE_CHOICES, squareAt } from './sides';
+import { fromFen } from '../../rules/setup';
+import { arrowStep, cellOf, fileLabelRow, firstSquare, rankLabelColumn, resolveSide, sideLine, SIDE_CHOICES, squareAt } from './sides';
 import { firstMinute } from './learning';
 import { DraftTurn } from './turn';
 
@@ -50,4 +51,15 @@ it('the first-minute line stays for a Dark player after the bot moves first', ()
   expect(firstMinute(new DraftTurn(game))).toBe(false); // the Light rule stays: a real move ends it
   game.play(game.legal.find(m => !m.pass)!);
   expect(firstMinute(new DraftTurn(game), 1)).toBe(false);
+});
+
+it('starts the keyboard on an own piece, also in a puzzle with an empty e2 or e7', () => {
+  const board = (placement: string) => fromFen(`${placement} w - - 0 1`).board;
+  const start = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';
+  expect([0, 1].map(player => sqName(firstSquare(board(start), player as 0 | 1)))).toEqual(['e2', 'e7']);
+  const puzzle = '6k1/5ppp/8/8/8/1Q6/5PPP/6K1';
+  expect([0, 1].map(player => sqName(firstSquare(board(puzzle), player as 0 | 1)))).toEqual(['f2', 'f7']);
+  // The other side's piece on e2 is not a start either.
+  expect(sqName(firstSquare(board('4k3/8/8/8/8/8/4r3/K7'), 0))).toBe('a1');
+  expect(sqName(firstSquare(board('8/8/8/8/8/8/8/8'), 0))).toBe('e2');
 });

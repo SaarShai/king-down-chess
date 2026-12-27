@@ -27,7 +27,7 @@ it.each(waits)('Stop closes Ready at the %s wait', async stage => {
       if (armed && (++tokens === 1 && stage === 'token' || tokens === 2 && stage === 'retry-token')) await hold();
       return 'alice';
     }, fetch: async (input, init) => {
-      if (armed && String(input).endsWith('/commands')) {
+      if (armed && String(input).split('?')[0].endsWith('/commands')) {
         attempts++; requestSignal = init?.signal;
         if (stage === 'fetch') { await hold(); init?.signal?.throwIfAborted(); }
         if (stage.startsWith('backoff') || stage.startsWith('retry-')) throw new TypeError('The test holds the retry.');
@@ -114,7 +114,7 @@ it.each(['send', 'local-send', 'check', 'check-resend', 'refresh', 'open', 'join
     await new Promise(done => setTimeout(done, 0));
     if (action === 'send' || action === 'local-send') {
       const draft = controller.state().draft!;
-      controller.stage(draft.at(parseSq('e2'), parseSq('e4'))[0]);
+      await controller.stage(draft.at(parseSq('e2'), parseSq('e4'))[0]);
     }
     if (action === 'check' || action === 'check-resend') storage.setItem(receiptKey('alice'), JSON.stringify(receiptOf(created.game_id, controller.state().view!.revision, { type: 'resign' }, 'saved-command')));
     server.calls.length = 0;
@@ -173,7 +173,7 @@ it.each(['read-fetch', 'read-body', 'receipt-drop', 'draft-fetch', 'draft-body']
     controller = peopleController({ userId: 'alice', storage, server: peopleServer(api), locks: { request: async (_name, run) => { if (armed && stage === 'receipt-drop') await hold(); return run(); } } });
     await controller.open(created.game_id); await new Promise(done => setTimeout(done, 0));
     const before = await games.view('alice', created.game_id);
-    if (stage.startsWith('draft')) controller.stage(controller.state().draft!.at(parseSq('e2'), parseSq('e4'))[0]);
+    if (stage.startsWith('draft')) await controller.stage(controller.state().draft!.at(parseSq('e2'), parseSq('e4'))[0]);
     else storage.setItem(receiptKey('alice'), JSON.stringify(receiptOf(created.game_id, stage === 'receipt-drop' ? before.revision - 1 : before.revision, { type: 'resign' }, 'saved-command')));
     armed = true; const pending = stage.startsWith('draft') ? controller.send() : controller.check();
     await blocked.promise; const calls = server.calls.length; controller.stop(); release.release();

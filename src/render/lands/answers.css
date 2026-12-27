@@ -1,0 +1,10 @@
+/* The answers of a question on the scroll (answers.ts gives their places and draws them), and Cancel on the sword. Without the sword the buttons of the reading area stand as before. */
+:root:not(#_#_#_#_#_#_#_#_#_) .play-game > .ask-strip { display: none; }
+:root:not(#_#_#_#_#_#_#_#_#_) .play-game[data-sword] > .ask-strip { display: contents;
+  & > button { position: absolute; z-index: 6; box-sizing: border-box; margin: 0; padding: 0; min-width: 0; border: 0; background: none; box-shadow: none; outline: 0; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; &:focus-visible { outline: 2px solid #7a4a2c; outline-offset: -3px; border-radius: 4px; } }
+  & > [hidden] { display: none; }
+  & > [aria-disabled=true] { cursor: default; }
+  & > .ask-cancel { left: var(--s-undo-x); top: var(--s-undo-y); width: var(--s-undo-w); height: var(--s-undo-h); &:focus-visible { outline-color: #ffe7a8; } }
+}
+/* The paper holds the question alone. */
+:root:not(#_#_#_#_#_#_#_#_#_#_#_#_#_) .play-game[data-sword]:has(> .ask-strip) > :is(.play-reader, .match-scroll, .scroll-foot, .play-foot) { visibility: hidden !important; & * { visibility: hidden !important; } }

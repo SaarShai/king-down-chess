@@ -69,7 +69,7 @@ export const CONTROLS = {
   /** Haste promotion with the card itself (own-tag). */
   ownTag: { rules: { hands: [[], ['Haste']], kings: NO_KINGS } as Partial<Rules>, fen: 'r3k3/8/8/8/8/8/1p6/4K3 b - - 0 1', lans: ['Ke8-f8'] },
   /** Morph makes the archer that then shoots (sequence, creates-or-changes). */
-  morph: { rules: { hands: [['Morph'], []], kings: NO_KINGS } as Partial<Rules>, fen: '7k/8/3p4/8/3N4/8/8/4K3 w - - 0 1', lans: ['!I:d4=A', 'Kh8-h7', 'Ad4*d6'] },
+  morph: { rules: { hands: [['Morph'], []], kings: NO_KINGS } as Partial<Rules>, fen: '7k/p7/3p4/8/3N4/8/8/4K3 w - - 0 1', lans: ['!I:d4=A', 'Kh8-h7', 'Ad4*d6'] },
   /** A maester swaps with its own king (king-swap under the swap switch). */
   kingSwapHaste: { rules: { hands: [[], ['Haste']], kings: NO_KINGS } as Partial<Rules>, fen: 'km6/8/8/8/8/8/8/4K3 b - - 0 1', lans: ['Mb8<>a8!H'] },
 };

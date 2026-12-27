@@ -102,7 +102,7 @@ export function renderTable(s: TableSnapshot): void {
   $('stop-chain').hidden = !canFinish;
   $('stop-chain').textContent = selectedType === S ? `Stop here (${pending.length} bite${pending.length === 1 ? '' : 's'})` : 'Stop here';
   const help: Partial<Record<PieceType, string>> = {
-    [O]: 'Select a neighbour to take or shove.',
+    [O]: 'Choose a piece to capture or push.',
     [A]: 'Select a marked enemy to shoot without moving, or a marked empty square to move.',
     [M]: 'Select your own piece to swap places.',
     [S]: pending.length ? 'Select the next bite, or stop here.' : 'Select a marked enemy to start a chain.',
@@ -115,7 +115,7 @@ export function renderTable(s: TableSnapshot): void {
     : lesson == null && s.turnLine
       ? s.turnLine
       : selected == null || busy ? ''
-      : help[selectedType as PieceType] ?? 'Select a marked square to move or take.';
+      : help[selectedType as PieceType] ?? 'Choose a square to move or capture.';
   const turn = s.activeSide ? 'Black' : 'White';
   const numbers = moveNumbers(s.history.map(h => h.turn));
   // In review the header names the move shown, as the list numbers it ("after 5… a5-a4").
@@ -181,7 +181,7 @@ export function refreshTable(s: TableState): void {
     const strip = $(id), king = s.rules.kings[c]?.king.toLowerCase() ?? (c ? 'shadow' : 'spirit');
     const img = strip.querySelector('img')!;
     img.src = `${import.meta.env.BASE_URL}ui/kings/${king}${c ? '-b' : ''}.webp`;
-    const name = s.sides[c] === 'ai' ? 'Bot Brain' : s.linkSide != null ? c === s.linkSide ? 'You' : 'Your friend'
+    const name = s.sides[c] === 'ai' ? 'Bot' : s.linkSide != null ? c === s.linkSide ? 'You' : 'Your friend'
       : s.sides.includes('ai') ? 'You' : c ? 'Black' : 'White';
     strip.querySelector('b')!.textContent = name;
     strip.querySelector('small')!.textContent = s.thinking && liveSide === c && performance.now() - thinkingAt >= 1000

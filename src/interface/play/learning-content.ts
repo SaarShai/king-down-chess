@@ -6,151 +6,159 @@ type Note = readonly [string, string];
 // Each king power and released card needs a note (type check). Each released piece needs one by its name (tools/forms-drift.test.ts).
 export const learningNotes: Record<string, Note> = {
   "Pawn": [
-    "The path must be empty. Choose a type from the promotion choices on the last rank. No en passant in this game.",
-    "Block its forward path. Attack it from the side."
+    "The path must be empty. There is no en passant.",
+    "Put a piece in front of it. Or attack it from the side."
   ],
   "Knight": [
-    "Do not land on your own piece. It cannot capture a Guard.",
-    "Attack its landing squares."
+    "It cannot land on a friendly piece. It cannot capture a Guard.",
+    "Attack the squares where it can land."
   ],
   "Bishop": [
     "Pieces block the path. It cannot capture a Guard.",
-    "Put a piece in its path. It stays on one square colour."
+    "Put a piece in its path. Its moves stay on one colour."
   ],
   "Rook": [
     "Pieces block the path. It cannot capture a Guard.",
-    "Block its rank or file."
+    "Put a piece in its row or column."
   ],
   "Queen": [
     "Pieces block the path. It cannot capture a Guard.",
     "Block its path or attack it with a protected piece."
   ],
   "King": [
-    "Never end in check. Kings cannot stand next to each other. There is no castling in this game.",
-    "Give check. Remove every safe reply to give checkmate."
+    "He never ends in check. He never moves next to the other King, unless that King has Mercy.",
+    "Give check. When nothing can save him, it is checkmate."
   ],
   "Archer": [
-    "The shot passes over pieces. It cannot shoot an adjacent piece or a Guard. Its shot can give check.",
-    "Move next to it, or use a backward diagonal outside its shot pattern."
+    "The shot goes over pieces. It cannot shoot a piece next to it, and never a Guard. Its shot can give check.",
+    "Stand next to it. It cannot shoot there."
   ],
   "Beast": [
-    "Each capture starts from the new square. You can stop when your king is safe. Undo removes one capture.",
-    "Keep your pieces more than one square apart. A Guard stops captures."
+    "Each capture starts from the new square. You can stop when your King is safe. Undo removes 1 capture.",
+    "Leave a gap between your pieces. The Beast cannot capture a Guard."
   ],
   "Guard": [
     "It blocks paths. An Ogre can push it. It cannot capture.",
-    "Use your king to capture it, or use an Ogre to push it."
+    "Capture it with your King, or push it away with an Ogre."
   ],
   "Maester": [
-    "The swap captures nothing. A swap never puts a pawn on rank 1 or 8. Your king must end on a safe square. A normal capture cannot capture a Guard.",
-    "Attack the king’s possible landing square to prevent its swap."
+    "The swap captures nothing. It never puts a pawn on the first or last row. Your King must end on a safe square. A Maester cannot capture a Guard.",
+    "Attack the square where the King would land. Then he cannot swap."
   ],
   "Ogre": [
-    "Never push a king. A push never puts a pawn on rank 1 or 8. The destination must be empty and on the board. An edge does not remove a piece. You can push a Guard, but cannot capture it.",
-    "Block the square behind a piece, or put it at the edge."
+    "It cannot push a King. It never pushes a pawn onto the first or last row. The square behind the piece must be empty: nothing falls off the board. It can push a Guard, but not capture it.",
+    "Block the square that it would push your piece to. The edge of the board works too."
   ],
   "Paladin": [
-    "Enemies block the path. It cannot capture a king or Guard and never gives check. Remove the Paladin after it captures a non-pawn. This includes card captures and captures with a king power.",
-    "An enemy piece blocks its path. A non-pawn capture also removes it."
+    "Enemy pieces block its path. It cannot capture a Guard. It never gives check, so a King can stand next to it. When it captures anything but a pawn, it leaves the board too, also with a card or a power.",
+    "Any piece of yours blocks its path. If it captures anything but a pawn, it leaves the board too."
   ],
   "Freeze": [
-    "The frozen piece still attacks. It can still be captured. The effect ends after the opponent’s next turn. If the piece moves, the mark moves with it. The mark ends when the piece leaves the board.",
-    "Use another piece, or capture the piece that gives check."
+    "The frozen piece cannot move or capture, but it can still give check. You can capture it, or push it: it stays frozen. The enemy cannot push or swap it. It wakes up after the enemy’s next turn. You cannot use Freeze while your King is in check.",
+    "Play with another piece."
   ],
   "IceWall": [
-    "The piece can move. A push can still move it. The effect ends after the opponent’s next turn. If the piece moves, the mark moves with it. The mark ends when the piece leaves the board.",
+    "The piece can still move, and the wall goes with it. An Ogre or an Earthquake can still push it. Curse cannot move it. The wall ends after the enemy’s next turn. You cannot use Ice Wall while your King is in check.",
     "Attack another piece, or push the protected piece."
   ],
   "Strike": [
-    "Do not jump over pieces. Do not capture.",
-    "Block its path or attack its possible landing squares."
+    "It cannot jump over pieces, and it cannot capture.",
+    "Block its path, or attack the squares where it can land."
   ],
   "Haste": [
-    "Neither move captures. You can End turn after the first legal move. Undo removes one move at a time.",
-    "Block its routes. It cannot remove a blocker by capture."
+    "Neither move captures. You can end your turn after the first move. Undo removes 1 move at a time.",
+    "Block its way. It cannot capture what stands there."
   ],
   "Flight": [
-    "Pawns are allowed, but cannot land on your back rank. It captures nothing.",
-    "Cover landing squares in the opponent’s half."
+    "A pawn can fly too, but not to your first row. Flight captures nothing.",
+    "Attack the empty squares in the enemy’s half."
   ],
   "Sacrifice": [
-    "You cannot return a pawn, Guard or king. Use the piece type at capture. A Paladin that left the board after its capture can return.",
-    "Capture valuable pieces only when their return is safe for you."
+    "Pawns and Guards cannot come back. A promoted pawn returns as its new piece. A Paladin that left the board can come back.",
+    "Remember: a strong piece that you capture can come back."
   ],
   "March": [
-    "Pawns still capture on a forward diagonal. A March move from another rank gives no en passant. The card moves only a pawn that is not on its start rank. A pawn that reaches the last rank promotes.",
-    "Block the file."
+    "Pawns still capture diagonally. The card is for a pawn that left its start row. On the last row the pawn becomes a new piece.",
+    "Put a piece in front of the pawn."
   ],
   "Leap": [
-    "Other pieces still block. Do not capture a king or Guard.",
-    "Block the line with a non-pawn or an enemy piece."
+    "All other pieces still block the path. It cannot capture a Guard.",
+    "Put a piece of yours in the way. It jumps only over pawns of its side."
   ],
   "HolyLight": [
-    "The shelter covers four adjacent squares, not diagonals. The king must still avoid other attacks. The king can capture pawns.",
-    "Use a piece other than a pawn to attack the king. Move a protected piece away from its king."
+    "It protects the 4 squares next to your King, not diagonally. Other pieces can still attack your King. He can capture pawns.",
+    "Attack the King with a piece, not with a pawn. Push a protected piece away from him."
   ],
   "Mercy": [
-    "The king must end safely. Enemies block its path. Its shelter covers all eight adjacent squares.",
-    "Use a pawn to capture a sheltered piece. Attack the king’s landing square."
+    "Your King must land on a safe square. He can jump over your pieces, but enemy pieces block his path. Only pawns can capture your pieces on the 8 squares around him.",
+    "Capture a protected piece with a pawn. Attack the squares where the King can land."
   ],
   "DeathTouch": [
-    "The two-square reach never goes sideways or diagonally. The reach can give check. A king is never a power target.",
-    "Block the two-square reach or stay outside it."
+    "2 squares away, he reaches only straight ahead and back. That reach can give check. The enemy cannot use a power or a card on him.",
+    "Stay out of his reach, or put a piece between him and yours."
   ],
   "Darkness": [
-    "The king’s middle and final squares must be empty. The final square must be safe; the middle square can be attacked. This step cannot capture or give an extra attack.",
-    "Keep your pieces off the square directly ahead of an enemy pawn. Watch the king’s two-square escape."
+    "Both squares must be empty, and the last one must be safe. With 2 squares the King cannot capture.",
+    "Do not stand straight in front of an enemy pawn. And remember that the King can run 2 squares."
   ],
   "Salvation": [
-    "Do not return a pawn, Guard or king. Use its type at capture. A Paladin that left the board after its capture can return.",
-    "Occupy or attack the possible return squares."
+    "Pawns and Guards cannot come back. A promoted pawn returns as its new piece. A Paladin that left the board can come back.",
+    "Attack the empty squares of the enemy’s first row."
   ],
   "MirrorB": [
-    "Copy only a card that you did not play. Do not copy Mirror. The copied card sets the targets, limits and turn cost.",
-    "Read the copied card’s rule."
+    "You can copy only a card that is still in your hand, and never Mirror. If the copied card uses your move, so does Mirror.",
+    "Look at the cards the enemy still has. Mirror can be any of them."
   ],
   "Firewall": [
-    "The effect prevents captures and Curse. A push can still move a piece. The effect ends after the next enemy turn.",
-    "Use a move without a capture or push a piece."
+    "Nobody can capture your pieces or use Curse on them. Pushes and checkmate still work. It ends after the enemy’s next turn. You cannot use Firewall while your King is in check.",
+    "Move without a capture, or push a piece."
   ],
   "EarthQuake": [
-    "A blocked piece stays. A piece stays when its push leaves the board. A frozen piece stays. The centre piece stays. A pawn cannot land on rank 1 or 8.",
-    "Use occupied destination squares or the edge to prevent a push."
+    "A piece stays if the next square is full or off the board. A frozen piece and the piece in the middle stay. A pawn is never pushed onto the first or last row.",
+    "Block the square that it would push your piece to. The edge of the board works too."
   ],
   "Burn": [
-    "No king or Guard target. Other capture protection still applies.",
-    "Block the path or leave the four centre squares."
+    "It cannot capture a Guard, or a piece that Ice Wall, Firewall, Holy Light or Mercy protects. A Beast captures only once.",
+    "Block the path, or leave the 4 centre squares."
   ],
   "FireStarter": [
-    "No king or Guard target. Other capture protection still applies.",
-    "Block the path to your back rank."
+    "It cannot capture a Guard, or a piece that Ice Wall, Firewall, Holy Light or Mercy protects. A Beast captures only once.",
+    "Block the path to your first row."
   ],
   "Control": [
-    "Neither piece can be a pawn or king. Use a different adjacent type. A Guard still cannot capture. The moving piece keeps its type. Do not capture a king. The borrowed move cannot swap or push.",
-    "Separate the two pieces, or block the borrowed path."
+    "Both must be pieces, not a pawn or a King, and of different kinds. A Guard still cannot capture. Your piece borrows moves and captures, but no swap and no push.",
+    "Drive the 2 pieces apart, or block the path."
   ],
   "Rally": [
-    "Neither move captures. End turn is available after the first move. The second piece cannot swap or push the first piece.",
-    "Block routes; Rally cannot remove a blocker by capture."
+    "Neither move captures. You can end your turn after the first move. The second piece cannot swap with the first, or push it.",
+    "Block their way. They cannot capture what stands there."
   ],
   "MorphP": [
-    "Choose the new type. It remains that type and captures nothing now. A frozen pawn cannot change.",
-    "Attack the new piece on its current square."
+    "It stays a Knight or a Bishop. A frozen pawn cannot change.",
+    "Attack the new piece at once. It has not moved yet."
   ],
   "Mimic": [
-    "Neither type can be a pawn or king. It cannot capture.",
-    "Block the borrowed path."
+    "The pieces must be different types. No pawns or kings. No captures.",
+    "Block the path of the borrowed move."
   ],
   "Vault": [
-    "A second piece blocks the path. Do not capture a king or Guard.",
-    "Put a second piece in the path."
+    "It jumps over 1 piece only. It can capture the next enemy unless it is a Guard.",
+    "Protect the piece behind the one they jump."
   ],
   "Curse": [
-    "Never move the king. A pawn stays off ranks 1 and 8. Protection and king safety can prevent the action.",
-    "Use protection or occupy the neighbouring squares."
+    "It cannot move the King, or put a pawn on the first or last row. Ice Wall and Firewall stop it. It cannot leave your King in check.",
+    "Use Ice Wall or Firewall, or fill the squares around the piece."
+  ],
+  "CrashLanding": [
+    "Both enemies must touch the square on opposite sides. Diagonals count. Nobody is captured.",
+    "Move one of the two enemies away or guard the gap."
+  ],
+  "GiftRing": [
+    "Both kings must be safe. You cannot give a king, a frozen piece or a second Guard. Diagonals count.",
+    "Frozen pieces still guard squares. Keep your best pieces away from a possible gift."
   ],
   "SkyLift": [
-    "Neither piece can be a pawn or king. Your king must stay safe. A frozen piece cannot swap.",
-    "Attack the possible final positions."
+    "Lift cannot swap pawns or the King. Your King must stay safe. A frozen piece cannot swap.",
+    "Attack both pieces, not one."
   ]
 } satisfies Record<PowerName | ReleasedCardId, Note> & Record<string, Note>;

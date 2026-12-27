@@ -1,0 +1,18 @@
+/* The Kings before a match in the land of the match (meeting.ts). `--zoom` is where the camera stands now, `--near` where it stands closest: whole numbers.
+   `--dot` is one pixel of the scene from near, and every part has it: land, Kings, seal and words. */
+:root:not(#_#_#_#_#_) .play-versus[data-meets] {
+  --seal: calc(35 * var(--dot));
+  &::before { background: linear-gradient(var(--meet-sky) 66%, var(--meet-ground) 0) !important; }
+  /* The match opens in its own pixels. A painted stand has nothing beside it, so there the camera stays near. */
+  &[data-door]:not([data-painted]) { --zoom: 1 !important; }
+  & > .kd-meet { position: absolute; inset: 0 auto auto 0; z-index: -1; max-width: none; image-rendering: pixelated; transform: scale(var(--zoom)); }
+  & .vs-stage { --seal: calc(35 * var(--dot)); transform: scale(calc(var(--zoom) / var(--near))); }
+  /* No soft light behind a King, and no plate under his feet: he stands on the stone. */
+  & .vs-fig::before, & .vs-fig::after { content: none; }
+  & .vs-fig .king-portrait { content: var(--hero); width: auto !important; height: calc(160 * var(--dot)) !important; }
+  & .vs-mark { background: var(--meet-seal) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; color: transparent; text-shadow: none; }
+  & :is(.vs-king, .vs-power, .vs-who) { text-shadow: 0 var(--dot) 0 #0009; }
+  & .vs-king { font: 700 calc(16 * var(--dot))/1.125 'KD Title 16', Cinzel, serif !important; }
+  & :is(.vs-power, .vs-who) { font: 700 calc(14 * var(--dot))/1.1429 'KD Text 14', 'Alegreya Sans', sans-serif !important; }
+  &:is([data-far], [data-door]) :is(.vs-king, .vs-power, .vs-who) { opacity: 0; }
+}

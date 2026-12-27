@@ -1,3 +1,4 @@
+import { captureWords } from '../../capture-words';
 /**
  * The Solo Gauntlet screens: shared view types and view helpers.
  * The six run types copy the frozen contract of `src/gauntlet/types.ts` word for word, so the run
@@ -11,7 +12,7 @@ import { POWER_NAME, cardName } from '../../powers-ui';
 import { RELEASED_CARDS } from '../../content/cards';
 import { LETTERS, NAMES, type PieceType } from '../../rules/engine';
 import type { CardName, KingChoice, KingName } from '../../rules/rules';
-import { pieceArt as stillArt } from '../play/piece-art';
+import { cardArt as cardFile, pieceArt as stillArt } from '../play/piece-art';
 
 // ---- Frozen run contract (must stay equal to src/gauntlet/types.ts) ----
 export type GauntletMode = 'daily' | 'practice';
@@ -53,12 +54,10 @@ export const TOTAL_BATTLES = 5;
 export const TIER_LABELS = ['Outpost', 'Vanguard', 'Champion', 'Warden', 'Sovereign'] as const;
 
 // ---- Words ----
-/** The owner's words in a line from the run code: "Hop", "Sky", "Sky Lift", "Earth", and "capture" (never "take"). */
-export const ownerWords = (text: string): string => text
-  .replace(/\bSkyLift\b/g, 'Sky Lift').replace(/\bMud\b/g, 'Earth').replace(/\bVault\b/g, 'Hop').replace(/\bvault\b/g, 'hop')
-  .replace(/\bStratus\b/g, 'Sky').replace(/\bstratus\b/g, 'sky')
-  .replace(/\btak(e|es|en|ing)\b/g, (_m, end: string) => ({ e: 'capture', es: 'captures', en: 'captured', ing: 'capturing' })[end]!)
-  .replace(/\bTak(e|es|en|ing)\b/g, (_m, end: string) => ({ e: 'Capture', es: 'Captures', en: 'Captured', ing: 'Capturing' })[end]!);
+/** The owner's words in a line from the run code: "Hop", "Sky", "Lift", "Earth", and "capture" (never "take"). */
+export const ownerWords = (text: string): string => captureWords(text
+  .replace(/\bSky\s*Lift\b/g, 'Lift').replace(/\bDeathTouch\b/g, 'Death Touch').replace(/\bMud\b/g, 'Earth').replace(/\bVault\b/g, 'Hop').replace(/\bvault\b/g, 'hop')
+  .replace(/\bStratus\b/g, 'Sky').replace(/\bstratus\b/g, 'sky'));
 
 /** Joins parts as sentences, each with one full stop: "Ogre Wall. Ogres push forward. Earth King · March." */
 export const sentences = (...parts: string[]): string =>
@@ -107,13 +106,13 @@ export function pieceName(letter: string): string {
 }
 
 const STARTER_PLAYSTYLES: Readonly<Record<string, string>> = {
-  'Royal Host': 'Open lanes for your queen and rooks.',
-  'Archer Host': 'Capture from two squares away without moving.',
-  'Maester Host': 'Swap adjacent allies to get them into position.',
+  'Royal Host': 'Open lanes for your Queen and Rooks.',
+  'Archer Host': 'Capture from 2 squares away without moving.',
+  'Maester Host': 'Swap your Maesters with friendly pieces next to them.',
   'Ogre Host': 'Push pieces aside to open lanes.',
-  'Paladin Host': 'Leap over allies and trade for key pieces.',
-  'Beast Host': 'Capture up to 3 nearby enemies in one turn.',
-  'Guard Host': 'Block lanes with a piece only a king can capture.',
+  'Paladin Host': 'Hop over friendly pieces and trade for key pieces.',
+  'Beast Host': 'Capture up to 3 enemy pieces in 1 turn.',
+  'Guard Host': 'Block lanes with a piece that only a King can capture.',
 };
 export const starterPlaystyle = (starter: StarterView): string =>
   STARTER_PLAYSTYLES[starter.title] ?? ownerWords(starter.subtitle);
@@ -129,7 +128,7 @@ export function pieceArt(letter: string, side: 'w' | 'b' = 'w', king: KingName =
 }
 export function cardArt(card: CardName): string {
   const art = RELEASED_CARDS.find(entry => entry.id === card)?.art;
-  return art ? `/${art}` : '/ui/cards/back.webp';
+  return cardFile(art ? `/${art}` : '/ui/cards/back.webp');
 }
 export const emblemArt = (king: KingName): string => `/ui/emblems/${king.toLowerCase()}.webp`;
 /** The bot portrait for a battle: the three existing faces grow with the ladder. */

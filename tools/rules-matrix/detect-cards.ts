@@ -34,6 +34,7 @@
  * claim one standing effect, because the position does not record which card set it. Under
  * `markTurns` 2 a live own mark from an earlier turn can make a free ply look like a mark's.
  */
+import { matrixCards } from './factors';
 import type { Mark } from '../../src/rules/engine';
 import type { CardName, Rules } from '../../src/rules/rules';
 import type { Api, Color, Detector, Move, OffState, Ply, Position, SideContext } from './types';
@@ -202,7 +203,7 @@ function offOf(card: CardName) {
 
 /** One detector per card of the bundle's `CARDS_LIST`, in registry order. */
 export function cardDetectors(api: Pick<Api, 'CARDS_LIST'>): Detector[] {
-  return api.CARDS_LIST.map(d => ({ item: { factor: 'card', id: d.id }, direct: directOf(d.id), off: offOf(d.id) }));
+  return matrixCards(api).map(d => ({ item: { factor: 'card', id: d.id }, direct: directOf(d.id), off: offOf(d.id) }));
 }
 
 /** Which `off` applies when, per card (documentation data for the report). */

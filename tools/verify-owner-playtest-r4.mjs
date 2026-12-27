@@ -24,13 +24,13 @@ async function clearBoard(page) {
 async function ownStep(page, selector, cancel) {
   await page.locator(selector).waitFor();
   assert.equal(await page.locator('.online-actions').count(), 0, 'the own action takes the reader');
-  await visibleBounds(page, selector); await visibleBounds(page, '.play-detail button', true);
+  await visibleBounds(page, selector); await visibleBounds(page, cancel === 'Cancel Freeze' ? '.play-cancel-armed' : '.play-detail button', true); // an armed card has its Cancel in the row of the buttons
   await page.getByRole('button', { name: cancel, exact: true }).waitFor(); await clearBoard(page);
 }
 async function manual(page, type = 'cards') {
   await page.goto(new URL('next.html', origin).href);
   await page.evaluate(type => { localStorage.removeItem('kingdown.save'); localStorage.setItem('kingdown.game-type', type); localStorage.setItem('kingdown.side', 'light'); localStorage.setItem('kingdown.game-options', JSON.stringify({ arrangement: 'manual' })); }, type);
-  await page.reload(); await page.locator('.home-top-new:visible, .home-side-new:visible, .home-hero-new:visible').first().click(); await page.getByRole('button', { name: 'Start game', exact: true }).click();
+  await page.reload(); await page.locator('.home-top-new:visible, .home-side-new:visible, .home-hero-new:visible').first().click(); await page.getByRole('button', { name: 'Start match', exact: true }).click();
   await page.locator('.play-game[data-state="arrange"]').waitFor(); await ready(page);
 }
 async function online(page, context, { fen = '1n5k/P7/8/8/8/8/8/7K w - - 0 1', power = false, notice = false, waiting = false } = {}) {
@@ -74,35 +74,35 @@ const cases = {
   async promotion(page, context, size) {
     await online(page, context); await page.getByRole('button', { name: 'Accept draw', exact: true }).waitFor();
     await cell(page, 48).tap();
-    await cell(page, 56).tap(); await ownStep(page, '.play-b[data-form="compact"] .play-turn-state, .play-b:not([data-form="compact"]) .play-target', 'Cancel action choice');
+    await cell(page, 56).tap(); await ownStep(page, '.play-b[data-form="compact"] .play-turn-state, .play-b:not([data-form="compact"]) .play-target', 'Close this choice');
     if (await page.locator('.play-game').getAttribute('data-form') === 'compact') assert.match(await page.locator('.play-b[data-form="compact"] .play-turn-state').innerText(), /a8/, 'the compact promotion names a8');
     assert.equal(await page.locator('.play-choices button').count() >= 4, true, 'promotion choices show');
     assert.equal(await page.locator('.play-choices button').first().evaluate(el => el === document.activeElement), true, 'the choice receives focus');
     await shot(page, size, 'draw-promotion');
-    await page.getByRole('button', { name: 'Cancel action choice', exact: true }).tap(); await page.getByRole('button', { name: 'Accept draw', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Close this choice', exact: true }).tap(); await page.getByRole('button', { name: 'Accept draw', exact: true }).waitFor();
     await cell(page, 48).tap(); await cell(page, 56).tap(); await page.locator('.play-choices button').first().tap();
     await page.getByRole('button', { name: 'Accept draw', exact: true }).waitFor();
     assert.match(await cell(page, 56).getAttribute('aria-label'), /Queen/);
   },
   async actionChoice(page, context, size) {
     await online(page, context, { fen: '7k/8/8/2r5/2O5/8/8/K7 w - - 0 1' });
-    await cell(page, 26).tap(); await cell(page, 34).tap(); await ownStep(page, '.play-b[data-form="compact"] .play-turn-state, .play-b:not([data-form="compact"]) .play-target', 'Cancel action choice');
+    await cell(page, 26).tap(); await cell(page, 34).tap(); await ownStep(page, '.play-b[data-form="compact"] .play-turn-state, .play-b:not([data-form="compact"]) .play-target', 'Close this choice');
     if (await page.locator('.play-game').getAttribute('data-form') === 'compact') assert.match(await page.locator('.play-b[data-form="compact"] .play-turn-state').innerText(), /Rook on c5/, 'the compact choice names its target');
     assert.match(await page.locator('.play-headline').innerText(), /Capture or push/);
     await shot(page, size, 'draw-action-choice');
-    await page.getByRole('button', { name: 'Cancel action choice', exact: true }).tap(); await page.getByRole('button', { name: 'Accept draw', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Close this choice', exact: true }).tap(); await page.getByRole('button', { name: 'Accept draw', exact: true }).waitFor();
     await cell(page, 26).tap(); await cell(page, 34).tap(); await page.locator('.play-choices button').first().tap(); await page.getByRole('button', { name: 'Accept draw', exact: true }).waitFor();
   },
   async armedCard(page, context, size) {
     await online(page, context); const source = page.locator('.play-own .play-card').filter({ hasText: 'Freeze' });
-    await source.tap(); await ownStep(page, '.play-step', 'Cancel Freeze'); await shot(page, size, 'draw-armed-card');
+    await source.tap(); await ownStep(page, '.play-detail .learn-short', 'Cancel Freeze'); await shot(page, size, 'draw-armed-card');
     await page.getByRole('button', { name: 'Cancel Freeze', exact: true }).tap(); await page.getByRole('button', { name: 'Accept draw', exact: true }).waitFor();
     await source.tap(); await cell(page, 57).tap(); await page.getByRole('button', { name: 'Accept draw', exact: true }).waitFor();
     assert.equal(await source.getAttribute('data-spent'), 'true');
   },
   async armedPower(page, context, size) {
     await online(page, context, { power: true }); const source = page.locator('.play-own .play-power');
-    await source.tap(); await ownStep(page, '.play-step', 'Cancel Freeze'); await shot(page, size, 'draw-armed-power');
+    await source.tap(); await ownStep(page, '.play-detail .learn-short', 'Cancel Freeze'); await shot(page, size, 'draw-armed-power');
     await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Accept draw', exact: true }).waitFor();
     await source.tap(); await cell(page, 57).tap(); await page.getByRole('button', { name: 'Accept draw', exact: true }).waitFor();
     assert.equal(await source.getAttribute('data-spent'), 'true');
@@ -112,7 +112,7 @@ const cases = {
     const server = await online(page, context, { notice: true, fen: '4r2k/8/8/8/8/8/8/4K3 w - - 0 1' });
     await page.locator('.play-detail').getByText(saveLine, { exact: true }).waitFor(); await shot(page, size, 'king-save-notice');
     server.set({ draw_offer: null, revision: 2, last_commands: [{ seq: 2, seat: 1, at: new Date().toISOString(), action: { type: 'draw', choice: 'decline' } }] }); await server.refresh();
-    await page.locator('.play-detail').getByText('Your opponent keeps playing.', { exact: true }).waitFor();
+    await page.locator('.play-detail').getByText('Your opponent wants to play on. No draw.', { exact: true }).waitFor();
     await page.waitForFunction(line => !document.querySelector('.play-detail')?.innerText.includes(line), saveLine);
     assert.equal(await page.locator('.play-check').count() > 0, true, 'the first check line remains');
     await shot(page, size, 'server-notice-check');
@@ -141,7 +141,7 @@ const cases = {
     assert.equal(await page.getByRole('button', { name: 'Ready', exact: true }).count(), 0);
     assert.match(await cell(page, 28).getAttribute('aria-label'), /Pawn/);
     assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')).moves), kept.moves, 'the kept moves remain');
-    await page.locator('.play-history-toggle').tap(); assert.match(await page.locator('.play-scroll-panel').innerText(), /e2.*e4/);
+    assert.match(await page.locator('.match-scroll .scroll-move').first().getAttribute('aria-label'), /Pawn to e4/);
   },
   async staleResign(page, context, size) {
     if (size[0] !== 360) return;
@@ -164,13 +164,13 @@ const cases = {
     try {
       await other.goto(new URL('next.html', origin).href); await resume(other); await cell(other, 8).tap(); await cell(other, 16).tap();
       await cell(page, 9).tap(); await cell(page, 17).tap();
-      await page.getByRole('button', { name: 'Load the newer game', exact: true }).waitFor({ state: 'attached' }); await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Load the newer match', exact: true }).waitFor({ state: 'attached' }); await page.keyboard.press('Escape');
       await visibleBounds(page, '.play-headline-line'); await visibleBounds(page, '.play-detail button', true); await clearBoard(page); await shot(page, [390, 751], 'newer-tab-warning');
-      await page.getByRole('button', { name: 'Load the newer game', exact: true }).click(); await home(page);
+      await page.getByRole('button', { name: 'Load the newer match', exact: true }).click(); await home(page);
       await manual(page, 'both'); await visibleBounds(page, '.play-headline-line, .play-arrange-rule'); await visibleBounds(page, '.play-turn button', true); await clearBoard(page); await shot(page, [390, 751], 'manual');
       await page.getByRole('button', { name: 'Ready', exact: true }).tap(); await page.locator('.play-game[data-state="arrange"]').waitFor({ state: 'detached' });
       await visibleBounds(page, '.play-turn button', true);
-      await visibleBounds(page, '.play-history-strip'); await clearBoard(page);
+      await visibleBounds(page, '.match-scroll'); await clearBoard(page);
     } finally { await other.close(); }
   },
 };

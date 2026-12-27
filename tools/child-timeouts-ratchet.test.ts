@@ -52,7 +52,8 @@ function testFiles(dir: string): string[] {
 
 /** The synchronous child calls in `text` with no timeout; comments and strings do not count. */
 function unboundedCalls(text: string): string[] {
-  const source = text.replace(/\/\/[^\n]*|\/\*.*?\*\/|(['"`])(?:\\.|(?!\1).)*\1/gs, '');
+  // An escape has only one match. A stray quote in a regex can otherwise stall the scan.
+  const source = text.replace(/\/\/[^\n]*|\/\*.*?\*\/|(['"`])(?:\\.|(?!\1)[^\\])*\1/gs, '');
   // A call with its arguments, up to three levels of nested parentheses.
   const calls = source.match(/\b(?:execFileSync|spawnSync|execSync)\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/g) ?? [];
   return calls.filter(call => !/\btimeout\b/.test(call));
@@ -67,6 +68,12 @@ describe('synchronous child limits in every test file', () => {
       "const c = execFileSync(process.execPath, [resolve('x')], { stdio: 'pipe' });",
       "const d = spawnSync('git', args, { timeout });",
     ].join('\n'))).toHaveLength(2);
+  });
+
+  it('keeps a call between a stray quote and an escaped quote in a pattern', () => {
+    const call = 'spawnSync' + '(cmd)';
+    const sample = String.raw`const re = /'\s+\(\)\[\]/; ${call}; const end = /\'/;`;
+    expect(unboundedCalls(sample)).toEqual([call]);
   });
 
   it('no test file adds a synchronous child call without a timeout', () => {

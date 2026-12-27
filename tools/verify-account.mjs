@@ -22,7 +22,7 @@ const session = () => ({
   user: {
     id: UID, aud: 'authenticated', role: 'authenticated', email: 'ada@example.com', created_at: '2026-10-03T00:00:00Z',
     app_metadata: { provider: 'google', providers: ['google'] },
-    user_metadata: { full_name: 'Ada Lovelace', avatar_url: 'https://avatars.example/ada.png' },
+    user_metadata: { full_name: 'Ada Lovelace', avatar_url: 'https://lh3.googleusercontent.com/a/ada' },
   },
 });
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -38,7 +38,7 @@ const wrongCode = [{
 }];
 
 /** A page with the fake server. `row` is the player's user_data row; `down` makes every request fail. */
-async function open({ query = '', stored = null, row = null, down = false, phone = false, verifier = false, delay = 0, title = false, saved = null, email = false } = {}) {
+async function open({ query = '', stored = null, row = null, down = false, phone = false, verifier = false, delay = 0, title = false, saved = null, email = false, github = true } = {}) {
   const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 900 } });
   await ctx.addInitScript(([s, v, t, save]) => {
     if (!t) sessionStorage.setItem('kingdown.title-seen', '1');
@@ -48,10 +48,10 @@ async function open({ query = '', stored = null, row = null, down = false, phone
     if (s) localStorage.setItem('kingdown.auth', JSON.stringify(s));
     if (v) localStorage.setItem('kingdown.auth-code-verifier', JSON.stringify('the-verifier'));
   }, [stored, verifier, title, saved]);
-  const server = { row, requests: [], errors: null, scripts: [], phone };
+  const server = { row, requests: [], errors: null, scripts: [], pictures: [], phone };
   // The check site has no API. The launch preview answers 404 there; a closed status is what a closed API gives.
   await ctx.route(url => url.pathname === '/api/status', r => r.fulfill({ json: { account_access: 'closed', valid_for_ms: 0 } }));
-  await ctx.route('https://avatars.example/**', r => r.fulfill({ contentType: 'image/png', body: PNG }));
+  await ctx.route('https://lh3.googleusercontent.com/**', r => { server.pictures.push(r.request().url()); return r.fulfill({ contentType: 'image/png', body: PNG }); });
   await ctx.route(`${SUPABASE}/**`, async r => {
     const req = r.request(), url = new URL(req.url());
     server.requests.push({ method: req.method(), path: url.pathname, url, headers: req.headers(), body: req.postData(), t: Date.now() });
@@ -59,7 +59,7 @@ async function open({ query = '', stored = null, row = null, down = false, phone
     const json = (status, body) => r.fulfill({ status, contentType: 'application/json', body: body === undefined ? '' : JSON.stringify(body) });
     if (req.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
     // The public auth settings list the enabled providers (src/account/providers.ts).
-    if (url.pathname === '/auth/v1/settings') return json(200, { external: { google: true, github: true, facebook: true, email } });
+    if (url.pathname === '/auth/v1/settings') return json(200, { external: { google: true, github, facebook: true, email } });
     if (url.pathname === '/auth/v1/otp') return json(200, {});
     if (url.pathname === '/auth/v1/verify') {
       if (JSON.parse(req.postData()).token !== '123456') return json(403, { code: 403, error_code: 'otp_expired', msg: 'Token has expired or is invalid' });
@@ -75,11 +75,11 @@ async function open({ query = '', stored = null, row = null, down = false, phone
       return json(200, server.row ? [server.row] : []);
     }
     if (url.pathname === '/rest/v1/user_data' && req.method() === 'POST') {
-      // Like the database (0001_accounts.sql): a section is kept only when the one sent is newer; the reply is the row as kept.
+      // Like the database after 0039: a section is kept only when the one sent is newer; the reply is the row as kept.
       const sent = JSON.parse(req.postData()), next = { ...server.row };
-      for (const s of ['settings', 'lessons', 'saved_game']) if (sent[s] && !(next[s]?.at >= sent[s].at)) next[s] = sent[s];
+      for (const s of ['settings', 'lessons', 'saved_game', 'lineup_game']) if (sent[s] && !(next[s]?.at >= sent[s].at)) next[s] = sent[s];
       server.row = next;
-      return json(201, { settings: next.settings ?? null, lessons: next.lessons ?? null, saved_game: next.saved_game ?? null });
+      return json(201, { settings: next.settings ?? null, lessons: next.lessons ?? null, saved_game: next.saved_game ?? null, lineup_game: next.lineup_game ?? null });
     }
     return json(404, { message: 'not in the fake server' });
   });
@@ -114,13 +114,13 @@ const save = page => page.evaluate(() => JSON.parse(localStorage.getItem('kingdo
 
 try {
   // 1. Signed out: no request and no client code until Account opens; then only the public auth settings
-  // are read (ticket 46), and Google shows; GitHub stays hidden without ?github=1.
+  // are read (ticket 46). Only providers enabled in the public settings appear.
   for (const phone of [false, true]) {
     const { page, server, close } = await open({ phone });
     assert.deepEqual(calls(server), [], 'signed out, nothing goes to the server before Account opens');
     assert.deepEqual(server.scripts, [], 'the Supabase client is not loaded before Account opens');
     await signedOutSettings(page);
-    assert.deepEqual(await accountButtons(page), ['Continue with Google']);
+    assert.deepEqual(await accountButtons(page), ['Continue with Google', 'Continue with GitHub']);
     assert.match(await page.locator('#account-body').innerText(), /Sign in to save your games on every device/);
     assert.deepEqual(await page.locator('#account a').evaluateAll(as => as.map(a => a.getAttribute('href'))), ['/privacy.html', '/terms.html']);
     if (phone) assert.deepEqual(await small(page), [], 'account controls are at least 44 px');
@@ -130,12 +130,12 @@ try {
     await close();
   }
   {
-    const { page, close } = await open({ query: '?facebook=1' });
+    const { page, close } = await open({ github: false });
     await signedOutSettings(page);
-    assert.deepEqual(await accountButtons(page), ['Continue with Google', 'Continue with Facebook']);
+    assert.deepEqual(await accountButtons(page), ['Continue with Google']);
     await close();
   }
-  ok('signed out: Google, no GitHub (Facebook only with ?facebook=1), privacy and terms links, 44 px on a phone; no request and no client code before Account opens, then only the auth settings');
+  ok('Signed-out choices follow the enabled providers. Links and 44 px targets fit. Account loads only public settings on opening.');
 
   // 2. Continue with Google goes to Supabase's authorize page with a PKCE challenge and comes back here.
   {
@@ -165,10 +165,11 @@ try {
     assert.ok(up, 'the local data went up');
     const body = JSON.parse(up.body);
     assert.equal(body.user_id, UID);
-    assert.deepEqual(Object.keys(body).sort(), ['saved_game', 'settings', 'user_id']);
+    assert.deepEqual(Object.keys(body).sort(), ['lineup_game', 'settings', 'user_id']);
+    assert.match(body.lineup_game.v.rules.promotionSet, /^lineup:/);
     assert.match(up.headers.prefer, /resolution=merge-duplicates/);
     assert.match(up.headers.prefer, /return=representation/, 'asks for the row as kept');
-    assert.equal(up.url.searchParams.get('select'), 'settings,lessons,saved_game');
+    assert.equal(up.url.searchParams.get('select'), 'settings,lessons,saved_game,lineup_game');
     assert.equal(up.headers.apikey, KEY);
     await close();
   }
@@ -199,7 +200,8 @@ try {
     await settings(page);
     assert.match(await page.locator('#account-body').innerText(), /Ada Lovelace\s+Signed in with Google/);
     assert.deepEqual(await accountButtons(page), ['Sign out', 'Delete my account']);
-    assert.ok(await page.locator('#account-body img').evaluate(i => i.complete && i.naturalWidth > 0), 'the picture shows');
+    assert.equal(await page.locator('#account-body img').count(), 0, 'no sign-in picture shows');
+    assert.deepEqual(server.pictures, [], 'the page does not ask the sign-in service for a picture');
     if (phone) assert.deepEqual(await small(page), []);
     await closeMenu(page);
     const before = server.requests.filter(r => r.method === 'POST').length;
@@ -215,7 +217,7 @@ try {
     assert.deepEqual(server.errors, []);
     await close();
   }
-  ok('signed in: the account\'s newer settings and game come down on load; name, picture, Sign out, Delete; a move goes up alone, 2 s later');
+  ok('signed in: the account\'s newer settings and game come down on load; name, Sign out, Delete; a move goes up alone, 2 s later');
 
   // 5. Delete my account: a confirm that says what goes, the server call, signed out, play goes on.
   {

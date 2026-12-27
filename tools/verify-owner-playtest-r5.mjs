@@ -194,7 +194,7 @@ async function menuSend(page, context, size, action) {
 async function refusedReady(page, context, size, seat, accept) {
   const server = await online(page, context, { setup: true, refuseAll: true, seat, accept });
   const waiting = page.locator('.online-waiting'); await waiting.waitFor();
-  const refused = waiting.getByText('This device cannot save the send. Free some space, then try again.', { exact: true }); await refused.waitFor();
+  const refused = waiting.getByText('Not sent. This device cannot save it. Free some space, then try again.', { exact: true }); await refused.waitFor();
   await page.waitForTimeout(750);
   assert.equal(await page.evaluate(() => window.r6ReceiptWrites), 1, 'a refused receipt does not repeat automatic Ready');
   assert.equal(await page.evaluate(() => window.r6ReadyCalls), 1, 'automatic Ready runs once during the fixed interval');
@@ -222,7 +222,7 @@ async function manualRefusal(page, context, size, fault) {
     if (fault === 'offline') { Object.defineProperty(navigator, 'onLine', { configurable: true, value: false }); window.dispatchEvent(new Event('offline')); }
   }, fault);
   const finish = page.getByRole('button', { name: 'Ready', exact: true }); await finish.tap();
-  const message = fault === 'storage' ? 'This device cannot save the send. Free some space, then try again.' : fault === 'offline' ? 'You are offline. Your unsent turn stays.' : 'Please try again later.';
+  const message = fault === 'storage' ? 'Not sent. This device cannot save it. Free some space, then try again.' : fault === 'offline' ? 'You are offline.' : 'Please try again later.';
   const line = page.locator('.play-detail').getByText(message, { exact: true }); await line.waitFor();
   await server.refresh(); assert.equal(await line.isVisible(), true, 'an unchanged poll keeps the Ready refusal');
   assert.equal((await page.locator('.play-detail').innerText()).includes(saveLine), false, 'Manual setup keeps the king-save line hidden');
@@ -263,7 +263,7 @@ async function lateInvite(page, context, size, action, exit, game) {
     }, submitted.options);
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ view: created, invite: { token: 'a'.repeat(43) } }) });
   });
-  await page.getByRole('button', { name: 'New game', exact: true }).first().tap();
+  await page.getByRole('button', { name: 'New match', exact: true }).first().tap();
   const panel = page.locator('dialog.new-game-panel[open]');
   await panel.getByRole('checkbox', { name: 'With powers', exact: true }).check();
   await panel.locator('[data-section="pieces"]').tap(); await panel.getByRole('radio', { name: 'Manual', exact: true }).tap(); await panel.locator('[data-section="pieces"]').tap();
@@ -279,8 +279,8 @@ async function lateInvite(page, context, size, action, exit, game) {
     await panel.getByRole('button', { name: 'Close', exact: true }).tap(); await panel.waitFor({ state: 'detached' });
     if (game === 'online') { await page.locator('.home-game-row[data-game="r5-online"]').tap(); await ready(page); }
     else {
-      await page.getByRole('button', { name: 'New game', exact: true }).first().tap();
-      await page.getByRole('button', { name: 'Start game', exact: true }).tap(); await ready(page);
+      await page.getByRole('button', { name: 'New match', exact: true }).first().tap();
+      await page.getByRole('button', { name: 'Start match', exact: true }).tap(); await ready(page);
     }
   }
   const before = await page.evaluate(() => ({ route: location.href, options: localStorage.getItem('kingdown.game-options'), type: localStorage.getItem('kingdown.game-type'), stops: document.querySelector('.play-game') ? window.r9Stops : null }));
@@ -330,7 +330,7 @@ async function readyRetry(page, context, size, fault) {
   const server = await online(page, context, { setup: true, refuseAll: fault === 'storage', setupNotice: fault === 'rate', readyFault: fault });
   const waiting = page.locator('.online-waiting, .play-detail'); await waiting.waitFor();
   if (fault === 'storage' || fault === 'rate') {
-    await waiting.getByText(fault === 'storage' ? 'This device cannot save the send. Free some space, then try again.' : 'Please try again later.', { exact: true }).waitFor();
+    await waiting.getByText(fault === 'storage' ? 'Not sent. This device cannot save it. Free some space, then try again.' : 'Please try again later.', { exact: true }).waitFor();
   } else await page.waitForFunction(() => window.r6ReadyCalls > 0);
   await page.waitForTimeout(750);
   assert.equal(await page.evaluate(() => window.r6ReadyCalls), 1, `${fault}: no repeated or recursive automatic Ready inside the interval`);
@@ -351,7 +351,7 @@ async function readyRetry(page, context, size, fault) {
 async function cancelReady(page, context) {
   const server = await online(page, context, { setup: true, waiting: true });
   const refusal = page.waitForResponse(r => r.url().endsWith('/commands') && r.status() === 403);
-  await page.getByRole('button', { name: 'Cancel game', exact: true }).tap(); await refusal;
+  await page.getByRole('button', { name: 'Cancel match', exact: true }).tap(); await refusal;
   await playing(page);
   assert.equal(server.commands(), 2, 'a refused Cancel does not block the first Ready');
 }
@@ -385,7 +385,7 @@ async function menuArmed(page, context, size, kind) {
   const server = await online(page, context, { power: kind === 'power', fen: kind === 'choice' ? '7k/8/8/2r5/2O5/8/8/K7 w - - 0 1' : undefined }); await ready(page);
   if (kind === 'choice') { await cell(page, 26).tap(); await cell(page, 34).tap(); }
   else await page.locator(kind === 'power' ? '.play-own .play-power' : '.play-own .play-card').filter({ hasText: 'Freeze' }).tap();
-  const cancel = kind === 'choice' ? 'Cancel action choice' : 'Cancel Freeze';
+  const cancel = kind === 'choice' ? 'Close this choice' : 'Cancel Freeze';
   await page.getByRole('button', { name: cancel, exact: true }).waitFor();
   const before = await page.locator('.play-detail .play-headline').innerText();
   await page.getByRole('button', { name: 'Menu', exact: true }).tap();
@@ -421,7 +421,7 @@ for (const action of ['link', 'name']) {
 }
 for (const fault of ['storage', 'rate', 'busy', 'offline']) cases[`retry-${fault}`] = (page, context, size) => readyRetry(page, context, size, fault);
 for (const kind of ['power', 'card', 'choice']) cases[`armed-${kind}`] = (page, context, size) => menuArmed(page, context, size, kind);
-for (const action of ['Offer draw', 'Resign', 'End with no result']) cases[`menu-${action}`] = (page, context, size) => menuSend(page, context, size, action);
+for (const action of ['Offer draw', 'Resign', 'End with no winner']) cases[`menu-${action}`] = (page, context, size) => menuSend(page, context, size, action);
 for (const seat of [0, 1]) for (const accept of [false, true]) cases[`refused-${seat}-${accept ? 'accept' : 'join'}`] = (page, context, size) => refusedReady(page, context, size, seat, accept);
 for (const manual of [false, true]) for (const seat of [0, 1]) for (const accept of [false, true]) cases[`notice-${manual ? 'manual' : 'automatic'}-${seat}-${accept ? 'accept' : 'join'}`] = (page, context, size) => notice(page, context, size, manual, seat, accept);
 try {

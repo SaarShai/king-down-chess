@@ -35,7 +35,7 @@ export const countedPool = ({ pool, single }: Pick<Options, 'pool' | 'single'>):
 /** Why `o` is not a legal set of options, or null (spec Q7, Q19, Q20). */
 export function validate(o: Options): string | null {
   if (o.classic && o.fairy) return 'Classic needs Fairy pieces off.';
-  if (o.arrangement && !o.fairy) return 'Arrangement needs Fairy pieces on.';
+  if (o.arrangement && !o.fairy) return 'A manual lineup needs Fairy pieces on.';
   if (o.single?.length) {
     if (!o.fairy) return 'Single pieces need Fairy pieces on.';
     if (new Set(o.single).size !== o.single.length || o.single.some(k => !o.pool.includes(k) || !DOUBLE_KINDS.includes(k))) return 'Unknown, repeated or unavailable single piece kind.';
@@ -75,7 +75,7 @@ export function setupAdmission(o: Options): SetupAdmission {
 
 /** Why `row` is not a legal order of `army`: the same letters, bishops on opposite colours, the guard next to the king (spec Q8). */
 function arrangementError(row: string, army: string, admission: SetupAdmission): string | null {
-  if ([...row].sort().join('') !== [...army].sort().join('')) return 'Use the same pieces as the army.';
+  if ([...row].sort().join('') !== [...army].sort().join('')) return 'Use the same pieces as the lineup.';
   const bishops = [...row].flatMap((p, i) => (p === 'B' ? [i] : []));
   if (admission.bishopsOpposite && bishops.length === 2 && (bishops[0] + bishops[1]) % 2 === 0) return 'Bishops must stand on opposite colours.';
   if (admission.guardAdjacent && row.includes('G') && Math.abs(row.indexOf('G') - row.indexOf('K')) !== 1) return 'The guard must stand next to the king.';
@@ -91,11 +91,18 @@ export function validateChoice(o: Options, d: Draw, c: Choice, admission = setup
   return null;
 }
 
+function shuffledOrder(army: string, admission: SetupAdmission, rng: () => number): string {
+  for (let left = 200; left; left--) {
+    const order = shuffle([...army], rng).join('');
+    if (!arrangementError(order, army, admission)) return order;
+  }
+  return army; // The original row is legal even if the shuffle repeats an invalid order.
+}
+
 /** The seat's choice when it makes none: Spirit/Mercy for White, Shadow/Darkness for Black; a computer arranges at random. */
 export function defaultChoice(o: Options, d: Draw, seat: 0 | 1, rng: () => number, computer: boolean, admission = setupAdmission(o)): Choice {
   const king: KingChoice | null = !o.kingPowers ? null : MATCH.seatKing(seat);
-  let order = d.army;
-  if (admission.arrangement && computer) do order = shuffle([...d.army], rng).join(''); while (arrangementError(order, d.army, admission));
+  const order = admission.arrangement && computer ? shuffledOrder(d.army, admission, rng) : d.army;
   return { king, order };
 }
 

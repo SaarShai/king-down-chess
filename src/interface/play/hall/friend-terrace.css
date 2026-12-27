@@ -1,0 +1,26 @@
+:root:not(#_#_#_#_#_#_) .friend-terrace {
+  position: fixed; inset: 0; z-index: 1; display: grid; place-items: center; overflow: hidden;
+  width: 100vw; height: 100dvh; padding: 0; background: #121121; isolation: isolate;
+  & > .friend-paper { position: relative; overflow: hidden; }
+  & canvas { display: block; image-rendering: pixelated; }
+  & [data-key], & input {
+    all: unset; display: block; position: absolute; box-sizing: border-box; color: transparent; cursor: pointer;
+    overflow: hidden; font-size: 1px; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+    &::before, &::after { content: none; }
+    &:focus-visible { outline: 3px solid #ffdb81; outline-offset: -3px; }
+  }
+  & [data-key]:active { background: #ffeaaa14; }
+  & input { font: 25px monospace; cursor: text; caret-color: #ffdb81; }
+  & input[hidden] { display: none; }
+  & input:focus { color: #fff8e6; }
+}
+:root:not(#_#_#_#_#_#_) .setup-table[data-terrace] {
+  background: #121121;
+  &::before, &::after { content: none; }
+  & > :is(.setup-head, .setup-body, .setup-foot) { visibility: hidden; }
+  & > .setup-overlay { z-index: 2; }
+}
+:root:not(#_#_#_#_#_#_) .play-home[data-page=games]:has(> .friend-terrace) {
+  & > :not(.friend-terrace) { visibility: hidden; }
+  & > .friend-terrace { z-index: 10; }
+}

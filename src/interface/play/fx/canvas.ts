@@ -1,6 +1,9 @@
 import type { CastFamily } from '../cast';
 import { reducedMotion, setPaintHook, tween } from './clock';
 import { ease } from './curves';
+import { POSE } from '../../motion/times';
+import { pixel, poses, unit as artPixel } from '../../motion/play';
+import { harden } from '../../motion/harden';
 import type { BurstOptions, EdgeOptions, Effect, Point, SealOptions, ShakeOptions, StreakOptions, StrikeOptions } from './index';
 
 type Draw = (ctx: CanvasRenderingContext2D, progress: number) => void;
@@ -8,15 +11,21 @@ const painters = new Set<(ctx: CanvasRenderingContext2D) => void>();
 const brass = { light: '#fff6cf', body: '#e8b85a', edge: '#a87935' };
 let canvas: HTMLCanvasElement | undefined;
 let context: CanvasRenderingContext2D | null;
-let dirty = false;
+let dirty = false, drawn = false, shownAt = -Infinity;
 
 function paint(): void {
   if (!canvas || !context || (!painters.size && !dirty)) return;
   // A native dialog sits above every canvas attached to the page body.
   const host = document.querySelector('dialog:modal') ?? document.body;
   if (canvas.parentElement !== host) host.append(canvas);
-  const ratio = Math.min(window.devicePixelRatio || 1, 2);
-  const width = Math.round(window.innerWidth * ratio), height = Math.round(window.innerHeight * ratio);
+  // Pixel: the same drawings on the art grid, one canvas pixel for each art pixel, in poses. No soft edge is left.
+  const grid = pixel(), u = artPixel(), now = performance.now();
+  if (grid !== drawn) { drawn = grid; shownAt = -Infinity; canvas.style.imageRendering = grid ? 'pixelated' : ''; }
+  if (grid && painters.size && now - shownAt < POSE - 4) return;
+  shownAt = painters.size ? now : -Infinity;
+  const ratio = grid ? 1 / u : Math.min(window.devicePixelRatio || 1, 2);
+  const width = grid ? Math.ceil(window.innerWidth / u) : Math.round(window.innerWidth * ratio), height = grid ? Math.ceil(window.innerHeight / u) : Math.round(window.innerHeight * ratio);
+  canvas.style.width = grid ? `${width * u}px` : '100%'; canvas.style.height = grid ? `${height * u}px` : '100%';
   if (canvas.width !== width) canvas.width = width;
   if (canvas.height !== height) canvas.height = height;
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -27,6 +36,7 @@ function paint(): void {
     draw(context);
     context.restore();
   }
+  if (grid && painters.size) harden(context, width, height);
   dirty = painters.size > 0;
 }
 
@@ -56,10 +66,13 @@ function pagePoint(point: Point): () => Point {
   return () => ({ x: x - window.scrollX, y: y - window.scrollY });
 }
 
+/** The sword at the bottom of a match (render/lands/sword.ts) shows by itself what a button does: no light runs along its edges, and no wax lies on it. */
+const sworded = (element?: Element) => !!(element ? element.closest?.('.play-game[data-sword]') : globalThis.document?.querySelector?.('.play-game[data-sword]'));
+
 export function streak(from: Point, to: Point, {
   ms = 360, width = 5, bend = .25, curve = ease.io3, onArrive,
 }: StreakOptions = {}): Effect {
-  if (reducedMotion() || ms <= 0) return drawFor(0, () => {}, onArrive);
+  if (reducedMotion() || ms <= 0 || sworded()) return drawFor(0, () => {}, onArrive);
   const origin = pagePoint(from);
   const dx = to.x - from.x, dy = to.y - from.y;
   return drawFor(ms, (ctx, progress) => {
@@ -91,6 +104,7 @@ export function streak(from: Point, to: Point, {
 }
 
 export function edgeLight(element: Element, { ms = 420, width = 2.4, reverse = false }: EdgeOptions = {}): Effect {
+  if (pixel() && (element.matches('.play-card') || sworded(element))) return tween(0, () => {}); // the bright corners say it already
   return drawFor(ms, (ctx, progress) => {
     const box = element.getBoundingClientRect();
     if (!box.width || !box.height) return;
@@ -233,7 +247,7 @@ const CROWN = [[4, 8], [8, 12], [12, 5], [16, 12], [20, 8], [18, 19], [6, 19]] a
  * that shows (`text()`), and a rule sweeps under that text. The elements and their boxes are read on each frame.
  */
 export function seal(plate: Element, text: () => Element[], { onArrive }: SealOptions = {}): Effect {
-  if (reducedMotion()) return drawFor(0, () => {}, onArrive);
+  if (reducedMotion() || sworded(plate)) return drawFor(0, () => {}, onArrive);
   let arrived = false;
   return drawFor(SEAL_MS, (ctx, progress) => {
     const { land, ring, head, tail, rule, fade } = sealAt(progress * SEAL_MS), box = plate.getBoundingClientRect();
@@ -430,6 +444,11 @@ const shakes = new WeakMap<HTMLElement, Effect>();
 export function shake(element: HTMLElement, { ms = 220, amplitude = 3 }: ShakeOptions = {}): Effect {
   shakes.get(element)?.finish();
   if (reducedMotion() || ms <= 0 || amplitude <= 0) return tween(0, () => {});
+  if (pixel()) { // whole pixels, in poses
+    const wide = amplitude > 4 ? 2 : 1, list = [{ x: -wide }, { x: wide }].slice(0, Math.max(1, Math.round(ms / POSE)));
+    const run = poses(element, list, { channel: 'shake' });
+    return { cancel: () => run?.cancel(), finish: () => run?.cancel() };
+  }
   const base = element.style.translate;
   const restore = () => { element.style.translate = base; shakes.delete(element); };
   const motion = tween(ms, (_, progress) => {

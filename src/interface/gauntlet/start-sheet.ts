@@ -46,7 +46,7 @@ export function startSheetView(model: StartSheetModel): StartSheetView {
     resume: model.resumable ? 'Resume Run' : null,
     lead: model.canBegin === false && !model.resumable
       ? 'This device played this Daily. A new Daily opens at 00:00 UTC.'
-      : 'Win five battles. Keep your warband and spoils. Lose a heart on a loss or draw.',
+      : 'Win 5 battles. Keep your warband and spoils. Lose a heart on a loss or draw.',
     trail: model.battles.map((spec, i) => ({
       step: `Battle ${i + 1}`, tier: spec.tierLabel, title: ownerWords(spec.title), next: i === (model.nextBattleIndex ?? 0),
     })),

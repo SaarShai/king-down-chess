@@ -42,9 +42,9 @@ try {
     await tap(26); assert.match(await contextText(page), /Can push a neighbour/);
 
     await tap(34); await page.locator('#move-choice').waitFor({ state: 'visible' });
-    assert.equal(await page.locator('#move-choice-title').innerText(), 'Take or shove?');
-    assert.equal(await page.locator('#choose-capture').innerText(), 'Take on c5');
-    assert.equal(await page.locator('#choose-push').innerText(), 'Shove to c6');
+    assert.equal(await page.locator('#move-choice-title').innerText(), 'Capture or push?');
+    assert.equal(await page.locator('#choose-capture').innerText(), 'Capture on c5');
+    assert.equal(await page.locator('#choose-push').innerText(), 'Push to c6');
     assert.equal(await page.locator('#move-choice .primary').count(), 1);
     await checkTabletButtons(page, '#move-choice button');
     await checkButtonContent(page, '#move-choice button');

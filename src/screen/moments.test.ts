@@ -75,7 +75,7 @@ describe('the result line', () => {
 
   it('names the winner and how; a draw names its rule; a game in play has none', () => {
     expect(resultText('checkmate', mated, null)).toBe('White wins by checkmate.');
-    expect(resultText('checkmate', noKing, null)).toBe('White wins by taking the king.');
+    expect(resultText('checkmate', noKing, null)).toBe('White wins by capturing the king.');
     expect((['stalemate', 'draw50', 'drawRepetition', 'drawMaterial', 'playing'] as Status[]).map(s => resultText(s, mated, null))).toEqual([
       'Draw by stalemate.', 'Draw by the 50-move rule.', 'Draw by repetition.', 'Draw by insufficient material.', '']);
   });
@@ -84,9 +84,9 @@ describe('the result line', () => {
 describe('the end reason of the result dialog', () => {
   it('gives the rule that ended the game before the last moment line', () => {
     expect(endReason('checkmate', mated, null, 'said')).toBe('The king is in check and no legal move escapes it.');
-    expect(endReason('checkmate', noKing, null, 'said')).toBe('The king was taken.');
+    expect(endReason('checkmate', noKing, null, 'said')).toBe('The king was captured.');
     expect((['stalemate', 'draw50', 'drawRepetition', 'drawMaterial'] as Status[]).map(s => endReason(s, mated, null, 'said'))).toEqual([
-      'No legal move, and the king is not in check.', 'Fifty moves with no take and no pawn move.',
+      'No legal move, and the king is not in check.', '100 actions without a capture or pawn move.',
       'The same position came up three times.', 'Neither side has enough material to mate.']);
   });
 
@@ -104,8 +104,8 @@ describe("today's result to share", () => {
   };
 
   it('says won, lost or drew against the bot', () => {
-    expect(shareResultText(base)).toBe('King Down daily 2026-10-08 (RNBQKBNR): won in 23 moves against Bot Brain (club). https://kingdown.dev/');
-    expect(shareResultText({ ...base, sides: ['ai', 'human'] })).toMatch(/: lost in 23 moves against Bot Brain \(club\)\. /);
+    expect(shareResultText(base)).toBe('King Down daily 2026-10-08 (RNBQKBNR): won in 23 moves against Club Bot. https://kingdown.dev/');
+    expect(shareResultText({ ...base, sides: ['ai', 'human'] })).toMatch(/: lost in 23 moves against Club Bot\. /);
     expect(shareResultText({ ...base, resigned: 0, status: 'playing' })).toMatch(/: lost in /);
     expect(shareResultText({ ...base, status: 'stalemate', result: 'Draw by stalemate.', moves: 1 })).toMatch(/: drew in 1 move against /);
   });
@@ -123,9 +123,9 @@ describe('the moment preview under the pointer', () => {
 
   it('shows the moment of the one move that a tap finishes, and marks it as not yet seen', () => {
     const seen = new Set<string>();
-    expect(previewText(pos, [pass], seen, 'said')).toBe('End the turn without the second move.');
+    expect(previewText(pos, [pass], seen, 'said')).toBe('End the turn here.');
     expect(seen.size).toBe(0);
-    expect(momentText(pos, pass, seen)).toBe('The hasted piece stayed put.');
+    expect(momentText(pos, pass, seen)).toBe('The turn ended.');
   });
 
   it('keeps the last line said for no move, two moves, or a move with no moment', () => {

@@ -1,0 +1,56 @@
+/* A short scroll leaves the army on the castle steps in sight. Settings has more room. */
+:root .lineup-book {
+  --lineup-face: "STIX Two Text", Charter, "Iowan Old Style", Georgia, "Times New Roman", serif;
+  --paper: #ffefce;
+  --chosen: #ffd164;
+  position: fixed; inset: auto 0 0; margin: auto; padding: 0;
+  box-sizing: border-box; width: min(96vw, 540px); max-width: none; overflow: hidden;
+  color: var(--paper); background: #11192d; border: 2px solid #050919;
+  box-shadow: inset 0 0 0 2px #53617a, inset 0 0 0 4px #27354c, 0 -4px #0a0d1a99;
+  outline: 1px solid #64708b; outline-offset: -3px;
+  font: 16px/1.1 var(--lineup-face);
+  /* The pixel skin opts every marked parent out of smoothing, including its opt-out marker. */
+  & :is(h1, p, button, b, input), & .lineup-rows { -webkit-font-smoothing: antialiased; }
+  &::backdrop { background: #02061594; }
+  &[data-choose]::backdrop { background: linear-gradient(transparent 61%, #03061377); }
+  & > header { padding: 0 5px 0 18px; height: 44px; display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 2px solid #0a1021; background: linear-gradient(#4f627e 2px, #354361 2px, #1c2741 98%, #485574 98%); box-shadow: inset 0 2px #7685a2, inset 0 -2px #080c18; }
+  & h1 { margin: 0; color: inherit; font: bold 18px/1 var(--lineup-face); outline: none; }
+  & button { font: bold 16px/1.1 var(--lineup-face); background: none; border: 0; color: inherit;
+    min-width: 44px; min-height: 44px; cursor: pointer; padding: 0; text-align: left; touch-action: manipulation; }
+  & header button { display: grid; place-items: center; }
+  & header button::before, & header button::after {
+    content: ''; grid-area: 1 / 1; width: 22px; height: 2px; background: var(--paper);
+    transform: rotate(45deg); filter: drop-shadow(0 1px 0 #0c1020);
+  }
+  & header button::after { transform: rotate(-45deg); }
+  & button:focus-visible { outline: 2px solid #fff3cc; outline-offset: -3px; }
+  & button:hover { background-color: #b9d7ff0a; }
+  & .lineup-rows { margin: 0 4px 4px; padding: 0 9px env(safe-area-inset-bottom); max-height: min(70dvh, 620px);
+    overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #617594 #131c31; }
+  &[data-choose] .lineup-rows { max-height: min(32dvh - 48px, 340px); }
+  & .lineup-rows > div { display: flex; gap: 2px; align-items: center; min-height: 66px; justify-content: space-between; border-top: 1px solid #33405b; }
+  & .lineup-rows > div:first-child { border-top: 0; }
+  & .lineup-rows > button { width: 100%; padding: 0 6px; }
+  & .lineup-rows > p { padding: 12px 6px 7px; margin: 0; color: #b8c7e2; }
+  & button[aria-pressed=true] { color: var(--chosen); }
+  & button[aria-pressed=true] b::before, & button[data-key=last][aria-pressed=true]::before { content: '◆ '; font-size: 11px; }
+  & .load-row { flex: 1; min-width: 0; min-height: 64px; display: flex; flex-direction: column; justify-content: center; padding: 3px 6px 5px; }
+  & .load-row:only-child { padding-right: 98px; }
+  & b { font-weight: 700; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  & button > span { display: flex; width: min(100%, 256px); }
+  & i { display: block; width: 12.5%; aspect-ratio: 1; background: center bottom/contain no-repeat; image-rendering: pixelated; }
+  & input { min-width: 0; flex: 1; box-sizing: border-box; height: 44px; color: var(--paper); background: #090f20;
+    padding: 0 7px; font: bold 16px/1.2 var(--lineup-face); border: 1px solid #9eafc4; outline: 1px solid #26354c; }
+  & input::selection { background: #475d80; color: white; }
+  & .lineup-pen::before, & .lineup-ribbon::before { content: ''; display: block; margin: auto; }
+  & .lineup-pen::before { width: 8px; height: 22px; transform: rotate(45deg); background: linear-gradient(to bottom, #d2dcf0 0 14%, transparent 14% 21%, #b0bfda 21% 74%, transparent 74% 80%, #d2dcf0 80%); clip-path: polygon(0 0,100% 0,100% 76%,50% 100%,0 76%); }
+  & .lineup-ribbon::before { width: 14px; height: 20px; background: var(--chosen); clip-path: polygon(0 0,100% 0,100% 100%,50% 74%,0 100%); }
+  @media (min-width: 600px) {
+    bottom: max(8px, 1vh);
+    & .load-row { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+    & button > span { flex: 0 0 232px; }
+    & .lineup-rows > div, & .load-row { min-height: 56px; }
+  }
+  @media (max-height: 500px) { &[data-choose] .lineup-rows { max-height: 50dvh; } }
+}

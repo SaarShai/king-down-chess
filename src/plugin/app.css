@@ -129,6 +129,8 @@ label.card-face input { position: absolute; right: 10px; top: 10px; }
 .inline-card .title-actions button span { min-width: 0; white-space: normal; }
 .inline-card .title-actions button small { display: block; font-size: var(--fs-xs); font-weight: 400; white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 339px) {
+  /* The two stacked buttons may pass the composer. The host insets are already on #app-root. */
+  #home-card { max-height: calc(100% - max(0px, 96px - var(--safe-bottom, 0px))); overflow-y: auto; }
   .inline-card .title-actions { flex-direction: column; }
 }
 .board-layout { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 8px 12px; }

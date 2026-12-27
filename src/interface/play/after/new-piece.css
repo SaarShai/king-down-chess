@@ -1,0 +1,8 @@
+/* The choice of the new piece (new-piece.ts draws it on one canvas; here are the places of the real buttons). */
+.new-piece { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; overflow: hidden; color: transparent; }
+.new-piece::backdrop { background: none; }
+.new-piece > * { position: absolute; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: transparent; font-size: 0; outline: none; appearance: none; touch-action: manipulation; }
+.new-piece > canvas { left: 0; top: 0; image-rendering: pixelated; }
+.new-piece > h2 { width: 1px; height: 1px; overflow: hidden; }
+.new-piece > button { cursor: pointer; }
+.new-piece > button:focus-visible { outline: 2px solid #ffe7a8; outline-offset: -2px; }

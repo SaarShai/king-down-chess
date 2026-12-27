@@ -104,11 +104,11 @@ const holdOf = (e: Entrant): Partial<Record<string, number>> | undefined => {
  * applies it only when the other side's power does not read that rule (rules are global to a game).
  */
 export const RULE_POWERS: Partial<Record<keyof Rules, readonly PowerName[]>> = {
-  freezeUses: ['Freeze'], freezeQuiet: ['Freeze'], iceWallUses: ['IceWall'], markFree: ['Freeze', 'IceWall'], markTurns: ['Freeze', 'IceWall'],
+  freezeUses: ['Freeze'], freezeQuiet: ['Freeze'], freezeHalf: ['Freeze'], iceWallUses: ['IceWall'], markFree: ['Freeze', 'IceWall'], markTurns: ['Freeze', 'IceWall'],
   strikeUses: ['Strike'], strikeCaptures: ['Strike'], strikeMode: ['Strike'], strikePawns: ['Strike'],
   hasteUses: ['Haste'], hasteSecond: ['Haste'], hasteCaptures: ['Haste'], hasteApart: ['Haste'], hasteNoThreat: ['Haste'], hasteNoForward: ['Haste'], hasteNoCheck: ['Haste'],
-  flightUses: ['Flight'], sacrificeUses: ['Sacrifice'], sacrificeBehind: ['Sacrifice'],
-  marchUses: ['March'], leapUses: ['Leap'],
+  flightUses: ['Flight'], sacrificeUses: ['Sacrifice'], sacrificeBehind: ['Sacrifice'], sacrificeHome: ['Sacrifice'], sacrificeNoQueen: ['Sacrifice'],
+  marchUses: ['March'], marchStep: ['March'], leapUses: ['Leap'],
   holyLightTakesPawns: ['HolyLight'], holyLightAura: ['HolyLight'], holyLightKnights: ['HolyLight'], holyLightShelter: ['HolyLight'], holyLightShelterOrtho: ['HolyLight'], mercyCaptures: ['Mercy'], mercyAura: ['Mercy'], mercyAuraOrtho: ['Mercy'], mercyAuraPawns: ['Mercy'],
   mercyAuraPawnsTake: ['Mercy'], mercyTakesPawns: ['Mercy'], mercyNoJump: ['Mercy'],
   deathTouchMoves: ['DeathTouch'], deathTouchReach: ['DeathTouch'], deathTouchReachOrtho: ['DeathTouch'],

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { chromium, type Browser, type Page } from 'playwright';
 import { startHarness } from './plugin-ui-harness';
-import { controlBounds } from './lib/plugin-control-bounds.mjs';
+import { controlBounds, scaleText } from './lib/plugin-control-bounds.mjs';
 import type { HistoryEntry } from '../src/match/protocol';
 // A frame read can take more than the 1 s poll default under full-suite load in CI (plugin-app runs 40225675633, 40223950211).
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000, expect: { poll: { timeout: 5000 } } });
@@ -34,6 +34,24 @@ const go = (page: Page, screen: string) => page.frameLocator('iframe').locator('
 const seedGames = (page: Page, games: unknown[]) => page.request.post(new URL('/fixture-seed', harness.url).href, { data: { actor: 'alice', data: { games } } });
 const readGames = (page: Page) => page.frameLocator('iframe').locator('html').evaluate(async () => { await (window as any).harnessApp.call('kingdown_games', {}); });
 const entry = (n: number, action: string) => ({ game_id: `menus-${n}`, kind: 'friend', speed: 'daily', status: 'playing', seat: 0, action, turn: action === 'ready' ? 0 : 1, revision: 4, deadline_at: null, opponent: { handle: `rival_${n}`, icon: null, computer: false, deleted: false, last_seen_ms: null }, updated_at: '2026-10-15T12:00:00Z', created_at: '2026-10-15T12:00:00Z', options: null, move: 3, open_until: null, level: 'club' });
+
+it.each([[0, 0], [63, 84]])('scrolls both Home actions above the composer at 320 px with %i/%i insets', async (top, bottom) => {
+  const page = await open({ width: 320, height: 568, top, bottom });
+  const frame = page.frameLocator('iframe');
+  try {
+    const games = Array.from({ length: 41 }, (_, n) => entry(n + 1, n ? 'waiting' : 'ready'));
+    games[0].opponent.handle = 'host2-12345678';
+    await seedGames(page, games); await readGames(page); await go(page, 'home');
+    const actions = frame.locator('#home-card .title-actions button');
+    await expect.poll(() => actions.allTextContents()).toEqual([expect.stringMatching(/Resume/), expect.stringMatching(/Your games/)]);
+    for (const scale of [100, 150]) {
+      if (scale === 150) await page.frames().find(item => item !== page.mainFrame())!.evaluate(scaleText, scale);
+      for (const action of await actions.all()) {
+        expect(await action.evaluate(controlBounds, true)).toMatchObject({ accessible: true });
+      }
+    }
+  } finally { await page.close(); }
+});
 
 it('keeps the home kings in the card, equal New game margins, a 640 px Menu list and token type sizes', async () => {
   const page = await open({ width: 360, height: 740, top: 0, bottom: 0 }), frame = page.frameLocator('iframe');
@@ -185,7 +203,11 @@ it('shows each card and power with whole words on each card sheet and the king s
       await frame.locator('#menu-close').click();
     }
     expect(Object.keys(sheet).length).toBeGreaterThan(0);
-    for (const line of Object.values(sheet)) { expect(line).toMatch(/^[A-Z].*\.$/); expect(line).not.toMatch(/captur/); }
+    for (const line of Object.values(sheet)) {
+      expect(line).toMatch(/^[A-Z].*\.$/);
+      // The sheet can say "captures". A clipped stem such as "captur." is still a failure.
+      expect(line).not.toMatch(/\bcaptur(?!e(?:s|d)?\b|ing\b)/i);
+    }
     await frame.locator('#setup-toggle-kingPowers').check();
     await frame.locator('#setup-king').click();
     const power = await frame.locator('#menu-sheet .power-text').first().textContent();

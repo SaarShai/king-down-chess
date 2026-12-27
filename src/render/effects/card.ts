@@ -50,8 +50,9 @@ const withoutShadow = (ctx: CanvasRenderingContext2D) => new Proxy(ctx, {
 export class CardPlayback implements SceneEffect {
   readonly duration: number;
   readonly after: Position;
-  /** Freeze or Firewall cast with the local release: no hero, trail or spell drawing; the material grows in place. */
+  /** Freeze, Gift Ring or Firewall cast with the local release: no hero, trail or spell drawing; the material grows in place. */
   readonly local: boolean;
+  private readonly visual: string;
   shown: Position;
   private frame: CardFrame;
   private units: Unit[];
@@ -67,15 +68,16 @@ export class CardPlayback implements SceneEffect {
     this.shown = before;
     this.frame = { before, after: this.after, move, index: action.index, t: 0, travel: 0, lender: cardLender(context, before, move) };
     // The approved multi-action studies divide their duration equally over their two actions.
+    this.visual = action.id === 'GiftRing' ? 'Freeze' : action.id === 'CrashLanding' ? 'Flight' : action.id;
     this.duration = action.mirror ? SPELL_DURATIONS.MirrorB / 2
-      : durations[action.id] / (['Haste', 'Rally', 'Firewall'].includes(action.id) ? 2 : 1);
-    this.local = !action.mirror && action.index === 0 && LOCAL.has(action.id);
+      : durations[this.visual] / (['Haste', 'Rally', 'Firewall'].includes(action.id) ? 2 : 1);
+    this.local = !action.mirror && action.index === 0 && LOCAL.has(this.visual);
     this.units = movingUnits(before, move);
     this.travelBoard = new Uint8Array(before.board);
     for (const unit of this.units) this.travelBoard[unit.from] = 0;
     this.replaceBoard = new Uint8Array(this.travelBoard);
     if (move.promo || move.drop) this.replaceBoard[move.from] = 0;
-    this.air = (AIR_IDS.has(action.id) || action.id === 'DarkSink') && !action.mirror;
+    this.air = (AIR_IDS.has(this.visual) || action.id === 'DarkSink') && !action.mirror;
     this.landBoard = new Uint8Array(this.after.board);
     for (const unit of this.units) this.landBoard[unit.to] = 0;
   }
@@ -89,7 +91,7 @@ export class CardPlayback implements SceneEffect {
       ? (t >= AIR_SETTLED ? this.after.board : t >= AIR_LANDS ? this.landBoard : t > (this.action.id === 'DarkSink' ? DARK_LEAVES : 0) ? this.travelBoard : this.before.board)
       : t >= .62 ? this.after.board : t > .35 ? this.replaceBoard : t > .22 ? this.travelBoard : this.before.board;
     // The card draws its new material through the onset. Other states follow the displayed figures.
-    const newMark = ['freeze', 'ward', 'firewall'].includes(this.move.power ?? '');
+    const newMark = ['freeze', 'giftring', 'ward', 'firewall'].includes(this.move.power ?? '');
     const base = t >= .62 ? this.after : this.before;
     this.shown = { ...base, board };
     if (newMark && t >= .62 && t < 1) {
@@ -107,8 +109,8 @@ export class CardPlayback implements SceneEffect {
 
   draw(ctx: CanvasRenderingContext2D, scene: PaintedScene, layer: CardLayer, row: number | undefined, t: number): void {
     if (t >= 1) return;
-    if (this.local) { this.drawRelease(ctx, scene, layer, row, t * this.duration); if (this.move.power === 'freeze') drawFreezeCast(ctx, scene, this.move.to, layer, row, t * this.duration); return; }
-    const { id, mirror } = this.action, event = this.frame;
+    if (this.local) { this.drawMark(ctx, scene, layer, row, this.releaseProgress(t * this.duration)); if (this.visual === 'Freeze') drawFreezeCast(ctx, scene, this.move.to, layer, row, t * this.duration); return; }
+    const id = this.visual, { mirror } = this.action, event = this.frame;
     if (id === 'DarkSink') {
       const unit = this.units[0];
       drawDarkSink(ctx, withoutShadow, scene, unit.value, unit.from, unit.to, layer, row, t);
@@ -127,18 +129,7 @@ export class CardPlayback implements SceneEffect {
 
   /** The approved material grows from the release to its held strength (.42) in 450 ms (Freeze) or 480 ms (Firewall). */
   releaseProgress(ms: number): number {
-    return .42 * ease((ms - CAST_PREPARE_MS) / (this.move.power === 'freeze' ? 450 : 480));
-  }
-
-  private drawRelease(ctx: CanvasRenderingContext2D, scene: PaintedScene, layer: CardLayer, row: number | undefined, ms: number): void {
-    const progress = this.releaseProgress(ms), mark = this.after.marks?.[this.before.turn], front = layer === 'over';
-    if (progress <= 0 || !mark) return;
-    const draw = this.move.power === 'freeze' ? drawFreeze : drawFirewall;
-    for (let sq = 0; sq < 64; sq++) {
-      if (!this.after.board[sq] || (mark.all ? colorOf(this.after.board[sq]) !== this.before.turn : mark.sq !== sq)) continue;
-      if (front && scene.cell(sq).row !== row) continue;
-      draw(ctx, { ...scene.foot(sq), progress, front, seed: sq });
-    }
+    return .42 * ease((ms - CAST_PREPARE_MS) / (this.visual === 'Freeze' ? 450 : 480));
   }
 
   private drawMaterial(ctx: CanvasRenderingContext2D, scene: PaintedScene, layer: CardLayer, row: number | undefined): void {
@@ -153,13 +144,16 @@ export class CardPlayback implements SceneEffect {
         }
       }
     }
-    if (tag !== 'freeze' && tag !== 'ward' && tag !== 'firewall') return;
-    const frost = tag === 'freeze', mark = this.after.marks?.[this.before.turn];
-    if (!mark) return;
-    const progress = .42 * ease(frost ? (t - .57) / .27 : (t - .14) / .48);
-    const front = layer === 'over', draw = frost ? drawFreeze : tag === 'ward' ? drawIceWall : drawFirewall;
+    if (tag !== 'freeze' && tag !== 'giftring' && tag !== 'ward' && tag !== 'firewall') return;
+    this.drawMark(ctx, scene, layer, row, .42 * ease(this.visual === 'Freeze' ? (t - .57) / .27 : (t - .14) / .48));
+  }
+
+  private drawMark(ctx: CanvasRenderingContext2D, scene: PaintedScene, layer: CardLayer, row: number | undefined, progress: number): void {
+    const mark = this.after.marks?.[this.before.turn];
+    if (progress <= 0 || !mark) return;
+    const front = layer === 'over', draw = this.visual === 'Freeze' ? drawFreeze : this.move.power === 'ward' ? drawIceWall : drawFirewall;
     for (let sq = 0; sq < 64; sq++) {
-      if (!this.after.board[sq] || (mark.all ? colorOf(this.after.board[sq]) !== this.before.turn : mark.sq !== sq)) continue;
+      if (!this.after.board[sq] || (mark.all ? colorOf(this.after.board[sq]) !== this.before.turn : mark.sq !== sq && !mark.ring?.includes(sq))) continue;
       if (front && scene.cell(sq).row !== row) continue;
       draw(ctx, { ...scene.foot(sq), progress, front, seed: sq });
     }
@@ -167,7 +161,7 @@ export class CardPlayback implements SceneEffect {
 
   /** The real scene owns the figure at both ends; here the crouch and landing stand in their own rows, the arc over all. */
   private drawAirborne(ctx: CanvasRenderingContext2D, scene: PaintedScene, row: number | undefined): void {
-    const { t } = this.frame, { id } = this.action;
+    const { t } = this.frame, id = this.visual;
     if (t <= 0 || t >= AIR_SETTLED) return;
     const out = this.noShadow ??= withoutShadow(ctx);
     for (const [index, unit] of this.units.entries()) {

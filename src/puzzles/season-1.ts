@@ -7,7 +7,11 @@
  * data. tools/season-1-pack.mjs writes season-1.json from the certified pack; src/puzzles/season-1.test.ts proves
  * each puzzle with the engine.
  */
+import added from './daily-new.json';
+import studies from './daily-studies.json';
+import { NEW_PACK } from './new-pack';
 import data from './season-1.json';
+import { TRIAL_PACK } from './trial/pack';
 import type { TacticPuzzle } from './types';
 
 interface SeasonData {
@@ -26,6 +30,10 @@ export const SEASON_1_SETS: readonly (readonly [string, string, string])[] = sea
 /** The spare puzzle: in no set. It can replace a puzzle of `day` at seal `seal`. */
 export const SEASON_1_RESERVE: { readonly id: string; readonly day: number; readonly seal: number } = season.reserve;
 
-const byId = new Map(SEASON_1.map(p => [p.id, p]));
-/** The Season 1 puzzle with this id, or undefined. */
+/** The new puzzles that stand in a Daily set (daily-sets.ts) for one that a player solves at the first look. */
+export const DAILY_NEW: readonly TacticPuzzle[] = (added as unknown as { puzzles: readonly TacticPuzzle[] }).puzzles;
+
+// A playtest build also finds the new puzzles that are in no set yet: `?daily=1&id=<slug>` opens one.
+const byId = new Map([...(import.meta.env.VITE_NEW_PUZZLES === '1' ? [...TRIAL_PACK, ...NEW_PACK, ...(studies.puzzles as unknown as TacticPuzzle[])] : []), ...SEASON_1, ...DAILY_NEW].map(p => [p.id, p]));
+/** The puzzle of Season 1 or of a Daily set with this id, or undefined. */
 export const seasonPuzzle = (id: string): TacticPuzzle | undefined => byId.get(id);

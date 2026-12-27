@@ -1,3 +1,4 @@
+import { promotionText } from '../promotion-text';
 import { kingDisplayName } from '../king-label';
 import { pieceGuide, guideTypes } from '../read';
 import { GameRules } from '../game-rules';
@@ -42,20 +43,16 @@ function fillPieceGuide(pos: Position, context: GameRules, preset?: Partial<Rule
     const icon = pieceIcon(t);
     card.innerHTML = `<div class="pc-art">${art ? `<img src="${art}" alt="" loading="lazy" decoding="async">` : `<span class="pc-medallion" aria-hidden="true">${letter}</span>`}</div>`
       + `<div class="pc-body"><h3>${icon || `<span class="pc-letter" title="Its letter in the move list">${letter}</span>`} ${name}</h3><dl>`
-      + `<dt>Moves</dt><dd>${g.moves}</dd><dt>Takes</dt><dd>${g.captures}</dd>${g.special ? `<dt>Special</dt><dd>${g.special}</dd>` : ''}</dl></div>`;
+      + `<dt>Moves</dt><dd>${g.moves}</dd><dt>Captures</dt><dd>${g.captures}</dd>${g.special ? `<dt>Special</dt><dd>${g.special}</dd>` : ''}</dl></div>`;
     rows.appendChild(card);
   }
-  const promo = context.rules.promotionSet === 'anyNonKing'
-    ? 'A pawn promotes to any piece but a king.'
-    : context.rules.promotionSet === 'anyNonKingNoGuard'
-      ? 'A pawn promotes to any piece but a king or a guard.'
-      : 'A pawn promotes to a queen, rook, bishop, or knight.';
+  const promo = promotionText(context.rules.promotionSet);
   $('rules-lead').textContent =
-    `Mate the king. Both sides share one random back rank, drawn from the pool. No castling or en passant. ${promo}`;
+    `Mate the king. Both sides share one random lineup, drawn from the pool. No castling or en passant. ${promo}`;
   $('rules-notation').textContent =
     // The move list keeps the letters (LAN), so the Guide names them here, once.
     `In the move list a move starts with its piece's letter (none for a pawn): ${([N, B, R, Q, K, A, L, G, M, S, O] as PieceType[]).map(t => `${LETTERS[t]} ${NAMES[t]}`).join(', ')}. `
-    + 'Then - moves, x takes, * shoots without moving (archer), <> swaps (maester), > shoves (ogre; then where the shoved piece went), = promotes. '
+    + 'Then - moves, x captures, * shoots without moving (archer), <> swaps (maester), > pushes (Ogre and landing square), = promotes. '
     + 'Kings\' powers: ! Strike, !H Haste (-- ends a Haste turn early), ~ Flight, !F: Freeze, !W: Ice Wall, !S: Sacrifice, !M March, !L Leap.';
   // The twelve powers as a game with powers plays them: this game's rules when a king has a power,
   // else the official readings, which an older `?rules=` preset overrides (as the New game picker shows them).

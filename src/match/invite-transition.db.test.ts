@@ -83,6 +83,7 @@ suite('old-server reads across migration 0022', () => {
    await admin.query('insert into auth.users(id) values($1)', [user]);
    await admin.query('update public.profiles set handle=$2 where id=$1', [user, ['mira', 'rowan', 'alex'][i]]);
   }
+  await admin.query("insert into public.relations(user_id,other_id,kind) values($1,$2,'follow'),($2,$1,'follow')", [users[0], users[1]]);
  });
  afterAll(async () => {
   if (admin) await Promise.all([admin, oldPool, newPool].map(pool => pool.end()));

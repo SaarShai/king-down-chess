@@ -1,0 +1,594 @@
+/* Oak Gate, the menus: the same parts as the match.
+   Every rule sits inside :root:not(#_). That one wrapper outranks the older sheets, which load in a changing order,
+   so no rule here needs !important. Windows high contrast keeps the plain controls. */
+@media (forced-colors: none) { :root:not(#_) {
+  & {
+    --g-light: radial-gradient(120% 60% at 50% 0, #ffe2ad0f, #0000), radial-gradient(130% 100% at 50% 40%, #0000 58%, #2a10044d);
+    --g-wood: url('./wood.webp') 50% 0 / 352px 704px; --g-oak: var(--g-light), var(--g-wood); --g-frame: url('./frame.webp') 108; --g-beam: url('./beam.webp');
+    --g-iron: linear-gradient(#24201d, #24201d) center / calc(100% - 6px) calc(100% - 6px) no-repeat; --g-plate: url('./plate.webp') 48 fill / 9px; --g-bar: url('./bar.webp') 0 78 fill / 0 20px; --g-slot: url('./slot.webp') 40 fill / 12px;
+    --g-tab: url('./tab.webp') 40 fill / 11px; --g-disc: url('./disc.webp') 50% / 100% 100% no-repeat;
+    --g-stud: url('./stud.webp') 50% / 100% 100% no-repeat; --g-cream: #fff2d8; --g-tan: #ffeccb; --g-gold: #ffe0a0;
+  }
+  :is(.kd-dialog, .kd-sheet, .people-sheet, .setup-sheet) { --honey: var(--g-gold); }
+
+  /* brass bar: the one action that goes on */
+  :is(.home-quick .play-gold, .home-resume-cta, .setup-foot .kd-button[data-kind=main], .kd-gauntlet-primary, .play-game .result-next > .kd-button[data-kind=main], :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button[data-kind=main]:not(.panel-card), .guide-opening > .kd-button, .index-actions .kd-button:last-child) {
+    background: none; border: 0 solid transparent; border-image: var(--g-bar); border-radius: 6px; corner-shape: round; clip-path: none;
+    filter: none; color: #2c1a0a; text-shadow: 0 1px 0 #ffe79ab0;
+  }
+  :is(.home-quick .play-gold, .home-resume-cta, .setup-foot .kd-button[data-kind=main], .kd-gauntlet-primary, .play-game .result-next > .kd-button[data-kind=main])::before, :is(.home-quick .play-gold, .home-resume-cta, .setup-foot .kd-button[data-kind=main], .kd-gauntlet-primary, .play-game .result-next > .kd-button[data-kind=main])::after {
+    content: none;
+  }
+  :is(.home-resume-cta, .setup-foot .kd-button[data-kind=main], .kd-gauntlet-primary, .play-game .result-next > .kd-button[data-kind=main]) * {
+    color: #2c1a0a;
+  }
+  .home-quick [data-button-label] {
+    color: #2c1a0a; text-shadow: 0 1px 0 #ffe79ac0;
+  }
+
+  /* iron plate: every other button */
+  :is(.play-home .home-start .home-hero-new.table-secondary, .home-topbar .kd-button:not(.home-settings-btn), .home-secondary-actions .kd-button, .home-start .home-side-new, :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button:not(.kd-x, .kd-icon-button, .panel-card, .king-choice, .people-plain, [data-kind=main]), .setup-foot .kd-button:not([data-kind=main]), .kd-gauntlet-start .kd-button:not(.kd-gauntlet-primary,.kd-icon-button), .play-game .play-result-actions .kd-button:not([data-kind=main]), .play-game .crown-print,
+    .index-actions .kd-button:not(:last-child), .play-choice-cancel, .play-choices .kd-button, .play-narr-tools .kd-button) {
+    background: var(--g-iron); border: 0 solid transparent; border-image: var(--g-plate); border-radius: 9px; corner-shape: round; clip-path: none;
+    filter: none; color: var(--g-cream); text-shadow: 0 -1px 1px #000a;
+  }
+  :is(.home-secondary-actions .kd-button, .home-start .home-side-new, .sheet-dialog .kd-button, .setup-foot .kd-button, .play-game .play-result-actions .kd-button)::before, :is(.home-secondary-actions .kd-button, .home-start .home-side-new, .sheet-dialog .kd-button, .setup-foot .kd-button, .play-game .play-result-actions .kd-button)::after {
+    content: none;
+  }
+
+  /* round door buttons */
+  :is(.home-settings-btn, .kd-x, .setup-head .kd-icon-button, :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-icon-button) {
+    background: var(--g-disc); border: 0; border-radius: 50%; corner-shape: round; filter: none;
+    color: var(--g-cream);
+  }
+
+  /* the choice slot: an iron channel; the chosen word stands on brass */
+  .kd-segments {
+    background: none; border: 0 solid transparent; border-image: var(--g-slot); box-shadow: none; border-radius: 8px; corner-shape: round;
+    position: relative; touch-action: pan-y;
+  }
+  .kd-segments .kd-segment { position: relative; z-index: 1;
+    background: none; box-shadow: none; border: 0 solid transparent; color: var(--g-tan); corner-shape: round;
+  }
+  :is(.kd-segments:not(:has(.level-thumb)) .kd-segment[aria-checked=true], .level-thumb) {
+    background: linear-gradient(#d29a2c, #b9761a) 50% / calc(100% - 4px) calc(100% - 4px) no-repeat; border-radius: 10px; /* brass behind the joins of the sliced picture */ box-shadow: none; border: 0 solid transparent; border-image: var(--g-tab); clip-path: none; corner-shape: round;
+  }
+  .level-thumb::before, .level-thumb::after {
+    content: none;
+  }
+  /* a choice slides like a bolt (fx/slides.ts). While it moves, the word under it is the dark one */
+  .kd-segments > .kd-bolt {
+    position: absolute; left: 0; z-index: 0; pointer-events: none; border: 0 solid transparent; border-image: var(--g-tab); border-radius: 10px;
+    background: linear-gradient(#d29a2c, #b9761a) 50% / calc(100% - 4px) calc(100% - 4px) no-repeat;
+  }
+  .kd-segments[data-sliding]:not(:has(.level-thumb)) .kd-segment[aria-checked=true] { background: none; border-image-source: none; }
+  :is(.kd-segments[data-sliding] .kd-segment:not([data-under]), .level-pill[data-under] .kd-segment), :is(.kd-segments[data-sliding] .kd-segment:not([data-under]), .level-pill[data-under] .kd-segment) * { color: var(--g-tan); text-shadow: none; }
+  :is(.kd-segments[data-sliding] .kd-segment[data-under], .level-pill[data-under='1'] .kd-segment:nth-of-type(1), .level-pill[data-under='2'] .kd-segment:nth-of-type(2), .level-pill[data-under='3'] .kd-segment:nth-of-type(3)), :is(.kd-segments[data-sliding] .kd-segment[data-under], .level-pill[data-under='1'] .kd-segment:nth-of-type(1), .level-pill[data-under='2'] .kd-segment:nth-of-type(2), .level-pill[data-under='3'] .kd-segment:nth-of-type(3)) * { color: #2c1a0a; text-shadow: 0 1px 0 #ffe79a90; }
+  .kd-segments .kd-segment[aria-checked=true], .kd-segments .kd-segment[aria-checked=true] * {
+    color: #2c1a0a; text-shadow: 0 1px 0 #ffe79a90;
+  }
+
+  /* the switch: a brass stud slides in an iron slot */
+  .kd-switch .kd-switch-track {
+    background: none; box-shadow: none; border: 0 solid transparent; border-image: var(--g-slot); border-radius: 9px;
+  }
+  .kd-switch { touch-action: pan-y; }
+  .kd-switch .kd-switch-knob {
+    background: var(--g-stud); box-shadow: 0 2px 3px #000a; filter: grayscale(.85) brightness(.62);
+    transition: transform .2s cubic-bezier(.3, 1.35, .5, 1), filter .2s, scale .08s;
+  }
+  .kd-switch[data-press] .kd-switch-knob { scale: .93; }
+  &[data-motion=reduce] .kd-switch .kd-switch-knob { transition: none; }
+  .kd-switch[aria-checked=true] .kd-switch-knob {
+    filter: grayscale(0) brightness(1);
+  }
+  .kd-switch[aria-checked=true] .kd-switch-indicator {
+    color: var(--g-gold);
+  }
+
+  /* panels of oak in the iron frame */
+  :is(:is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet), .kd-gauntlet-start) {
+    background: var(--g-oak); border: 0; box-shadow: 0 0 0 1px #0008, 0 -6px 30px #000b; color: var(--g-cream); --text: var(--g-cream);
+    --text-muted: var(--g-tan); --divider: #1b0b03; --hairline: #1b0b03;
+  }
+  :is(:is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet), .kd-gauntlet-start)::after {
+    content: ''; position: absolute; inset: 0; z-index: 5; pointer-events: none; border: 0 solid transparent; border-image: var(--g-frame) / 26px;
+    background: none; display: block; width: auto; height: auto; opacity: 1; mask: none;
+  }
+  :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) :is(.sheet-head, .menu-head, .panel-head, .people-sheet-head, .kd-sheet-head) {
+    border: 0; box-shadow: none;
+    background: linear-gradient(#1b0b03 50%, #a8642a55 50%) 50% 100% / calc(100% - 24px) 2px no-repeat;
+  }
+  :is(.sheet-dialog .sheet-body, .setup-sheet .panel-body, .people-sheet-body) {
+    background: none;
+  }
+  :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) :is(h2, h3), .kd-gauntlet-start h2 {
+    color: var(--g-cream); text-shadow: 0 2px 3px #1a0700;
+  }
+
+  /* Home: the ways to play lie on an oak shelf */
+  .play-home .home-topbar-modes {
+    position: relative; isolation: isolate;
+  }
+  .play-home .home-topbar-modes::before {
+    content: ''; position: absolute; z-index: -1; height: auto; inset: -2px calc(50% - 50vw - 1px) -60px;
+    background: var(--g-beam) 50% 0 / auto 8px repeat-x, linear-gradient(#ffe2ad14, #0000 40%, #3d1d0633), var(--g-wood);
+  }
+  .play-home .home-topbar-modes .kd-button {
+    color: var(--g-cream); text-shadow: 0 1px 2px #1a0700;
+  }
+  .play-home .home-topbar-modes .table-icon {
+    color: #ffd183; filter: drop-shadow(0 2px 1px #1a0700);
+  }
+
+  /* New game: the kings stand in the valley, the choices lie on oak */
+
+  /* they stand in a pool of evening light. It is the background of the caption row, which starts just above their soles:
+     the figure itself draws no layer and no picture (next-menus, friend_side) */
+  .setup-table .setup-seat-copy {
+    --under: 25px; --gap: 5px; margin-block-start: calc(var(--under) * -1); padding-block-start: calc(var(--under) + var(--gap));
+    background:
+      radial-gradient(closest-side, #04090b 25%, #04090bb0 55%, #04090b00) 50% 8px / min(66%, 170px) 13px no-repeat,
+      radial-gradient(closest-side, #ffd89466, #eeb1614d 38%, #d9924320 72%, #d9924300) 50% 0 / min(100%, 260px) 30px no-repeat;
+  }
+  @media (max-height: 500px) and (orientation: landscape), (max-height: 480px) and (max-width: 599px) { .setup-table .setup-seat-copy { --gap: 2px; } }
+  .setup-table .setup-controls {
+    isolation: isolate; position: relative;
+  }
+  .setup-table .setup-controls::before {
+    content: ''; position: absolute; z-index: -1; inset: -14px calc(50% - 50vw) -2px calc(50% - 50vw - 1px); 
+    background: var(--g-beam) 50% 0 / auto 8px repeat-x, linear-gradient(#ffe2ad14, #0000 40%), var(--g-wood);
+  }
+  .setup-table .setup-foot {
+    background: linear-gradient(#0000, #3d1d0655), var(--g-wood);
+    border: 0; box-shadow: none; position: relative;
+  }
+  /* the foot is the same board: it reaches over the seam */
+  .setup-table .setup-foot::before { content: ''; position: absolute; inset: -5px 0 auto; height: 6px; background: var(--g-wood); pointer-events: none; }
+  /* the two kings and the space between them say it: two letters, no coin */
+  .setup-table .setup-vs { background: none; box-shadow: none; color: #f6e3b8; text-shadow: 0 1px 3px #04141a, 0 0 8px #04141a; }
+  .setup-table .setup-controls :is(legend, .speed-label, .setup-more) {
+    color: var(--g-cream);
+  }
+  .setup-table .setup-controls {
+    --silver: var(--g-tan); --text-muted: var(--g-tan);
+  }
+  .setup-table .setup-controls :is(.level-line) {
+    color: var(--g-tan);
+  }
+
+  @media (max-width: 365px) { .setup-table .setup-controls::before { inset-block-start: -8px; } }
+
+  /* two columns: the panel is a board of its own beside the kings; Start stands on the scenery, like PLAY */
+  @media (min-width: 930px) and (min-height: 560px), (min-width: 600px) and (max-height: 540px), (min-aspect-ratio: 5/4) and (max-height: 580px) {
+    .setup-table .setup-foot {
+      background: none; box-shadow: none;
+    }
+    .setup-table .setup-foot::before { content: none; }
+    .setup-table .setup-controls::before {
+      inset: -12px -18px -4px; border: 5px solid transparent; border-image: var(--g-frame) / 25px; border-radius: 8px; background: var(--g-oak); background-clip: padding-box;
+    }
+  }
+  @media (min-width: 930px) and (min-height: 560px) {
+    .setup-table .setup-controls {
+      height: auto;
+    }
+    .setup-table .setup-controls::before {
+      inset: -26px -30px;
+    }
+  }
+
+  /* Text on wood is warm, never blue-grey */
+  :is(:is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet), .kd-gauntlet-start, .play-game .play-result) {
+    --silver: var(--g-tan); --hairline: #1b0b03;
+  }
+  .play-game .play-result :is(.play-result-numbers small, .play-result-series, .play-result-score, p, small) {
+    color: var(--g-tan);
+  }
+  .play-game .play-result :is(.play-result-numbers, .play-result-numbers p) { border-color: transparent; }
+  .play-game .play-result .play-result-numbers strong, .play-game .play-result .play-result-cause {
+    color: var(--g-cream);
+  }
+  /* The Daily seals keep their own colours: they show which puzzle is solved. */
+  .kd-gauntlet-start .kd-gauntlet-seal:not(.kd-daily-trail-seal) {
+    background: radial-gradient(circle at 40% 30%, #4a3f38, #1f1814); color: var(--g-gold);
+  }
+
+  /* PLAY says it alone */
+  :is(.play-home .home-quick, .opening-play) [data-button-label]::before, :is(.play-home .home-quick, .opening-play) [data-button-label]::after { content: none; }
+
+  /* on a phone a sheet runs from edge to edge: the beam closes it, no corners */
+  @media (max-width: 599px) and (orientation: portrait) {
+    :is(.kd-dialog.sheet-dialog:not(.new-game-panel, .guide-dialog), .people-sheet, .setup-sheet, .kd-sheet) { border-radius: 0; }
+    :is(.kd-dialog.sheet-dialog:not(.new-game-panel, .guide-dialog), .people-sheet, .setup-sheet, .kd-sheet)::after { border-image-source: none; border-radius: 0; background: var(--g-beam) 50% 0 / auto 8px repeat-x; }
+  }
+
+  /* Room inside the plates */
+  .home-topbar .home-film {
+    padding-inline: 13px;
+  }
+  .play-home .home-start .home-hero-new.table-secondary {
+    padding-inline: 18px;
+  }
+
+  /* Home, a saved game: everything fits; sideways, the board stands left of its buttons and the shelf runs below both */
+  @media (min-aspect-ratio: 3/4) and (max-height: 775px) and (min-height: 611px) {
+    .play-home .home-resume-wide .mini-board {
+      --preview: 29dvh;
+    }
+  }
+  @media (orientation: landscape) and (max-height: 610px) and (min-width: 535px) {
+    .play-home[data-table=return] .home-stage {
+      display: flex; flex: 1 0 auto; width: min(93vw, 500px); margin-block: 0; gap: 10px; padding-bottom: 4px;
+    }
+    .play-home[data-table=return] .home-start {
+      margin-block: auto; gap: 8px;
+    }
+    .play-home[data-table=return] .home-resume-wide {
+      grid-template-columns: auto 1fr; gap: 4px 20px; align-items: center;
+    }
+    .play-home[data-table=return] .home-resume-wide .mini-board {
+      grid-row: 1 / 3; --preview: min(17vw, 32dvh);
+    }
+    .play-home[data-table=return] .home-resume-wide .home-resume-cta {
+      grid-column: 2; min-height: 50px;
+    }
+    .play-home[data-table=return] .home-resume-wide .home-seat {
+      flex-wrap: nowrap; justify-content: space-between; padding: 0;
+    }
+    .play-home[data-table=return] .home-resume-wide .home-state {
+      text-align: end;
+    }
+  }
+
+  /* The painted sky fades at its sides when the screen is wider than the painting */
+  @media (min-aspect-ratio: 19/10) {
+    .play-home[data-table=cover]::before {
+      mask-image: linear-gradient(90deg, transparent calc(50% - .5 * var(--pass-width)), #000 calc(50% - .4 * var(--pass-width)), #000 calc(50% + .4 * var(--pass-width)), transparent calc(50% + .5 * var(--pass-width)));
+    }
+  }
+  @media (orientation: landscape) and (max-height: 510px) {
+    & {
+      --pass-top: 6dvh;
+    }
+  }
+
+  /* Learn and Guide: a parchment in the iron frame */
+  :is(.kd-learn-map, .fg-folio) {
+    position: relative; border: 0; border-radius: 9px;
+  }
+  :is(.kd-learn-map)::after {
+    content: ''; position: absolute; inset: -7px; z-index: 5; pointer-events: none; border: 0 solid transparent; border-image: var(--g-frame) / 25px;
+    background: none; width: auto; height: auto; opacity: 1;
+  }
+  .kd-learn-map .kd-gauntlet-actions .kd-button, .fg-top .fg-intro, .fg-top .fg-back {
+    background: var(--g-iron); border: 0 solid transparent; border-image: var(--g-plate); color: var(--g-cream);
+    text-shadow: 0 -1px 1px #000a; filter: none;
+  }
+  .kd-learn-map .kd-gauntlet-primary * {
+    color: #2c1a0a;
+  }
+  .field-guide .fg-top {
+    background: var(--g-oak); box-shadow: 0 3px 8px #000a;
+  }
+  .fg-tabs button {
+    border: 0 solid transparent; color: var(--g-tan); background: none; box-shadow: none;
+  }
+  .fg-tabs {
+    border: 0 solid transparent; border-image: var(--g-slot);
+  }
+  .fg-tabs button:is([aria-selected=true], [aria-pressed=true], [aria-current]) {
+    border-image: var(--g-tab); color: #2c1a0a;
+  }
+  .fg-tabs button::after, .fg-tabs button::before {
+    content: none;
+  }
+  .fg-demo-choices button {
+    border: 0 solid transparent; border-image: var(--g-plate); background: var(--g-iron); color: var(--g-cream);
+  }
+  .fg-demo-choices button:is([aria-pressed=true], [aria-selected=true], [aria-checked=true]) {
+    border-image: var(--g-tab); color: #2c1a0a;
+  }
+  .fg-demo-choices .fg-play {
+    border-image: var(--g-bar); color: #2c1a0a;
+  }
+  .fg-folio {
+    outline: 0; box-shadow: 0 0 0 2px #2a1206, 0 6px 14px #000a;
+  }
+
+  /* second pass */
+  :is(.kd-learn-map, .kd-gauntlet-start, :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet))::after {
+    box-shadow: none;
+  }
+  .kd-learn-map {
+    overflow: visible; box-shadow: 0 10px 40px #000a;
+  }
+  .fg-top .fg-back {
+    justify-self: start; width: auto; padding-inline: 12px 16px;
+  }
+  .fg-top .fg-intro {
+    padding-inline: 12px; width: auto;
+  }
+  @media (max-width: 365px) { .fg-top :is(.fg-back, .fg-intro) { padding-inline: 7px; } }
+  .fg-demo-choices button {
+    box-shadow: none; border-image-width: 10px; padding-inline: 9px;
+  }
+  .fg-demo-choices .fg-play {
+    border-image-width: 0 17px;
+  }
+  .play-home[data-table=return] .home-topbar-modes {
+    width: 100%;
+  }
+  @media (orientation: landscape) and (max-height: 610px) and (min-width: 535px) {
+    .play-home[data-table=return] .home-stage {
+      align-items: stretch;
+    }
+    .play-home[data-table=return] .home-seat-name {
+      white-space: nowrap;
+    }
+    .play-home[data-table=return] .home-stage {
+      width: min(93vw, 540px);
+    }
+  }
+  @media (min-width: 600px) and (max-height: 540px), (min-aspect-ratio: 5/4) and (max-height: 580px) {
+    .setup-table .setup-controls::before {
+      inset: -3px -12px -3px;
+    }
+    .setup-table .setup-controls {
+      padding-inline: 4px;
+    }
+  }
+
+  /* the choice of a king and a power, small print and the rest of the sheets */
+  :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button:not(.panel-card, .king-choice):is([data-kind=main], .king-pick)::before,
+  :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button:not(.panel-card, .king-choice):is([data-kind=main], .king-pick)::after { content: none; }
+  :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button[data-kind=main]:not(.panel-card) { padding-inline: 26px; }
+  :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button[data-kind=main]:not(.panel-card) * { color: inherit; }
+  :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button[data-kind=danger] { color: #ffc0ac; }
+  .king-house .kd-button.king-pick[aria-pressed=true] { border-image: var(--g-tab); color: #2c1a0a; text-shadow: 0 1px 0 #ffe79a90; }
+  .setup-sheet .panel-card { background: #1f1510; box-shadow: inset 0 0 0 1px #6e4a2a; }
+  .setup-sheet .panel-card[aria-pressed=true] { background: #3a2417; box-shadow: inset 0 0 0 2px var(--g-gold); }
+  .menu-preferences summary {
+    background: var(--g-iron); border: 0 solid transparent; border-image: var(--g-plate); color: var(--g-cream);
+    text-shadow: 0 -1px 1px #000a; filter: none;
+  }
+  .king-roster .power-rule { background: linear-gradient(#2a140acc, #2a140acc), var(--g-wood); border-color: #1b0b03; border-radius: 6px; padding-inline: 9px; }
+  :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) :is(.sheet-head, .menu-head, .panel-head, .people-sheet-head) .kd-button[data-kind=main] { border-image: var(--g-tab); padding-inline: 16px; }
+  @media (max-width: 365px) {
+    .play-game .result-next > .kd-button[data-kind=main] { border-image-width: 0 12px; padding-inline: 14px; }
+  }
+  @media (max-height: 680px) {
+    :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) :is(.sheet-head, .menu-head, .panel-head, .people-sheet-head) { padding-block-start: 7px; }
+  }
+
+  /* Home with more than one game: each game lies on its own plank, invitations on another */
+  :is(.home-strip-card, .home-game-list) {
+    background: linear-gradient(#1f0d0433, #1f0d0433), var(--g-wood); border: 0; border-radius: 9px;
+    box-shadow: inset 0 1px #d49b5438, inset 0 0 0 2px #1f1009, 0 5px 9px #000a; color: var(--g-cream); --silver: var(--g-tan);
+  }
+  .home-game-list .kd-button, .home-strip-head .table-secondary, .home-start .all-games {
+    background: var(--g-iron); border: 0 solid transparent; border-image: var(--g-plate); clip-path: none; color: var(--g-cream);
+    text-shadow: 0 -1px 1px #000a; filter: none;
+  }
+  .home-strip-head .table-secondary { border-image-source: none; background: var(--g-disc); border-radius: 50%; corner-shape: round; }
+  :is(.home-strip-head .table-secondary, .home-game-list .kd-button)::before, :is(.home-strip-head .table-secondary, .home-game-list .kd-button)::after { content: none; }
+
+  /* Online: the answers to an offer */
+  .play-game .online-actions .kd-button {
+    background: var(--g-iron); border: 0 solid transparent; border-image: var(--g-plate); clip-path: none; color: var(--g-cream);
+    text-shadow: 0 -1px 1px #000a; filter: none;
+  }
+  .play-game .online-actions .kd-button[data-kind=main], .play-game .online-actions[data-claim=win] .kd-button { border-image: var(--g-bar); color: #2c1a0a; text-shadow: 0 1px 0 #ffe79ab0; padding-inline: 26px; }
+  .play-game .online-actions .kd-button::before, .play-game .online-actions .kd-button::after { content: none; }
+
+  /* Large text turns the difficulty row into a list and hides the sliding tab: the brass goes on the chosen row */
+  @container setup-controls (max-width: 15rem) {
+    .level-pill .kd-segment[aria-checked=true] { background: none; box-shadow: none; border-image: var(--g-tab); }
+  }
+
+  /* A button that stays on turns to brass, like the chosen part of a row */
+  :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button[aria-pressed=true]:not(.panel-card, .king-choice, .kd-segment, .kd-icon-button) {
+    border-image: var(--g-tab); color: #2c1a0a; text-shadow: 0 1px 0 #ffe79a90;
+  }
+
+  /* section heads speak in brass, rows in cream */
+  :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) h3:not(.sheet-head *, #game-menu-title) { color: var(--g-gold); }
+
+  /* Guide: oak case, paper pages. The list of cards is a page too. */
+  .field-guide { background: radial-gradient(ellipse at top, #0000, #0a0301b0 85%), var(--g-oak); }
+  .fg-top button:focus-visible, .fg-rail:not([data-section=card]) button:focus-visible { outline: 2px solid #fff2d8; outline-offset: -4px; box-shadow: none; }
+  .fg-folio button:focus-visible, .fg-rail[data-section=card] button:focus-visible { outline: 3px solid #7a3d10; outline-offset: -3px; box-shadow: none; }
+  .fg-demo-choices .fg-play::before { border-left-color: #352012; }
+  .fg-demo-choices .fg-play[data-playing]::before { background: #352012; }
+  .fg-rail[data-section=card] {
+    background: #fcf4df; color: #153439; border-radius: 6px; outline: 0;
+    box-shadow: 0 0 0 2px #2a1206, 0 6px 14px #000a; gap: 0;
+  }
+  .fg-rail[data-section=card] button { background: none; border-radius: 0; box-shadow: none; border-block-end: 1px solid #b99b6a; color: #153439; }
+  .fg-rail[data-section=card] button[aria-current] { background: #ecd9ab; color: #153439; }
+  .fg-rail[data-section=card] strong { color: #153439; }
+  .fg-rail[data-section=card] .fg-cost { color: #7a3d10; }
+  .fg-rail[data-section=card] .fg-preview { color: #2b4347; }
+  .fg-rail[data-section=card] svg { color: #7a3d10; }
+  .fg-rail[data-section=card] img { box-shadow: 0 0 0 2px #fffaf0, 0 0 0 3px #1c120c, 0 2px 4px #0006; }
+  .fg-power-tabs button:is([aria-pressed=true], [aria-selected=true], [aria-current]) { background: #ecd9ab; box-shadow: inset 0 0 0 2px #a8742a; color: #3a210c; }
+
+  /* the small boards of the game list take the colours of the real one */
+  .home-game-list .mini-board, .home-strip .mini-board { border-color: #8a6334; }
+  :is(.home-game-list, .home-strip) .mini-cell:not(.mini-last) { background-color: #d9cfb4; }
+  :is(.home-game-list, .home-strip) .mini-cell.mini-dark:not(.mini-last) { background-color: #6d8893; }
+
+  /* sheet heads: the round or brass button stands clear of the corner */
+  @media (max-width: 599px) {
+    :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) :is(.sheet-head, .menu-head, .panel-head, .people-sheet-head) > :is(.kd-x, .kd-button):last-child { margin-inline-end: 8px; }
+  }
+
+  /* the game list: a groove between one game and the next */
+  .home-game-list > li + li { border-block-start: 1px solid #1b0b03; box-shadow: inset 0 1px #a8642a55; }
+
+  /* Guide: what you choose on paper is paper; brass is kept for the demo */
+  .fg-tabs button { border-radius: 8px; }
+  .fg-demo-choices button:not(.fg-play), .fg-pager button {
+    border-image-source: none; background: #fffaf0; box-shadow: inset 0 0 0 1px #a98f63; border-radius: 9px; color: #3a210c; text-shadow: none; filter: none;
+  }
+  .fg-demo-choices button:not(.fg-play):is([aria-pressed=true], [aria-selected=true], [aria-checked=true]) { background: #ecd9ab; box-shadow: inset 0 0 0 2px #a8742a; }
+
+  /* Guide over a match: the frame of a thing stands clear of its words */
+  .guide-dialog[data-index] .index-hit:not(.index-tile, :focus-visible, :active) { box-shadow: none; }
+  .guide-dialog[data-index] .index-hit:not(.index-tile, :focus-visible, :active)::after { content: ''; position: absolute; inset: 0 -3px; border: 1.5px solid #ffe498b8; border-radius: 9px; }
+
+  /* the word Tap stands over the square, not over the king's face */
+  .fg-marker.tap { inset: auto auto calc(100% - 1px) 50%; translate: -50% 0; z-index: 3; pointer-events: none; }
+
+  /* power discs are struck coins */
+  .king-choice img[src*='/powers/'], .fg-power-tabs img { border-radius: 50%; box-shadow: 0 0 0 1.5px #c98f3c, 0 0 0 2.5px #24130a, 0 3px 4px #000a; }
+  .play-home .home-state-line > .kd-icon { color: var(--g-gold); }
+
+  /* Whatever else can be pressed (rows, seats, words, game cards) gives way a little. */
+  [data-press]:not(.kd-switch, .home-quick, .home-card:has(.home-resume-cta)) { translate: 0 1px; filter: brightness(.88); }
+
+  /* THE PRESS. A button is a key that stands in a pocket cut into the wood. --press runs from 0 (up) to 1 (down): the key goes straight
+     down, its side goes out of sight and the pocket opens above it. Nothing stretches, nothing flashes. fx/controls.ts sets data-press. */
+  :is(.home-quick .play-gold, .home-resume-cta, .setup-foot .kd-button, .guide-opening > .kd-button, .play-home .home-start .home-hero-new.table-secondary, .home-topbar .kd-button, .home-secondary-actions .kd-button,
+    .home-start :is(.home-side-new, .all-games), .home-game-list .kd-button, .home-strip-head .table-secondary, .menu-preferences summary, .kd-x, .setup-head .kd-icon-button, .kd-gauntlet-start .kd-button, .kd-gauntlet-primary,
+    .kd-learn-map .kd-gauntlet-actions .kd-button, .fg-top :is(.fg-intro, .fg-back), .index-actions .kd-button, .play-choice-cancel, .play-choices .kd-button, .play-narr-tools .kd-button, .play-game :is(.play-turn-buttons > .kd-button, .play-turn-slip .kd-button, .play-menu-button, .online-actions .kd-button, .play-result-actions .kd-button, .result-next > .kd-button, .crown-print), .kd-daily-task .play-menu-button,
+    :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button:not(.panel-card, .king-choice, .people-plain)) {
+    --deep: 3px; --side: #17120f;
+    translate: 0 calc(var(--press, 0) * var(--deep)); transform: none;
+    box-shadow:
+      0 calc(var(--deep) * (1 - var(--press, 0))) 0 var(--side),
+      0 calc(var(--deep) * (0 - var(--press, 0))) 0 1px rgb(24 8 2 / calc(var(--press, 0) * .9)),
+      0 calc(var(--deep) * (1 - var(--press, 0)) + 1px) 0 1px #180802b0,
+      0 calc(6px - 5px * var(--press, 0)) calc(7px - 5px * var(--press, 0)) #0009;
+    transition: --press .24s cubic-bezier(.3, 1.5, .5, 1);
+  }
+  :is(.home-quick .play-gold, .home-resume-cta, .setup-foot .kd-button, .guide-opening > .kd-button, .play-home .home-start .home-hero-new.table-secondary, .home-topbar .kd-button, .home-secondary-actions .kd-button,
+    .home-start :is(.home-side-new, .all-games), .home-game-list .kd-button, .home-strip-head .table-secondary, .menu-preferences summary, .kd-x, .setup-head .kd-icon-button, .kd-gauntlet-start .kd-button, .kd-gauntlet-primary,
+    .kd-learn-map .kd-gauntlet-actions .kd-button, .fg-top :is(.fg-intro, .fg-back), .index-actions .kd-button, .play-choice-cancel, .play-choices .kd-button, .play-narr-tools .kd-button, .play-game :is(.play-turn-buttons > .kd-button, .play-turn-slip .kd-button, .play-menu-button, .online-actions .kd-button, .play-result-actions .kd-button, .result-next > .kd-button, .crown-print), .kd-daily-task .play-menu-button,
+    :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button:not(.panel-card, .king-choice, .people-plain)):is([data-press], [aria-pressed=true]) { filter: brightness(calc(1 - var(--press, 0) * .16)); }
+  :is(.home-quick .play-gold, .home-resume-cta, .setup-foot .kd-button, .guide-opening > .kd-button, .play-home .home-start .home-hero-new.table-secondary, .home-topbar .kd-button, .home-secondary-actions .kd-button,
+    .home-start :is(.home-side-new, .all-games), .home-game-list .kd-button, .home-strip-head .table-secondary, .menu-preferences summary, .kd-x, .setup-head .kd-icon-button, .kd-gauntlet-start .kd-button, .kd-gauntlet-primary,
+    .kd-learn-map .kd-gauntlet-actions .kd-button, .fg-top :is(.fg-intro, .fg-back), .index-actions .kd-button, .play-choice-cancel, .play-choices .kd-button, .play-narr-tools .kd-button, .play-game :is(.play-turn-buttons > .kd-button, .play-turn-slip .kd-button, .play-menu-button, .online-actions .kd-button, .play-result-actions .kd-button, .result-next > .kd-button, .crown-print), .kd-daily-task .play-menu-button,
+    :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button:not(.panel-card, .king-choice, .people-plain)):is([aria-pressed=true]) { --press: .6; }
+  :is(.home-quick .play-gold, .home-resume-cta, .setup-foot .kd-button, .guide-opening > .kd-button, .play-home .home-start .home-hero-new.table-secondary, .home-topbar .kd-button, .home-secondary-actions .kd-button,
+    .home-start :is(.home-side-new, .all-games), .home-game-list .kd-button, .home-strip-head .table-secondary, .menu-preferences summary, .kd-x, .setup-head .kd-icon-button, .kd-gauntlet-start .kd-button, .kd-gauntlet-primary,
+    .kd-learn-map .kd-gauntlet-actions .kd-button, .fg-top :is(.fg-intro, .fg-back), .index-actions .kd-button, .play-choice-cancel, .play-choices .kd-button, .play-narr-tools .kd-button, .play-game :is(.play-turn-buttons > .kd-button, .play-turn-slip .kd-button, .play-menu-button, .online-actions .kd-button, .play-result-actions .kd-button, .result-next > .kd-button, .crown-print), .kd-daily-task .play-menu-button,
+    :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button:not(.panel-card, .king-choice, .people-plain))[data-press] { --press: 1; transition-duration: .05s; transition-timing-function: ease-out; }
+  :is(.home-quick .play-gold, .home-resume-cta, .guide-opening > .kd-button, .index-actions .kd-button:last-child, .kd-gauntlet-primary, .kd-button[data-kind=main]:not(.panel-card)) { --deep: 4px; --side: #6e420c; }
+  /* On Home the press lands on the button or the game card, and its gold face is the key. */
+  :is(.home-quick[data-press] .play-gold, .home-card[data-press] .home-resume-cta) { --press: 1; filter: brightness(calc(1 - var(--press, 0) * .16)); transition-duration: .05s; transition-timing-function: ease-out; }
+  &[data-motion=reduce] :is(.home-quick .play-gold, .home-resume-cta, .setup-foot .kd-button, .guide-opening > .kd-button, .play-home .home-start .home-hero-new.table-secondary, .home-topbar .kd-button, .home-secondary-actions .kd-button,
+    .home-start :is(.home-side-new, .all-games), .home-game-list .kd-button, .home-strip-head .table-secondary, .menu-preferences summary, .kd-x, .setup-head .kd-icon-button, .kd-gauntlet-start .kd-button, .kd-gauntlet-primary,
+    .kd-learn-map .kd-gauntlet-actions .kd-button, .fg-top :is(.fg-intro, .fg-back), .index-actions .kd-button, .play-choice-cancel, .play-choices .kd-button, .play-narr-tools .kd-button, .play-game :is(.play-turn-buttons > .kd-button, .play-turn-slip .kd-button, .play-menu-button, .online-actions .kd-button, .play-result-actions .kd-button, .result-next > .kd-button, .crown-print), .kd-daily-task .play-menu-button,
+    :is(.kd-dialog:not(.new-game-panel, .guide-dialog), .kd-sheet, .people-sheet, .setup-sheet) .kd-button:not(.panel-card, .king-choice, .people-plain)) { transition: none; translate: none; }
+  &[data-motion=reduce] [data-press]:not(.kd-switch) { translate: none; filter: brightness(.82); }
+} }
+/* Firefox before 128 has no @property: there a key goes down and up without the slide, so every use has a fallback. */
+@property --press { syntax: '<number>'; inherits: false; initial-value: 0; }
+
+@media (forced-colors: none) { :root:not(#_) {
+  /* "Rematch as Black" reads as one name. */
+  .play-game .play-result .play-result-actions .play-result-side { font: inherit; }
+  /* Share stands at the edge of the card. In the column of the words it lay on the reason (320 px). */
+  .play-game .play-result:not([data-crowned]) .play-result-body > .crown-print { grid-area: auto; }
+  .play-game .play-result:has(.result-simple) {
+    & .play-result-body { gap: clamp(5px,1.3dvh,12px); }
+    & .play-result-cause { text-wrap: balance; font-size: min(1.26rem, 5.6vw); }
+    & .result-next .kd-button { font-size: min(1.46rem,6.5vw); }
+    & .result-tools .kd-button { font-size: min(1.05rem,4.45vw); padding-inline: 6px; }
+    /* Home keeps its own width; the other plates share the rest, so a long label never squeezes Home to one letter a line. */
+    & .result-tools > .kd-button { flex: 1 1 0; min-width: 0; }
+    & .result-tools > .play-result-home { flex: 0 0 auto; }
+    & .result-tools :is(.play-result-review,.play-result-try) .table-icon { display: none; }
+  }
+  @media (max-width: 370px) {
+    .play-game .play-result .result-simple .result-tools .table-icon { display: none; }
+  }
+} }
+
+/* Halfway through the exercises, a quiet line under PLAY names the next one. */
+.home-quick .home-quick-next { display: block; margin-top: 2px; font: 700 clamp(.8rem, 3.4vw, 1rem)/1 var(--font-reading); letter-spacing: .06em; text-transform: none; opacity: .82; }
+
+/* Review game in oak (from the second designer, round B): it replaces the flat green window. */
+@media (forced-colors: none) { :root:not(#_) {
+  /* Review game: true Oak Gate wood, iron beam, gold play plaque & brass scrubber (replaces legacy flat dark-teal modal) */
+  .match-replay {
+    background: var(--g-oak); color: var(--g-cream); border-radius: 0;
+    box-shadow: 0 -6px 24px #000b; padding: 14px 10px 10px; position: fixed;
+    --silver: var(--g-tan); --hairline: #1b0b03;
+  }
+  .match-replay::before {
+    content: ''; position: absolute; inset: 0 0 auto; height: 8px; pointer-events: none; z-index: 4;
+    background: var(--g-beam) 50% 0 / auto 8px repeat-x;
+  }
+  @media (min-aspect-ratio: 5/4) and (min-height: 560px) {
+    .match-replay { border-radius: 9px; padding: 14px 14px 12px; }
+    .match-replay::before {
+      inset: 0; height: auto; border: 0 solid transparent;
+      border-image: var(--g-frame) / 24px round; background: none;
+    }
+  }
+  .match-replay-head {
+    padding: 0 4px 8px;
+    background: linear-gradient(#1b0b03 50%, #a8642a55 50%) 50% 100% / 100% 2px no-repeat;
+  }
+  .match-replay-head h3 { color: var(--g-cream); text-shadow: 0 2px 3px #1a0700; }
+  /* On a phone on its side the panel covers the row of the rival whole: no slice of his name above it. */
+  @media (max-height: 500px) and (orientation: landscape) {
+    .match-replay:not([data-watching]) { top: 8px !important; height: calc(100dvh - 16px) !important; }
+    .match-replay::before { content: none; }
+  }
+  /* In a low panel Watch the fall stands in the row of Moves and ends before it. */
+  @container review (height < 266px) { .match-replay .crown-watch { top: 14px; width: calc(100% - 158px); } }
+  /* On a low phone the wood has 176 px: the words and the two rows of buttons all stand on the page. */
+  @media (max-width: 575px) and (max-height: 759px) and (orientation: portrait) {
+    .match-replay { padding-block: 8px 3px; }
+    .match-replay-head { padding-bottom: 4px; }
+    .match-replay .crown-watch { top: 8px; }
+    .match-replay .match-verdict { margin-block: 0; }
+    .match-replay .match-slider { margin-block: -4px; }
+  }
+  .match-replay .kd-button:not(.kd-x, .table-primary) {
+    background: var(--g-iron); border: 0 solid transparent; border-image: var(--g-plate); border-radius: 9px; corner-shape: round;
+    color: var(--g-cream); text-shadow: 0 -1px 1px #000a; box-shadow: 0 3px 0 #17120f, 0 5px 7px #0008;
+  }
+  .match-replay .kd-button.table-primary {
+    background: none; border: 0 solid transparent; border-image: var(--g-bar); border-radius: 6px; corner-shape: round;
+    color: #2c1a0a; text-shadow: 0 1px 0 #ffe79ab0; box-shadow: 0 4px 0 #6e420c, 0 6px 8px #0008;
+  }
+  .match-replay .kd-button.table-primary * { color: #2c1a0a; }
+  .match-replay .kd-button:disabled {
+    background: var(--g-iron); color: #9c8a74; opacity: .45; box-shadow: none;
+  }
+  .match-replay .match-caption { color: var(--g-cream); text-shadow: 0 1px 2px #1a0700; }
+  .match-replay .match-verdict { color: var(--g-gold); text-shadow: 0 1px 2px #1a0700; }
+  .match-replay .match-count { color: var(--g-gold); font-weight: 700; }
+  .match-replay .match-slider {
+    accent-color: #eab349;
+    background: transparent;
+  }
+  .match-replay .match-slider::-webkit-slider-runnable-track {
+    height: 10px; border-radius: 999px;
+    background: linear-gradient(90deg, #e5aa3e var(--progress, 100%), #241208 var(--progress, 100%));
+    border: 1px solid #160a03;
+    box-shadow: inset 0 2px 3px #0008, 0 1px #ffe0a024;
+  }
+  .match-replay .match-slider::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 22px; height: 22px; margin-top: -7px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff4bf, #d9952a 68%, #7a4610);
+    border: 2px solid #2b1608;
+    box-shadow: 0 2px 4px #000a;
+  }
+  .match-replay .match-jump {
+    background: #1f0e0599; border: 1px solid #ffe0a022; box-shadow: none; color: var(--g-cream);
+  }
+  .match-replay .match-jump[aria-current] {
+    background: #3b200dc8; box-shadow: inset 0 0 0 1.5px var(--g-gold);
+  }
+  .match-replay .match-index, .match-replay .match-jump svg { color: var(--g-gold); }
+
+  /* Result: one wide Rematch, then three equal plates (lead, 24 December). */
+  .play-game .play-result .play-result-actions .result-tools:is(div) > .kd-button { flex: 1 1 0; min-width: 0; padding-inline: 6px; white-space: normal; text-wrap: balance; line-height: 1.05; }
+
+} }

@@ -14,7 +14,7 @@ const MARK_TAGS = new Set(['freeze', 'ward', 'firewall', 'rescue']);
 export const stillMove = (m: Move): boolean => m.pass === true || MARK_TAGS.has(m.power ?? '') || m.power === 'growth' || m.power === 'growthb';
 /** The tags after which the mover keeps the turn (the rule text of Haste, Rage, RageB, Rally, GrowthB and a free mark). */
 export const tagHolds = (r: Readonly<Rules>, m: Move): boolean =>
-  ['haste', 'rage', 'rageb', 'rally', 'growthb'].includes(m.power ?? '') || (r.markFree && MARK_TAGS.has(m.power ?? ''));
+  ['haste', 'rage', 'rageb', 'rally', 'growthb', 'giftring'].includes(m.power ?? '') || (r.markFree && MARK_TAGS.has(m.power ?? ''));
 
 /**
  * `secondPlayerDoubleFirstTurn` from the rule text: Black is to move at full move 1 and has not made the
@@ -42,12 +42,13 @@ export function predictedStatus(api: Api, pos: Position, legal: readonly Move[])
   if (k < 0) return 'checkmate';
   if (legal.length === 0) return attackOracle(api, pos.board, k, other(pos.turn)) ? 'checkmate' : 'stalemate';
   if (api.RULES.fiftyMove && pos.halfmove >= 100) return 'draw50';
-  if (api.materialDraw(pos.board, pos.used, pos.lost, pos.waiting, pos.drawn, pos.last)) return 'drawMaterial';
+  if (api.materialDraw(pos.board, pos.used, pos.lost, pos.waiting, pos.drawn, pos.last, !!pos.marks)) return 'drawMaterial';
   return 'playing';
 }
 
 /** The fifty-move clock after `m`: 0 after a capture or a pawn move, shove or push (not a drop, not a still move), the same after a free mark or GrowthB, else one more. */
 export function expectedHalfmove(api: Pick<Api, 'RULES' | 'typeOf' | 'P'>, pos: Position, m: Move): number {
+  if (m.power === 'giftring') return pos.halfmove;
   const mark = MARK_TAGS.has(m.power ?? '');
   const isPawn = (s: number): boolean => pos.board[s] !== 0 && api.typeOf(pos.board[s]) === api.P;
   const reset = !stillMove(m) && (m.captures.length > 0 || (!!m.shove && isPawn(m.shove.from))
@@ -171,6 +172,7 @@ export function expectedBoard(api: Api, pos: Position, m: Move): Uint8Array {
   if (stillMove(m)) return out;
   const r = api.RULES;
   let body = m.drop ? m.drop | (pos.turn << 4) : b[m.from];
+  if (m.power === 'giftring') body ^= 16;
   const plain = body;
   if (m.promo) body = m.promo | (body & 16);
   else if (m.captures.length && (body & 15) === api.G && r.guardCaptureLimit) body |= api.SPENT;
@@ -233,7 +235,8 @@ export function transferAgrees(api: Api, pos: Position, m: Move, after: Position
     seen.set(t, s);
     const a = pos.board[s], b = after.board[t];
     if (!b) return `the piece of ${api.sqName(s)} should stand on ${api.sqName(t)}, which is empty`;
-    if (api.colorOf(a) !== api.colorOf(b)) return `the piece of ${api.sqName(s)} should stand on ${api.sqName(t)}, which holds another side's piece`;
+    const changesSide = m.power === 'giftring' && s === m.from;
+    if ((api.colorOf(a) !== api.colorOf(b)) !== changesSide) return `the piece of ${api.sqName(s)} should stand on ${api.sqName(t)}, which holds another side's piece`;
     if (api.typeOf(a) !== api.typeOf(b) && !(m.promo && s === m.from)) return `the piece of ${api.sqName(s)} should stand on ${api.sqName(t)}, which holds another type`;
   }
   return null;

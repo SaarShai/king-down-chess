@@ -1,0 +1,17 @@
+/* The signs of turn-signs.ts. */
+.lender-line { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; shape-rendering: crispEdges; }
+.lender-line .lender-ink { fill: #fff; } .lender-line .lender-edge { fill: #1c131c; }
+.lender-line .lender-stroke { fill: none; stroke-linecap: round; stroke-linejoin: round; shape-rendering: auto; }
+.lender-line .lender-stroke.lender-ink { stroke: #fff8e6; } .lender-line .lender-stroke.lender-edge { stroke: #14282c; }
+
+/* The words of the button move aside for the stones. A phone has smaller stones, so that both fit. */
+:root:not(#_#_#_#_#_) .play-turn .kd-button:has(> .beast-count) { padding-inline: 4px 70px; }
+@media (max-width: 480px) {
+  :root:not(#_#_#_#_#_) .play-turn .kd-button:has(> .beast-count) { padding-inline: 4px 52px; }
+  :root .beast-count { right: 12px; gap: 2px; & i { width: 11px; height: 11px; } }
+}
+/* A phone on its side has a narrow button: the words count more than the stones. */
+@media (max-height: 480px) { :root:not(#_#_#_#_#_) .play-turn .kd-button:has(> .beast-count) { padding-inline: 4px; } :root .beast-count { display: none; } }
+.beast-count { position: absolute; top: 50%; right: 16px; display: flex; gap: 3px; translate: 0 -50%; pointer-events: none; }
+.beast-count i { width: 14px; height: 14px; background: #4a2413; border: 2px solid #241827; }
+.beast-count [data-full] { background: #e2433f; box-shadow: inset 0 2px #ff8a6c; }

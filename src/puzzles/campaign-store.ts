@@ -20,6 +20,8 @@ export interface LearnState {
   hintsUsed: Record<string, number>;
   /** The time (ISO 8601) of the first solve of the last unsolved puzzle, or null. */
   completedAt: string | null;
+  /** The clips of the Guide after which the player has done the same move. They count for no score. */
+  tried?: string[];
 }
 
 const KNOWN = new Set(CAMPAIGN_IDS);
@@ -91,6 +93,7 @@ export function toLearnState(v: unknown): LearnState | null {
   const s: LearnState = { version: 1, solved: ids, current: 0, misses: knownCounts(misses), hintsUsed: knownCounts(hintsUsed), completedAt: null };
   s.current = current <= LAST && (ids.includes(CAMPAIGN_IDS[current]) || current <= nextIndex(s)) ? current : nextIndex(s);
   s.completedAt = isComplete(s) ? completedAt : null;
+  if (Array.isArray(v.tried)) s.tried = [...new Set(v.tried.filter(id => typeof id === 'string' && /^[a-z-]{1,24}$/.test(id)))] as string[];
   return s;
 }
 

@@ -9,7 +9,19 @@ import { canWriteLocal, canon, GAME, gameTime, localAccess, pick, selectLocal } 
 export const SECTIONS = ['settings', 'lessons', 'saved_game'] as const;
 export type Section = (typeof SECTIONS)[number];
 export type Stamped = { at: number; v: unknown };
-export type Row = Partial<Record<Section, Stamped | null>>;
+export type Row = Partial<Record<Section | 'lineup_game', Stamped | null>>;
+
+/** The app of November reads only saved_game. New readers still have one Continue slot. */
+function uploadSection(section: Section, value: unknown): keyof Row {
+  const promotion = (value as Save | null)?.rules?.promotionSet;
+  return section === 'saved_game' && typeof promotion === 'string' && promotion.startsWith('lineup:') ? 'lineup_game' : section;
+}
+
+function newestGame(row: Row | null): Row | null {
+  const lineup = row?.lineup_game;
+  return lineup && lineup.at >= (row?.saved_game?.at ?? -1) ? { ...row, saved_game: lineup } : row;
+}
+
 /**
  * The player's user_data row. Both calls throw when the server cannot be reached. `push` answers with
  * the row as the database kept it: it keeps a section only when the one sent is newer (0001_accounts.sql).
@@ -60,12 +72,12 @@ function readSections(rawSave: string | null, rawLessons: string | null): Record
   return { settings: ok ? pick(save, SETTINGS) : null, lessons: parse(rawLessons), saved_game: ok ? pick(save, GAME) : null };
 }
 
-/** `keepClock`: the same game stays (a confirmed upload), so its Speed Play clock stays. A game that comes down from the cloud has none. */
+/** `keepClock`: the same game stays (a confirmed upload), so its Speed Play clock, its crown offer and its open Beast captures stay. A game that comes down from the cloud has none. */
 function writeLocal(store: Store, s: Section, v: unknown, at = 0, keepClock = false): void {
   if (s === 'lessons') return store.setItem(LESSONS, JSON.stringify(v));
   const save = parse(store.getItem(SAVE)) ?? {}, keys = s === 'settings' ? SETTINGS : GAME;
   for (const k of keys) delete save[k];
-  if (s === 'saved_game') { delete save.recovery; if (!keepClock) delete save.clock; save.gameAt = at; }
+  if (s === 'saved_game') { delete save.recovery; if (!keepClock) { delete save.clock; delete save.crown; delete save.chain; } save.gameAt = at; }
   store.setItem(SAVE, JSON.stringify({ ...save, ...pick(v as Record<string, unknown>, keys) }));
 }
 
@@ -184,7 +196,7 @@ export class Sync {
       if (l && l.at > (this.cloudAt[s] ?? -1)) {
         const value = parse(l.json);
         if (s === 'saved_game' && !this.savedGame.accepts(value)) continue;
-        row[s] = { at: l.at, v: value };
+        row[uploadSection(s, value)] = { at: l.at, v: value };
       }
     }
     if (this.stopped || !Object.keys(row).length) return;
@@ -192,12 +204,14 @@ export class Sync {
     if (this.stopped || !this.ownsLocal()) return;
     if (kept) this.take(kept); // another device sent a newer copy meanwhile: it comes down now
     else {
-      for (const s of SECTIONS) if (row[s]) this.cloudAt[s] = row[s]!.at;
+      const sent = newestGame(row)!;
+      for (const s of SECTIONS) if (sent[s]) this.cloudAt[s] = sent[s]!.at;
     }
   }
 
   /** Writes here each section the cloud has newer, and notes the cloud's times. */
-  private take(row: Row | null): void {
+  private take(cloud: Row | null): void {
+    const row = newestGame(cloud);
     const stamps = stamp(this.store);
     const at = row?.saved_game?.at;
     if (typeof at === 'number' && Number.isFinite(at)) this.savedGame.seen?.(at);

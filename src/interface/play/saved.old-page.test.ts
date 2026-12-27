@@ -7,12 +7,15 @@ import { connectPlay } from '../../screen/play';
 import { connectSettings } from '../../screen/settings';
 import { defaultSetup, type Setup } from '../../new-game';
 import { Game, type Engine } from '../../game';
+import { FIRST_DEAL } from '../../first-deal';
 import type { BoardView } from '../../render/PaintedView';
 import { connectTurnPress } from '../../turn-controls';
 import { readSave, SAVE_KEY, type Save } from '../../screen/save';
 import { toFen } from '../../rules/setup';
 import { parseSq, POWERS_BALANCED, type Rules } from '../../rules/engine';
 import { DraftTurn } from './turn';
+import { beginBot, keepBot } from './bot-switch';
+import { gameBotOptions as plain } from './bot-match';
 import { gameType, levelOf, readStored, rulesOf, SaveWriter, SKILLS, snapshot } from './saved';
 
 vi.mock('../../render/sfx', () => ({ setSound: vi.fn(), snd: {} }));
@@ -52,7 +55,7 @@ function oldPage(setup: Setup) {
     keys: () => ({ cursor: () => null, say: vi.fn(), focus: vi.fn() }), account: () => null,
     setup: () => setup, openNewGame: vi.fn(),
   });
-  return { play, settings };
+  return { play, settings, engine };
 }
 /** The old page's start-up order (main.ts): settings from the save, then restore. */
 function openOnOldPage(setup = defaultSetup()) {
@@ -82,6 +85,30 @@ describe('a save made by the old page resumes here', () => {
 
 describe('the old page resumes a save made here', () => {
   const prefs = { skill: SKILLS.clever, coords: true, sound: false, pace: 'normal' } as const;
+  it('keeps the ordinary Friendly plan of a new Pixel save', async () => {
+    const game = new Game(FIRST_DEAL, rulesOf('pieces', [null, null], [[], []]));
+    beginBot(game, false);
+    game.play(game.legal[0]);
+    const w = new SaveWriter(() => {});
+    w.replace();
+    expect(w.game(snapshot(new DraftTurn(game)), { ...prefs, skill: 'beginner' }, true)).toBe(true);
+    const { engine, play } = openOnOldPage();
+    await play.maybeAi();
+    expect(engine.think.mock.calls[0][1]).toEqual(plain(game, 'beginner'));
+  });
+  it.each([true, false])('restores the same Focused king on the next reply (new match %s)', async modern => {
+    const game = new Game('RNBQKBNR', rulesOf('powers', [{ king: 'Spirit', power: 'Mercy' }, { king: 'Shadow', power: 'Darkness' }], [[], []]));
+    if (modern) beginBot(game, false);
+    else keepBot(game, ['easy']);
+    game.play(game.legal[0]);
+    const w = new SaveWriter(() => {});
+    w.replace();
+    expect(w.game(snapshot(new DraftTurn(game)), prefs, true)).toBe(true);
+    const { engine, play } = openOnOldPage();
+    await play.maybeAi();
+    expect(engine.think).toHaveBeenCalledTimes(1);
+    expect(!!engine.think.mock.calls[0][1].candidates?.temper).toBe(modern);
+  });
   it('a staged Haste turn: the position, the staged steps and the level', () => {
     const game = new Game('RNBQKBNR', rulesOf('powers', [{ king: 'Flame', power: 'Haste' }, null], [[], []]));
     game.load(game.context.fromFen('7k/7p/8/8/8/8/7P/KN6 w - - 0 1'));
@@ -92,7 +119,7 @@ describe('the old page resumes a save made here', () => {
     expect(toFen(play.game().pos)).toBe(toFen(draft.now)); expect(play.homeInput().staged).toBe(true);
     expect(play.skill()).toBe('casual'); expect(play.sides()).toEqual(['human', 'ai']);
   });
-  it('a cards game loads with no error, and Bot Brain’s card move replays (the player has no card controls there: a known limit)', () => {
+  it('a cards game loads with no error, and Bot’s card move replays (the player has no card controls there: a known limit)', () => {
     const kings: Rules['kings'] = [{ king: 'Spirit', power: 'HolyLight' }, { king: 'Shadow', power: 'DeathTouch' }];
     const game = new Game('RNBQKBNR', rulesOf('cards', kings, [['Curse'], ['Curse']]));
     game.load(game.context.fromFen('7k/7p/8/3n4/8/8/7P/K7 w - - 0 1'));

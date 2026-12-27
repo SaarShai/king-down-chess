@@ -1,5 +1,5 @@
 /** Start positions, FEN-style serialisation and move notation. */
-import { BLACK, CardName, Color, G, LETTERS, Mark, Move, P, PieceType, Position, SPENT, T, V, WHITE, castleRights, colorOf, epAfter, isBeast, legacyMarchMove, legacyStrikeMove, moveNumber, parseSq, piece, rank, sq, sqName, typeOf } from './engine';
+import { BLACK, CardName, Color, G, K, LETTERS, Mark, Move, P, PieceType, Position, SPENT, T, V, WHITE, castleRights, colorOf, epAfter, isBeast, legacyMarchMove, legacyStrikeMove, moveNumber, parseSq, piece, rank, sq, sqName, typeOf } from './engine';
 import { ALL_CARDS, DEFAULT_RULES, RULES, type Rules } from './rules';
 
 /** King Down Classic pool: 7 of these join the king on the back rank. */
@@ -146,7 +146,7 @@ function powerField(pos: Position): string {
   if (pos.ply !== (moveNumber(pos) - 1) * 2 + pos.turn) parts.push('p' + pos.ply);
   if (pos.used && (pos.used[0] || pos.used[1])) parts.push(`u${pos.used[0]}.${pos.used[1]}`);
   // One token per marking side: square, side, `i` for a card-mode Ice Wall, turns left above 1.
-  pos.marks?.forEach((k, by) => { if (k) parts.push(`m${sqName(k.sq)}${by === BLACK ? 'b' : 'w'}${k.all ? 'a' : k.ward ? 'i' : ''}${(k.left ?? 1) !== 1 ? k.left : ''}`); });
+  pos.marks?.forEach((k, by) => { if (k) parts.push(`m${sqName(k.sq)}${by === BLACK ? 'b' : 'w'}${k.all ? 'a' : k.ward ? 'i' : ''}${(k.left ?? 1) !== 1 ? k.left : ''}${k.ring ? '.' + k.ring.map(sqName).join('') : ''}`); });
   if (pos.free) parts.push('f');
   if (pos.haste !== undefined) parts.push(`h${sqName(pos.haste)}${pos.rage ? ' rto'[pos.rage] : ''}`);
   if (pos.beastRun) parts.push(`b${sqName(pos.beastRun.sq)}${pos.beastRun.count}`);
@@ -176,9 +176,13 @@ function readPowerField(field: string, pos: Position): void {
     const kind = token[0], rest = token.slice(1);
     if (kind === 'u') { const [w = '0', b = '0'] = rest.split('.'); pos.used = [+w, +b]; }
     else if (kind === 'm') {
-      const by = rest[2] === 'b' ? BLACK : WHITE, all = rest[3] === 'a', ward = all || rest[3] === 'i', left = rest.slice(ward ? 4 : 3);
+      const by = rest[2] === 'b' ? BLACK : WHITE, all = rest[3] === 'a', ward = all || rest[3] === 'i', [left, extra, invalid] = rest.slice(ward ? 4 : 3).split('.');
+      const head = parseSq(rest.slice(0, 2)), ring = extra?.match(/../g)?.map(parseSq);
+      const invalidTarget = (s: number) => !pos.board[s] || typeOf(pos.board[s]) === K || colorOf(pos.board[s]) === by;
+      if (extra !== undefined && (ward || invalid !== undefined || !/^(?:[a-h][1-8]){1,8}$/.test(extra)
+        || !ring || invalidTarget(head) || ring.some((s, i) => s === head || invalidTarget(s) || (i > 0 && s <= ring[i - 1])))) throw new Error('Invalid Gift Ring');
       const marks: [Mark | undefined, Mark | undefined] = [pos.marks?.[0], pos.marks?.[1]];
-      marks[by] = { sq: parseSq(rest.slice(0, 2)), ...(left ? { left: +left } : {}), ...(ward ? { ward: true } : {}), ...(all ? { all: true } : {}) };
+      marks[by] = { sq: head, ...(left ? { left: +left } : {}), ...(ward ? { ward: true } : {}), ...(all ? { all: true } : {}), ...(ring ? { ring } : {}) };
       pos.marks = marks;
     } else if (kind === 'f') pos.free = true;
     else if (kind === 'h') { pos.haste = parseSq(rest); const k = 'rto'.indexOf(rest[2]); if (rest[2] && k >= 0) pos.rage = (k + 1) as 1 | 2 | 3; }
@@ -281,6 +285,7 @@ function lanOf(pos: Position, m: Move): string {
   // the Curse card (`C`, an enemy piece's step) and SkyLift (`K`, before the maester swap it looks like).
   if (m.pass) return '--';
   if (m.drop) return `${LETTERS[m.drop]}@${sqName(m.to)}${m.drop2 !== undefined ? ',' + sqName(m.drop2) : ''}${DROP_TAG[m.power ?? ''] ?? ''}`;
+  if (m.power === 'giftring') return `!GR:${sqName(m.to)}`;
   if (m.power === 'freeze') return `!F:${sqName(m.to)}`;
   if (m.power === 'ward') return `!W:${sqName(m.to)}`;
   if (m.power === 'sacrifice') return `!S:${sqName(m.from)}=${LETTERS[m.promo ?? 0]}`;
@@ -315,6 +320,7 @@ function lanOf(pos: Position, m: Move): string {
   else if (m.power === 'haste') s += '!H';
   else if (m.power === 'march') s += '!M';
   else if (m.power === 'leap') s += '!L';
+  else if (m.power === 'crashlanding') s += '!CL';
   else if (m.power === 'mimic') s += '!X';
   else if (m.power === 'vault') s += '!V';
   else if (m.power === 'rage') s += '!A';

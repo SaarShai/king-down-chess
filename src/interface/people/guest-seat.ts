@@ -8,8 +8,9 @@
  * A storage that throws (a blocked or full storage) keeps the record in memory for this visit.
  */
 import { accountLock, browserLocks, type AccountStore, type LockManager } from '../../account/data';
+import { SEAT_STORE } from '../../account/session';
 
-export const SEAT_STORE = 'kingdown.guest-seat.v1';
+export { SEAT_STORE };
 export const SEAT_KEY_FORMAT = /^[A-Za-z0-9_-]{43}$/;
 /** The most game IDs that the record keeps (the server keeps at most 3 active games for one key). */
 const KEPT_GAMES = 20;
@@ -115,10 +116,11 @@ export function guestSeats({ storage, locks = browserLocks(), random = crypto, u
         write(rest);
       }
     }),
-    /** The server refused this key: drop it and keep the lost mark. Only the same key goes. */
-    drop: (key: string) => locked(() => {
+    /** The server refused this key: drop it and keep the lost mark. Only the same key goes. A claim whose answer was lost
+     *  keeps its key for its account, except with `claimed`: a new guest needs this browser, and the games are in the account. */
+    drop: (key: string, claimed = false) => locked(() => {
       const kept = seat();
-      if (kept?.key !== key || kept.claim) return false;
+      if (kept?.key !== key || kept.claim && !claimed) return false;
       write({ lost: true, id: kept.id, games: kept.games });
       return true;
     }),

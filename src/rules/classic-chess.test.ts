@@ -330,7 +330,7 @@ describe('classic chess: the move text', () => {
     expect(describeMove(new GameRules(RULES), pos, find(pos, 'O-O'))).toBe('White castles short.');
     expect(describeMove(new GameRules(RULES), pos, find(pos, 'O-O-O'))).toBe('White castles long.');
     const ep = play(startPosition(CLASSIC_CHESS), 'e2-e4', 'a7-a6', 'e4-e5', 'd7-d5');
-    expect(describeMove(new GameRules(RULES), ep, find(ep, 'e5xd6'))).toBe('White pawn e5 to d6, taking the pawn on d5 en passant.');
+    expect(describeMove(new GameRules(RULES), ep, find(ep, 'e5xd6'))).toBe('White pawn e5 to d6 captures pawn on d5 en passant.');
   });
 });
 

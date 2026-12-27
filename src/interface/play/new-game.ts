@@ -2,14 +2,19 @@
  * The next game (launch decision 26): one candidate outside the live game. It holds the army, the kings, the hands and
  * the side that the next game uses, so the army on the screen is the army of the new game. No DOM and no storage.
  */
+import { matchPromotions } from '../../rules/readings';
 import { Game } from '../../game';
 import { A, G, K, L, M, O, P, S, colorOf, typeOf, type Color, type PieceType, type Rules } from '../../rules/engine';
 import { FAIR_BAND_CARDS } from '../../content/cards';
 import { DEAL_CARDS, DOUBLE_KINDS, POOL_KINDS } from '../../match/setup';
+import { swordAsked } from '../../render/lands/bar-asked';
 import type { CardName, KingChoice } from '../../rules/rules';
+import { toFen } from '../../rules/setup';
+import { FIRST_DEAL } from '../../first-deal';
+import { readLineup, type BotLineup } from './lineups';
 import { PLAY_CONFIG, hasCards, hasPowers, rulesOf, type BoardStyle, type GameType, type Level } from './saved';
 import { resolveSide, type SideChoice } from './sides';
-import { isSpeedPreset, type SpeedPreset } from './solo-clock';
+import { isSpeedPreset, isWholePreset, SPEED_TIMES, type SpeedPreset, type WholePreset } from './solo-clock';
 
 /** Power-user New Game customizers stay dev-gated behind ?custom=1 for MVP focus. */
 export const customSetupEnabled = (search = globalThis.location?.search ?? ''): boolean =>
@@ -23,19 +28,20 @@ export const gauntletEnabled = (search = globalThis.location?.search ?? ''): boo
 export const whatIfEnabled = (search = globalThis.location?.search ?? ''): boolean =>
   new URLSearchParams(search).get('whatif') === '1';
 
-/** The board style that the URL forces: ?board=paper, ?board=pixel, or ?board=painted / ?board=classic. Null: no override. */
+/** An explicit board takes priority over the older ?figures=pixel preview link. */
 export const boardOverride = (search = globalThis.location?.search ?? ''): BoardStyle | null => {
-  const value = new URLSearchParams(search).get('board');
+  const query = new URLSearchParams(search);
+  const value = query.get('board') ?? (query.get('figures') === 'pixel' ? 'pixel' : null);
   return value === 'paper' || value === 'pixel' ? value : value === 'painted' || value === 'classic' ? 'classic' : null;
 };
 /** True when the browser has the WebGL2 API (the papercraft board needs it). A failed context still falls back to the painted board. */
 export const hasWebGL2 = (): boolean => typeof globalThis.WebGL2RenderingContext === 'function';
 /**
- * The board style that the page shows: the ?board= override, else the stored style. The papercraft board and skin are the
- * default; without WebGL2 the painted board draws in their place. The pixel board needs no WebGL2. next.html applies the
- * same rule before the first paint.
+ * The board style that the page shows: the ?board= override, else the stored style. Pixel is the default and needs no
+ * WebGL2. Without WebGL2 the painted board draws in place of the papercraft board. next.html applies the same rule before
+ * the first paint.
  */
-export const shownBoardStyle = (search = globalThis.location?.search ?? '', style: BoardStyle = 'paper', webgl2 = true): BoardStyle =>
+export const shownBoardStyle = (search = globalThis.location?.search ?? '', style: BoardStyle = 'pixel', webgl2 = true): BoardStyle =>
   boardOverride(search) ?? (style === 'paper' && !webgl2 ? 'classic' : style);
 
 /** The stored options of the next game (main.ts). */
@@ -58,6 +64,8 @@ export interface GameOptions {
   /** The selected second copies. A missing field reads the full counts from builds 4 to 6. */
   seconds?: readonly string[];
   arrangement: 'random' | 'manual';
+  /** Solo only. Omit for a fresh draw. A saved match keeps its own starting position. */
+  lineup?: BotLineup;
   /** At least four released cards. */
   cardPool: readonly CardName[];
   /** Your preferred king and power; null uses Spirit with Mercy. Cards use a legal power until cards go off. */
@@ -66,9 +74,22 @@ export interface GameOptions {
   opponentKing?: KingChoice;
   /** Speed Play: the solo clock of the next game. A missing field is Off (no clock). */
   speed?: SpeedPreset;
+  /** The time of the whole match beside a quick turn, from "Your clock" of the new Home. */
+  whole?: WholePreset;
 }
 export { FAIR_BAND_CARDS };
 export const DEFAULT_OPTIONS: Readonly<GameOptions> = Object.freeze({ pool: POOL_KINDS, seconds: DOUBLE_KINDS, arrangement: 'random', cardPool: FAIR_BAND_CARDS, king: PLAY_CONFIG.seatKing(0) });
+/** Only with the trial of the sword: without it a lineup that was chosen there has no effect. */
+export const canChooseLineup = ({ pool, seconds, arrangement }: GameOptions) =>
+  swordAsked() && arrangement === 'random' && poolLetters(pool, seconds) === poolLetters(POOL_KINDS);
+
+function botOptions(options: GameOptions, value: unknown = options.lineup): GameOptions {
+  if (value === undefined && !options.lineup) return options;
+  const { lineup: _old, ...plain } = options;
+  const checked = canChooseLineup(plain) && readLineup(value);
+  return checked ? { ...plain, lineup: checked } : plain;
+}
+
 /** Keep the preferred power; cards use a legal power until cards go off again. */
 export function shownKing(setup: GameType, preferred: KingChoice | null): KingChoice {
   const choices = kingChoices(hasCards(setup) ? 'both' : 'powers');
@@ -104,7 +125,7 @@ export const PANEL_KEY = 'kingdown.new-game-return';
 export interface PanelMemory {
   setup: GameType; level: Level; sideChoice: SideChoice; options: GameOptions;
   opponent: 'computer' | 'person'; section: 'pieces' | 'powers' | 'cards' | null;
-  action?: 'link' | 'name' | null;
+  action?: 'link' | 'name' | 'friend' | null;
   deal?: Pick<NewGameDraft, 'back' | 'player' | 'rules'>;
 }
 export function readPanel(value: unknown): PanelMemory | null {
@@ -115,37 +136,45 @@ export function readPanel(value: unknown): PanelMemory | null {
   else if (v.cardMode === 'four') options.cardPool = readOptions({ ...options, cardPool: v.picked }).cardPool;
   if (!['pieces', 'powers', 'cards', 'both'].includes(v.setup) || !LEVELS.includes(v.level) || !['light', 'dark', 'random'].includes(v.sideChoice)) return null;
   const deal = v.deal, kings = deal?.rules?.kings, hands = deal?.rules?.hands;
-  const validDeal = deal && /^[A-Z]{8}$/.test(deal.back) && [...deal.back].filter(c => c === 'K').length === 1
+  const validDeal = deal && (!v.options?.lineup || options.lineup?.order === deal.back)
+    && /^[A-Z]{8}$/.test(deal.back) && [...deal.back].filter(c => c === 'K').length === 1
     && [...deal.back].every(c => c === 'K' || POOL_KINDS.includes(c)) && (deal.player === 0 || deal.player === 1)
     && Array.isArray(kings) && kings.length === 2 && kings.every(k => hasPowers(v.setup) ? k && kingChoices(v.setup).some(c => c.king === k.king && c.power === k.power) : k === null)
     && Array.isArray(hands) && hands.length === 2 && hands.every(h => Array.isArray(h) && h.length === (hasCards(v.setup) ? 4 : 0) && new Set(h).size === h.length && h.every(c => DEAL_CARDS.includes(c))) && hands[0].join() === hands[1].join();
+  // The panel must also apply its normal king choices when an old preview needs a new deal.
+  const rules = validDeal && v.sideChoice !== 'random' ? { ...rulesOf(v.setup, kings, hands), ...matchPromotions({ backRank: deal.back }) } : null;
+  const keep = deal && rules;
   return { setup: v.setup, level: v.level, sideChoice: v.sideChoice === 'dark' ? 'dark' : 'light', options, opponent: v.opponent === 'person' ? 'person' : 'computer',
     section: ['pieces', 'powers', 'cards'].includes(v.section ?? '') ? v.section : null,
-    action: v.action === 'link' || v.action === 'name' ? v.action : undefined,
-    ...(validDeal && v.sideChoice !== 'random' ? { deal: { back: deal.back, player: deal.player, rules: rulesOf(v.setup, kings, hands) } } : {}) };
+    action: v.action === 'link' || v.action === 'name' || v.action === 'friend' ? v.action : undefined,
+    ...(keep ? { deal: { back: deal.back, player: deal.player, rules } } : {}) };
 }
 /** Reopen the exact preview after sign-in; the card and king checks above admit only this game's content. */
 export function restorePanel(memory: PanelMemory): NewGameDraft {
-  const draft = createDraft(memory, Math.random, memory.deal?.back);
-  return memory.deal ? { ...draft, ...memory.deal, game: new Game(memory.deal.back, memory.deal.rules) } : draft;
+  const { deal, ...settings } = memory;
+  if (!deal) return createDraft(settings);
+  return { ...settings, ...deal, game: new Game(deal.back, deal.rules) };
 }
 /** Normalize power-user customizer options to MVP defaults unless ?custom=1 is enabled. */
 export function mvpOptions(options: GameOptions, custom = customSetupEnabled()): GameOptions {
+  options = botOptions(options);
   if (custom) return options;
   return {
     pool: DEFAULT_OPTIONS.pool,
     seconds: DEFAULT_OPTIONS.seconds,
     arrangement: DEFAULT_OPTIONS.arrangement,
+    ...(options.lineup && { lineup: options.lineup }),
     cardPool: DEFAULT_OPTIONS.cardPool,
     king: options.king,
-    ...(options.speed && options.speed !== 'off' ? { speed: options.speed } : {}),
+    // Home names the rival, so the last choice stays for him too.
+    ...(options.opponentKing ? { opponentKing: options.opponentKing } : {}),
+    ...(options.speed && options.speed !== 'off' ? { speed: options.speed, ...(options.whole && SPEED_TIMES[options.speed].eachTurn ? { whole: options.whole } : {}) } : {}),
   };
 }
 /** Normalize panel memory for default MVP so stale custom options or deals cannot lock hidden controls. */
 export function mvpPanel(memory: PanelMemory | null | undefined, custom = customSetupEnabled()): PanelMemory | null {
   if (!memory || custom) return memory ?? null;
-  // The Bot's king is a New Game choice now: it stays, and the exact preview stays with it.
-  const options = { ...mvpOptions(memory.options, false), ...(memory.options.opponentKing ? { opponentKing: memory.options.opponentKing } : {}) };
+  const options = mvpOptions(memory.options, false);
   const changed =
     memory.options.arrangement !== options.arrangement ||
     poolLetters(memory.options.pool, memory.options.seconds) !== poolLetters(options.pool, options.seconds) ||
@@ -174,8 +203,13 @@ export function readOptions(value: unknown): GameOptions {
   };
   const king = findKing(v.king === undefined ? DEFAULT_OPTIONS.king : v.king) ?? null;
   const opponentKing = findKing(v.opponentKing);
-  return { pool, seconds: validPool ? seconds : DEFAULT_OPTIONS.seconds, arrangement: v.arrangement === 'manual' ? 'manual' : 'random', cardPool, king,
-    ...(opponentKing ? { opponentKing } : {}), ...(isSpeedPreset(v.speed) && v.speed !== 'off' ? { speed: v.speed } : {}) };
+  return botOptions({ pool, seconds: validPool ? seconds : DEFAULT_OPTIONS.seconds, arrangement: v.arrangement === 'manual' ? 'manual' : 'random', cardPool, king,
+    ...(opponentKing ? { opponentKing } : {}), ...(isSpeedPreset(v.speed) && v.speed !== 'off' ? { speed: v.speed, ...(isWholePreset(v.whole) && SPEED_TIMES[v.speed].eachTurn ? { whole: v.whole } : {}) } : {}) }, validPool ? v.lineup : undefined);
+}
+
+/** Preview a power or card before it is enabled. Keep the draft's kings, hand and board settings. */
+export function previewRules(base: Readonly<Rules>): Rules {
+  return { ...base, ...rulesOf('both', base.kings, base.hands) };
 }
 
 /** The engine deals the kings and the four shared cards. The player and computer can each have a chosen king. */
@@ -193,6 +227,22 @@ export function rulesFor(setup: GameType, random: () => number = Math.random, op
 export function dealArmy(pool: readonly string[] = POOL_KINDS, random: () => number = Math.random, seconds: readonly string[] = DOUBLE_KINDS): string {
   return PLAY_CONFIG.drawArmy(random, poolLetters(pool, seconds));
 }
+/** Ready clears the deal code. A full manual start can have two different orders. */
+export function startingRank(game: Pick<Game, 'backRank'> & Partial<Pick<Game, 'positionAfter'>>, side: Color): string {
+  if (game.backRank || !game.positionAfter) return game.backRank;
+  const board = toFen(game.positionAfter(0)).split(' ')[0];
+  if (!/^[a-z]{8}\/pppppppp\/8\/8\/8\/8\/PPPPPPPP\/[A-Z]{8}$/.test(board)) return '';
+  return (side ? board.slice(0, 8) : board.slice(-8)).toUpperCase();
+}
+
+/** Bind promotion to the actual board on a manual rematch. A set exercise has no lineup to deal for. */
+export function rulesOn(back: string | Game, ...deal: Parameters<typeof rulesFor>): Partial<Rules> {
+  const start = typeof back === 'string' ? back : startingRank(back, 0) && back.positionAfter(0);
+  const promotion = matchPromotions(typeof start === 'string' ? { backRank: start } : { fen: toFen(start) });
+  return { ...rulesFor(...deal), ...promotion };
+}
+const armyFor = (options: GameOptions, random: () => number): string =>
+  dealArmy(options.pool, random, options.seconds);
 
 /** The accepted choices: the stored setup, the level of the save, the stored side choice. */
 export interface Choices { setup: GameType; level: Level; sideChoice: SideChoice; options?: GameOptions }
@@ -201,14 +251,22 @@ export interface NewGameDraft extends Choices {
   /** The side of the player. A stored Random reads as Light. */
   player: Color;
   back: string;
+  /** A fixed start, such as the short battle (first/battle.ts). `back` is then empty. */
+  fen?: string;
+  /** The match so far, for one more try from a turn of a finished match. */
+  moves?: readonly string[];
   rules: Partial<Rules>;
+  /** An explicit Shuffle, kept for this preview only. An automatic draw has no save button. */
+  shuffled?: boolean;
   /** A preview of the first position. It is never the live game. */
   game: Game;
 }
 export function createDraft(choices: Choices, random: () => number = Math.random, back?: string): NewGameDraft {
-  const options = choices.options ?? DEFAULT_OPTIONS, player = resolveSide(choices.sideChoice);
-  const rules = rulesFor(choices.setup, random, options, player);
-  back ??= dealArmy(options.pool, random, options.seconds);
+  const options = botOptions(choices.options ?? DEFAULT_OPTIONS), player = resolveSide(choices.sideChoice);
+  back ??= options.lineup?.order;
+  const rules = rulesOn(back ?? '', choices.setup, random, options, player);
+  back ??= armyFor(options, random);
+  Object.assign(rules, matchPromotions({ backRank: back }));
   return { ...choices, options, player, back, rules, game: new Game(back, rules) };
 }
 /**
@@ -217,22 +275,71 @@ export function createDraft(choices: Choices, random: () => number = Math.random
  * The piece kinds deal a new army. An unchanged value changes nothing.
  */
 export function changeDraft(draft: NewGameDraft, change: Partial<Choices>, random: () => number = Math.random): NewGameDraft {
-  let next: NewGameDraft = { ...draft, ...change, options: change.options ?? draft.options };
+  // A change ends a fixed start: the same choices get an ordinary army.
+  const { fen, moves, ...plain } = draft;
+  if (fen || moves) draft = createDraft(plain, random);
+  const next: NewGameDraft = { ...draft, ...change, options: botOptions(change.options ?? draft.options) };
   if (change.sideChoice !== undefined && change.sideChoice !== draft.sideChoice) next.player = resolveSide(change.sideChoice);
   const was = draft.options, now = next.options;
   const pool = now.pool.join() !== was.pool.join() || now.seconds?.join() !== was.seconds?.join();
   const changedKings = JSON.stringify([now.king, now.opponentKing]) !== JSON.stringify([was.king, was.opponentKing]);
   const deal = next.setup !== draft.setup || now.cardPool.join() !== was.cardPool.join() || changedKings || next.player !== draft.player && hasPowers(next.setup);
-  if (pool) next.back = dealArmy(now.pool, random, now.seconds);
-  if (deal) next.rules = rulesFor(next.setup, random, now, next.player);
+  const orderChanged = now.lineup?.order !== was.lineup?.order, draw = (pool || orderChanged) && !now.lineup;
+  if (orderChanged && now.lineup) next.back = now.lineup.order;
+  if (deal) next.rules = draw ? rulesFor(next.setup, random, now, next.player) : rulesOn(next.back, next.setup, random, now, next.player);
+  if (draw) { next.back = armyFor(now, random); delete next.shuffled; }
+  if (draw || orderChanged) next.rules = { ...next.rules, ...matchPromotions({ backRank: next.back }) };
+  if (!deal && orderChanged) return previewOrder(next, next.back);
   if (pool || deal) next.game = new Game(next.back, next.rules);
   return next;
+}
+/** Reordering a lineup keeps both the hand and the kings. */
+function previewOrder(draft: NewGameDraft, back: string): NewGameDraft {
+  const rules = { ...draft.rules, ...matchPromotions({ backRank: back }) };
+  return { ...draft, back, rules, game: new Game(back, rules) };
+}
+/** An explicit Random rolls again even when the page already shows Random. */
+export function withLineup(draft: NewGameDraft, choice: BotLineup | undefined, random: () => number): NewGameDraft {
+  if (!canChooseLineup(draft.options) || draft.fen || draft.moves || draft.game.history.length) return draft;
+  const { lineup, ...options } = draft.options;
+  if (!choice) {
+    const back = armyFor(options, random);
+    const rules = { ...draft.rules, ...matchPromotions({ backRank: back }) };
+    return { ...draft, options, back, rules, game: new Game(back, rules), shuffled: true };
+  }
+  // Swapping a random draw back into place restores Random without drawing again.
+  if (lineup?.fromRandom && choice.fromRandom && choice.base === lineup.base && choice.order === lineup.base) {
+    return previewOrder({ ...draft, options }, lineup.base);
+  }
+  const checked = readLineup(choice);
+  if (!checked || ((checked.fromRandom || checked.order !== checked.base) && checked.base !== (lineup?.base ?? draft.back))) return draft;
+  return changeDraft(draft, { options: { ...options, lineup: checked } }, random);
 }
 /** A new random king for the Bot (on each New Game entry and on Random king): the deal follows it, so the shown king is the played king. */
 export const rollBotKing = (draft: NewGameDraft, random: () => number = Math.random): NewGameDraft =>
   changeDraft(draft, { options: { ...draft.options, opponentKing: randomKing(draft.setup, random) } }, random);
-/** The live game of an accepted candidate: the same army, kings and hands, in a new Game. */
-export const startOf = (draft: NewGameDraft): Game => new Game(draft.back, draft.rules);
+/** The match that Home shows: the same kings, cards and army. Only a draft without a rival gets a random one. */
+export function quickDraft(candidate: NewGameDraft, custom = customSetupEnabled()) {
+  const options = mvpOptions(candidate.options, custom);
+  const draft = changeDraft(candidate, { options, sideChoice: 'light' });
+  return draft.options.opponentKing ? draft : rollBotKing(draft);
+}
+/** A new player's first Bot game deals the army that Home teaches. Later games draw at random, and so does a pool that the player changed. */
+export function firstArmy(draft: NewGameDraft, first: boolean, random: () => number = Math.random): NewGameDraft {
+  if (draft.fen) draft = changeDraft(draft, {}, random);
+  const { pool, seconds } = draft.options, whole = poolLetters(pool, seconds) === poolLetters(POOL_KINDS);
+  const back = first && whole ? FIRST_DEAL : draft.back === FIRST_DEAL ? draft.options.lineup?.order ?? armyFor(draft.options, random) : draft.back;
+  if (back === draft.back) return draft;
+  const rules = { ...draft.rules, ...matchPromotions({ backRank: back }) };
+  return { ...draft, back, rules, game: new Game(back, rules) };
+}
+/** The live game of an accepted candidate: the same army (or the fixed start), kings and hands, in a new Game. */
+export function startOf(draft: NewGameDraft): Game {
+  const game = new Game(draft.fen ? undefined : draft.back, draft.rules);
+  if (draft.fen) game.load(game.context.fromFen(draft.fen));
+  if (draft.moves) game.playLan([...draft.moves]);
+  return game;
+}
 
 const ORDER: readonly PieceType[] = [K, A, S, G, M, O, L];
 /** The army row: each piece type of one side one time, the king first and the pawn last, with its count. */

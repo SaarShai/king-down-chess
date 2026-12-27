@@ -70,7 +70,7 @@ describe('words', () => {
   it('maps the Stratus king to Sky and the Vault card to Hop', () => {
     expect(formatGauntletShareText(defeat)).toContain('Sky King');
     expect(handWord('Vault')).toBe('Hop');
-    expect(handWord('SkyLift')).toBe('Sky Lift');
+    expect(handWord('SkyLift')).toBe('Lift');
     expect(pieceWord('O')).toBe('Ogre');
     expect(pieceWord('Paladin')).toBe('Paladin');
     expect(letterOf('Paladin')).toBe('L');
@@ -137,7 +137,8 @@ describe('drawGauntletShareCard', () => {
     const m = mockContext();
     drawGauntletShareCard(defeat, m.ctx);
     const all = m.joined();
-    for (const word of ['SOLO GAUNTLET', 'SEED ABC123', 'FALLEN AT BATTLE 3', 'FALLEN', 'HOP', 'SKY LIFT', 'HASTE', 'kingdown.dev/?gauntlet=seed:abc123']) expect(all).toContain(word);
+    for (const word of ['SOLO GAUNTLET', 'SEED ABC123', 'FALLEN AT BATTLE 3', 'FALLEN', 'HOP', 'LIFT', 'HASTE', 'kingdown.dev/?gauntlet=seed:abc123']) expect(all).toContain(word);
+    expect(all).not.toMatch(/SKY\s*LIFT/);
     expect(m.texts).toContain('Sky King');
     expect(m.texts).toContain('Ice Wall');
     expect(m.texts).toContain('Star piece: Paladin');

@@ -13,7 +13,7 @@ describe('king power movement', () => {
       'Darkness:pawn:darknessKeep', 'Darkness:pawn:darknessMoves', 'Darkness:pawn:darknessPawnArmor',
       'Darkness:pawn:darknessStepDiag', 'Darkness:pawn:darknessTakeAhead', 'HolyLight:knight:holyLightKnights',
       'HolyLight:pawn:holyLightAura', 'Leap:bishop:leapUses', 'Leap:queen:leapUses', 'Leap:rook:leapUses',
-      'March:pawn:marchUses',
+      'March:pawn:marchUses', 'March:pawn:marchStep',
     ];
     const powerKeys = POWERS_LIST.flatMap(power => PIECES.filter(p => p.type !== K).flatMap(p =>
       p.ruleKeys.filter(key => power.ruleKeys.includes(key)).map(key => `${power.id}:${p.id}:${key}`)));

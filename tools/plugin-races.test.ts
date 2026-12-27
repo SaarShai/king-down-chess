@@ -86,6 +86,8 @@ it('counts a held call in the host and in the frame until its release', async ()
   const page = await open();
   try {
     await soloBoard(page);
+    // Let the opening reads finish before counting the single request we deliberately hold.
+    await settled(page);
     await page.evaluate(() => { (window as any).holdNext = 'kingdown_get'; });
     await html(page).evaluate(() => { const app = (window as any).harnessApp; void app.call('kingdown_get', {}); });
     await page.waitForFunction(() => !!(window as any).releaseHeld);
@@ -493,7 +495,7 @@ it('R2: a failed start does not lock another game (a.out 2)', async () => {
   try {
     const { game: friend } = await friendGame(page);
     await html(page).evaluate(() => (window as any).harnessApp.navigate('play'));
-    await frame.getByRole('radio', { name: 'Bot Brain', exact: true }).locator('..').click();
+    await frame.getByRole('radio', { name: 'Bot', exact: true }).locator('..').click();
     await page.clock.install();
     await page.evaluate(() => { (window as any).holdNext = 'kingdown_create'; });
     // This action has no navigation; wait for its held create request.
@@ -517,6 +519,8 @@ it('R3: a poll reply does not replace the screen that a chat result chose (a.out
   const page = await open(), frame = page.frameLocator('iframe');
   try {
     await soloBoard(page);
+    // Let the opening reads finish before counting the single request we deliberately hold.
+    await settled(page);
     await frame.locator('[data-screen="board"]:not([hidden])').waitFor();
     // A poll is in flight, and its reply brings a new revision.
     const view = await html(page).evaluate(() => (window as any).harnessApp.memory.view);

@@ -39,6 +39,8 @@ body[data-page='end'] #table-bar { visibility: hidden; }
 #app-root #board-sheet .sheet-body:focus { outline: 2px solid var(--focus); outline-offset: -4px; box-shadow: none !important; }
 #board-sheet .piece-cards { margin: 0; }
 .frame #board-sheet.board-menu { max-height: 100%; }
+/* Fade Menu in place. Scaling during entry shrinks the 48px action rows under a quick tap. */
+#app-root #board-sheet.board-menu.ui-dialog-motion { scale: 1; translate: none; }
 #board-sheet.board-menu .sheet-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
 @media (min-width: 300px) and (max-height: 640px) {
   #board-sheet.board-menu .sheet-body { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; }

@@ -17,7 +17,7 @@ import { backRankWords, boardWords, checkWords, explainWords } from './board-wor
 import { matchMove, moveChoices, type MoveChoice } from './match-words';
 import { board } from './position';
 
-/** The per-user limit (TOOL_LIMITS) that a counted tool uses before it works: a move can make the computer's turn, so it
+/** The per-user limit (TOOL_LIMITS) that a counted tool uses before it works: a move can make the Bot's turn, so it
  *  counts as one. The reads count nothing. tools/muse-tool-docs.ts documents these limits. */
 /** The names of the Muse tools. A new or renamed tool fails typecheck until it is here, in EFFECTS of tools/muse-tool-docs.ts
  *  and in COUNTER of tools/muse-tool-counters.test.ts. */
@@ -33,13 +33,13 @@ export interface MuseGames {
   toolTry(actor: string, tool: (typeof COUNTERS)[keyof typeof COUNTERS]): Promise<void>;
 }
 
-/** Computer commands after one turn: the computer plays one action for each call, so a Haste turn takes two. */
+/** Computer commands after one turn: the Bot plays one action for each call, so a Haste turn takes two. */
 const COMPUTER_CALLS = 8;
 const NEXT_CHOICES = 6;
 /** Fixed sentences for service refusals; the service text never reaches the model. INVALID_MOVE and INVALID_INPUT are the plugin's words. */
 export const REFUSED: Partial<Record<ErrorCode, string>> = {
   STALE_REVISION: 'The game changed. Read the game again, then move.', INVALID_MOVE: 'This move is not available. Choose another move.',
-  WRONG_TURN: 'It is not your turn.', MATCH_TERMINAL: 'This game is over.', RATE_LIMITED: 'Too many requests. Wait one minute, then try again.',
+  WRONG_TURN: 'It is not your turn.', MATCH_TERMINAL: 'This game is over.', RATE_LIMITED: 'Too many requests. Wait one minute, then try again. If this comes again, the limit is for one day.',
   UNAVAILABLE: 'The game server is busy. Try again.', NOT_FOUND: 'There is no game with this ID.', FORBIDDEN: 'You do not have a seat in this game.',
   INVALID_INPUT: 'Invalid input: check the tool fields.', COMMAND_CONFLICT: 'This request ID belongs to another request. Use a new request ID.',
   NOT_ALLOWED: 'The game does not allow this now.', MATCH_LIMIT: 'This game reached its length limit.', MATCH_INCOMPATIBLE: 'This game uses an older version. Play it on the website.',
@@ -55,7 +55,7 @@ const moveOf = (fen: string) => fen ? Number(fen.split(' ')[5]) : null;
 
 /** One line about whose turn it is, for a list entry or a view. */
 function turnLine(g: { kind: View['kind']; status: View['status']; action: View['action']; move: number | null }): string {
-  const against = g.kind === 'solo' ? 'the computer' : 'a person';
+  const against = g.kind === 'solo' ? 'the Bot' : 'a person';
   if (g.status === 'waiting') return 'Waiting for a person to join.';
   if (g.status === 'setup') return g.action === 'ready' ? `Your setup against ${against}.` : `Waiting for ${against} to set up.`;
   return g.action === 'ready' ? `Your turn against ${against}, move ${g.move}.` : `Waiting for ${against}, move ${g.move}.`;
@@ -81,13 +81,13 @@ function sentences(rules: PublicMatchRules, fen: string, lans: readonly string[]
   return out;
 }
 
-/** The last turns, at most two and oldest first, as "You: ..." and "Computer: ...", from a full read.
+/** The last turns, at most two and oldest first, as "You: ..." and "Bot: ...", from a full read.
  *  shortcut: replays the whole history to reach the position before them; keep each command's FEN if long games get slow. */
 function lastTurns(view: View): string[] {
   if (!view.history || !view.rules) return [];
   const turns = view.last_commands.flatMap(({ action: a }) => (a.type === 'turn' || a.type === 'computer') && 'actions' in a && a.actions.length ? [a] : []).slice(-2);
   const { initial_fen, actions } = view.history, said = sentences(view.rules, initial_fen, actions, actions.length - turns.reduce((n, t) => n + t.actions.length, 0));
-  return turns.map(t => `${t.type === 'computer' ? 'Computer' : 'You'}: ${said.splice(0, t.actions.length).join(' ')}`);
+  return turns.map(t => `${t.type === 'computer' ? 'Bot' : 'You'}: ${said.splice(0, t.actions.length).join(' ')}`);
 }
 
 const gameShape = { game_id: z.string(), against: z.enum(['computer', 'person']), colour: z.enum(['white', 'black']), status: z.string(), your_turn: z.boolean(), move: z.number().int().nullable(), link: z.string() };
@@ -98,7 +98,7 @@ const positionShape = {
 const boardShape = z.object({ ...gameShape, ...positionShape }).partial().shape;
 const choiceShape = z.object({ number: z.number().int(), words: z.string(), move_ids: z.array(z.string()) });
 const revision = z.number().int().min(0).max(MAX_REVISION).describe('The revision of the last result for this game.');
-const gameId = z.uuid().optional().describe('The game, from kingdown_games or an earlier result. Default: your most urgent game against the computer.'), writeGameId = z.uuid().describe('The game, from kingdown_games or an earlier result.');
+const gameId = z.uuid().optional().describe('The game, from kingdown_games or an earlier result. Default: your most urgent game against the Bot.'), writeGameId = z.uuid().describe('The game, from kingdown_games or an earlier result.');
 
 type Out = { lead: string; lines?: string[]; data: Record<string, unknown> };
 
@@ -131,20 +131,20 @@ export function createMuseServer({ games, actorId, publicOrigin }: { games: Muse
       `Revision ${v.revision}. ${v.legal.length} legal moves. ${link(v.game_id)}`];
     return { data, lines, check, end };
   }
-  /** Your most urgent game against the computer: your turn first, then the newest. */
+  /** Your most urgent game against the Bot: your turn first, then the newest. */
   async function urgent(): Promise<InboxEntry | undefined> {
     return (await games.inbox(actorId)).filter(g => g.kind === 'solo').sort((a, b) => Number(b.action === 'ready') - Number(a.action === 'ready') || b.updated_at.localeCompare(a.updated_at))[0];
   }
   async function pick(id?: string): Promise<View | null> { const chosen = id ?? (await urgent())?.game_id; return chosen ? games.view(actorId, chosen) : null; }
-  /** A game against the computer that has a position; else a refusal. Positions of games against a person never leave this layer. */
+  /** A game against the Bot that has a position; else a refusal. Positions of games against a person never leave this layer. */
   async function computerGame(id?: string): Promise<View> {
     const v = await pick(id);
-    if (!v) throw new Refusal('NO_GAME', 'You have no game against the computer. Start a new game first.');
+    if (!v) throw new Refusal('NO_GAME', 'You have no game against the Bot. Start a new game first.');
     if (v.kind !== 'solo') throw new Refusal('PERSON_GAME', `This game is against a person. Play it on ${host}: ${link(v.game_id)}`);
     if (!v.fen || !v.rules) throw new Refusal('NOT_STARTED', 'This game has not started yet.');
     return v;
   }
-  /** Computer commands while the computer is to move; each command ID derives from its revision, so a resend replays the receipt. */
+  /** Computer commands while the Bot is to move; each command ID derives from its revision, so a resend replays the receipt. */
   async function computerTurn(v: View, rules: PublicMatchRules): Promise<{ view: View; words: string[] }> {
     const words: string[] = [];
     for (let i = 0; i < COMPUTER_CALLS && v.status === 'playing' && v.turn !== v.seat; i++) {
@@ -162,7 +162,7 @@ export function createMuseServer({ games, actorId, publicOrigin }: { games: Muse
   const numbered = (list: MoveChoice[], prior: string[]) => list.map((c, i) => ({ number: i + 1, words: c.words, move_ids: [...prior, c.id] }));
   const listed = (choices: { number: number; words: string }[]) => choices.map(c => `${c.number}. ${c.words}`);
 
-  tool('kingdown_games', 'Your games', 'Lists your unfinished King Down games, your turn first. Each game has its ID, whether it is against the computer or a person, whether it is your turn, the move number, your colour, the computer level and a link to the game on the website. It gives no opponent name.',
+  tool('kingdown_games', 'Your games', 'Lists your unfinished King Down games, your turn first. Each game has its ID, whether it is against the Bot or a person, whether it is your turn, the move number, your colour, the Bot level and a link to the game on the website. It gives no opponent name.',
     'read', z.object({}), z.object({ games: z.array(z.object({ ...gameShape, level: z.string().optional() })) }), async () => {
       const rows = await games.inbox(actorId);
       const list = rows.map(g => ({ game_id: g.game_id, against: g.kind === 'solo' ? 'computer' as const : 'person' as const, colour: colourOf(g.seat), status: g.status, your_turn: g.action === 'ready', move: g.move, link: link(g.game_id), ...(g.kind === 'solo' && { level: g.level }) }));
@@ -171,10 +171,10 @@ export function createMuseServer({ games, actorId, publicOrigin }: { games: Muse
       return { lead: rows.length ? `${count} ${turnLine(rows[0])}` : count, lines, data: { games: list } };
     });
 
-  tool('kingdown_view', 'Show a game', 'Shows one King Down game. Without game_id, it shows your most urgent game against the computer. A game against the computer gives the status, the last move, the check line, the pieces of each side, a letter grid with its legend, the revision, the FEN, your colour, the number of legal moves and a link. A game against a person gives only its status, the move number and a link.',
+  tool('kingdown_view', 'Show a game', 'Shows one King Down game. Without game_id, it shows your most urgent game against the Bot. A game against the Bot gives the status, the last move, the check line, the pieces of each side, a letter grid with its legend, the revision, the FEN, your colour, the number of legal moves and a link. A game against a person gives only its status, the move number and a link.',
     'read', z.object({ game_id: gameId }), z.object({ found: z.boolean(), ...boardShape }), async ({ game_id }) => {
       const v = await pick(game_id);
-      if (!v) return { lead: 'You have no game against the computer. Start a new game first.', data: { found: false } };
+      if (!v) return { lead: 'You have no game against the Bot. Start a new game first.', data: { found: false } };
       if (v.kind !== 'solo') {
         const { status, your_turn, move, ...rest } = row(v), line = v.result ? endWords(v) : turnLine({ ...v, move });
         return { lead: `This game is against a person. Play it on ${host}: ${rest.link}`, lines: [line], data: { found: true, ...rest, status, your_turn, move } };
@@ -184,8 +184,8 @@ export function createMuseServer({ games, actorId, publicOrigin }: { games: Muse
       return { lead: `${s.data.status_line}${last ? ` Last move: ${last}` : ''}`, lines: s.lines.slice(1), data: { found: true, ...s.data } };
     });
 
-  tool('kingdown_explain', 'Explain a rule', 'Explains a King Down piece (by name or letter), a square, a king (Sky or Earth, for example), a king power or a card. Without game_id, it uses your most urgent game against the computer, if any. In a game against the computer, a square names its piece, and your piece also gets the moves it can make now. An unknown topic gives the names of the pieces in play.',
-    'read', z.object({ topic: z.string().min(1).max(60).describe('A piece name or letter, a square, a king power or a card.'), game_id: gameId }), z.object({ known: z.boolean(), pieces: z.array(z.string()).optional() }), async ({ topic, game_id }) => {
+  tool('kingdown_explain', 'Explain a rule', 'Explains a piece, square, king, power or card. Say “Freeze card” or “Freeze power” when they share a name. Without game_id, it uses your most urgent game against the Bot, if any. In a game against the Bot, a square names its piece, and your piece also gets the moves it can make now. An unknown topic gives the names of the pieces in play.',
+    'read', z.object({ topic: z.string().min(1).max(60).describe('A piece name or letter, a square, a king, a power or a card.'), game_id: gameId }), z.object({ known: z.boolean(), pieces: z.array(z.string()).optional() }), async ({ topic, game_id }) => {
       const v = await pick(game_id), solo = v?.kind === 'solo' && !!v.fen && !!v.rules ? v : null;
       const words = explainWords(v?.rules ?? null, topic, solo ? { fen: solo.fen, viewer: solo.seat, legal: solo.legal } : undefined);
       if (words) return { lead: words, data: { known: true } };
@@ -195,13 +195,13 @@ export function createMuseServer({ games, actorId, publicOrigin }: { games: Muse
       return { lead: 'I do not know that King Down topic.', lines: [`Pieces in play: ${pieces.join(', ')}.`], data: { known: false, pieces } };
     });
 
-  tool('kingdown_new_game', 'New game', 'Starts a new King Down game against the computer, with fairy pieces unless classic is true. A new request_id makes a new game; the same request_id on a retry returns the same game. The result gives your colour, the back rank, the computer\'s first move when it plays White, and the board.',
+  tool('kingdown_new_game', 'New game', 'Starts a new King Down game against the Bot, with a drawn lineup unless classic is true. A new request_id makes a new game; the same request_id on a retry returns the same game. The result gives your colour, the lineup, the Bot\'s first move when it plays White, and the board.',
     'write', z.object({
       request_id: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).describe('A new ID for each new game; the same ID on a retry.'),
       colour: z.enum(['white', 'black', 'random']).optional().describe('Your colour. Default: white.'),
-      level: z.enum(['beginner', 'casual', 'club', 'strong']).optional().describe('The computer level. Default: casual.'),
+      level: z.enum(['beginner', 'casual', 'club', 'strong']).optional().describe('The Bot level. Default: casual.'),
       king_powers: z.boolean().optional().describe('King powers on, with your default king. Default: false.'),
-      classic: z.boolean().optional().describe('Classic chess pieces only, with no fairy pieces. Default: false.'),
+      classic: z.boolean().optional().describe('Use the Classic chess lineup and rules. Default: false.'),
     }), z.object({ back_rank: z.string(), computer: z.array(z.string()), ...gameShape, ...positionShape }), async ({ request_id, colour = 'white', level = 'casual', king_powers = false, classic = false }) => {
       await games.toolTry(actorId, COUNTERS.kingdown_new_game);
       const options = { ...DEFAULT_OPTIONS, arrangement: false, kingPowers: king_powers, classic, fairy: !classic };
@@ -209,12 +209,12 @@ export function createMuseServer({ games, actorId, publicOrigin }: { games: Muse
       // King powers need a seat choice: the default king, as the board's Ready does with no change.
       if (v.status === 'setup' && v.action === 'ready') v = await games.command(actorId, v.game_id, { command_id: commandId(v.game_id, v.revision, 'choose'), expected_revision: v.revision, action: { type: 'choose', choice: v.choices![v.seat]!, ready: true } });
       const full = await computerGame(v.game_id), rules = full.rules!, { view, words } = await computerTurn(full, rules), s = summary(view, rules);
-      const lead = `New game against the computer. You are ${colourOf(view.seat) === 'white' ? 'White' : 'Black'}.${words.length ? ` Computer: ${words.join(' ')}` : ''} ${s.end ?? 'Your move.'}`;
+      const lead = `New game against the Bot. You are ${colourOf(view.seat) === 'white' ? 'White' : 'Black'}.${words.length ? ` Bot: ${words.join(' ')}` : ''} ${s.end ?? 'Your move.'}`;
       const back = backRankWords(rules, full.history?.initial_fen ?? full.fen);
       return { lead, lines: [back, ...s.lines], data: { back_rank: back, computer: words, ...s.data } };
     });
 
-  tool('kingdown_move', 'Play a move', 'Plays your move in a King Down game against the computer, from words (said) or from exact move IDs of earlier choices (move_ids), or both: the IDs first, then the words. Words that fit several moves give numbered choices and play nothing; words that fit none give the reason and some legal moves. A turn with more actions (a power or a card) gives the next choices and plays nothing until it is complete. A complete turn plays, and the computer replies in the same call. When expected_revision is not the game\'s revision, nothing is played and the current state comes back.',
+  tool('kingdown_move', 'Play a move', 'Plays your move in a King Down game against the Bot, from words (said) or from exact move IDs of earlier choices (move_ids), or both: the IDs first, then the words. Words that fit several moves give numbered choices and play nothing; words that fit none give the reason and some legal moves. A turn with more actions (a power or a card) gives the next choices and plays nothing until it is complete. A complete turn plays, and the Bot replies in the same call. When expected_revision is not the game\'s revision, nothing is played and the current state comes back.',
     'write', z.object({
       expected_revision: revision, said: z.string().min(1).max(200).optional().describe('The move in the player\'s words, for example "knight to f3".'),
       move_ids: z.array(z.string().min(1).max(120)).min(1).max(TURN_ACTIONS).optional().describe('Exact move IDs from earlier choices, in order.'), game_id: writeGameId,
@@ -225,10 +225,10 @@ export function createMuseServer({ games, actorId, publicOrigin }: { games: Muse
       const v = await computerGame(game_id), rules = v.rules!;
       if (v.revision !== expected_revision) return changed(v);
       if (v.result) throw new Refusal('MATCH_TERMINAL', `This game is over. ${endWords(v)}`);
-      // The computer is to move only when an earlier call stopped early: it plays now, and the words wait for the new position.
+      // The Bot is to move only when an earlier call stopped early: it plays now, and the words wait for the new position.
       if (v.status === 'playing' && v.turn !== v.seat) {
         const { view, words } = await computerTurn(v, rules), s = summary(view, rules);
-        return { lead: `Computer: ${words.join(' ')} ${s.check ?? ''} ${s.end ?? 'Your move. Say it again.'}`.replace(/ +/g, ' '), lines: s.lines, data: { result: 'computer' as const, you: [], computer: words, ...s.data } };
+        return { lead: `Bot: ${words.join(' ')} ${s.check ?? ''} ${s.end ?? 'Your move. Say it again.'}`.replace(/ +/g, ' '), lines: s.lines, data: { result: 'computer' as const, you: [], computer: words, ...s.data } };
       }
       const draft = (actions: string[]) => games.previewDraft(actorId, v.game_id, { expected_revision, engine_fingerprint: v.engine_fingerprint, actions });
       let actions = prior;
@@ -255,12 +255,12 @@ export function createMuseServer({ games, actorId, publicOrigin }: { games: Muse
       }
       const played = await games.command(actorId, v.game_id, { command_id: commandId(v.game_id, expected_revision, actions.join(' ')), expected_revision, action: { type: 'turn', actions } });
       const { view, words } = await computerTurn(played, rules), s = summary(view, rules);
-      const lead = `You: ${mine.join(' ')}${words.length ? ` Computer: ${words.join(' ')}` : ''} ${s.end ?? `${s.check ? `${s.check} ` : ''}Your move.`}`;
+      const lead = `You: ${mine.join(' ')}${words.length ? ` Bot: ${words.join(' ')}` : ''} ${s.end ?? `${s.check ? `${s.check} ` : ''}Your move.`}`;
       return { lead, lines: s.lines, data: { result: 'played' as const, you: mine, computer: words, ...s.data } };
     });
 
-  tool('kingdown_end', 'End a game', 'Ends a King Down game against the computer: resign (the computer wins) or abort (no result; only before each side has played a turn). When expected_revision is not the game\'s revision, nothing changes and the current state comes back.',
-    'destructive', z.object({ action: z.enum(['resign', 'abort']).describe('resign: the computer wins. abort: no result, only before each side has played a turn.'), expected_revision: revision, game_id: writeGameId }), z.object({ result: z.enum(['ended', 'changed']), ...boardShape }),
+  tool('kingdown_end', 'End a game', 'Ends a King Down game against the Bot: resign (the Bot wins) or abort (no result; only before each side has played a turn). When expected_revision is not the game\'s revision, nothing changes and the current state comes back.',
+    'destructive', z.object({ action: z.enum(['resign', 'abort']).describe('resign: the Bot wins. abort: no result, only before each side has played a turn.'), expected_revision: revision, game_id: writeGameId }), z.object({ result: z.enum(['ended', 'changed']), ...boardShape }),
     async ({ action, expected_revision, game_id }) => {
       const v = await computerGame(game_id);
       if (v.revision !== expected_revision) { const { data: { you, computer, ...data }, ...rest } = changed(v); return { ...rest, data }; }

@@ -5,7 +5,7 @@ export type Sender = (mail: Mail, signal?: AbortSignal) => Promise<void>;
 
 /** Sent once, after kingdown_jobs.delete_account removes the account. */
 export function deletionMail(to: string): Mail {
- return { to, subject: 'Your King Down account is deleted', text: 'We deleted your King Down account, as you asked. This is the last email from King Down to this address.\n\nGames against the computer need no account: https://kingdown.dev\n' };
+ return { to, subject: 'Your King Down account is deleted', text: 'We deleted your King Down account, as you asked. This is the last email from King Down to this address.\n\nGames against the Bot need no account: https://kingdown.dev\n' };
 }
 
 /** Sends through Resend's HTTP API. RESEND_API_KEY and KINGDOWN_MAIL_FROM (for example "King Down <hello@kingdown.dev>") come from the environment. */

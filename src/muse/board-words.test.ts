@@ -62,8 +62,8 @@ describe('board words', () => {
   });
 
   it('reads the back rank from a to h', () => {
-    expect(backRankWords(DEFAULT_RULES, FAIRY)).toBe('Back rank from a to h: rook, beast, archer, king, guard, queen, ogre, bishop.');
-    expect(backRankWords(DEFAULT_RULES, '4k3/8/8/8/8/8/8/r3K3 w - - 0 1')).toBe('Back rank from a to h: black rook, empty, empty, empty, king, empty, empty, empty.');
+    expect(backRankWords(DEFAULT_RULES, FAIRY)).toBe('Lineup from a to h: rook, beast, archer, king, guard, queen, ogre, bishop.');
+    expect(backRankWords(DEFAULT_RULES, '4k3/8/8/8/8/8/8/r3K3 w - - 0 1')).toBe('Lineup from a to h: black rook, empty, empty, empty, king, empty, empty, empty.');
   });
 
   it('says a move in one sentence and refuses an illegal one', () => {
@@ -102,12 +102,30 @@ describe('explain words', () => {
     expect(explainWords(DEFAULT_RULES, 'pawn', at(START, 1))).toBe(explainWords(DEFAULT_RULES, 'pawn'));
   });
 
+  it('keeps the recorded promotion rule when explaining a pawn without a board', () => {
+    const lineup = { ...DEFAULT_RULES, promotionSet: 'lineup:RBAKGABR:RBAKGABR' as const };
+    expect(explainWords(lineup, 'pawn')).toContain('any lineup piece except the king');
+    expect(explainWords(DEFAULT_RULES, 'pawn')).toContain('queen, rook, bishop or knight');
+  });
+
   it('explains a power and a card by name or id', () => {
     const wall = explainWords(null, 'ice wall')!;
-    expect(wall).toMatch(/^Ice Wall: Wall one of your pieces/);
+    expect(wall).toMatch(/^Ice Wall: Block captures and Curse on 1 non-king next turn/);
     expect(explainWords(null, 'IceWall')).toBe(wall);
-    expect(explainWords(FROST, 'freeze')).toMatch(/^Freeze: Freeze an enemy piece/);
-    expect(explainWords(null, 'skylift')).toMatch(/^Sky ?Lift: Two of your pieces/);
+    expect(explainWords(FROST, 'freeze')).toMatch(/^Freeze: Freeze an enemy for 1 turn/);
+    expect(explainWords(null, 'skylift')).toMatch(/^Lift: Swap two friendly pieces of different types/);
+    expect(explainWords(null, 'lift')).toBe(explainWords(null, 'skylift'));
+  });
+
+  it('keeps the card and king power separate and reads the saved limit', () => {
+    const hand = { ...DEFAULT_RULES, ...POWERS_BALANCED, hands: [['March' as const], []] as const };
+    expect(explainWords(hand, 'March', at(START))).toContain('off its start rank');
+    expect(explainWords(hand, 'March power', at(START))).toContain('Always on.');
+    expect(explainWords(null, 'card March')).toContain('One use per card.');
+    for (const name of ['Freeze', 'Ice Wall', 'Sacrifice']) expect(explainWords(null, name)).toContain('Once per match.');
+    expect(explainWords({ ...FROST, freezeUses: 2 }, 'Freeze')).toContain('2 uses per match.');
+    expect(explainWords(null, 'Mirror card')).toContain('another card from your hand');
+    expect(explainWords(null, 'Lift power')).toBeNull();
   });
 
   it.each(['dragon', 'z9', ''])('returns null for the unknown topic %j', topic => {

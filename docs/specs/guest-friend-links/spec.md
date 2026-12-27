@@ -85,24 +85,24 @@ and the key and retries, as for an account. On `GET /api/status?guest=1` the sam
 
 Rules:
 
-- A guest joins only an open link (no named invitation, no 6-character code). A host whose challenge setting is
-  `everyone` accepts a guest. Settings → Account → **Allow guests on my open friend links** changes this
-  account preference for all open links. The default `signed-in` shows a sign-in action. The server refuses
-  `nobody` and `follows` links to guests. The host can cancel a waiting link, abort during the opening,
+- A guest joins only an open link (no named invitation, no 6-character code). The link itself is the host's yes to
+  one guest: Settings has no switch for it ([KD-2026-12-25-GUEST-LINKS](../../gameplay/DECISIONS.md#kd-2026-12-25-guest-links)).
+  The server refuses a guest only when the host's challenge setting is `nobody` or `follows`. No page of the website
+  sets these two. The host can cancel a waiting link, abort during the opening,
   resign during play and use quiet mode. Going Home alone leaves a Daily game active.
 - The opponent of a guest sees `opponent.guest: true`, `deleted: false` and the guest's name as `handle`.
   The account's history row (`GET /api/me/record`) carries the same `guest: true`, only on a guest row. A guest's name is
   not an account handle, so the `Play again` rows leave a guest opponent out.
-- Block and report need an account on both sides: a block or a report of a guest gets `404 NOT_FOUND`, and a guest has
-  no session for them. So no page shows `Player options` in a game with a guest seat (card, menu, waiting and ended
-  pages). An account's quiet mode hides a guest's preset messages, as an account's.
+- An account can report a guest: the report holds the game and the guest's name, and no account (`reported_id` is empty).
+  A guest cannot be blocked (`404 NOT_FOUND`), and a guest has no session for a report or a block. So a page shows only
+  `Report player` to the account, and nothing to the guest, who can write to Support. An account's quiet mode hides a guest's preset messages, as an account's.
 - A guest game is `casual`. No rating row, no badge, no history row is written for a guest. A guest
   joins only a `casual` game: an old `legacy` link gives `INVITE_UNAVAILABLE`, so a later claim cannot rate it.
 - The join checks: switch on, invite open and in date, seat empty (`user_id` and `guest_id`), sender
   not deleted, guest under 3 active games, the host's seat limit, seat budget. The transaction locks the switch row for share through commit.
   A committed operator change takes effect before a later admission. Guest commands also check the emergency stop under this lock.
 - Limits with no account: 30 joins in one minute for each server instance (a join counts only when its invite row
-  exists, so a badly formed or unknown token spends nothing), the hourly seat budget, 20 new seats in one hour through
+  exists, so a badly formed or unknown token spends nothing), the hourly seat budget, 40 new seats in one hour through
   the links of one host (`guest_seats.made_by`; counted under the host's account lock in the join transaction, before the
   global budget, so a refused join keeps no seat and spends no budget; a seat that exists joins past it),
   120 commands and previews in one minute for each guest, plus the anonymous request limits below.
@@ -198,7 +198,7 @@ Before enabling counts, add this text to both pages.
 ## Owner decisions (open)
 
 1. Approve the browser seat key and the exception to friend-invites P4 for hosts who permit guests.
-2. Approve host consent in Settings, quiet mode, cancel, abort and resign. Reports and blocks require an account on each side. Decide whether guest-specific moderation is required before activation.
+2. Decided on 25 December 2026: the open link is the consent, with no switch in Settings. Still open: approve quiet mode, cancel, abort and resign. Reports and blocks require an account on each side. Decide whether guest-specific moderation is required before activation.
 3. Approve the result-card action, keep line and rendered samples. Review the guest privacy copy.
 4. Authorize two-account staging and a test with App Store build 1.0 (8). Approve the phased production migration and release separately.
 5. Authorize guest admission and count collection separately after the applicable public text goes live.

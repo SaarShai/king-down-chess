@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 398 219" fill-rule="evenodd" role="img" aria-label="King Down">
+ <defs>
+  <linearGradient id="foil" x2="0" y2="1">
+   <stop stop-color="#fff8d9"/><stop offset=".48" stop-color="#fff1be"/><stop offset="1" stop-color="#ffcc71"/>
+  </linearGradient>
+  <path id="K" d="M2 0h35l-7 5v32L59 6l-5-6h28L45 33l31 43 10 6H54L30 43v32l7 7H1l7-7V7Z"/>
+  <path id="I" d="M1 0h34l-7 7v67L18 87 8 74V7Z"/>
+  <path id="N" d="M0 0h25l45 51V7l-9-7h28l-8 7v79L68 81 18 24v51l9 7H0l8-7V9Z"/>
+  <path id="G" d="M76 1v25Q63 5 43 7C15 10 17 75 46 76q8 0 14-5V50l-12-7h39l-7 7v26Q68 84 44 84C-15 84-14-2 47-2Q59-2 70 2Z"/>
+  <path id="D" d="M0 0h41c63 0 63 82 0 82H0l8-7V7Zm30 8v65c43 9 42-74 0-65Z"/>
+  <path id="O" d="M45-2C105-2 105 84 45 84S-14-2 45-2ZM41 6C13 8 18 79 50 76 78 73 70 3 41 6Z"/>
+  <path id="W" d="M0 0h33l-5 6 15 46 14-35L50 0h28l-3 6 16 46 13-46-6-6h25l-8 7-27 76-8-3-19-50-22 55-8-4L7 7Z"/>
+  <g id="name">
+   <use href="#K" x="54" y="36"/><use href="#I" x="137" y="36"/><use href="#N" x="176" y="36"/><use href="#G" x="266" y="36"/>
+   <use href="#D" x="3" y="128"/><use href="#O" x="89" y="128"/><use href="#W" x="183" y="128"/><use href="#N" x="305" y="128"/>
+   <path d="M177 6l12 9 10-15 10 15 12-9-5 18h-34ZM183 27h32v3h-32Z"/>
+   <path d="M65 22l12-2 92 2-92 1ZM231 22l90-2 12 2-12 1Z"/>
+  </g>
+ </defs>
+ <use href="#name" y="5" fill="#0b232a" stroke="#102931" stroke-width="4"/>
+ <use href="#name" y="3" fill="#b77532"/>
+ <use href="#name" fill="url(#foil)"/>
+</svg>

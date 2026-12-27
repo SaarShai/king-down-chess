@@ -24,6 +24,11 @@ export const PLAIN = {
 const brushes = new Map<string, Brush>(Object.values(PAINT).map(brush => [brush[1], brush]));
 export const lastMoveInk = (opacity: number) => PLAIN.last + Math.round(opacity * 255).toString(16).padStart(2, '0');
 
+/** Where the player asks for more contrast, an outline also names the last move's squares, so that they read without colour. */
+export const outlineLastMove = () => typeof matchMedia === 'function' && matchMedia('(prefers-contrast: more), (forced-colors: active)').matches;
+/** The red ring on a square that a shot hit from a distance: its radius and line width, in squares. */
+export const HIT_RING = { color: '#c0261c', radius: .33, width: .075 } as const;
+
 export interface PlainRing {
   square: number; color: string; width?: number; size?: number; dash?: number[];
   role: 'actor' | 'target' | 'focus' | 'landing' | 'trail' | 'state';
@@ -34,7 +39,16 @@ export interface PlainRing {
 export interface PlainPath { squares: number[]; color: string; arc?: boolean; dash?: number[] }
 export interface PlainMarks {
   shadows?: { square: number; opacity: number }[];
+  /** The squares that the last move hit from a distance. They are a record, never a target. */
+  hits?: number[];
+  /** Who walked where in the last move. The two squares are the same for a piece that shot from its place. */
+  /** `by`: the squares of a chain of captures, one after the other. The last one is `to`. */
+  walks?: { from: number; to: number; by?: readonly number[] }[];
   check?: number;
+  /** Checkmate: the pieces that guard the ways out of the king, without the ones that give check. */
+  guards?: readonly number[];
+  /** A check that is no checkmate: the same pieces. Only the approved Daily draws them. */
+  watch?: readonly number[];
   /** A line from each checking piece to the checked king. */
   threats?: readonly Checker[];
   checkProgress?: number;
@@ -55,7 +69,7 @@ function pigment(ctx: CanvasRenderingContext2D, [light, body]: Brush, top: numbe
 
 /** All geometry uses one square. The scene supplies orientation and canvas scale. */
 export function drawPlainMarks(ctx: CanvasRenderingContext2D, scene: Pick<PaintedScene, 'PAD' | 'TILE' | 'cell'>,
-  marks: Omit<PlainMarks, 'rings'> & { rings: RingFrame[] }, pixel = 1, routeOpacity = 1): void {
+  marks: Omit<PlainMarks, 'rings'> & { rings: RingFrame[] }, pixel = 1, routeOpacity = 1, outline = outlineLastMove()): void {
   const s = scene.TILE, key = Math.max(2.4 * pixel, .03 * s);
   const box = (sq: number) => {
     const { col, row } = scene.cell(sq);
@@ -74,9 +88,19 @@ export function drawPlainMarks(ctx: CanvasRenderingContext2D, scene: Pick<Painte
   ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   for (const { square, opacity } of marks.shadows ?? []) {
     const [x, y] = box(square);
-    ctx.fillStyle = lastMoveInk(opacity);
+    ctx.fillStyle = lastMoveInk(Math.max(.5, opacity * 2.9));
     ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = s * .06;
     ctx.fillRect(x + s * .05, y + s * .05, s * .9, s * .9);
+    if (outline) {
+      ctx.shadowBlur = 0; ctx.strokeStyle = KEYLINE; ctx.lineWidth = key;
+      ctx.strokeRect(x + s * .06, y + s * .06, s * .88, s * .88);
+    }
+  }
+  ctx.shadowBlur = 0;
+  for (const square of marks.hits ?? []) {
+    const [x, y] = point(square, .5);
+    ctx.beginPath(); ctx.arc(x, y, HIT_RING.radius * s, 0, 2 * Math.PI);
+    ctx.strokeStyle = HIT_RING.color; ctx.lineWidth = HIT_RING.width * s; ctx.stroke();
   }
   if (marks.check != null) {
     const [x, y] = box(marks.check);

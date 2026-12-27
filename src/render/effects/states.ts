@@ -41,7 +41,9 @@ export function boardStates(context: GameRules, pos: Position): BoardState[] {
     if (kind === 'warded') {
       if (mark.all) pos.board.forEach((v, sq) => { if (v && colorOf(v) === by) add('firewall', sq, by, turns); });
       else if (pos.board[mark.sq] && colorOf(pos.board[mark.sq]) === by) add('ward', mark.sq, by, turns);
-    } else if (kind === 'frozen' && !mark.all && pos.board[mark.sq] && colorOf(pos.board[mark.sq]) !== by) add('freeze', mark.sq, by, turns);
+    } else if (kind === 'frozen' && !mark.all) {
+      for (const s of [mark.sq, ...mark.ring ?? []]) if (pos.board[s] && colorOf(pos.board[s]) !== by) add('freeze', s, by, turns);
+    }
   }
   pos.board.forEach((v, sq) => {
     if (!v) return;

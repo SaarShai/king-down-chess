@@ -27,14 +27,15 @@ King Down is a chess game for players who are 13 or older. This page says how we
 - You cannot write free text to other players. You can send short preset messages from a list.
 - You cannot send pictures, videos or voice.
 - You pick a handle and an icon. Other players do not see your real name, your email address, your photo, your age, your school or where you live.
-- By default, only signed-in players can challenge you. By default, only players who follow you and whom you follow can see when you are online. Your opponent in a game always sees when you made each move in that game.
+- By default, only signed-in players can challenge you. By default, only players who follow you and whom you follow can see when you are online. Two players are friends only when one asked and the other agreed. Your opponent in a game always sees when you made each move in that game.
 - You do not play with strangers in this version. You play friends who have your invitation.
 
 ### What you can do
 
 - **Block a player.** A blocked player cannot challenge you or send you invitations, and you do not see their messages.
 - **Change your privacy settings.** You choose who can challenge you and who sees that you are online.
-- **Use quiet mode.** It turns off the social features.
+- **Use quiet mode.** It hides the ready-made messages of your opponent.
+- **Turn off "Invites and friend requests".** Then no player can ask you to be friends or invite you by name.
 - **Leave.** You can resign or leave a game at any time.
 - **Keep your details private.** Do not tell another player your real name, address, school or phone number.
 - **Tell a trusted adult** when something online upsets you or worries you.

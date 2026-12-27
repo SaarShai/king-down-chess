@@ -250,7 +250,7 @@ it.each(['readiness', 'discovery', 'metadata', 'audience', 'verifier', 'assets',
   expect(await call('/api/me/games')).toEqual({ status: 200, body: [] });
   expect(inbox).toHaveBeenCalledWith(actor);
   expect((await call('/api/games/00000000-0000-4000-8000-000000000005/commands', 'POST', { command_id: 'friend-command', expected_revision: 1, action: { type: 'resign' } })).status).toBe(200);
-  expect(command).toHaveBeenCalledWith(actor, '00000000-0000-4000-8000-000000000005', expect.objectContaining({ action: { type: 'resign' } }), 'web');
+  expect(command).toHaveBeenCalledWith(actor, '00000000-0000-4000-8000-000000000005', expect.objectContaining({ action: { type: 'resign' } }), 'web', 0);
   // The internal handler answers its own method guard, not a connector failure.
   expect((await call('/internal/daily')).status).toBe(405);
   for (const path of ['/mcp', '/authorize', '/consent.mjs', '/.well-known/oauth-protected-resource/mcp']) expect((await call(path)).status).toBe(['discovery', 'metadata'].includes(fault) ? 503 : 404);

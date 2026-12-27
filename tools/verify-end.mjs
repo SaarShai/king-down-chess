@@ -111,7 +111,7 @@ try {
   assert.equal(await ceremonyWords(page).textContent(), 'King Down');
   assert.equal(await page.locator('.kd-words').count(), 0, 'no words sit behind the dialog');
   assert.deepEqual(await page.locator('#over .ceremony-tile').evaluateAll(bs => bs.map(b => +b.dataset.ply)), [0, 2, 4], 'tiles follow play order');
-  assert.deepEqual(await page.locator('#over .ceremony-tile span').allTextContents(), ['Rook takes pawn', 'Maester swaps', 'Rook moves'], 'tiles name the act');
+  assert.deepEqual(await page.locator('#over .ceremony-tile span').allTextContents(), ['Rook captures pawn', 'Maester swaps', 'Rook moves'], 'tiles name the act');
   assert.equal(await page.locator('#over-review').evaluate(b => getComputedStyle(b).justifyContent), 'center', 'Review has a centred label');
   assert.ok(await page.locator('#over-review').evaluate(b => parseFloat(getComputedStyle(b).marginTop) >= 12), 'Review has its own space');
   assert.doesNotMatch(await page.locator('#over-detail').innerText(), /setup|Ra3-a8/, 'the result uses words');

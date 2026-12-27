@@ -1,3 +1,4 @@
+import { judge, designText, lawsOf, lineParts, ruleText, whenLabel, BLOCKS, BODY, GROUPS, blockOf, whenChoices, whenWords, type Part, limitWords as limit } from './display-words';
 import { kingDisplayName } from '../king-label';
 import { GameRules } from '../game-rules';
 import { cardPicture } from '../card-symbol';
@@ -16,16 +17,16 @@ import { cardDiagram } from '../card-diagram';
  */
 import './ground.css';
 import { BLACK, HISTORY_WHENS, K, KINGS, NAMES as PIECE, P, T, USES_RULE, WHITE, colorOf, file, isMarkTag, parseSq, piece, rank, sq, sqName, typeOf, type CardName, type KingName, type Move, type PieceType, type Position, type PowerName } from '../rules/engine';
-import { POWER_NAME, cardText, coinState, coinWords, powerText } from '../powers-ui';
+import { POWER_NAME, cardText, coinState, coinWords, powerText, webWords } from '../powers-ui';
 import { coinRow } from '../ui/coin';
 import { pieceIcon } from '../piece-icons';
 import { pieceArt } from '../ui/guide';
 import { FIGURES, FIGURE_TAGS, figureUrl, selectedFigure, suggestedFigures, type Figure } from './figures';
 import { faceHtml, thumbHtml } from './face';
-import { autoBody, bandOf, judge } from './judge';
+import { autoBody, bandOf } from './judge';
 import { NAMES, chip, countRing, diagram, drawString, effect, ensureDefs, impression, knot, mirrorIcon, nub, pill, plaque, seal, sigil, tagYours, tile, viewBox, whySum } from './marks';
 import {
-  BLANK, DIR, DIRS, FULL, MAX_RULES, PRESETS, brushMark, canonical, designCode, empty, fromPreset, likeAlways, limit, lineOrbit, orbit, parseDesign, presetOf, specOf, validName,
+  BLANK, DIR, DIRS, FULL, MAX_RULES, PRESETS, brushMark, canonical, designCode, empty, fromPreset, likeAlways, lineOrbit, orbit, parseDesign, presetOf, specOf, validName,
   type Ability, type Body, type Brush, type Dir, type LikeAs, type PaintOn, type PieceDesign, type Preset, type Rule, type When,
 } from './model';
 import { BODY_TYPE, START, holds, movesOf, step, type TryState } from './moves';
@@ -34,8 +35,7 @@ import {
   actOf, boardOf, clear, diffOf, examplesOf, piecesOf, sceneOf, stir, tapOf, threatsOf, wakeSquare, type Act, type Kind, type Scene, type ScenePiece,
 } from './scene';
 import { MAX, deleteDesign, loadShelf, saveDesign, type SaveResult } from './store';
-import { LIKE_ADDED, LIKE_CLASH, brief, cap, designText, esc, lawsOf, lineParts, lineWords, pawns, promotion, ruleText, whenLabel } from './text';
-import { BLOCKS, BODY, GROUPS, blockOf, whenChoices, whenWords, type Part } from './vocab';
+import { LIKE_ADDED, LIKE_CLASH, brief, cap, esc, lineWords, pawns, promotion } from './text';
 import { traceOf, whyWords } from './why';
 import type { DesignSpec } from '../rules/design';
 import { cardMarks, cardRules, enginePos, kingRules, playCard, playPower, powerLayer, powerMarks, seated } from './powers';
@@ -49,7 +49,7 @@ const pool = (key: string): Item => { const p = PRESETS.find(x => x.key === key)
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 const FILES = 'abcdefgh';
-const BRUSHES: [Kind & Brush, string][] = [['move', 'Move'], ['take', 'Take'], ['both', 'Both']];
+const BRUSHES: [Kind & Brush, string][] = [['move', 'Move'], ['take', 'Capture'], ['both', 'Both']];
 /** The key row's short words (proving-ground.html:1187). */
 const SHORT: Record<string, string> = {
   asleep: 'Asleep', cond: 'Sometimes', blocked: 'Refused', shot: 'Shot', moveshot: 'Move or shot', line: 'Line', arch: 'Hops', removed: 'Removed', push: 'Push', swap: 'Swap',
@@ -71,15 +71,15 @@ const LAY: readonly CardName[] = ['Freeze', 'IceWall', 'Leap', 'March', 'Mimic',
 const WAIT_POWERS = 'Powers wait: a rule of this piece counts moves or cards.', WAIT_CARDS = 'Cards wait: a rule of this piece counts moves or cards.';
 const cardArt = (c: CardName): string => `${import.meta.env.BASE_URL}ui/cards/${ART.includes(c) ? c.toLowerCase() : 'back'}.webp`;
 const cardFace = (c: CardName): string => ART.includes(c) ? `<img class="art" src="${cardArt(c)}" alt="">` : `<span class="art">${cardPicture(c)}</span>`;
-/** "Ice Wall", "Sky Lift", "Spawn K2". */
-const cardName = (c: CardName): string => (c in USES_RULE ? POWER_NAME[c as PowerName] : c.replace(/([a-z])([A-Z0-9])/g, '$1 $2'));
+/** "Ice Wall", "Lift", "Spawn K2". */
+const cardName = (c: CardName): string => c === 'SkyLift' ? 'Lift' : (c in USES_RULE ? POWER_NAME[c as PowerName] : c.replace(/([a-z])([A-Z0-9])/g, '$1 $2'));
 /** A card's sentence in the web's words (powerText's webWords). */
-const cardWords = (c: CardName): string => cap(cardText(c, cardRules(c)).replace(/captur(ed|es|e)/g, (_, e: string) => ({ ed: 'taken', es: 'takes', e: 'take' })[e]!));
+const cardWords = (c: CardName): string => cap(webWords(cardText(c, cardRules(c))));
 const ROMAN = ['I', 'II', 'III'];
 /** The Mirror tool's words for each "Paint on" (renderTools, proving-ground.html:1287). */
 const MIRROR: Record<PaintOn, string> = { lr: 'Mirror', all: 'All 8', one: 'One' };
 /** The words of a move's button in the Why tag (proving-ground.html:1351): a take moves there, a shot takes from there. */
-const ACT: Record<Act, string> = { move: 'Move here', take: 'Move here', shot: 'Take from here', push: 'Push', swap: 'Swap' };
+const ACT: Record<Act, string> = { move: 'Move here', take: 'Move here', shot: 'Capture from here', push: 'Push', swap: 'Swap' };
 /** Try with: the board, the piece's square (where it was, once a move removed it: `gone`), the move state, a chain in
  *  progress (its takes so far and the longer moves of its turn), the piece that a "becomes" made it, and the game: the uses
  *  of each power, the Freeze marks, and the laid card played (1). */
@@ -515,7 +515,7 @@ export function groundDialog(current: () => GameRules = () => new GameRules()): 
     let tag = 'All';
     sheet('Look', '', body => {
       const draw = (focus?: string): void => {
-        body.innerHTML = `<fieldset class="pg-army"><legend>Army</legend>${['Ivory', 'Charcoal'].map((w, i) => `<label><input type="radio" name="pg-army" value="${i}"${cur.d.look.army === i ? ' checked' : ''}>${w}</label>`).join('')}</fieldset>`
+        body.innerHTML = `<fieldset class="pg-army"><legend>Colour</legend>${['Ivory', 'Charcoal'].map((w, i) => `<label><input type="radio" name="pg-army" value="${i}"${cur.d.look.army === i ? ' checked' : ''}>${w}</label>`).join('')}</fieldset>`
           + `<label class="pg-filter">Show <select data-tag aria-label="Figure type">${['All', ...FIGURE_TAGS].map(t => `<option${t === tag ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`
           + `<div class="pg-figs">${FIGURES.filter(f => tag === 'All' || (f.tags as readonly string[]).includes(tag)).map(f => figureButton(f, 'pg-fig')).join('')}</div>`;
         if (focus) body.querySelector<HTMLElement>(focus)?.focus();
@@ -814,7 +814,7 @@ export function groundDialog(current: () => GameRules = () => new GameRules()): 
       return `<button type="button" class="sbtn${has ? ' has' : ''}${need ? ' dim' : ''}" data-sealitem="${a}" aria-pressed="${pick === a}" aria-label="${esc(b.title)}${has ? ', already in this piece' : need ? `. ${esc(need)}` : ''}">${seal(a, 48)}<span>${esc(b.label)}</span></button>`;
     };
     let h = '<header><h3 id="pg-shelf-h">Rules</h3><button type="button" class="pg-x" data-act="closeshelf" aria-label="Close">×</button></header><div class="groups">'
-      + GROUPS.map(g => { const bs = BLOCKS.filter(b => b.group === g); return `<div class="grp${bs.length > 2 ? ' wide' : ''}"><h4>${g}</h4><div class="seals">${bs.map(b => sealButton(b.a)).join('')}</div></div>`; }).join('')
+      + GROUPS.map(g => { const bs = BLOCKS.filter(b => b.group === g); return `<div class="grp${bs.length > 2 ? ' wide' : ''}"><h4>${g === 'Taking' ? 'Capturing' : g}</h4><div class="seals">${bs.map(b => sealButton(b.a)).join('')}</div></div>`; }).join('')
       + `${pick ? '' : '<p class="pg-shint">Tap a seal. The board shows what it does.</p>'}</div>`;
     if (pick) {
       // The sentence card: the seal, the When chip, the sentence with the default pill, why it cannot go on now, and Stamp.
@@ -1232,7 +1232,7 @@ export function groundDialog(current: () => GameRules = () => new GameRules()): 
     const fresh = m.captures.slice(pos.chain?.caps.length ?? 0), all = pos.chain?.more ?? movesOf(now(), pos.board, pos.from, pos.st, undefined, preview);
     const who = (s: number): string => `${colorOf(pos.board[s]) ? 'enemy' : 'your'} ${PIECE[typeOf(pos.board[s])]}`;
     const said = m.shove ? `Pushed the ${who(m.shove.from)} from ${sqName(m.shove.from)} to ${sqName(m.shove.to)}.` : m.swap ? `Swapped places with the ${who(m.to)} on ${sqName(m.to)}.`
-      : fresh.length ? `${actOf(m) === 'shot' ? 'Shot' : 'Took'} the ${fresh.map(s => `${who(s)} on ${sqName(s)}`).join(' and the ')}.` : `Moved to ${sqName(m.to)}.`;
+      : fresh.length ? `${actOf(m) === 'shot' ? 'Shot' : 'Captured'} the ${fresh.map(s => `${who(s)} on ${sqName(s)}`).join(' and the ')}.` : `Moved to ${sqName(m.to)}.`;
     const was = pos.from, src = boardEl.querySelector('[data-open]')?.getAttribute('href'), taken = fresh.map(s => [s, pieceArt(typeOf(pos.board[s]), colorOf(pos.board[s]) === BLACK)] as const);
     const board = preview.makeMove({ board: pos.board, turn: WHITE, halfmove: 0, ply: 0 }, { ...m, from: pos.from, captures: fresh }).board;
     const more = m.selfRemove || m.promo || !fresh.length || m.to === m.from ? [] : all.filter(x => x.captures.length > m.captures.length && m.captures.every((c, i) => x.captures[i] === c));
@@ -1242,7 +1242,7 @@ export function groundDialog(current: () => GameRules = () => new GameRules()): 
       st: { ...pos.st, captured: pos.st.captured || m.captures.length > 0, move: pos.st.move + (more.length ? 0 : 1) },
     };
     promo = null;
-    toast(`${said}${m.promo ? ` It became a ${PIECE[m.promo]}.` : ''}${m.selfRemove ? ' It is removed too.' : ''}${more.length ? ' It may take again, or Finish.' : ''}`);
+    toast(`${said}${m.promo ? ` It became a ${PIECE[m.promo]}.` : ''}${m.selfRemove ? ' It is removed too.' : ''}${more.length ? ' It may capture again, or Finish.' : ''}`);
     render();
     // Move here (doMoveHere, :1700-1725): the piece goes by its gait; a taken piece, and a piece removed too, goes in a puff.
     const flies = !!src && m.to !== was && !m.swap;
@@ -1261,7 +1261,7 @@ export function groundDialog(current: () => GameRules = () => new GameRules()): 
         ? `<button type="button" class="quiet ghost-enemy" data-act="putenemy"><img src="${esc(pieceArt(P, true) ?? '')}" alt="">Put an enemy here</button>` : '')
       + (wake !== null ? `<button type="button" class="quiet" data-act="showon" data-on="${sqName(wake)}">Show on ${sqName(wake)}</button>` : '')
       + (pos.chain ? '<button type="button" class="primary" data-act="finish">Finish</button>' : '')
-      + (backs.length ? '<button type="button" class="quiet" data-act="takeback">Take back</button>' : '');
+      + (backs.length ? '<button type="button" class="quiet" data-act="takeback">Undo</button>' : '');
     return h ? `<div class="why-act">${h}</div>` : '';
   }
   /** "Show on": the piece goes to the square that wakes the asleep mark's rule, and the tag opens on that mark there. */
@@ -1303,7 +1303,7 @@ export function groundDialog(current: () => GameRules = () => new GameRules()): 
       + `<div class="trow2"><button type="button" data-act="threats" aria-pressed="${threats}" aria-label="Threats" title="Threats: what can hit your piece">${sigil('eye', 22)}</button>`
       + `<button type="button" data-act="stir" aria-label="Stir" title="Stir: another board">${sigil('die', 22)}</button>`
       + `<button type="button" data-act="clear" aria-label="Clear" title="Clear: the piece alone">${sigil('broom', 22)}</button>`
-      + (pos.game.played && backs.length ? '<button type="button" class="quiet tb" data-act="takeback">Take back</button>' : '')
+      + (pos.game.played && backs.length ? '<button type="button" class="quiet tb" data-act="takeback">Undo</button>' : '')
       + (reads('fromMove', 'beforeMove') ? `<span class="pg-moven">Move ${pos.st.move}</span><button type="button" class="pg-plus" data-act="plus5">+5 moves</button>` : '') + '</div>'
       + (reads('afterCard') ? `<label class="pg-cardon"><input type="checkbox" data-cardon${pos.st.card ? ' checked' : ''}>Pretend your opponent played a card</label>` : '');
   }
@@ -1340,7 +1340,7 @@ export function groundDialog(current: () => GameRules = () => new GameRules()): 
     else brushesEl.innerHTML = BRUSHES.map(([k, w], i) => `<button type="button" class="brush${brush === k ? ' armed' : ''}" data-brush="${k}" aria-pressed="${brush === k}" title="${NAMES[k]}. Tap to paint (${i + 1})">`
       + `<span class="tile">${tile(k, phone ? 40 : 80)}</span><span class="w">${w}</span></button>`).join('') + (phone && brush ? `<span class="phint">Tap a square.</span><button type="button" class="pg-moretools" data-act="tools" aria-label="More tools" aria-expanded="${toolsOpen}">⋯</button>` : '');
     toolsEl.hidden = !brush || (phone && !toolsOpen);
-    toolsEl.innerHTML = !brush ? '' : `<button type="button" class="tool" data-brush="shot" aria-pressed="${brush === 'shot'}" title="Shot: takes from where it stands"><span class="tb">${tile('shot', 44)}</span><small>Shot</small></button>`
+    toolsEl.innerHTML = !brush ? '' : `<button type="button" class="tool" data-brush="shot" aria-pressed="${brush === 'shot'}" title="Shoot without moving"><span class="tb">${tile('shot', 44)}</span><small>Shot</small></button>`
       + `<button type="button" class="tool" data-brush="erase" aria-pressed="${brush === 'erase'}" title="Eraser"><span class="tb">${sigil('eraser', 24)}</span><small>Eraser</small></button>`
       + `<button type="button" class="tool" data-act="mirror" aria-label="Paint on: ${MIRROR[mirror]}"><span class="tb">${mirrorIcon(mirror)}</span><small>${MIRROR[mirror]}</small></button>`
       + '<button type="button" class="pg-done primary" data-act="done">Done</button>';
@@ -1393,11 +1393,11 @@ export function groundDialog(current: () => GameRules = () => new GameRules()): 
     // plaques (decision 28) and the Fixed plaque. The phone hides the laws.
     if (t === 'rules') {
       const pr = promotion(preview);
-      slotsEl.innerHTML = `<div class="rgroups">${GROUPS.map(g => `<div class="rgrp"><h4>${g}</h4><div class="ss">${BLOCKS.filter(b => b.group === g)
+      slotsEl.innerHTML = `<div class="rgroups">${GROUPS.map(g => `<div class="rgrp"><h4>${g === 'Taking' ? 'Capturing' : g}</h4><div class="ss">${BLOCKS.filter(b => b.group === g)
       .map(b => `<button type="button" data-openseal="${b.a}" aria-pressed="${sealOn === b.a}" title="${esc(b.title)}">${seal(b.a, 44)}<span>${esc(b.label)}</span></button>`).join('')}</div></div>`).join('')}</div>`
       + `<span class="lsep" aria-hidden="true"></span><ul class="laws" aria-label="Laws of the game"><li class="law" title="A pawn on the last rank becomes a ${esc(pr.words)}.">Promotion<span class="pill" aria-hidden="true">${pr.letters}</span><span class="sr-only">${esc(pr.words)}</span></li>`
       + lawsOf(preview.rules).map(([name, say, on]) => `<li class="law" title="${esc(say)}">${name}<b>${on}</b></li>`).join('')
-      + `<li class="law fixed"><b>${sigil('lock', 12)} Fixed</b>8×8 board · check and checkmate · no castling · no en passant · a power never takes a king.</li></ul>`;
+      + `<li class="law fixed"><b>${sigil('lock', 12)} Fixed</b>8×8 board · check and checkmate · no castling · no en passant · a power never captures a king.</li></ul>`;
       return;
     }
     // The Cards tab (renderLedge, :1459-1465): the cards with art make a fan; the others wait in a stack, which a tap spreads.
@@ -1596,7 +1596,7 @@ export function groundDialog(current: () => GameRules = () => new GameRules()): 
       token = token === tok ? null : tok as 'friend' | 'enemy';
       lifted = false;
       render();
-      if (token) toast(`Tap a square to put a ${tok === 'friend' ? 'white' : 'black'} pawn there, or tap a piece to take it away.`);
+      if (token) toast(`Tap a square to put a ${tok === 'friend' ? 'white' : 'black'} pawn there, or tap a piece to remove it.`);
       return;
     }
     // A new library tab opens its first item. Board and a failed save keep the current draft.

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { GameRules } from '../../game-rules';
 import { POWERS_BALANCED, type Rules } from '../../rules/rules';
@@ -73,6 +74,28 @@ it('Check: marks the king square until the king is safe, including double check'
   expect(safe.threats).toBeUndefined();
   expect(mergeMarks(safe).threats).toBeUndefined();
 });
+it('Checkmate: also marks each piece that guards a way out of the king, and no other piece', () => {
+  // The rook on a8 gives check along the last rank. The rook on b7 guards the rank below. The knight on c3 does nothing here.
+  const mate = fixture('R6k/1R6/8/8/8/2N5/8/K7 b - - 0 9'), state = stateMarks(mate.rules, mate.pos);
+  expect(state.threats).toEqual([{ sq: sq('a8'), king: sq('h8'), path: 'straight' }]);
+  expect(state.guards).toEqual([sq('b7')]);
+  expect(mergeMarks(state)).toMatchObject({ guards: [sq('b7')] });
+  // A pawn or a king beside him guards too, also a piece that he could capture.
+  const near = fixture('6k1/5ppR/6N1/8/8/8/8/K5R1 b - - 0 9'), beside = stateMarks(near.rules, near.pos);
+  if (beside.check !== undefined && !near.rules.legalMoves(near.pos).length) expect(beside.guards!.length).toBeGreaterThan(0);
+  const check = fixture('R6k/8/8/8/8/8/8/K7 b - - 0 9');
+  expect(stateMarks(check.rules, check.pos).guards).toBeUndefined(); // he can still step away
+  // The Daily asks for the guards at each check: the rook on g1 shuts the g-file, and h7 stays open.
+  const open = fixture('R6k/8/8/8/8/8/8/K5R1 b - - 0 9');
+  expect(stateMarks(open.rules, open.pos).watch).toBeUndefined(); expect(mergeMarks(stateMarks(open.rules, open.pos, true))).toMatchObject({ watch: [sq('g1')] });
+  expect(stateMarks(open.rules, open.pos, true).guards).toBeUndefined(); expect(stateMarks(mate.rules, mate.pos, true)).toEqual(state);
+});
+it('Last move: says who walked where, also for a shot, a castle and two moves', () => {
+  const f = fixture('7k/7p/8/8/8/8/P7/K7 w - - 0 1'), m = f.move('a2', 'a3');
+  expect(resultMarks(f.rules.makeMove(f.pos, m), [{ before: f.pos, move: m }]).walks).toEqual([{ from: sq('a2'), to: sq('a3') }]);
+  const shot = fixture('7k/7p/8/8/3p4/8/3A4/K7 w - - 0 1'), s = shot.rules.legalMoves(shot.pos).find(m => m.from === m.to && m.captures.length)!;
+  expect(resultMarks(shot.rules.makeMove(shot.pos, s), [{ before: shot.pos, move: s }])).toMatchObject({ walks: [{ from: sq('d2'), to: sq('d2') }], hits: [sq('d4')] });
+});
 it('Check: one line for a rook from afar, an arc for a knight jump', () => {
   const rook = fixture('r6k/8/8/8/8/8/8/K7 w - - 0 1'), knight = fixture('7k/8/8/8/8/1n6/8/K7 w - - 0 1');
   expect(stateMarks(rook.rules, rook.pos).threats).toEqual([{ sq: sq('a8'), king: sq('a1'), path: 'straight' }]);
@@ -88,6 +111,7 @@ it('Beast: the route uses all captures, then only the remaining targets', () => 
   expect(p.rings).toContainEqual(expect.objectContaining({square:sq('f6'),dash:[5,5]}));
   expect(previewMarks(f.rules,f.pos,[m],sq('f6'),[sq('e5')]).paths[0].squares).toEqual([sq('e5'),sq('f6')]);
   expect(resultMarks(f.rules.makeMove(f.pos,m),[{before:f.pos,move:m}]).shadows).toEqual([{square:sq('d4'),opacity:.12},{square:sq('f6'),opacity:.24},{square:sq('e5'),opacity:.12}]);
+  expect(resultMarks(f.pos,[{before:f.pos,move:m}]).walks).toEqual([{from:m.from,to:m.to,by:m.captures}]);
 });
 it('Paladin: the route uses a dashed arc', () => {
   const f=fixture('7k/7p/8/8/8/8/3P4/K2L4 w - - 0 1'),m=f.move('d1','d3');
@@ -162,6 +186,12 @@ it.each([false,true])('a target power or card leaves its affected square only (c
   expect(move).toBeTruthy();const marks=resultMarks(f.rules.makeMove(f.pos,move),[{before:f.pos,move}]);
   expect(marks).toEqual({rings:[],paths:[],steps:[],shadows:[{square:sq('a6'),opacity:.24}]});
 });
+it('a Control shot has the hit ring of a plain shot', () => {
+  const f = fixture('7k/7p/8/3p4/8/2AR4/8/K7 w - - 0 1', { hands: [['Control'], []] });
+  const move = f.rules.legalMoves(f.pos).find(m => m.power === 'control' && m.from === sq('d3') && m.from === m.to && m.captures.includes(sq('d5')))!;
+  expect(move).toBeTruthy();
+  expect(resultMarks(f.rules.makeMove(f.pos, move), [{ before: f.pos, move }]).hits).toEqual([sq('d5')]);
+});
 it('Result: a taken king has the square where it was taken', () => {
   const f = fixture('7k/7R/8/8/8/8/8/K7 w - - 0 1'), m = f.move('h7', 'h8');
   expect(kingSquare([{ pos: f.pos }], 1)).toBe(sq('h8'));
@@ -218,4 +248,29 @@ it('playback keeps the plain rings: no target shape, no second-step dash, the Fr
   const haste = fixture('7k/7p/8/8/8/8/7P/KN6 w - - 0 1', { kings: [{ king: 'Flame', power: 'Haste' }, null] }), next = haste.rules.makeMove(haste.pos, haste.move('b1', 'c3', m => m.power === 'haste'));
   const step = haste.rules.legalMoves(next).find(m => !m.pass && m.from === sq('c3'))!;
   expect(previewMarks(haste.rules, next, [step], undefined, [], undefined, false).rings.find(r => r.square === step.to)).toEqual({ square: step.to, color: C.move, role: 'focus', width: 1.25, size: step.captures.length ? 1.12 : .78 });
+});
+it.each([
+  ['a step', '7k/7p/8/8/8/8/4P3/K7 w - - 0 1', 'e2', 'e4', {}, []],
+  ['a capture', '7k/7p/8/8/8/3p4/4P3/K7 w - - 0 1', 'e2', 'd3', {}, []],
+  ['an Archer shot', '7k/7p/8/8/3p4/3P4/3A4/K7 w - - 0 1', 'd2', 'd4', {}, ['d4']],
+  ['a Beast chain', '7k/7p/5p2/4p3/3S4/8/8/K7 w - - 0 1', 'd4', 'f6', {}, []],
+  ['a Maester swap', '7k/7p/8/8/3MP3/8/8/K7 w - - 0 1', 'd4', 'e4', {}, []],
+  ['an Ogre push', '7k/7p/8/4p3/3O4/8/8/K7 w - - 0 1', 'd4', 'e5', {}, []],
+  ['Death Touch', '7k/7p/8/8/8/8/1n6/K7 w - - 0 1', 'a1', 'b2', { kings: [{ king: 'Shadow', power: 'DeathTouch' }, null] }, ['b2']],
+] as const)('the last move: %s fills its squares, and only a hit from a distance has the red ring', (name, fen, from, to, over, hits) => {
+  const f = fixture(fen, over as Partial<Rules>), shot = hits.length > 0;
+  const m = f.move(from, to, m => name === 'a Beast chain' ? m.captures.length === 2 : name === 'an Ogre push' ? !!m.shove : !shot || m.from === m.to);
+  const action = { before: f.pos, move: m }, marks = mergeMarks(resultMarks(f.rules.makeMove(f.pos, m), [action]));
+  expect(marks.shadows!.map(mark => mark.square)).toEqual(expect.arrayContaining([sq(from), sq(to)]));
+  expect(marks.hits ?? []).toEqual(hits.map(sq));
+  expect(marks.rings).toEqual([]);
+});
+
+it('uses watched checks in both review controls and keeps live feedback neutral', () => {
+  const open = fixture('R6k/8/8/8/8/8/8/K5R1 b - - 0 9');
+  expect(open.rules.legalMoves(open.pos).map(move => move.to)).toEqual([sq('h7')]);
+  expect(stateMarks(open.rules, open.pos, true).watch).toEqual([sq('g1')]);
+  expect(stateMarks(open.rules, open.pos).watch).toBeUndefined();
+  const main = readFileSync(new URL('./main.ts', import.meta.url), 'utf8');
+  expect(main.match(/stateMarks\(game.context, position, true\), resultMarks\(position, action/g)).toHaveLength(2);
 });

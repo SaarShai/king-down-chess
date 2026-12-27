@@ -133,7 +133,7 @@ describe('view helpers', () => {
     expect(heartsText(-1, 2)).toBe('0/2');
     expect(heartsLabel(1, 2)).toBe('1 of 2 hearts left');
     expect(cardLabel('Vault')).toBe('Hop');
-    expect(cardLabel('SkyLift')).toBe('Sky Lift');
+    expect(cardLabel('SkyLift')).toBe('Lift');
     expect(handLine([])).toBe('No cards');
     expect(handLine(['Freeze', 'Vault'])).toBe('Freeze, Hop');
     expect(kingLine({ king: 'Stratus', power: 'Flight' })).toBe('Sky King · Flight');
@@ -142,7 +142,7 @@ describe('view helpers', () => {
     expect(kingLine(null)).toBe('No king power');
     expect(pieceName('A')).toBe('Archer');
     expect(pieceName('o')).toBe('Ogre');
-    expect(ownerWords('Stratus and Vault; SkyLift; it takes, taken, take; Take')).toBe('Sky and Hop; Sky Lift; it captures, captured, capture; Capture');
+    expect(ownerWords('Stratus and Vault; SkyLift; it takes, taken, take; Take')).toBe('Sky and Hop; Lift; it captures, captured, capture; Capture');
   });
   it('builds five seals: a missing outcome is locked; the live battle is current', () => {
     expect(battleNodes(['won-clean'], 1).map(n => n.status)).toEqual(['won-clean', 'current', 'locked', 'locked', 'locked']);
@@ -242,7 +242,7 @@ describe('Start folio', () => {
     const root = asNode(sheet.element);
     expect(one(root, '.kd-gauntlet-seed').textContent).toBe('Seed k7q2');
     expect(one(root, '.kd-gauntlet-head').textContent).toBe('Gauntlet');
-    expect(one(root, '.kd-gauntlet-lead').textContent).toContain('Win five battles.');
+    expect(one(root, '.kd-gauntlet-lead').textContent).toContain('Win 5 battles.');
     expect(one(root, '[aria-current="step"]').textContent).toContain('Border Patrol');
     const group = one(root, '[role="group"]');
     expect(group.getAttribute('aria-label')).toBe('Choose a starting warband');
@@ -300,7 +300,7 @@ describe('Spoils draft', () => {
       ['Piece', 'Knight to Paladin', 'Knight becomes Paladin.', '/ui/pieces/paladin-w.webp'],
       ['King', 'Sky King', 'Your king becomes the Sky King · Flight.', '/ui/emblems/stratus.webp'],
     ]);
-    expect(benefitLine({ id: 'x', kind: 'arrange', title: 'New order', subtitle: '' })).toBe('A new order for your back rank.');
+    expect(benefitLine({ id: 'x', kind: 'arrange', title: 'New order', subtitle: '' })).toBe('A new order for your lineup.');
   });
   it('is a modal dialog with the warband at the top; 1, 2, 3 mark and Enter or Claim Spoil claims', () => {
     const onChoose = vi.fn();
@@ -549,7 +549,7 @@ describe('the controller', () => {
     expect(p.host.play).not.toHaveBeenCalled();
     expect(p.saved('practice')).toMatchObject({ hearts: 1, status: 'playing', activeMoves: [] });
     expect(p.body.querySelector('.kd-gauntlet-intro')).not.toBeNull();
-    expect(p.host.announce).toHaveBeenCalledWith('One heart lost. Try again.');
+    expect(p.host.announce).toHaveBeenCalledWith('You lost 1 heart. Try again.');
   });
   it('Begin Daily on its own day writes the run of that day under the run key only', () => {
     const p = page('?daily=1', at(DAY));

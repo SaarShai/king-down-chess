@@ -119,12 +119,6 @@ export function navigation(current, onNavigate, options = {}) {
   }
   return nav;
 }
-/** @param {string} title @param {() => void} onBack */
-export function screenHeader(title, onBack) {
-  const node = el('header', 'kd-header');
-  node.append(button('Back', { icon: 'back', onPress: onBack }), el('h2', '', required(title, 'Header')));
-  return node;
-}
 /** @param {string} text @param {'time'|'check'|'effect'|'success'} [kind] */
 export function pill(text, kind = 'time') {
   const node = el('span', 'kd-pill', required(text, 'Pill'));
@@ -323,112 +317,6 @@ function resource(data, kind) {
 export function powerChip(data) { return resource(data, 'power'); }
 /** @param {ResourceData} data */
 export function card(data) { return resource(data, 'card'); }
-/** @param {{name: string, king: string, portrait: string, power: HTMLElement, cards: HTMLElement[]}} data */
-export function playerStrip(data) {
-  const element = el('section', 'kd-player'); element.setAttribute('aria-label', `${data.name}. ${data.king}`);
-  const name = el('div', 'kd-player-name'); name.append(portrait(data.portrait), el('strong', '', data.name), el('span', 'kd-muted', data.king));
-  const hand = el('div', 'kd-hand'); hand.setAttribute('aria-label', `${data.name}: cards`); hand.setAttribute('role', 'group'); hand.append(...data.cards);
-  element.append(name, data.power, hand); return element;
-}
-/** The engine owns the record. This list never adds sample entries.
- * @param {string[]} initial @param {string} [resourceName] */
-export function turnSteps(initial = [], resourceName = '') {
-  const element = el('section', 'kd-steps'); element.setAttribute('aria-label', 'Turn steps');
-  const title = el('div', 'kd-steps-title'); title.append(el('strong', '', 'Turn steps'));
-  const status = pill('Not sent'); title.append(status);
-  const resourceNote = el('p', 'kd-muted', resourceName); resourceNote.hidden = !resourceName;
-  const list = document.createElement('ol');
-  const empty = el('p', 'kd-muted', 'No steps yet.');
-  element.append(title, resourceNote, list, empty);
-  const update = (/** @type {string[]} */ steps, sent = false) => {
-    list.replaceChildren(...steps.map(step => el('li', '', step)));
-    empty.hidden = steps.length > 0; list.hidden = !steps.length;
-    status.textContent = sent ? 'Sent' : 'Not sent';
-  };
-  update(initial); return { element, update };
-}
-/** @typedef {'idle'|'draft'|'sending'|'sent'|'failed'|'waiting'} TurnState */
-/** @typedef {{steps: string[], canFinish: boolean, instruction: string}} Draft */
-/** A submission stays locked until the adapter reports its result. A failed request
- * with an unknown result exposes Check status, never another Send.
- * @param {{mode?: 'solo'|'person', onUndo?: (step: string) => Draft}} [options] */
-export function turnBar(options = {}) {
-  const element = el('section', 'kd-turn'); element.setAttribute('aria-label', 'Turn controls');
-  /** @type {TurnState} */ let state = 'idle';
-  /** @type {Draft} */ let draft = { steps: [], canFinish: false, instruction: 'Choose a piece, then choose a square.' };
-  let uncertain = false;
-  let final = false;
-  const stateLine = el('p', 'kd-turn-state'); stateLine.tabIndex = -1; stateLine.setAttribute('role', 'status'); stateLine.setAttribute('aria-atomic', 'true');
-  const instruction = el('p', 'kd-turn-instruction'); instruction.id = id('turn-instruction');
-  const steps = turnSteps();
-  const undo = button('Undo', { onPress: () => {
-    const last = draft.steps.at(-1);
-    if (!last || final || !['draft', 'failed'].includes(state) || uncertain) return;
-    draft = options.onUndo ? options.onUndo(last) : { steps: draft.steps.slice(0, -1), canFinish: false, instruction: 'Last step removed. Choose the next action.' };
-    state = draft.steps.length ? 'draft' : 'idle'; render(); undo.focus(); emit(element, 'kd-undo', { step: last, steps: [...draft.steps] });
-  }});
-  const finish = button(options.mode === 'solo' ? 'End turn' : 'Send', { kind: 'main', onPress: () => {
-    if (!draft.canFinish || final || !['draft', 'failed'].includes(state) || uncertain) return;
-    state = 'sending'; render(); focusEntry(stateLine); emit(element, 'kd-submit', { steps: [...draft.steps] });
-  }});
-  finish.setAttribute('aria-describedby', instruction.id);
-  const check = button('Check status', { onPress: () => { focusEntry(stateLine); emit(element, 'kd-check-status', {}); } });
-  const actions = el('div', 'kd-turn-actions'); actions.append(undo, finish, check);
-  element.append(stateLine, instruction, actions);
-  const render = () => {
-    element.dataset.state = state;
-    const labels = { idle: 'Your turn', draft: 'Your turn · Not sent', sending: options.mode === 'solo' ? 'Ending turn' : 'Sending turn', sent: options.mode === 'solo' ? 'Turn ended' : 'Turn sent', failed: uncertain ? 'Send result unknown' : 'Turn not sent', waiting: 'Waiting' };
-    stateLine.textContent = labels[state];
-    instruction.textContent = state === 'sending' ? 'Please wait. Your steps stay here.' : state === 'sent' ? 'This turn is final. You cannot undo it.' : draft.instruction;
-    steps.update(draft.steps, final);
-    steps.element.hidden = !draft.steps.length || state === 'waiting';
-    const editable = !final && ['draft', 'failed'].includes(state) && !uncertain;
-    undo.hidden = final || state === 'waiting'; finish.hidden = final || state === 'waiting' || uncertain;
-    check.hidden = state !== 'failed' || !uncertain;
-    setButtonState(undo, { reason: editable && draft.steps.length ? '' : (state === 'sending' ? 'The turn is sending.' : uncertain ? 'Check the send result first.' : 'No step to undo.') });
-    setButtonState(finish, { busy: state === 'sending', reason: state === 'sending' ? 'Please wait.' : draft.canFinish ? '' : 'Complete a legal move first.' });
-  };
-  render();
-  return {
-    element, stepsElement: steps.element,
-    /** @param {Draft} next */
-    stage(next) {
-      if (final || state === 'sending' || state === 'waiting' || uncertain) throw new Error('This turn cannot be edited.');
-      draft = { ...next, steps: [...next.steps], canFinish: next.canFinish && next.steps.length > 0 }; state = draft.steps.length ? 'draft' : 'idle'; render();
-    },
-    accept() {
-      if (state !== 'sending' && !(state === 'failed' && uncertain)) throw new Error('No submission to accept.');
-      const hadFocus = element.contains(document.activeElement); final = true; state = 'sent'; render(); if (hadFocus) focusEntry(stateLine);
-    },
-    /** @param {string} reason @param {boolean} [resultUnknown] */
-    fail(reason, resultUnknown = true) {
-      if (state !== 'sending' && !(state === 'failed' && uncertain)) throw new Error('No submission to fail.');
-      uncertain = resultUnknown; state = 'failed'; draft.instruction = required(reason, 'Failure'); render();
-    },
-    /** Call only after acceptance or on a loaded opponent turn.
-     * @param {string} opponent @param {string} time */
-    wait(opponent, time) {
-      if (state !== 'idle' && state !== 'sent' && state !== 'waiting') throw new Error('Resolve the unsent turn first.');
-      const hadFocus = element.contains(document.activeElement); final = true; state = 'waiting'; draft.instruction = `${opponent} to move. ${time}.`;
-      render(); if (hadFocus) focusEntry(stateLine);
-    },
-    /** The adapter calls this only when a new turn arrives. No player action is needed. */
-    begin() {
-      if (state !== 'waiting' && state !== 'sent') throw new Error('The current turn is not final.');
-      final = false; uncertain = false; state = 'idle'; draft = { steps: [], canFinish: false, instruction: 'Choose a piece, then choose a square.' }; render();
-    },
-    get state() { return state; }
-  };
-}
-/** @param {{name: string, symbol: string, shortRule: string, fullRule: string, diagram: HTMLElement}} data */
-export function pieceHelp(data) {
-  const element = el('section', 'kd-help'); element.setAttribute('aria-label', `${data.name}: rule`);
-  const title = el('div', 'kd-help-title'); const symbol = document.createElement('img'); symbol.src = data.symbol; symbol.alt = ''; symbol.className = 'kd-symbol';
-  title.append(symbol, el('h3', '', data.name));
-  const details = document.createElement('details'); const summary = document.createElement('summary'); summary.textContent = 'Full rule';
-  details.append(summary, el('p', '', data.fullRule));
-  element.append(title, el('p', '', data.shortRule), data.diagram, details); return element;
-}
 /** Position this adjacent to the target in a reserved board toolbar; do not hide a square.
  * @param {string} square @param {(action: 'Capture'|'Push') => void} onChoose */
 export function targetChoice(square, onChoose) {

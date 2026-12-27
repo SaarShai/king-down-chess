@@ -138,7 +138,7 @@ export function connect(storageKey: string, { manualCallback = false, apple = fa
       return session;
     },
     async signIn(provider: Provider): Promise<void> {
-      if (provider === 'apple') throw new Error('Use the new sign-in page');
+      if (provider === 'apple' && (inApp || !useApple())) throw new Error('Use the new sign-in page');
       const { error } = await sb.auth.signInWithOAuth({ provider, options: { redirectTo: location.origin + location.pathname } });
       if (error) throw error;
     },
@@ -172,13 +172,13 @@ export function connect(storageKey: string, { manualCallback = false, apple = fa
       return {
         userId,
         async pull() {
-          const { data, error } = await sb.from('user_data').select('settings, lessons, saved_game').eq('user_id', userId).maybeSingle();
+          const { data, error } = await sb.from('user_data').select('settings, lessons, saved_game, lineup_game').eq('user_id', userId).maybeSingle();
           if (error) throw error;
           return data as Row | null;
         },
         async push(row) {
           // The reply is the row as kept: the database keeps a section only when the one sent is newer.
-          const { data, error } = await sb.from('user_data').upsert({ user_id: userId, ...row }).select('settings, lessons, saved_game').single();
+          const { data, error } = await sb.from('user_data').upsert({ user_id: userId, ...row }).select('settings, lessons, saved_game, lineup_game').single();
           if (error) throw error;
           return data as Row | null;
         },

@@ -81,7 +81,7 @@ export function shortMove(pre: Position, m: Move, pieceName: (type: PieceType) =
 }
 
 /** Cards whose move reads as the piece's own move, with the card named after it. */
-const WITH_CARD: ReadonlySet<Move['power']> = new Set(['strike', 'march', 'leap', 'vault', 'mimic', 'control', 'burn', 'firestarter']);
+const WITH_CARD: ReadonlySet<Move['power']> = new Set(['strike', 'march', 'leap', 'vault', 'crashlanding', 'mimic', 'control', 'burn', 'firestarter']);
 
 /** One sentence for a screen reader: who moved what, and what it did. A Mirror card names itself first. */
 export function describeMove(context: MoveRules, pre: Position, m: Move, freePass = false, final = false): string {
@@ -99,6 +99,7 @@ function moveSentence(context: MoveRules, pre: Position, m: Move, freePass: bool
   // The pass of a free mark (or a GrowthB draw) ends a turn that had no second move to skip.
   if (freePass && m.pass && pre.free) return `${side} ends the turn after the ${pre.marks?.[pre.turn] ? 'mark' : 'draw'}.`;
   if (m.pass) return `${side} ends the turn without the ${pre.rage === 3 ? 'Rally' : 'Haste'} second move.`;
+  if (m.power === 'giftring') return `${side} uses Gift Ring to give the ${the(m.to)} to the opponent.`;
   if (m.power === 'freeze') return `${side} freezes the ${colour(m.to)} ${the(m.to)}.`;
   if (m.power === 'firewall') return `${side} uses Firewall to protect all its pieces until its next turn.`;
   if (m.power === 'ward') return `${side} puts an Ice Wall on the ${colour(m.to)} ${the(m.to)}.`;
@@ -118,10 +119,13 @@ function moveSentence(context: MoveRules, pre: Position, m: Move, freePass: bool
   let text = m.power === 'flight'
     ? `${side} ${name} flies from ${sqName(m.from)} to ${sqName(m.to)}`
     : m.shove
-    ? `${side} ${name} on ${sqName(m.from)} shoves ${theOn(m.shove.from)} to ${sqName(m.shove.to)}${m.to !== m.from ? `, stepping to ${sqName(m.to)}` : ''}`
+    ? `${side} ${name} on ${sqName(m.from)} pushes ${theOn(m.shove.from)} to ${sqName(m.shove.to)}${m.to !== m.from ? `, stepping to ${sqName(m.to)}` : ''}`
     : m.swap ? `${side} ${name} on ${sqName(m.from)} swaps places with ${theOn(m.to)}`
-    : m.to === m.from && m.captures.length ? `${side} ${name} on ${sqName(m.from)} takes ${m.captures.map(theOn).join(' and ')} without moving`
-    : `${side} ${name} ${sqName(m.from)} to ${sqName(m.to)}${m.captures.length ? `, taking ${m.captures.map(theOn).join(', then ')}${typeOf(piece) === P && m.captures[0] !== m.to ? ' en passant' : ''}` : ''}`;
+    : m.to === m.from && m.captures.length ? `${side} ${name} ${sqName(m.from)} captures ${m.captures.map(theOn).join(' and ')} without moving`
+    : typeOf(piece) === P && m.captures.length && m.captures[0] !== m.to
+    ? `${side} pawn ${sqName(m.from)} to ${sqName(m.to)} captures ${the(m.captures[0])} en passant`
+    : m.captures.length ? `${side} ${name} ${sqName(m.from)} captures ${m.captures.map(theOn).join(', then ')}${m.captures.at(-1) === m.to ? '' : `, then lands on ${sqName(m.to)}`}`
+    : `${side} ${name} ${sqName(m.from)} to ${sqName(m.to)}`;
   if (m.promo) text += `, and becomes ${context.aName(m.promo)}`;
   if (m.selfRemove) text += `; ${context.theName(typeOf(piece))} leaves the board`;
   if (WITH_CARD.has(m.power)) text += ` with ${cardName(TAG_POWER[m.power!])}`;

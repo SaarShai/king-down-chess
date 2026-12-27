@@ -2,6 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { fixtureService } from '../../../tools/plugin-protocol-fixture';
 import { DEFAULT_OPTIONS } from '../../match/setup';
+import { createMatch, loadMatch } from '../../match';
 import { onlineClient } from '../../online/client';
 import { parseSq, type Move } from '../../rules/engine';
 import { toFen } from '../../rules/setup';
@@ -27,10 +28,10 @@ async function world() {
   return { games, server, id: created.game_id, token: invite.token, engine };
 }
 let ids = 0;
-function player(server: FakeServer, actor: string, extra: { pageEngine?: string; storage?: ReturnType<typeof memoryStorage> } = {}) {
+function player(server: FakeServer, actor: string, extra: { pageEngine?: string; online?: () => boolean; storage?: ReturnType<typeof memoryStorage> } = {}) {
   const api = onlineClient({ token: async () => actor, fetch: server.fetch, wait: async () => {} });
   const storage = extra.storage ?? memoryStorage();
-  const controller = peopleController({ server: peopleServer(api), userId: actor, storage, online: () => !server.offline, uuid: () => `${actor}-${++ids}`, ...'pageEngine' in extra ? { pageEngine: extra.pageEngine } : { pageEngine: 'sha256:' + '0'.repeat(64) } });
+  const controller = peopleController({ server: peopleServer(api), userId: actor, storage, online: extra.online ?? (() => !server.offline), uuid: () => `${actor}-${++ids}`, ...'pageEngine' in extra ? { pageEngine: extra.pageEngine } : { pageEngine: 'sha256:' + '0'.repeat(64) } });
   return { controller, storage };
 }
 /** A local-engine player: the page engine is the game's engine (M3). */
@@ -43,9 +44,9 @@ function move(c: PeopleController, from: string, to: string): Move {
   const draft = c.state().draft!; const found = draft.at(parseSq(from), parseSq(to))[0];
   expect(found, `${from}-${to}`).toBeTruthy(); return found;
 }
-async function play(c: PeopleController, from: string, to: string) { c.stage(move(c, from, to)); expect(await c.send()).toBe(true); }
+async function play(c: PeopleController, from: string, to: string) { await c.stage(move(c, from, to)); expect(await c.send()).toBe(true); }
 const drafts = (server: FakeServer) => server.calls.filter(call => /^\/api\/games\/[^/]+\/preview$/.test(call.path));
-const commands = (server: FakeServer, actor?: string) => server.calls.filter(call => call.method === 'POST' && call.path.endsWith('/commands') && (!actor || call.actor === actor));
+const commands = (server: FakeServer, actor?: string) => server.calls.filter(call => call.method === 'POST' && call.path.split('?')[0].endsWith('/commands') && (!actor || call.actor === actor));
 async function started() {
   const w = await world(), bob = await local(w, 'bob');
   expect(await bob.controller.join({ token: w.token })).toBeUndefined();
@@ -89,11 +90,11 @@ it('M3: the page engine judges a turn alone only when it is the game engine', as
   expect(unknown.controller.state().engine).toBe('server');
   w.server.calls.length = 0;
   await play(other.controller, 'e7', 'e5');
-  expect(w.server.calls.filter(call => call.method === 'POST').map(call => call.path.split('/').at(-1))).toEqual(['preview', 'commands']);
+  expect(w.server.calls.filter(call => call.method === 'POST').map(call => call.path.split('/').at(-1))).toEqual(['preview', 'preview', 'commands']);
   // The server refuses the turn in its check: nothing goes, the draft stays.
   const sent = commands(w.server, 'alice').length;
   const second = player(w.server, 'alice', { pageEngine: 'sha256:' + 'f'.repeat(64) }); await second.controller.open(w.id);
-  second.controller.stage(move(second.controller, 'g1', 'f3'));
+  await second.controller.stage(move(second.controller, 'g1', 'f3'));
   w.server.fail({ path: /\/preview$/, kind: 'status', status: 400, code: 'INVALID_MOVE' });
   expect(await second.controller.send()).toBe(false);
   expect(second.controller.state()).toMatchObject({ phase: 'staged', notice: { kind: 'illegal' } });
@@ -195,6 +196,32 @@ it('M12: a poll read with a higher revision settles a lost reply with no send', 
   expect(commands(w.server, 'alice')).toHaveLength(sends);
 });
 
+it.each(['local', 'server'])('a false offline flag does not trap a reachable %s game', async engine => {
+  const w = await started();
+  const { controller: c } = player(w.server, 'alice', { online: () => false, pageEngine: engine === 'local' ? w.engine : undefined });
+  await c.open(w.id);
+  expect(await w.bob.controller.offerDraw()).toBe(true);
+  await c.refresh();
+  expect(c.state().draw).toBe('theirs');
+  expect(await c.answerDraw(false)).toBe(true);
+  expect(c.state().draw).toBe('none');
+  await play(c, 'e2', 'e4');
+  expect(c.state()).toMatchObject({ phase: 'their-move', connection: 'online', sent: true });
+  expect(commands(w.server, 'alice')).toHaveLength(2);
+});
+
+it('a failed offline check keeps a draw answer unsent and allows a new choice', async () => {
+  const w = await started();
+  await w.bob.controller.offerDraw(); await w.alice.controller.refresh();
+  w.server.offline = true;
+  expect(await w.alice.controller.answerDraw(true)).toBe(false);
+  expect(w.alice.controller.state()).toMatchObject({ draw: 'theirs', connection: 'offline', notice: { kind: 'offline' }, check: undefined });
+  expect(commands(w.server, 'alice')).toHaveLength(0);
+  w.server.offline = false; await w.alice.controller.refresh();
+  expect(w.alice.controller.state()).toMatchObject({ draw: 'theirs', connection: 'online', notice: undefined });
+  expect(await w.alice.controller.answerDraw(false)).toBe(true);
+});
+
 it('no connection: the turn waits, and the online event sends it with the same ID', async () => {
   const w = await started(), net = new EventTarget(), page = Object.assign(new EventTarget(), { hidden: true });
   const stop = w.alice.controller.start({ page, net });
@@ -273,7 +300,33 @@ it('the sign-in ends: the turn stays and goes after a new sign-in with the same 
   expect(new Set(commands(w.server, 'alice').map(call => (call.body as { command_id: string }).command_id)).size).toBe(1);
 });
 
-it('time up: End the game before both players move, Claim the win after', async () => {
+it('keeps a time claim distinct from a turn when the connection drops', async () => {
+  const w = await started();
+  await play(w.alice.controller, 'e2', 'e4');
+  await w.bob.controller.refresh();
+  await play(w.bob.controller, 'e7', 'e5');
+  await w.alice.controller.refresh();
+  await play(w.alice.controller, 'g1', 'f3');
+  w.games.seed('alice', { views: { [w.id]: { deadline_at: new Date(Date.now() - 1000).toISOString() } } });
+  const c = w.alice.controller;
+  await c.open(w.id);
+  expect(c.state().claim).toBe('win');
+  const requests: string[] = [];
+  const stop = c.subscribe(s => { if (s.phase === 'sending') requests.push(s.request ?? ''); });
+  // Lose the original response and all three automatic retries.
+  w.server.fail({ path: /\/commands$/, kind: 'lost', times: 4 });
+  expect(await c.claim()).toBe(false);
+  expect(requests).toEqual(['claim']);
+  expect(c.state()).toMatchObject({ phase: 'checking', request: 'claim' });
+  expect(await c.claim()).toBe(false);
+  expect(requests).toEqual(['claim']);
+  await c.check();
+  expect(c.state().request).toBeUndefined();
+  expect(c.state().view?.result).toEqual({ winner: 0, reason: 'timeout' });
+  stop();
+});
+
+it('time up: End the match before both players move, Claim your win after', async () => {
   const w = await started();
   await play(w.alice.controller, 'e2', 'e4');
   const past = new Date(Date.now() - 60_000).toISOString();
@@ -299,7 +352,7 @@ it('time up on your own move: the controls lock, the clock still says your move'
   const late = w.alice.controller.state();
   expect(late).toMatchObject({ draft: undefined, received: undefined, canSend: false, claim: null, clock: { mine: true } });
   expect(late.clock.left!).toBeLessThan(0);
-  expect(personTurn(late)).toBe('Your time to move is up.');
+  expect(personTurn(late)).toBe('Your time is up.');
 });
 
 it('recovery states: the game is gone, another account, and the service down after three failed reads', async () => {
@@ -336,8 +389,8 @@ it('the poll reads at the old cadence while the page shows, and not while it is 
 
 it('has no DOM: the people modules name no page part, and only start() reads the page and the window', async () => {
   const { readdirSync, readFileSync } = await import('node:fs');
-  const files = readdirSync(import.meta.dirname).filter(name => name.endsWith('.ts') && !name.includes('.test.') && name !== 'fake-server.ts');
-  expect(files.sort()).toEqual(['controller.ts', 'guest-seat.ts', 'guest.ts', 'receipt.ts', 'replica.ts', 'seat-king.ts', 'server.ts', 'words.ts']);
+  const files = readdirSync(import.meta.dirname).filter(name => name.endsWith('.ts') && !name.includes('.test.') && !name.startsWith('fake-'));
+  expect(files.sort()).toEqual(['controller.ts', 'friends.ts', 'guest-games.ts', 'guest-seat.ts', 'guest.ts', 'receipt.ts', 'replica.ts', 'seat-king.ts', 'server.ts', 'words.ts']);
   for (const name of files) {
     const text = readFileSync(`${import.meta.dirname}/${name}`, 'utf8');
     expect(text, name).not.toMatch(/\bdocument\.|\bwindow\b|querySelector|HTMLElement|innerHTML|localStorage/);
@@ -367,6 +420,23 @@ it.each(['playing', 'finished'])('keeps the 3-second command window through two 
   } finally { stop(); }
 });
 
+it('watches the first exchange on an old board, then returns to the idle schedule', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  const view = { game_id: 'old', revision: 4, seat: 0, status: 'playing', action: 'waiting', turn: 1, kind: 'friend', speed: 'daily',
+    fen: toFen(new Game('RNBQKBNR').pos), last_commands: [], deadline_at: null,
+    opponent: { handle: 'bob', computer: false, last_seen_ms: null }, draw_offer: null, abort_open: false, legal: [] };
+  const game = vi.fn(async () => ({ ...view, server_now: new Date().toISOString() }));
+  const c = peopleController({ server: { game, seen: async () => {} } as never, userId: 'u', storage: memoryStorage() });
+  await c.open('old');
+  const stop = c.start({ page: Object.assign(new EventTarget(), { hidden: false }), net: new EventTarget() });
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    const first = game.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(30_000); expect(game.mock.calls).toHaveLength(first + 10);
+    await vi.advanceTimersByTimeAsync(30_000); expect(game.mock.calls).toHaveLength(first + 11);
+  } finally { stop(); }
+});
+
 it('a failed first open shows the service state at once', async () => {
   const w = await world(), alice = await local(w, 'alice');
   w.server.fail({ path: /\/api\/games\//, kind: 'status', status: 503, code: 'UNAVAILABLE' });
@@ -374,9 +444,22 @@ it('a failed first open shows the service state at once', async () => {
   expect(alice.controller.state().connection).toBe('down');
 });
 
+it('keeps the server board when a preview fails and accepts a fresh tap after recovery', async () => {
+  const w = await started(), { controller } = player(w.server, 'alice', { pageEngine: 'other' });
+  await controller.open(w.id);
+  const before = controller.state().position;
+  w.server.fail({ path: /\/preview$/, kind: 'status', status: 503, code: 'UNAVAILABLE' });
+  expect(await controller.stage(move(controller, 'e2', 'e4'))).toBe(false);
+  expect(controller.state().position).toBe(before);
+  expect(controller.state()).toMatchObject({ canSend: false, connection: 'down', previewing: false });
+  await controller.refresh();
+  expect(await controller.stage(move(controller, 'e2', 'e4'))).toBe(true);
+  expect(controller.state().draft!.actions).toEqual(['e2-e4']);
+});
+
 it.each([401, 503])('M3: a failed server check reports %s without losing the turn', async status => {
   const w = await started(), other = player(w.server, 'alice', { pageEngine: undefined });
-  await other.controller.open(w.id); other.controller.stage(move(other.controller, 'e2', 'e4'));
+  await other.controller.open(w.id); await other.controller.stage(move(other.controller, 'e2', 'e4'));
   w.server.fail({ path: /\/preview$/, kind: 'status', status, code: status === 401 ? 'UNAUTHENTICATED' : 'UNAVAILABLE' });
   expect(await other.controller.send()).toBe(false);
   expect(other.controller.state()).toMatchObject({ phase: 'staged', connection: status === 401 ? 'auth' : 'down' });
@@ -503,4 +586,71 @@ it.each([
   expect(after.ready?.[1]).toBe(true);
   expect(after.choices?.[1]?.order).toBe(order);
   expect(new Set(commands(server, 'bob').map(call => (call.body as { command_id: string }).command_id)).size).toBe(1);
+});
+
+it('drops a stale plan when another device has played and the other player has replied', async () => {
+  const w = await started(), tablet = await local(w, 'alice');
+  await tablet.controller.open(w.id);
+  w.alice.controller.stage(move(w.alice.controller, 'd2', 'd4'));
+  await play(tablet.controller, 'e2', 'e4');
+  await w.bob.controller.refresh();
+  await play(w.bob.controller, 'g7', 'g6');
+
+  expect(await w.alice.controller.send()).toBe(false);
+  const next = w.alice.controller.state();
+  expect(next.draft?.length).toBe(0);
+  expect(next.phase).toBe('your-move');
+  expect(next.received?.steps.at(-1)?.move.to).toBe(parseSq('g6'));
+  expect(next.canSend).toBe(false);
+  expect(await w.alice.controller.send()).toBe(false);
+  await play(w.alice.controller, 'c2', 'c3');
+  expect(commands(w.server, 'alice').length).toBeGreaterThan(1);
+});
+
+it('uses only the listed first action and the preview’s next action and position, including after Undo', async () => {
+  // The public create body never accepts a hand. Use the fixture worker to deal these cards.
+  const games = fixtureService({ createMatch: setup => createMatch({ ...setup, hand: ['Freeze', 'Haste', 'Leap', 'March'] }), loadMatch });
+  services.push(games);
+  const id = await games.seedPosition({ fen: '4k3/p7/8/3n4/8/8/3PP3/4K3 w - - 0 1' }, false);
+  const api = peopleServer(onlineClient({ token: async () => 'alice', fetch: fakeServer(games).fetch }));
+  const base = await api.game(id);
+  const freeze = base.legal.find(lan => lan.startsWith('!F:'))!;
+  expect(freeze).toBeTruthy();
+  const server = { ...api, game: async () => ({ ...base, legal: [freeze] }), draft: async (...args: Parameters<typeof api.draft>) => {
+    const reply = await api.draft(...args);
+    const after = reply.positions[1];
+    after.moves = after.moves.filter(m => m.lan === 'e2-e4');
+    after.fen = after.fen.replace(/^(\S+ \S+ \S+ \S+) \d+ /, '$1 7 ');
+    return reply;
+  } };
+  const c = peopleController({ server, storage: memoryStorage(), userId: 'alice', pageEngine: 'other' });
+  await c.open(id);
+  const turn = c.state().draft!;
+  expect(turn.legal).toHaveLength(1);
+  expect(turn.targets(parseSq('d2'))).toEqual([]);
+  expect(turn.armable('haste')).toBe(false);
+  c.arm('freeze');
+  expect(await c.stage(turn.armedMoves[0])).toBe(true);
+  expect(c.state().position?.halfmove).toBe(7);
+  expect(c.state().canSend).toBe(false); // the server withheld the pass
+  expect(c.state().draft!.targets(parseSq('d2'))).toEqual([]);
+  expect(c.state().draft!.targets(parseSq('e2'))).toEqual([parseSq('e4')]);
+  c.undo();
+  expect(c.state().draft?.legal).toHaveLength(1);
+  expect(c.state().draft?.armable('freeze')).toBe(true);
+  const restored = peopleController({ server, storage: memoryStorage(), userId: 'alice', pageEngine: 'other', savedDraft: () => ({ actions: [freeze] }) });
+  await restored.open(id);
+  expect(restored.state().draft?.actions).toEqual([freeze]);
+  expect(restored.state().draft?.legal).toHaveLength(1);
+  expect(restored.state().position?.halfmove).toBe(7);
+});
+
+it('asks for an update before a future promotion can break the board', async () => {
+  const w = await started();
+  const api = peopleServer(onlineClient({ token: async () => 'alice', fetch: w.server.fetch }));
+  const base = await api.game(w.id);
+  const server = { ...api, game: async () => ({ ...base, rules: { ...base.rules!, promotionSet: 'future' as never } }) };
+  const c = peopleController({ server, storage: memoryStorage(), userId: 'alice' });
+  await c.open(w.id);
+  expect(c.state()).toMatchObject({ phase: 'failed', canSend: false, draft: undefined });
 });

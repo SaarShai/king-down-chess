@@ -1,15 +1,14 @@
+import { judge, designText, describe as words, lawsOf, lineParts, ruleText, BLOCKS, EVENT_WHENS, MORE_WHENS, TOP_WHENS, whenChoices } from './display-words';
 import { GameRules } from '../game-rules';
 // The section numbers (§) in this file cite revision 3 of the Workshop doc:
 // docs/visual-design/workshop/WORKSHOP-revision-3-2026-10-07.md.
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setRules, type Rules } from '../rules/rules';
-import { judge } from './judge';
 import { BLANK, PRESETS, fromPreset, presetOf, validName, type PieceDesign, type Rule, type When } from './model';
 import { copyName } from './names';
 import { KEY, MAX, deleteDesign, loadShelf, saveDesign } from './store';
-import { designText, describe as words, esc, lawsOf, lineParts, partsText, promotion, ruleText } from './text';
-import { BLOCKS, EVENT_WHENS, MORE_WHENS, TOP_WHENS, whenChoices } from './vocab';
+import { esc, partsText, promotion } from './text';
 
 /** Every rule of every block, with every pill value and every When it allows. */
 const ALL_RULES: Rule[] = BLOCKS.flatMap(b => [...TOP_WHENS, ...MORE_WHENS, ...EVENT_WHENS, { on: 'takes' } as When].filter(b.whens)
@@ -19,23 +18,23 @@ describe('text (§8.4.9)', () => {
   it('says a piece that takes only by a "moves like" rule takes as its rules say, not nothing (review F12)', () => {
     const d = { ...fromPreset(BLANK), rules: [{ when: { on: 'zone', zone: 'capital' }, does: { a: 'movesLike', as: 'queen' } } as Rule] };
     expect(words(d).takes).toBe('only as its rules say.');
-    expect(words(d).summary).toMatch(/^Moves only as its rules say\. Takes only as its rules say\. /);
+    expect(words(d).summary).toMatch(/^Moves only as its rules say\. Captures only as its rules say\. /);
   });
 
   it('pins the preset sentences', () => {
     const s = (k: string) => words(presetOf(k)).summary;
-    expect(s('pawn')).toBe('Moves like a pawn. Takes 1 square diagonally forward. On its start rank, it may also step 2 squares straight ahead, over an empty square, to an empty square. When it reaches the last rank, it becomes a piece you choose: queen, rook, bishop or knight.');
-    expect(s('knight')).toBe('Moves in an L, like a knight. Takes the same squares.');
-    expect(s('bishop')).toBe('Moves like a bishop. Takes the same squares.');
-    expect(s('rook')).toBe('Moves like a rook. Takes the same squares.');
-    expect(s('queen')).toBe('Moves like a queen. Takes the same squares.');
+    expect(s('pawn')).toBe('Moves like a pawn. Captures 1 square diagonally forward. On its start rank, it may also step 2 squares straight ahead, over an empty square, to an empty square. When it reaches the last rank, it becomes a piece you choose: queen, rook, bishop or knight.');
+    expect(s('knight')).toBe('Moves in an L, like a knight. Captures on the same squares.');
+    expect(s('bishop')).toBe('Moves like a bishop. Captures on the same squares.');
+    expect(s('rook')).toBe('Moves like a rook. Captures on the same squares.');
+    expect(s('queen')).toBe('Moves like a queen. Captures on the same squares.');
     expect(s('archer')).toBe('Moves 1 square any way, like a king. Shoots without moving: 2 squares straight or 2 squares diagonally forward.');
-    expect(s('paladin')).toBe('Moves like a queen. Takes the same squares. Its lines pass over its own pieces. When it takes a piece, not a pawn, it is removed too. It cannot take a king.');
-    expect(s('guard')).toBe('Moves 1 square any way, like a king. Takes nothing. Only a king can take it. It cannot be taken by anything but a king.');
-    expect(s('maester')).toBe('Moves 1 square any way, like a king. Takes the same squares. It may swap places with a friend next to it (not a king).');
-    expect(s('beast')).toBe('Moves 1 square any way, like a king. Takes the same squares. When it takes by moving, it can capture again from each new square, up to 3 captures per turn (not a king).');
-    expect(s('ogre')).toBe('Moves 1 square any way, like a king. Takes the same squares. It may push a piece next to it 1 square straight away, onto an empty square, and follow it. Never a king.');
-    expect(ruleText({ when: { on: 'zone', zone: 'capital' }, does: { a: 'movesLike', as: 'queen' } })).toBe('On a center square, it also moves and takes like a queen.');
+    expect(s('paladin')).toBe('Moves like a queen. Captures on the same squares. Its lines pass over its own pieces. When it captures a piece, not a pawn, it is removed too. It cannot capture a king.');
+    expect(s('guard')).toBe('Moves 1 square any way, like a king. Captures nothing. Only a king can capture it. It cannot be captured by anything but a king.');
+    expect(s('maester')).toBe('Moves 1 square any way, like a king. Captures on the same squares. It may swap places with a friend next to it (not a king).');
+    expect(s('beast')).toBe('Moves 1 square any way, like a king. Captures on the same squares. When it captures by moving, it can capture again from each new square, up to 3 captures per turn (not a king).');
+    expect(s('ogre')).toBe('Moves 1 square any way, like a king. Captures on the same squares. It may push a piece next to it 1 square straight away, onto an empty square, and follow it. Never a king.');
+    expect(ruleText({ when: { on: 'zone', zone: 'capital' }, does: { a: 'movesLike', as: 'queen' } })).toBe('On a center square, it also moves and captures like a queen.');
   });
 
   it('uses no engineering word, ends each sentence with a period and keeps it to 120 characters', () => {
@@ -61,7 +60,7 @@ describe('text (§8.4.9)', () => {
   it('writes the short line of each rule with its pill, and the When pill after the chip (spec decision 38)', () => {
     const line = (r: Rule) => [partsText(lineParts(r).after), partsText(lineParts(r).line)].filter(Boolean).join(' | ');
     expect(presetOf('pawn').rules.map(line)).toEqual(['steps 2 straight ahead', 'becomes a piece you choose']);
-    expect(presetOf('paladin').rules.map(line)).toEqual(['its lines pass over its own pieces', 'a piece, not a pawn | it is removed too', 'cannot take a king']);
+    expect(presetOf('paladin').rules.map(line)).toEqual(['its lines pass over its own pieces', 'a piece, not a pawn | it is removed too', 'cannot capture a king']);
     expect(partsText(lineParts(presetOf('pawn').rules[1]).say)).toBe('It becomes a piece you choose.');
   });
 
@@ -150,9 +149,18 @@ describe('the design menu (Proving Ground ticket 07)', () => {
     const t = designText(d, judge(d), 'https://example.test/?design=abc').split('\n');
     expect(t[0]).toBe('Rook Rider');
     expect(t[1]).toBe(`Moves: ${words(d).moves}`);
-    expect(t).toContain(`Takes: ${words(d).takes}`);
-    expect(t.at(-3)).toMatch(/^\| Rook Rider \| piece \| squares: moves .*; takes .* \| \d+\.\d\d \| [a-z ]+ \|$/);
+    expect(t).toContain(`Captures: ${words(d).takes}`);
+    expect(t.at(-3)).toMatch(/^\| Rook Rider \| piece \| squares: moves .*; captures .* \| \d+\.\d\d \| [a-z ]+ \|$/);
     expect(t.at(-1)).toBe('https://example.test/?design=abc');
+  });
+
+  it('translates generated words without editing the name or the share link', () => {
+    const d = { ...fromPreset(presetOf('guard')), name: 'Take Five' };
+    const lines = designText(d, judge(d), 'https://example.test/take').split('\n');
+    expect(lines[0]).toBe('Take Five');
+    expect(lines.at(-3)).toMatch(/^\| Take Five .*cannot be captured/);
+    expect(lines.at(-1)).toBe('https://example.test/take');
+    expect(judge(d).flags.some(f => f.evidence.includes('A Guard in a lineup'))).toBe(true);
   });
 
   it('names a copy with the next free number, within 18 letters', () => {

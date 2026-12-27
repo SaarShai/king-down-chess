@@ -19,7 +19,15 @@
 import type { DesignSpec } from './design';
 import { limit, parseDesign, specOf, type PieceDesign } from '../workshop/model';
 
-export type PromotionSet = 'anyNonKing' | 'standard' | 'anyNonKingNoFairy' | 'anyNonKingNoGuard';
+/** The two starting ranks travel with the rules through saves, search workers and transcripts. */
+export type LineupPromotion = `lineup:${string}:${string}`;
+export type PromotionSet = 'anyNonKing' | 'standard' | 'anyNonKingNoFairy' | 'anyNonKingNoGuard' | LineupPromotion;
+export const isLineup = (value: string): value is LineupPromotion => value.startsWith('lineup:');
+export const isLineupRank = (back: string): boolean => /^[PNBRQKALGMSO]{8}$/.test(back) && back.split('K').length === 2 && /[^KP]/.test(back);
+function checkLineup(value: string): void {
+  const [, white, black, ...extra] = value.split(':');
+  if (extra.length || !isLineupRank(white) || !isLineupRank(black)) throw new Error('bad promotionSet lineup');
+}
 /** Squares an archer may step to (move-only either way). `fwdBack` is the 2021 concept: 1 ahead or 1 back. */
 export type ArcherMove = 'ortho' | 'any' | 'fwdBack';
 /**
@@ -93,7 +101,7 @@ export interface KingChoice { king: KingName; power: PowerName }
 export type CardName = PowerName | 'Mimic' | 'Vault' | 'Curse' | 'SkyLift' | 'Salvation'
   | 'Rage' | 'RageB' | 'Mirror' | 'MirrorB' | 'Firewall' | 'FirewallB' | 'EarthQuake' | 'EarthQuakeB'
   | 'Burn' | 'FireStarter' | 'Control' | 'Rescue' | 'Growth' | 'GrowthB' | 'Rally' | 'Morph' | 'MorphB'
-  | 'Spawn' | 'SpawnK' | 'Spawn2' | 'SpawnK2' | 'MorphP' | 'MorphS';
+  | 'Spawn' | 'SpawnK' | 'Spawn2' | 'SpawnK2' | 'MorphP' | 'MorphS' | 'GiftRing' | 'CrashLanding';
 /**
  * The cards no king has (lab, 2026-10-03), each one use and the turn's move:
  * - **Mimic**: a piece (not king or pawn) moves, to an empty square only, the way one of the side's
@@ -149,7 +157,7 @@ export const CARD_ONLY: readonly CardName[] = [
   'Rage', 'RageB', 'Mirror', 'MirrorB', 'Firewall', 'FirewallB', 'EarthQuake', 'EarthQuakeB', 'Burn', 'FireStarter', 'Control', 'Rescue', 'Growth', 'GrowthB',
   'Rally', 'Morph', 'MorphB',
   'Spawn', 'SpawnK', 'Spawn2', 'SpawnK2',
-  'MorphP', 'MorphS',
+  'MorphP', 'MorphS', 'GiftRing', 'CrashLanding',
 ];
 
 /** Each king's two powers, A first (docs/RULES.md §4). */
@@ -459,6 +467,14 @@ export interface Rules {
    * 2026-10-02): a Freeze can stop a piece but cannot open the capture it was guarding that turn.
    */
   freezeQuiet: boolean;
+  /** Trial. One extra choice for an always-on March pawn. */
+  marchStep: 'three' | 'jump' | 'diagonal' | undefined;
+  /** Trial. Sacrifice cannot return a Queen. */
+  sacrificeNoQueen: boolean | undefined;
+  /** Trial. Sacrifice only a pawn on the home half. */
+  sacrificeHome: boolean | undefined;
+  /** Trial. Limit the king’s Freeze to one half, from the mover’s side. */
+  freezeHalf: 'home' | 'away' | undefined;
   /** How many of the opponent's turns a Freeze or Ice Wall mark covers (balance lab; the rulebook: 1). */
   markTurns: 1 | 2;
   /**
@@ -719,6 +735,10 @@ export const DEFAULT_RULES: Readonly<Rules> = Object.freeze({
   hasteNoForward: false,
   hasteNoCheck: false,
   markFree: false,
+  freezeHalf: undefined,
+  sacrificeHome: undefined,
+  sacrificeNoQueen: undefined,
+  marchStep: undefined,
   freezeQuiet: false,
   markTurns: 1 as 1 | 2,
   mercyCaptures: false,
@@ -765,9 +785,7 @@ export const DEFAULT_RULES: Readonly<Rules> = Object.freeze({
   fromMove: {} as Readonly<Partial<Record<CardName, number>>>,
   bishopsOppositeColours: true,
   classicChess: false,
-  // Reverted to the chess set on 2026-09-17 (designer guideline: do not keep a rule that adds
-  // nothing measurable). Fairy promotions were 1.3% of all promotions and moved no outcome metric;
-  // `anyNonKingNoGuard` and `anyNonKing` stay as lab readings.
+  // Keep the September reading for old records and positions. A new match binds its ranks in readings.ts.
   promotionSet: 'standard' as PromotionSet,
   fiftyMove: true,
   threefold: true,
@@ -811,11 +829,10 @@ export const RULES_2021: Readonly<Rules> = Object.freeze({
 });
 
 /**
- * The kings' powers as balanced on 2026-10-02 (docs/research/kings-powers-balance-2026-10-02.md):
- * the readings the game applies whenever a king has a power. The rule defaults stay the 2017
- * rulebook's, so `?rules=2017` and the lab can still play the powers as printed.
+ * The kings' powers as balanced on 2026-10-02 (docs/research/kings-powers-balance-2026-10-02.md), in force
+ * until 25 December 2026. Never change them: a match, a save or a shared text that began under them keeps them.
  */
-export const POWERS_BALANCED: Readonly<Partial<Rules>> = Object.freeze({
+export const POWERS_OCTOBER: Readonly<Partial<Rules>> = Object.freeze({
   markFree: true,            // Freeze and Ice Wall: mark, then make your move
   freezeUses: 1,             // Freeze once a game
   hasteCaptures: false,      // Haste: neither move captures
@@ -833,6 +850,16 @@ export const POWERS_BALANCED: Readonly<Partial<Rules>> = Object.freeze({
   deathTouchReach: true,     // Death Touch: also two squares away, straight forward, back or
   deathTouchReachOrtho: true, //   sideways, over an empty square (round 10);
   deathTouchReachForwardBack: true, // reach straight forward or back only, never sideways (T2; owner 2026-10-09: "go with T2 for death touch")
+  iceWallUses: 2,            // Ice Wall twice a game
+});
+
+/**
+ * The official readings: the game applies them whenever a king has a power. The rule
+ * defaults stay the 2017 rulebook's, so `?rules=2017` and the lab can still play the powers as printed.
+ */
+export const POWERS_BALANCED: Readonly<Partial<Rules>> = Object.freeze({
+  ...POWERS_OCTOBER,
+  iceWallUses: 1,            // Ice Wall once a game, not twice (KD-2026-12-25-ICE-WALL)
 });
 
 /** The Whens that need the game's history: a game refuses a design with one (`setRules`, version 1). */
@@ -849,6 +876,10 @@ export function playedDesign(): PieceDesign | null {
 /** Reset to the defaults, then apply `over`. Call with no argument to restore today's rules. */
 export function setRules(over?: Partial<Rules>): Rules {
   Object.assign(RULES, DEFAULT_RULES, over);
+  // Omit disabled power trials from the bytes of saves and run keys.
+  if (RULES.sacrificeHome === false) RULES.sacrificeHome = undefined;
+  if (RULES.sacrificeNoQueen === false) RULES.sacrificeNoQueen = undefined;
+  if (isLineup(RULES.promotionSet)) checkLineup(RULES.promotionSet);
   if (!Number.isInteger(RULES.beastChainMax) || RULES.beastChainMax < 0 || RULES.beastChainMax > 63) throw new Error('beastChainMax: expected 0–63 captures');
   // A hand replaces its side's spendable king power, which would vanish unnoticed: refuse the mix.
   for (const c of [0, 1] as const) {
@@ -870,6 +901,8 @@ export function setRules(over?: Partial<Rules>): Rules {
 
 /** The values a non-boolean rule accepts; every other rule takes `true` or `false`. */
 const CHOICES: Record<string, readonly (string | number)[]> = {
+  freezeHalf: ['home', 'away'],
+  marchStep: ['three', 'jump', 'diagonal'],
   promotionSet: ['anyNonKing', 'standard', 'anyNonKingNoFairy', 'anyNonKingNoGuard'],
   guardCaptures: ['none', 'pawns', 'any'],
   guardStep: [1, 2],
@@ -939,7 +972,11 @@ export function parseRule(text: string): Partial<Rules> {
     return { fromMove: out };
   }
   const def = DEFAULT_RULES[key as keyof Rules];
-  if (def === undefined) throw new Error(`unknown rule "${key}" (${Object.keys(DEFAULT_RULES).join(', ')}, kingWhite, kingBlack)`);
+  if (!Object.hasOwn(DEFAULT_RULES, key)) throw new Error(`unknown rule "${key}" (${Object.keys(DEFAULT_RULES).join(', ')}, kingWhite, kingBlack)`);
+  if (key === 'promotionSet' && isLineup(value)) {
+    checkLineup(value);
+    return { promotionSet: value };
+  }
   const choices = CHOICES[key];
   if (!choices) {
     if (value !== 'true' && value !== 'false') throw new Error(`rule "${key}" takes true or false, got "${value}"`);

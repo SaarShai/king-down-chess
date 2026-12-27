@@ -8,14 +8,14 @@ import { createPracticeRun, pickStarter } from './run';
 import type { GauntletRunState } from './types';
 
 describe('gauntlet cards', () => {
-  it('deals the eleven fair-band cards in the frozen order, with Hop and Sky Lift', () => {
+  it('deals the eleven fair-band cards in the frozen order, with Hop and Lift', () => {
     expect(DEAL_CARDS).toEqual(['Freeze', 'Strike', 'Flight', 'Sacrifice', 'Salvation', 'Firewall', 'Burn', 'Control', 'Mimic', 'Vault', 'SkyLift']);
     for (const c of DEAL_CARDS) {
       expect(ALL_CARDS).toContain(c);
       expect(cardLabel(c)).toBe(RELEASED_CARDS.find(r => r.id === c)?.name);
     }
     expect(cardLabel('Vault')).toBe('Hop');
-    expect(cardLabel('SkyLift')).toBe('Sky Lift');
+    expect(cardLabel('SkyLift')).toBe('Lift');
   });
 
   it('gives the player only the five always-on kings', () => {

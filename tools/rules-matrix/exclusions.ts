@@ -28,7 +28,7 @@ import { pairMeets } from './active';
 import { cardDetectors } from './detect-cards';
 import { POWER_DETECTORS, POWER_TAG } from './detect-powers';
 import { HOOK_DETECTORS } from './detect-hooks';
-import { HOOKS, pairUniverse, type Pair } from './factors';
+import { HOOKS, matrixCards, pairUniverse, type Pair } from './factors';
 import { canon, type Api, type Color, type Detector, type Move, type Ply, type Position } from './types';
 
 export type ExclusionCause = 'setup' | 'admission' | 'type-gate' | 'dedup';
@@ -562,7 +562,7 @@ export const FROZEN: readonly ExclusionRule[] = Object.freeze([
     applies: (p: Pair) => p.kind === 'CxP' && QUIET_POWERS.includes(powerOf(p)!) && !CHANNEL_CARDS.includes(cardOf(p) as CardName),
     reason: 'setRules refuses the card beside the power on one side, so the power sits with the handless opponent. Outside their own side, Strike, Haste and Flight are read only by the game status (the Flight bishop-colour test at engine.ts:2347 and the handless Strike test in liveCard at engine.ts:2376, through materialDraw at 2371 and status at 2404). SPEC 3.3 leaves status out of activity, so they never change the card side\'s legal set or result position; and a card outside the channel cards never changes the handless side\'s legal set or result position. So the two are never active on one ply.',
     evidence: [...ADMISSION_EVIDENCE, `${E}:1641-1701`, `${E}:2347`, `${E}:2376`],
-    probe: (api: Api) => probeAdmission(api, QUIET_POWERS, api.CARDS_LIST.map(c => c.id).filter(c => !CHANNEL_CARDS.includes(c)), true, 8),
+    probe: (api: Api) => probeAdmission(api, QUIET_POWERS, matrixCards(api).map(c => c.id).filter(c => !CHANNEL_CARDS.includes(c)), true, 8),
   },
   {
     id: 'admission.freeze',

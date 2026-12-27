@@ -1,0 +1,156 @@
+/* The first paint of the Pixel look, before any script of the game: the sky, the kings, the title, the wood and Play stand
+   where Home puts them (measures: play/title/opening.css; materials: home.css). next.html sets data-look with the same rule
+   as the board style. For another look no file here loads. */
+@font-face { font-family: 'KD Title 28'; src: url('./fonts/kd-title-28-bold.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+:root[data-look=pixel] {
+  background: #011118;
+  --first-title: url('./art/title.webp');
+  & body:has(> #browser-support[hidden]):not(:has(> #boot-fault))::before {
+    --under: calc(var(--base) + var(--ground)); image-rendering: pixelated;
+    --first-sky: url('./art/versus-tall.webp') 50% calc(100% - var(--under) + 114px) / 464px auto no-repeat;
+    @media (min-width: 465px) { --first-sky: url('./art/versus-wide.webp') 50% calc(100% - var(--under) + 384px) / 1920px auto no-repeat; }
+    background: url('./parts/beam.webp') 50% calc(100% - var(--wood) + 10px) / 96px 10px repeat-x, url('./parts/oak.webp') 50% calc(100% - var(--wood) + 264px) / 256px 256px repeat-x,
+      linear-gradient(#7b3c1c 0 0) 0 100% / 100% calc(var(--wood) - 10px) no-repeat, var(--first-title) 50% calc(env(safe-area-inset-top, 0px) + var(--title-top)) / var(--title) auto no-repeat, var(--first-sky) #011a20;
+  }
+  /* The two kings of a first visit, and of a match without Powers. Their size follows the room over the wood, as on Home. */
+  & body:has(> #browser-support[hidden]):not(:has(> #boot-fault))::after { content: none; }
+  &[data-kings] body:has(> #browser-support[hidden]):not(:has(> #boot-fault))::after {
+    content: var(--show-opening, none); --tall: 160px; opacity: 1; image-rendering: pixelated;
+    background: url('./art/hero-spirit-w.webp') calc(50% - var(--apart) - .35625 * var(--tall)) calc(100% - var(--base) - var(--ground)) / auto var(--tall) no-repeat,
+      url('./art/hero-shadow-b.webp') calc(50% + var(--apart) + .346875 * var(--tall)) calc(100% - var(--base) - var(--ground)) / auto var(--tall) no-repeat;
+  }
+  & #opening .play-gold { clip-path: none; background: none; border: 0 solid transparent; border-image: url('./parts/bar.webp') 9 fill / 18px repeat; image-rendering: pixelated; }
+  & #opening .play-gold::before, & #opening .play-gold::after { content: none; }
+  & #opening .opening-play { color: #33170e; text-shadow: none; }
+  & #opening .opening-play:enabled:active { transform: none; filter: none; }
+  & #opening .opening-play [data-button-label] { font: 700 28px/32px 'KD Title 28', Cinzel, serif; letter-spacing: 0; padding: 0; }
+}
+/* Home as a hall (play/hall): its picture stands there from the first paint, with PLAY, or CONTINUE for a match that waits. The word of the second stone comes with the page. The second stone also stands on a first visit for New match. Cover only Sign in until the page knows whether it belongs. */
+:root[data-look=pixel] {
+  &[data-hall-first] body:has(> #browser-support[hidden]):not(:has(> #boot-fault)) {
+    &::before { background: url('/ui/lands/home/hall.webp') 0 0 / 718px 937px no-repeat #0a1022; }
+    &::after { all: unset; content: var(--show-opening, none); position: fixed; left: 0; top: 0; width: 718px; height: 937px; pointer-events: none; image-rendering: pixelated; background: url('/ui/lands/home/bare.webp') 0 0 / 718px 937px no-repeat; clip-path: inset(0 0 860px 0); }
+  }
+  &[data-hall-first][data-first=saved] body:has(> #browser-support[hidden]):not(:has(> #boot-fault))::before { background: url('/ui/lands/home/words.webp') 0 0 / 718px 1609px no-repeat, url('/ui/lands/home/hall.webp') 0 0 / 718px 937px no-repeat #0a1022; }
+  /* The six other Homes (play/hall/homes.ts). Their pictures have no second line and no Sign in, so nothing has to be covered. */
+  &[data-home-place=a] { --place: url('/ui/lands/home/a/hall.webp'); --place-words: url('/ui/lands/home/a/words.webp'); }
+  &[data-home-place=b] { --place: url('/ui/lands/home/b/hall.webp'); --place-words: url('/ui/lands/home/b/words.webp'); }
+  &[data-home-place=c] { --place: url('/ui/lands/home/c/hall.webp'); --place-words: url('/ui/lands/home/c/words.webp'); }
+  &[data-home-place=d] { --place: url('/ui/lands/home/d/hall.webp'); --place-words: url('/ui/lands/home/d/words.webp'); }
+  &[data-home-place=e] { --place: url('/ui/lands/home/e/hall.webp'); --place-words: url('/ui/lands/home/e/words.webp'); }
+  &[data-home-place=e][data-lineup-first] { --place: url('/ui/lands/home/e/lineup.webp'); }
+  &[data-home-place=f] { --place: url('/ui/lands/home/f/hall.webp'); --place-words: url('/ui/lands/home/f/words.webp'); }
+  &[data-hall-first]:not([data-home-place=hall]) body:has(> #browser-support[hidden]):not(:has(> #boot-fault)) {
+    &::before { background: var(--place) 0 0 / 718px 937px no-repeat #0a1022; }
+    &::after { content: none; }
+  }
+  &[data-hall-first][data-first=saved]:not([data-home-place=hall]) body:has(> #browser-support[hidden]):not(:has(> #boot-fault))::before { background: var(--place-words) 0 0 / 718px 1081px no-repeat, var(--place) 0 0 / 718px 937px no-repeat #0a1022; }
+}
+/* The same Homes on a phone (play/hall/homes.ts, phoneHome): 585 x 1266 dots on 390 x 844. */
+:root[data-look=pixel] {
+  &[data-hall-phone][data-home-place=hall] { --place: url('/ui/lands/home/phone/hall/hall.webp'); --place-words: url('/ui/lands/home/phone/hall/words.webp'); }
+  &[data-hall-phone][data-home-place=a] { --place: url('/ui/lands/home/phone/a/hall.webp'); --place-words: url('/ui/lands/home/phone/a/words.webp'); }
+  &[data-hall-phone][data-home-place=b] { --place: url('/ui/lands/home/phone/b/hall.webp'); --place-words: url('/ui/lands/home/phone/b/words.webp'); }
+  &[data-hall-phone][data-home-place=c] { --place: url('/ui/lands/home/phone/c/hall.webp'); --place-words: url('/ui/lands/home/phone/c/words.webp'); }
+  &[data-hall-phone][data-home-place=d] { --place: url('/ui/lands/home/phone/d/hall.webp'); --place-words: url('/ui/lands/home/phone/d/words.webp'); }
+  &[data-hall-phone][data-home-place=e] { --place: url('/ui/lands/home/phone/e/hall.webp'); --place-words: url('/ui/lands/home/phone/e/words.webp'); }
+  &[data-hall-phone][data-home-place=e][data-lineup-first] { --place: url('/ui/lands/home/phone/lineup/hall.webp'); }
+  &[data-hall-phone][data-home-place=f] { --place: url('/ui/lands/home/phone/f/hall.webp'); --place-words: url('/ui/lands/home/phone/f/words.webp'); }
+  &[data-hall-phone][data-hall-first][data-home-place] body:has(> #browser-support[hidden]):not(:has(> #boot-fault)) {
+    &::before { background: var(--place) 0 0 / 390px 844px no-repeat #0a1022; }
+    &::after { content: none; }
+  }
+  &[data-hall-phone][data-hall-first][data-home-place][data-first=saved] body:has(> #browser-support[hidden]):not(:has(> #boot-fault))::before { background: var(--place-words) 0 0 / 390px calc(1382px * 2 / 3) no-repeat, var(--place) 0 0 / 390px 844px no-repeat #0a1022; }
+}
+/* Only the fallen King's hall opens in shadow. The canvas takes the same
+   place as the live buttons and leaves on the first press (hall/gold.ts). */
+:root[data-look=pixel] {
+  &[data-gold-first] {
+    --aisle-light: 0;
+    --night: url('/ui/lands/home/night.webp');
+    &[data-hall-phone] { --night: url('/ui/lands/home/phone/hall/night.webp'); }
+    & body:has(> #browser-support[hidden]):not(:has(> #boot-fault)):is(*, #_)::before { background-image: var(--night); background-size: 100% 100%; }
+    & body:is(*, #_)::after { content: none; }
+    & .hall-light {
+      pointer-events: none; position: fixed; z-index: 30; image-rendering: pixelated;
+      left: var(--hall-x, 0px); top: var(--hall-y, 0px); zoom: var(--hall-k, 1);
+      background: var(--night) 0 0 / 100% 100% no-repeat;
+    }
+    &[data-hall-phone] .hall-light { zoom: var(--hall-k, calc(2 / 3)); }
+    &[data-hall-soft] .hall-light { image-rendering: auto; }
+  }
+}
+/* Another window than that of the picture (fitOf in play/hall/asked.ts, and the same sum in next.html): the same first paint larger or smaller, in the place of Home. The room around it is dark until Home comes. */
+:root[data-look=pixel] {
+  &[data-hall-fit][data-hall-first] body:has(> #browser-support[hidden]):not(:has(> #boot-fault)):is(*, #_)::before, &[data-hall-fit][data-hall-first] body:has(> #browser-support[hidden]):not(:has(> #boot-fault)):is(*, #_)::after { inset: var(--hall-y) auto auto var(--hall-x); width: 718px; height: 937px; zoom: var(--hall-k); }
+  &[data-hall-fit][data-hall-first] body:has(> #browser-support[hidden]):not(:has(> #boot-fault)):is(*, #_)::before { box-shadow: 0 0 0 4000px #0a1022; }
+  /* The pictures of a phone are written in its pixels: 585 dots are 390 px. */
+  &[data-hall-fit][data-hall-first][data-hall-phone] body:has(> #browser-support[hidden]):not(:has(> #boot-fault)):is(*, #_)::before { inset: calc(var(--hall-y) * 2 / 3) auto auto calc(var(--hall-x) * 2 / 3); width: 390px; height: 844px; zoom: calc(var(--hall-k) * 1.5); }
+  &[data-hall-soft][data-hall-first] body:has(> #browser-support[hidden]):not(:has(> #boot-fault)):is(*, #_)::before, &[data-hall-soft][data-hall-first] body:has(> #browser-support[hidden]):not(:has(> #boot-fault)):is(*, #_)::after { image-rendering: auto; }
+}
+/* A message before the game (platform.css): the scroll of a match on the sky of Home. fonts.css names the same letters, but it comes with the game. */
+@font-face { font-family: 'KD Text 18'; src: url('./fonts/kd-text-18-regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+:root[data-look=pixel] {
+  /* Darker than Home, as behind every notice (owner, 26 December): the same shade as the pages of a wrong invitation (people.css). */
+  & body:has(.platform-message) { background: linear-gradient(#011118a6 0 0), #011a20 var(--vista) 50% 100% / cover no-repeat; image-rendering: pixelated; }
+  & .platform-message { position: relative; padding: 30px 20px 28px; border: solid #33170e; border-width: 0 2px; border-radius: 0; background: #fce6c9; box-shadow: none; color: #33170e; font: 400 18px/21px 'KD Text 18', 'Alegreya Sans', sans-serif; }
+  & .platform-message::before, & .platform-message::after { content: ''; position: absolute; inset: 0 -6px auto; height: 12px; box-sizing: border-box; border: 2px solid #33170e;
+    background: linear-gradient(90deg, #eea930 0 6px, #33170e 0 8px, #0000 0 calc(100% - 8px), #33170e 0 calc(100% - 6px), #eea930 0 100%), linear-gradient(#fff6e6 0 4px, #f1d6b0 0 6px, #c18f62 0 100%); }
+  & .platform-message::after { inset: auto -6px 0; }
+  & .platform-message h1 { margin-bottom: 12px; font: 700 28px/32px 'KD Title 28', Cinzel, serif; }
+  & .platform-message p { margin-bottom: 20px; }
+  & .platform-message .kd-button { min-width: 200px; min-height: 54px; clip-path: none; background: none; border: 0 solid transparent; border-image: url('./parts/bar.webp') 9 fill / 18px repeat; image-rendering: pixelated; box-shadow: none; filter: none; color: #33170e; text-shadow: none; font: 700 28px/32px 'KD Title 28', Cinzel, serif; letter-spacing: 0; }
+  & .platform-message .kd-button::before, & .platform-message .kd-button::after { content: none; }
+  /* With the pictures of a new version: cream and gold letters on their dark foot, without the scroll (new-version.css). */
+  & body:has(.new-version-pictures) { place-items: end center; background: #0b0a14; }
+  & .new-version-pictures + .platform-message { z-index: 3; padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px)); border: 0; background: none; color: #fce6c9; text-align: center; text-shadow: 0 2px #14101e, 2px 0 #14101e, -2px 0 #14101e, 0 -2px #14101e; }
+  & .new-version-pictures + .platform-message::before, & .new-version-pictures + .platform-message::after { content: none; }
+  & .new-version-pictures + .platform-message h1 { margin-bottom: 4px; font-size: 28px; }
+  & .new-version-pictures + .platform-message p { margin-bottom: 4px; }
+  & .new-version-pictures + .platform-message .kd-button { min-height: 48px; border-image-source: none; color: #f9c74f; text-shadow: inherit; }
+}
+/* Home's painting, named here and not in skin.css: before skin.css comes, the page would fetch the painting of the other looks. */
+:root[data-look=pixel] { --vista: url('/ui/pixel-art/home-wide.webp'); }
+@media (max-width: 640px) { :root[data-look=pixel] { --vista: url('/ui/pixel-art/home-tall.webp'); } }
+/* The size of the kings. Home asks for the room over the wood (oak/home.css, @container); here the same limits stand as windows:
+   the limit plus --base, first for a first visit, then for a match with its choices. */
+:root[data-look=pixel][data-kings] {
+  &:not([data-first=match]) body::after {
+    @media (min-height: 578px) and (min-width: 330px), (min-height: 552px) and (max-aspect-ratio: 112/100) and (min-width: 330px) { --tall: 240px !important; }
+    @media (min-height: 768px) and (min-width: 470px), (min-height: 744px) and (max-aspect-ratio: 112/100) and (min-width: 470px) { --tall: 320px !important; }
+    @media (min-height: 944px) and (min-width: 700px) { --tall: 480px !important; }
+    @media (min-aspect-ratio: 112/100) and (min-width: 1000px) and (min-height: 561px) { --tall: 320px !important; }
+    @media (min-aspect-ratio: 112/100) and (min-width: 1220px) and (min-height: 728px) { --tall: 480px !important; }
+  }
+  &[data-first=match] body::after {
+    @media (min-height: 662px) and (min-width: 330px) { --tall: 240px !important; }
+    @media (min-height: 924px) and (min-width: 470px), (min-height: 850px) and (min-aspect-ratio: 112/100) { --tall: 320px !important; }
+    @media (min-height: 1086px) and (min-width: 700px), (min-height: 1030px) and (min-aspect-ratio: 112/100) { --tall: 480px !important; }
+    @media (min-aspect-ratio: 112/100) and (min-width: 1000px) and (min-height: 561px) { --tall: 320px !important; }
+    @media (min-aspect-ratio: 112/100) and (min-width: 1220px) and (min-height: 810px) { --tall: 480px !important; }
+  }
+}
+/* The small title, at the windows where Home has it (home.css). */
+@media (max-height: 50.6875rem) and (max-aspect-ratio: 112/100), (max-width: 21.8125rem) { :root[data-look=pixel] { --first-title: url('./art/title-small.webp'); } }
+
+/* The painting already says Play. Keep the early press on that very stone until Home receives it.
+   These are the same art coordinates as play/hall/homes.ts, before scaling to the window. */
+:root[data-look=pixel][data-hall-first] {
+  --press-x: 132px; --press-y: 626px; --press-w: 452px; --press-h: 96px;
+  &[data-home-place=a] { --press-x: 226px; --press-y: 672px; --press-w: 266px; --press-h: 90px; }
+  &[data-home-place=b] { --press-x: 180px; --press-y: 668px; --press-w: 358px; --press-h: 90px; }
+  &[data-home-place=c] { --press-x: 196px; --press-y: 626px; --press-w: 326px; --press-h: 94px; }
+  &[data-home-place=d] { --press-x: 206px; --press-y: 676px; --press-w: 306px; --press-h: 86px; }
+  &[data-home-place=e] { --press-x: 200px; --press-y: 670px; --press-w: 318px; --press-h: 86px; }
+  &[data-home-place=f] { --press-x: 180px; --press-y: 652px; --press-w: 358px; --press-h: 92px; }
+  &[data-hall-phone] { --press-x: 72px; --press-y: 873px; --press-w: 441px; --press-h: 108px; }
+  &[data-hall-phone][data-lineup-first] { --press-x: 129px; --press-y: 930px; --press-w: 327px; --press-h: 102px; }
+  & #opening .opening-play {
+    position: fixed; margin: 0; padding: 0; background: none; border: 0; box-shadow: none;
+    left: calc(var(--hall-x, 0px) + var(--press-x)); top: calc(var(--hall-y, 0px) + var(--press-y));
+    width: var(--press-w); height: var(--press-h); zoom: var(--hall-k, 1);
+  }
+  &[data-hall-phone] #opening .opening-play { zoom: var(--hall-k, .66666667); }
+  & #opening .opening-play > * { visibility: hidden; }
+  & #opening .opening-play:focus-visible { outline: 3px solid #ffdb81; }
+}

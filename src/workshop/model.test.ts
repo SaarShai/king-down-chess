@@ -1,11 +1,9 @@
+import { judge, describe as words, BLOCKS, blockOf, validDoes, whenOk, limitWords as limit } from './display-words';
 // The section numbers (§) in this file cite revision 3 of the Workshop doc:
 // docs/visual-design/workshop/WORKSHOP-revision-3-2026-10-07.md.
 import { describe, expect, it } from 'vitest';
-import { judge } from './judge';
-import { BLANK, DIRS, KING_STEP, KNIGHT_JUMP, MAX_CODE, ORTHO, PRESETS, brushMark, setMark, designCode, empty, fromPreset, keyOf, likeAlways, limit, parseDesign, presetOf, validName, type PieceDesign, type Rule } from './model';
+import { BLANK, DIRS, KING_STEP, KNIGHT_JUMP, MAX_CODE, ORTHO, PRESETS, brushMark, setMark, designCode, empty, fromPreset, keyOf, likeAlways, parseDesign, presetOf, validName, type PieceDesign, type Rule } from './model';
 import { autoName, letterFollows, letterOf, saveName } from './names';
-import { describe as words } from './text';
-import { BLOCKS, blockOf, validDoes, whenOk } from './vocab';
 import { KEY, loadShelf } from './store';
 
 const named = (d: PieceDesign, name = 'Test piece'): PieceDesign => ({ ...d, name, letter: letterOf(name) });
@@ -20,7 +18,7 @@ describe('the canonical form (§8.4.3)', () => {
     const renamed = { ...named(fromPreset(presetOf('knight')), 'Jumper'), look: { body: 'G' as const, auto: false, glow: 'Frost' as const, army: 1 as const } };
     expect(keyOf(painted)).toBe(keyOf(preset));
     expect(keyOf(renamed)).toBe(keyOf(preset));
-    expect(judge(painted).note).toBe('Measured in computer games: 3.16.');
+    expect(judge(painted).note).toBe('Measured in Bot games: 3.16.');
     expect(judge(renamed).note).toBe(judge(preset).note);
     // The order of lines and rules does not matter either.
     const p = presetOf('paladin');
@@ -89,14 +87,14 @@ describe('validation (§8.4.8, §4.9)', () => {
     // H2b: only on a piece that takes nothing.
     const guard = presetOf('guard');
     expect(limit(guard)).toBeNull();
-    expect(limit({ ...guard, squares: KING_STEP('both') })).toMatch(/^Only a king can take this piece/);
+    expect(limit({ ...guard, squares: KING_STEP('both') })).toMatch(/^Only a king can capture this piece/);
     // H3.
     expect(empty(fromPreset(BLANK))).toBe(true);
     expect(empty({ squares: [], lines: [], rules: [{ when: { on: 'zone', zone: 'startRank' }, does: { a: 'step2' } }] })).toBe(false);
     // H7: a rule must change this design.
     expect(blockOf('linesPass').needs!({ squares: KING_STEP('both'), lines: [], rules: [] })).toBe('Paint a line first.');
-    expect(blockOf('chain').needs!({ squares: KING_STEP('move'), lines: [], rules: [] })).toMatch(/takes on by moving/);
-    expect(blockOf('cannotTake').needs!(guard)).toBe('It takes nothing already.');
+    expect(blockOf('chain').needs!({ squares: KING_STEP('move'), lines: [], rules: [] })).toMatch(/move to capture/);
+    expect(blockOf('cannotTake').needs!(guard)).toBe('It already cannot capture.');
     // H8: at most 3 rules, no ability twice.
     const four: Rule[] = [...presetOf('paladin').rules, { when: AL, does: { a: 'swap', with: 'friend' } }];
     expect(limit({ squares: [], lines: [...ORTHO], rules: four })).toMatch(/^3 of 3 rules/);

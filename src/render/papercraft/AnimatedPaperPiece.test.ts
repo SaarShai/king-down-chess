@@ -285,6 +285,35 @@ describe('AnimatedPaperPiece', () => {
     expect(initTexture).toHaveBeenCalledOnce();
   });
 
+  it('draws one uninterrupted face at rest, exactly matching its hit plane, with one silhouette caster', () => {
+    const { p } = piece({ bank: stillOf(IDLE) });
+    const visible: THREE.Mesh[] = [];
+    p.root.traverseVisible(o => { if ((o as THREE.Mesh).isMesh && !o.userData.pick) visible.push(o as THREE.Mesh); });
+    expect(visible).toHaveLength(2);
+    expect(visible.find(m => !m.userData.back)?.geometry).toBe(p.cardMesh.geometry);
+    expect(visible.filter(m => m.castShadow)).toHaveLength(1);
+    p.dispose();
+  });
+
+  it('anchors both shadow halves at the painted sole and gives heavy figures more reach', () => {
+    const reach = (character: string) => {
+      const { p } = piece({ bank: { ...IDLE, character } });
+      const caster = p.root.getObjectsByProperty('castShadow', true)[0] as THREE.Mesh;
+      const shader = { vertexShader: '#include <project_vertex>', uniforms: {} as Record<string, THREE.IUniform> };
+      caster.customDepthMaterial!.onBeforeCompile(shader as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+      const v = shader.uniforms.uShadowFold.value as THREE.Vector4;
+      const footV = 1 - IDLE.pivot[1] / IDLE.canvasSize[1];
+      expect(v.x + footV * v.y).toBeCloseTo(0, 8);
+      expect(v.z).toBeCloseTo(1);
+      expect(shader.vertexShader).toContain('modelViewMatrix[1]');
+      p.dispose();
+      return v.w;
+    };
+    const archer = reach('archer');
+    expect(reach('pawn')).toBeLessThan(archer);
+    for (const figure of ['guard', 'rook', 'ogre', 'beast']) expect(reach(figure)).toBeGreaterThan(archer);
+  });
+
   it('binds the live frame to the card and its shadow depth material', async () => {
     const { p, cache } = piece({ bank: ATTACK });
     await p.preload([ATTACK]);
@@ -301,6 +330,31 @@ describe('AnimatedPaperPiece', () => {
     expect(depth.map).toBe(cache.get(p.currentFrameUrl!)!.texture);
     expect(e.pins).toBe(0);                                         // the old frame is unpinned
     expect(cache.get(p.currentFrameUrl!)!.pins).toBe(1);
+    p.dispose();
+  });
+
+  it('switches a prepared attack and its return before the next facing calculation', async () => {
+    const { p } = piece();
+    await p.preload([IDLE,ATTACK]);
+    void p.play(ATTACK,{elapsedMs:170,immediate:true});
+    expect(p.currentBank).toBe(ATTACK);
+    expect(p.currentFrameUrl).toBe('/character-runtime/assets/attack-E-3.webp');
+    void p.play(IDLE,{immediate:true});
+    expect(p.currentBank).toBe(IDLE);
+    expect(p.currentFrameUrl).toBe('/character-runtime/assets/idle-0.webp');
+    p.dispose();
+  });
+
+  it('joins a swing at the board clock without shifting the end of the attack', async () => {
+    const { p } = piece();
+    await p.preload([ATTACK]);
+    let done = false;
+    p.play(ATTACK,{elapsedMs:150}).then(() => {done=true;});
+    await run(p,.3);
+    expect(p.currentFrameUrl).toBe('/character-runtime/assets/attack-E-6.webp');
+    expect(done).toBe(false);
+    await run(p,.42);
+    expect(done).toBe(true);
     p.dispose();
   });
 
@@ -497,6 +551,24 @@ describe('AnimatedPaperPiece', () => {
     cut.dispose();
   });
 
+  it('carries the arrow victim on the same arc when the painted fall has not loaded', async () => {
+    const { p } = piece({ bank: stillOf(IDLE) });
+    p.setWorldPos(0, 0, 0);
+    await run(p, .05);
+    const flash = vi.spyOn(p, 'setFlash');
+    const start = p.root.position.clone();
+    const done = p.triggerDefeat('impale', 0, -1, 420, { mode: 'impale', x: 0, z: -1, force: 1, arrow: true });
+    await run(p, .16);
+    expect(p.root.position.z - start.z).toBeLessThan(-1.5);
+    expect(p.root.position.y - start.y).toBeGreaterThan(.8);
+    expect(flash).not.toHaveBeenCalled();
+    await run(p, .2);
+    expect(p.visible).toBe(false);
+    await run(p, .1); await done;
+    expect(p.update(1 / 60)).toBe(false);
+    p.dispose();
+  });
+
   it('under reduced motion every death is a plain fade, no flash and no move', async () => {
     const { p } = piece({ reducedMotion: true, bank: stillOf(IDLE) });
     await run(p, 0.05);
@@ -607,6 +679,22 @@ describe('AnimatedPaperPiece', () => {
     king.setReducedMotion(true);
     expect(king.leanAngle).toBeCloseTo(0.5, 6);
     king.dispose();
+  });
+
+  it('settles the focused target while the player is still choosing capture or push', async () => {
+    const { p } = piece({ bank: stillOf(IDLE) });
+    await flush();
+    p.triggerTremble(true);
+    p.update(1 / 30);
+    expect(p.rockAngle).toBeGreaterThan(.01);
+    await run(p, 1);
+    expect(p.update(1 / 60)).toBe(false);
+    expect(p.rockAngle).toBe(0);
+    p.setReducedMotion(true);
+    p.triggerTremble(true);
+    expect(p.update(1 / 30)).toBe(false);
+    expect(p.rockAngle).toBe(0);
+    p.dispose();
   });
 
   it('springs lift and settles to rest (update returns false when idle-still)', async () => {
@@ -904,6 +992,67 @@ describe('painted moments on the card (sprite-sheet cells)', () => {
     return front;
   };
 
+  it('prepares painted attack frames at their native size before the first upload', async () => {
+    const bitmap = { width: 512, height: 448, close: vi.fn() };
+    const decode = vi.fn(async (_blob: Blob, _options: ImageBitmapOptions) => bitmap);
+    vi.stubGlobal('createImageBitmap', decode);
+    vi.stubGlobal('fetch', async () => ({ blob: async () => new Blob() }));
+    const cache = new SpriteTextureCache({ mobile:true });
+    try {
+      const frame = await cache.load('/character-runtime/assets/draw.webp');
+      expect(decode.mock.calls[0][1]).toEqual({ imageOrientation:'flipY', premultiplyAlpha:'premultiply' });
+      expect([frame.width,frame.height]).toEqual([512,448]);
+      cache.clear();
+      expect(bitmap.close).toHaveBeenCalledOnce();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('keeps both painted falls and nine Paladin poses in the desktop cache at once', async () => {
+    vi.stubGlobal('createImageBitmap', async (blob: Blob, options: ImageBitmapOptions) => {
+      const width = options.resizeWidth ?? 896;
+      const height = options.resizeWidth ? width / 4 * Number(await blob.text()) : 640;
+      return { width,height,close:vi.fn() };
+    });
+    vi.stubGlobal('fetch', async (url:string) => ({ blob: async () => new Blob([url.includes('knight') ? '7' : '5']) }));
+    const cache = new SpriteTextureCache();
+    try {
+      for (const name of ['knight-black','paladin-white']) {
+        const fall = await cache.load('/moments/painted/collapse-'+name+'.webp');
+        expect(fall.width).toBe(1024);
+      }
+      for (let i=0;i<9;i++) await cache.load('/character-runtime/assets/hammer-'+i+'.webp');
+      expect(cache.stats.evictions).toBe(0);
+      expect(cache.bytes).toBeLessThan(cache.budgetBytes);
+    } finally { cache.clear(); vi.unstubAllGlobals(); }
+  });
+
+  it('prepares the phone atlas at half size, preserving every row and releasing it only on eviction', async () => {
+    const bitmap = { width: 768, height: 384, close: vi.fn() };
+    const decode = vi.fn(async () => bitmap);
+    vi.stubGlobal('createImageBitmap', decode);
+    vi.stubGlobal('fetch', async () => ({ blob: async () => new Blob() }));
+    const cache = new SpriteTextureCache({ mobile: true });
+    try {
+      const bank = momentBank('collapse/knight/white', pack, 130, '/moments/');
+      const { p } = sheetPiece({ bank, cache });
+      await p.preload([bank]);
+      p.play(bank, { durationMs: 600 });
+      await run(p, 0.55);
+      const mesh = cellOf(p), depth = mesh.customDepthMaterial as THREE.MeshDepthMaterial;
+      const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: '', fragmentShader: '' };
+      depth.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+      expect(decode).toHaveBeenCalledWith(expect.any(Blob), expect.objectContaining({ imageOrientation: 'flipY', premultiplyAlpha: 'premultiply' }));
+      expect(p.currentCell).toBe(5);
+      expect(shader.uniforms.uCell.value.toArray()).toEqual([0.25, 0, 0.25, 0.5]);
+      expect(cache.bytes).toBe(mipBytes(768, 384));
+      p.dispose();
+      cache.releaseGpu();
+      expect(bitmap.close).not.toHaveBeenCalled();
+      cache.clear();
+      expect(bitmap.close).toHaveBeenCalledOnce();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('a collapse plays every cell of its sheet at the card height and foot, holds the last pose, fades and hides', async () => {
     const { p, cache } = sheetPiece();
     await p.preload([IDLE]); await run(p, 0.05);
@@ -929,6 +1078,28 @@ describe('painted moments on the card (sprite-sheet cells)', () => {
     const cell = cellOf(p).material as THREE.MeshLambertMaterial;
     expect(cell.map).toBe(cache.get(p.currentFrameUrl!)!.texture);       // one texture for the whole sheet
     expect(k.registrationHeightPx).toBe(275);
+    p.dispose();
+  });
+
+  it('keeps a cut defender in two pieces until it scatters without a second fade', async () => {
+    const { p } = sheetPiece();
+    const bank = momentBank('collapse/knight/white', pack, 130, '/moments/');
+    await p.preload([bank]);
+    const beats: string[] = [];
+    const ended = p.triggerCollapse(bank, { playMs: 420, blow: { mode: 'cut', x: 0, z: -1, force: 1 },
+      onFloor: () => beats.push('floor'), onDown: () => beats.push('down') });
+    await run(p, .19);
+    const top = p.root.getObjectsByProperty('isMesh', true).find(o => o.userData.half === 'hi')!.parent!;
+    expect(top.visible).toBe(true);
+    expect(top.position.x).toBeGreaterThan(.3);
+    const front = cellOf(p).material as THREE.Material;
+    expect(front.opacity).toBe(1);
+    await run(p, .29); await ended;
+    expect(beats).toEqual(['floor','down']);
+    expect(front.opacity).toBe(0);
+    expect(p.visible).toBe(false);
+    await run(p, .25);
+    expect(front.opacity).toBe(0);
     p.dispose();
   });
 
@@ -1053,6 +1224,40 @@ describe('frameless and piecescale defaults (Option B: frameless + 1.25x)', () =
 
     expect(desktopFrameless).toContain('kdLum');
     expect(desktopFrameless).toContain('mix( uTooth, 0.120, inside )');
+  });
+
+  it('reserves the charcoal finish for black paintings and leaves symbols and ivory untouched', async () => {
+    const { p } = piece();
+    await flush();
+    const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: '', fragmentShader: '#include <map_fragment>' };
+    p.root.traverse(o => {
+      const m = (o as THREE.Mesh).material as THREE.Material;
+      if (m?.customProgramCacheKey().includes('-front-')) m.onBeforeCompile(shader as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+    });
+    const charcoal = shader.uniforms.uCharcoal;
+    const archer = charcoal.value;
+    expect(archer).toBeGreaterThan(0);
+    expect(shader.uniforms.uShade.value).toBe(1);
+    void p.play({ ...IDLE, character: 'pawn' });
+    p.update(1 / 60);
+    expect(charcoal.value).toBeGreaterThan(archer);
+    expect(shader.uniforms.uShade.value).toBe(0);
+    void p.play({ ...IDLE, character: 'pawn', army: 'white' });
+    p.update(1 / 60);
+    expect(charcoal.value).toBe(0);
+    for (const army of ['white', 'black'] as const) {
+      const portrait = bank('maester-' + army, 'still', [0], 1, { character: 'maester', army });
+      await p.preload([portrait]);
+      void p.play(portrait);
+      p.update(1 / 60);
+      expect(p.currentBank).toBe(portrait);
+      expect(shader.uniforms.uShade.value).toBe(army === 'black' ? 1 : 0);
+    }
+    void p.play({ ...IDLE, character: 'symbol' });
+    p.update(1 / 60);
+    expect(charcoal.value).toBe(0);
+    expect(shader.uniforms.uShade.value).toBe(0);
+    p.dispose();
   });
 
   it('defaults AnimatedPaperPiece to frameless (no kraft core slabs, thin zHalf) and separates shader cache keys', () => {

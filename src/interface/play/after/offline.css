@@ -1,0 +1,8 @@
+/* The lost connection in a match with a friend (offline.ts). The match keeps every size and place: only its light goes down. */
+.play-game[data-offline] { filter: url(#after-dusk); }
+.after-dusk { position: absolute; }
+.after-offline { position: fixed; left: 251px; top: 84px; width: 280px; height: 66px; margin: 0; pointer-events: none; z-index: 40; }
+.after-offline > canvas { position: absolute; inset: 0; width: 280px; height: 66px; image-rendering: pixelated; }
+.after-offline:not([data-plain]) > span { color: transparent; font-size: 1px; }
+/* The match is left: its news goes with it. */
+body:not(:has(.play-game[data-offline])) > .after-offline { visibility: hidden; }

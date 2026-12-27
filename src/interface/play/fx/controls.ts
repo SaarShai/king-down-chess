@@ -1,97 +1,82 @@
-import { later, onFrame, reducedMotion } from './clock';
-import { Spring } from './curves';
-import type { Effect, PulseKind, SoundName, SoundOptions } from './index';
+import type { PulseKind, SoundName, SoundOptions } from './index';
+import { bindSlides } from './slides';
+import { pixel, poses } from '../../motion/play';
 
-const controls = '.kd-button, .kd-nav a, .kd-segment, .kd-choice, .kd-switch, .kd-game-row, .kd-resource, .list-row';
-const ownEffects = '.play-card, .card, .play-turn button, .end-btn, .undo-btn';
-const tabs = '.kd-nav a';
+// One press for every control. A key goes straight down at the touch, stays down under the finger, comes up when the
+// finger slides off and goes down again when it returns. This file only says what is down (data-press); the travel and
+// the shadows are CSS (oak/menus.css, --press), so motion never holds the tap back.
+const controls = '.kd-button, .kd-nav a, .kd-segment, .kd-choice, .kd-switch, .kd-game-row, .kd-resource, .list-row, .menu-preferences summary, ' +
+  '.home-card, .home-game-row, .speed-label, .crown-print, .all-games, .table-secondary, .fg-top button, .fg-play';
+const quiet = '.play-card, .card'; // cards lift instead (motion.ts, trackCard)
+const rows = '.home-card, .home-game-row, .kd-nav a, .kd-choice, .kd-game-row, .list-row, .kd-resource, .king-choice, .panel-card'; // long lists: a finger that starts a scroll makes no sound
+const ROOM = 14, SHORTEST = 70;
 let bound = false;
 
-export function bindControls(sound: (name: SoundName, options?: SoundOptions) => void, pulse: (kind: PulseKind) => void): void {
+type Player = (name: SoundName, options?: SoundOptions) => void;
+/** The same recording is never exactly the same twice, as with a real thing. */
+const alike = (pitch: number) => pitch * (.97 + Math.random() * .06);
+
+export function bindControls(play: Player, pulse: (kind: PulseKind) => void): void {
   if (bound) return;
   bound = true;
-  let press: { element: HTMLElement; id: number; release(): void } | undefined;
-  let hover: HTMLElement | undefined;
-  let hoverFilter = '';
-  const motion = new WeakMap<HTMLElement, Effect>();
-
+  const sound = (name: SoundName, volume: number, pitch: number) => play(name, { volume, pitch: alike(pitch) });
+  let press: { element: HTMLElement; id: number; since: number; box: DOMRect } | undefined;
   const find = (target: EventTarget | null): HTMLElement | null => {
     const el = target instanceof Element ? target.closest<HTMLElement>(controls) : null;
-    return el?.matches(`:disabled, [aria-disabled="true"], ${ownEffects}`) ? null : el;
+    return el?.matches(`:disabled, [aria-disabled="true"], ${quiet}`) ? null : el;
   };
-  const unhover = () => {
-    if (hover && hover.style.filter === 'brightness(0.98)') hover.style.filter = hoverFilter;
-    hover = undefined;
+  const isMain = (el: HTMLElement) => el.dataset.kind === 'main' || el.matches('.play-gold');
+  const isSlide = (el: HTMLElement) => el.matches('.kd-segment, .kd-switch');
+  const down = (el: HTMLElement) => { el.dataset.press = ''; };
+  const up = (el: HTMLElement, since: number) => {
+    // A quick tap still shows the whole way down.
+    const left = SHORTEST - (performance.now() - since);
+    const lift = () => {
+      if (press?.element === el && press.since !== since || !('press' in el.dataset)) return;
+      delete el.dataset.press;
+      if (pixel()) poses(el, [{ y: -1 }], { channel: 'press' }); // a drawn key comes up one pixel too far, then rests
+    };
+    if (left > 0) setTimeout(lift, left); else lift();
   };
-  const push = (element: HTMLElement, id: number) => {
-    press?.release();
-    motion.get(element)?.finish();
-    const main = element.dataset.kind === 'main';
-    if (main) { sound('press', { volume: .7 }); pulse('light'); }
-
-    const filter = hover === element ? hoverFilter : element.style.filter;
-    const restoreFilter = () => {
-      if (element.style.filter === 'brightness(0.93)') element.style.filter = hover === element ? 'brightness(0.98)' : filter;
-    };
-    const scale = element.style.scale, translate = element.style.translate;
-    const spring = new Spring(1, 620, 22);
-    const floor = main ? .95 : .985;
-    spring.to = floor;
-    spring.v = main ? -.75 : -.3;
-    let draw: Effect | undefined;
-    const restore = () => {
-      element.style.scale = scale;
-      element.style.translate = translate;
-      draw = undefined;
-      motion.delete(element);
-    };
-    const move = () => {
-      if (draw || reducedMotion()) return;
-      draw = onFrame(dt => {
-        const previous = spring.x;
-        if (spring.step(dt) !== previous) pass(spring.x);
-        if (spring.still && spring.to === 1) return false;
-      }, restore);
-      motion.set(element, draw);
-    };
-    const pass = (y: number) => {
-      element.style.scale = `${main ? 1 + (1 - y) * .35 : 1} ${y}`;
-      element.style.translate = `0 ${(1 - y) / (1 - floor) * (main ? 2 : 1)}px`;
-    };
-    if (reducedMotion()) element.style.filter = 'brightness(.93)';
-    else move();
-    press = { element, id, release() {
-      press = undefined;
-      restoreFilter();
-      spring.to = 1;
-      move();
-    } };
+  const strike = (el: HTMLElement) => {
+    if (el.matches(rows)) return;
+    if (isMain(el)) { sound('press', .75, .86); pulse('light'); }
+    else if (isSlide(el)) sound('press', .2, 1.5);
+    else { sound('press', .4, 1.25); pulse('tick'); }
+  };
+  const end = (id: number, chosen: boolean) => {
+    if (press?.id !== id) return;
+    const { element, since } = press, inside = 'press' in element.dataset;
+    press = undefined;
+    up(element, since);
+    if (chosen && inside && !isSlide(element) && !element.matches(rows)) sound('tick', isMain(element) ? .2 : .11, isMain(element) ? .8 : 1.25);
   };
 
-  const handle = (event: Event) => {
+  const on = <K extends 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel' | 'click'>(type: K, run: (event: DocumentEventMap[K]) => void) =>
+    document.addEventListener(type, run as EventListener, { capture: true, passive: true });
+  on('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0) return;
     const element = find(event.target);
-    if (event instanceof PointerEvent) {
-      if (event.type === 'pointerdown' && element && event.isPrimary && event.button === 0) push(element, event.pointerId);
-      else if ((event.type === 'pointerup' || event.type === 'pointercancel') && press?.id === event.pointerId) press.release();
-      else if (event.pointerType !== 'touch' && event.type === 'pointerout' && element !== find(event.relatedTarget)) {
-        if (hover === element) unhover();
-        if (press?.id === event.pointerId && press.element === element) press.release();
-      } else if (event.pointerType !== 'touch' && event.type === 'pointerover' && element && element !== find(event.relatedTarget)) {
-        unhover();
-        hover = element; hoverFilter = element.style.filter; element.style.filter = 'brightness(.98)';
-      }
-    }
-    if (event instanceof MouseEvent && event.type === 'click' && element && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-      if (element.matches(tabs) && !element.hasAttribute('aria-current')) { sound('tick', { volume: .51 }); pulse('tick'); }
-      if (event.detail === 0) {
-        push(element, -1);
-        const keyboard = press;
-        if (reducedMotion()) keyboard?.release();
-        else later(70, () => { if (press === keyboard) keyboard?.release(); });
-      }
-    }
-  };
-  for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'pointerover', 'pointerout', 'click']) {
-    document.addEventListener(type, handle, { capture: true, passive: true });
-  }
+    if (!element) return;
+    if (press) end(press.id, false);
+    press = { element, id: event.pointerId, since: performance.now(), box: element.getBoundingClientRect() };
+    down(element); strike(element);
+  });
+  on('pointermove', event => {
+    if (press?.id !== event.pointerId) return;
+    const { element, box } = press, x = event.clientX, y = event.clientY;
+    const inside = x > box.left - ROOM && x < box.right + ROOM && y > box.top - ROOM && y < box.bottom + ROOM;
+    if (inside === 'press' in element.dataset) return;
+    if (inside) { down(element); strike(element); } else delete element.dataset.press;
+  });
+  on('pointerup', event => end(event.pointerId, true));
+  on('pointercancel', event => end(event.pointerId, false));
+  on('click', event => {
+    const element = find(event.target);
+    if (!element) return;
+    if (element.matches(rows) && !element.hasAttribute('aria-current')) { sound('tick', .51, 1); pulse('tick'); }
+    // Enter or Space, not a click made by code.
+    if (event.detail === 0 && event.isTrusted) { down(element); strike(element); up(element, performance.now()); }
+  });
+  bindSlides(sound, pulse);
 }

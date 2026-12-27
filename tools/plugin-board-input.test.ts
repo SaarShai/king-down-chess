@@ -22,7 +22,7 @@ it('G3: the ogre holds a shove onto its own pawn and plays it on the second tap'
     await squareTap(page,4);
     expect((await marks(page)).shoves).toEqual([12]); expect((await marks(page)).moves.length).toBeGreaterThan(0); expect((await marks(page)).captures).toContain(11);
     await squareTap(page,12);
-    expect(await frame.locator('#status').textContent()).toBe('Select again to shove.');
+    expect(await frame.locator('#status').textContent()).toBe('Select again to push.');
     expect(await frame.locator('#context-note').textContent()).toBe(describeMove(new GameRules(base.rules),pre,shove));
     expect(await marks(page)).toMatchObject({selected:4, moves:[], captures:[], swaps:[], shoves:[12], shoveTo:[{from:12,to:20}]});
     expect(await cursorOf(page)).toBe(12);
@@ -36,19 +36,19 @@ it('G3: the ogre holds a shove onto its own pawn and plays it on the second tap'
     expect(await boardFen(page)).toBe(fen);
     // An unmarked enemy piece that the ogre can take lets the shove go and reads that piece, without taking it.
     await squareTap(page,4); await squareTap(page,12);
-    expect(await frame.locator('#status').textContent()).toBe('Select again to shove.');
+    expect(await frame.locator('#status').textContent()).toBe('Select again to push.');
     await squareTap(page,11);
     expect(await frame.locator('#status').textContent()).toBe('Black Pawn.');
     expect((await marks(page)).read).toBeDefined();
     expect(await boardFen(page)).toBe(fen);
     // Holding the shove again clears the enemy read, so All rules opens the ogre's rules.
     await squareTap(page,12);
-    expect(await frame.locator('#status').textContent()).toBe('Select again to shove.');
+    expect(await frame.locator('#status').textContent()).toBe('Select again to push.');
     expect((await marks(page)).read).toBeUndefined();
     await frame.locator('#all-rules').click();
     expect(await frame.locator('#board-sheet').innerText()).toContain(readText(new GameRules(base.rules),pre,4));
     await frame.locator('#board-sheet button[aria-label="Close"]').click();
-    expect(await frame.locator('#status').textContent()).toBe('Select again to shove.');
+    expect(await frame.locator('#status').textContent()).toBe('Select again to push.');
     // Escape lets the held shove go and clears the selection.
     await page.keyboard.press('Escape');
     expect((await marks(page)).selected).toBeUndefined();
@@ -58,11 +58,11 @@ it('G3: the ogre holds a shove onto its own pawn and plays it on the second tap'
     await squareTap(page,4); await squareTap(page,12);
     await squareTap(page,7);
     expect((await marks(page)).selected).toBe(7);
-    expect(await frame.locator('#status').textContent()).not.toBe('Select again to shove.');
+    expect(await frame.locator('#status').textContent()).not.toBe('Select again to push.');
     expect(await cursorOf(page)).toBe(null);
     // The let-go shove does not play on the next tap of the pawn: that tap holds it again.
     await squareTap(page,4); await squareTap(page,12);
-    expect(await frame.locator('#status').textContent()).toBe('Select again to shove.');
+    expect(await frame.locator('#status').textContent()).toBe('Select again to push.');
     expect(await boardFen(page)).toBe(fen);
     await squareTap(page,12); await frame.locator('#board[data-animating="false"]').waitFor();
     expect(await boardFen(page)).toBe(toFen(makeMove(pre,shove)));
@@ -99,7 +99,7 @@ it('G3: the maester holds a swap with its own rook, by tap and by keyboard', asy
   } finally { await page.close(); }
 });
 
-it('G3: an armed Sky Lift card holds a swap of two own pieces, and Cancel ends it', async () => {
+it('G3: an armed Lift card holds a swap of two own pieces, and Cancel ends it', async () => {
   const fen = '7k/8/8/8/2RM4/8/8/K7 w - - 0 1', rules: Partial<Rules> = { hands: [['SkyLift'], []] };
   const base = view(fen, rules), page = await open(base), frame = page.frameLocator('iframe');
   setRules(rules); const pre = fromFen(fen), swap = legalMoves(pre).find(m => m.power === 'skylift')!;
@@ -126,7 +126,7 @@ it('G3: an armed Sky Lift card holds a swap of two own pieces, and Cancel ends i
 });
 
 it.each([
-  ['shove', 'k7/8/8/8/8/8/4P3/4O2K w - - 0 1', 4, 12],
+  ['push', 'k7/8/8/8/8/8/4P3/4O2K w - - 0 1', 4, 12],
   ['swap', '7k/8/8/8/2RM4/8/8/K7 w - - 0 1', 27, 26],
 ] as const)('G3: a drag onto your own piece previews the %s', async (action, fen, from, target) => {
   const page = await open(view(fen)), frame = page.frameLocator('iframe');
@@ -154,7 +154,7 @@ it('G3: Undo lets a held shove go in the second move of a Haste turn', async () 
     await squareTap(page,4); await squareTap(page,12); await frame.locator('#board[data-animating="false"]').waitFor();
     expect(await boardFen(page)).toBe(toFen(mid));
     await squareTap(page,12); await squareTap(page,11);
-    expect(await frame.locator('#status').textContent()).toBe('Select again to shove.');
+    expect(await frame.locator('#status').textContent()).toBe('Select again to push.');
     expect(await frame.locator('#undo').getAttribute('aria-disabled')).toBe('false');
     await frame.locator('#undo').click();
     expect(await boardFen(page)).toBe(fen);
@@ -670,6 +670,11 @@ it.each([
     const sheet = frame.getByRole('dialog', { name: 'Choose a move', exact: true });
     expect(await sheet.isVisible()).toBe(true);
     expect((await frame.locator('#choices button').evaluateAll(buttons => buttons.map(b => (b as HTMLElement).title))).sort()).toEqual(lans);
+    // The opening tap can also land on the newly placed answers or Close.
+    for (const button of [frame.locator('#choices button').first(), sheet.getByRole('button', { name: 'Close', exact: true })]) {
+      await button.dispatchEvent('click', { detail: 1 });
+      expect(await sheet.isVisible()).toBe(true);
+    }
     // The touch's mousedown on the scrim keeps focus in the sheet, so Escape still closes it.
     expect(await sheet.getByRole('button', { name: 'Close', exact: true }).evaluate(b => b === document.activeElement)).toBe(true);
     await page.keyboard.press('Escape');

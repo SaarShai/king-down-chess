@@ -1,3 +1,10 @@
+import type { Options } from '../../match/setup';
+
+/** Use the same mode names on the invitation and on Home. */
+export function rulesWords(options: Options | null) {
+  return options?.kingPowers ? options.cards ? 'With powers and cards' : 'With powers' : options?.cards ? 'With cards' : 'Pieces only';
+}
+
 /**
  * The time words of a game against a person (runs/people/people-spec.md section 4, "Time words", in the design
  * project). The controller gives milliseconds; the screens say them with these words.
@@ -16,6 +23,18 @@ export function timeWords(ms: number, short = false): string {
   if (ms >= DAY) return '1 day';
   if (ms >= HOUR) return count(Math.floor(ms / HOUR), 'hour', 'hours');
   return 'less than 1 hour';
+}
+/**
+ * The exact time left on the game screen: days and hours, then hours and minutes, then minutes. It rounds down.
+ * `short` is for the eye ("2d 14h"), `full` for a screen reader, and `next` is the time until these words change.
+ */
+export function timeLeft(ms: number): { short: string; full: string; next: number } {
+  const days = Math.floor(ms / DAY), hours = Math.floor(ms / HOUR), minutes = Math.floor(ms / MINUTE);
+  const parts = (days ? [[days, 'day'], [hours % 24, 'hour']] : hours ? [[hours, 'hour'], [minutes % 60, 'minute']] : [[minutes, 'minute']]) as [number, string][];
+  const shown = parts.filter(([n]) => n > 0);
+  return { short: shown.map(([n, unit]) => n + unit[0]).join(' ') || '<1m',
+    full: shown.map(([n, unit]) => count(n, unit, unit + 's')).join(' ') || 'less than 1 minute',
+    next: ms % (days ? HOUR : MINUTE) + 1 };
 }
 /** The time since a move, for "Moved {time} ago": minutes, hours or days. */
 export function agoWords(ms: number): string {

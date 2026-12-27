@@ -28,7 +28,7 @@ it('marks the Guard and king on a broken adjacency rule', () => {
   const a = new Arrangement('RNBQKGRB', 1); expect(a.canReady).toBe(true);
   a.pick(61); a.pick(56);
   expect(a.error).toBe('The guard must stand next to the king.'); expect(a.faults).toEqual([56, 60]);
-  expect(new Arrangement('RNBQKGRB', 0, 'RNBQKKBR').error).toBe('Use the same pieces as the army.');
+  expect(new Arrangement('RNBQKGRB', 0, 'RNBQKKBR').error).toBe('Use the same pieces as the lineup.');
 });
 
 it('every dealt row is legal', () => {

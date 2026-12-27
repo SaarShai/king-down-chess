@@ -281,7 +281,7 @@ async function keys() {
   assert.deepEqual(await p.$$eval('.sq[tabindex="0"]', s => s.map(b => b.dataset.sq)), ['d4'], 'one tab stop, on the open piece');
   const label = sq => p.getAttribute(`.sq[data-sq="${sq}"]`, 'aria-label');
   assert.deepEqual(await Promise.all(['d4', 'd5', 'c5', 'd6', 'a1'].map(label)),
-    ['d4: white pawn.', 'd5: move.', 'c5: take only.', 'd6: asleep here.', 'a1: empty.'], 'each square names its mark and its piece');
+    ['d4: white pawn.', 'd5: move.', 'c5: capture only.', 'd6: asleep here.', 'a1: empty.'], 'each square names its mark and its piece');
   await p.focus('.sq[data-sq="d4"]');
   for (const [key, want] of [['ArrowUp', 'd5'], ['ArrowRight', 'e5'], ['ArrowDown', 'e4'], ['ArrowLeft', 'd4']]) {
     await p.keyboard.press(key);
@@ -320,14 +320,14 @@ async function refused() {
   assert.ok(g7.includes('#4d453c') && !g7.includes('#d63428'), 'the refused king on g7 is grey, not red');
   assert.equal(await p.locator('.pg-board [data-badge="g7"] line[stroke="#4d453c"]').count(), 2, 'the refused badge and the feet have a bar');
   assert.equal(await p.getAttribute('.pg-board [data-k="line"][data-to="g7"]', 'data-end'), 'blocked', 'the line to g7 ends in a bar');
-  assert.equal(await p.getAttribute('.pg-board [data-stamp="g7"]', 'data-a'), 'cannotTake', 'g7 has the stamp of "cannot take"');
+  assert.equal(await p.getAttribute('.pg-board [data-stamp="g7"]', 'data-a'), 'cannotTake', 'g7 has the stamp of "cannot capture"');
   assert.equal(await p.getAttribute('.pg-board [data-stamp="d7"]', 'data-a'), 'linesPass removedAfter', 'd7 has the stamps of both rules that shape it');
-  assert.equal(await p.getAttribute('.sq[data-sq="g7"]', 'aria-label'), 'g7: refused, cannot take a king, black king.', 'the label names the rule that refuses g7');
+  assert.equal(await p.getAttribute('.sq[data-sq="g7"]', 'aria-label'), 'g7: refused, cannot capture a king, black king.', 'the label names the rule that refuses g7');
   assert.ok((await p.locator('.pg-keyrow').textContent()).includes('Refused'), 'the key row names the refused mark');
   await p.click('.slot[data-piece="ogre"]');
-  assert.ok((await marks(p)).includes('c3 blocked'), 'the Ogre cannot take the guard on c3');
+  assert.ok((await marks(p)).includes('c3 blocked'), 'the Ogre cannot capture the guard on c3');
   assert.equal(await p.getAttribute('.pg-board [data-stamp="c3"]', 'data-a'), 'cannotBeTaken', 'c3 has the stamp of the table rule');
-  assert.equal(await p.getAttribute('.sq[data-sq="c3"]', 'aria-label'), 'c3: refused, only a king takes a guard, black guard.', 'the label names the table rule');
+  assert.equal(await p.getAttribute('.sq[data-sq="c3"]', 'aria-label'), 'c3: refused, only a king captures a guard, black guard.', 'the label names the table rule');
   await p.context().close();
 }
 
@@ -401,7 +401,7 @@ async function knots() {
   await p.click('.slot[data-design="mybeast"]');
   assert.deepEqual(await p.$$eval('.knot', ks => ks.map(x => x.ariaLabel)), ['Both shape f6.'], 'My Beast, removed after a piece: a gold knot');
   await p.click('.slot[data-design="mybeast-any"]');
-  assert.deepEqual(await p.$$eval('.knot', ks => ks.map(x => x.ariaLabel)), ['Removed too stops Takes again.'], 'My Beast, removed after anything: a cracked knot');
+  assert.deepEqual(await p.$$eval('.knot', ks => ks.map(x => x.ariaLabel)), ['Removed too stops Captures again.'], 'My Beast, removed after anything: a cracked knot');
   await shot(p, 'beast-cancel-1440');
   // Three knots: the knot from rule I to rule III has its own gutter, so a pointer reaches each knot.
   await p.click('.slot[data-design="paladin3"]');
@@ -879,7 +879,7 @@ async function shelf() {
   await p.keyboard.press('s');
   const sheet = p.locator('.pg-shelf');
   assert.equal(await sheet.isVisible(), true, 'S opens the Rules shelf');
-  assert.deepEqual(await p.$$eval('.pg-shelf .grp h4', h => h.map(e => e.textContent)), ['Moving', 'Taking', 'Safe', 'Moving others', 'Changing', 'Holding back'], 'the shelf shows the six groups');
+  assert.deepEqual(await p.$$eval('.pg-shelf .grp h4', h => h.map(e => e.textContent)), ['Moving', 'Capturing', 'Safe', 'Moving others', 'Changing', 'Holding back'], 'the shelf shows the six groups');
   assert.equal(await focusOn(p, '.pg-shelf .sbtn'), true, 'the focus goes to the first seal');
   assert.deepEqual(await p.$$eval('.sbtn.has', b => b.map(e => e.dataset.sealitem)), ['step2', 'becomes'], 'a ✓ on each block the Pawn has');
   assert.ok((await p.$$eval('.sbtn.dim', b => b.map(e => e.dataset.sealitem))).includes('linesPass'), 'a seal whose needs are not met is dim');
@@ -903,7 +903,7 @@ async function shelf() {
   await p.click('[data-sealitem="movesLike"]');
   assert.equal(await p.getAttribute('[data-sealitem="movesLike"]', 'aria-pressed'), 'true', 'a tap picks the seal');
   assert.equal(await p.locator('.sentence .l1').textContent(), 'on a center square', 'the sentence card has the When chip');
-  assert.equal(await p.locator('.sentence .say').evaluate(e => e.textContent.replace(e.querySelector('.l1').textContent, '')), 'It also moves and takes like a queen.', 'and the sentence with its default pill');
+  assert.equal(await p.locator('.sentence .say').evaluate(e => e.textContent.replace(e.querySelector('.l1').textContent, '')), 'It also moves and captures like a queen.', 'and the sentence with its default pill');
   assert.ok(await previewed(p) > 0 && (await marks(p)).length > before.length, 'the board previews what the rule adds');
   assert.equal(await p.locator('.pg-board [data-k="chalk"][data-pv]').getAttribute('data-zone'), 'capital', 'and the center squares of its When in chalk (proving-ground.html:1147)');
   assert.deepEqual(await p.$$eval('.pg-board [data-k="becomes"]', gs => gs.map(g => g.dataset.at).sort()), ['d8', 'h8'], 'and the fan of "becomes" on d8 and h8');
@@ -997,7 +997,7 @@ async function pill() {
   await q.click('.slot[data-piece="rook"]');
   await stampRule(q, 'cannotBeTaken');
   await q.click('[data-pill="cannotBeTaken"]');
-  const off = 'Only a king can take this piece, so it cannot take. Remove that rule first.';
+  const off = 'Only a king can capture this piece, so it cannot capture. Remove that rule first.';
   assert.equal(await q.getAttribute('[data-choice="allButKing"]', 'aria-disabled'), 'true', 'a refused choice is faint');
   assert.equal(await q.locator('.pg-off').textContent(), off, 'and its words show under the row');
   await q.focus('[data-choice="allButKing"]');
@@ -1044,7 +1044,7 @@ async function whenChip() {
   await p.click('.slot[data-piece="paladin"]');
   assert.equal(await p.getAttribute('.acts [data-when="cannotTake"]', 'aria-label'), 'When: always', 'a rule with no chip has a When button');
   await p.click('.slot[data-piece="beast"]');
-  assert.equal(await p.locator('[data-when="chain"]').count(), 0, '"takes again" has no When choices');
+  assert.equal(await p.locator('[data-when="chain"]').count(), 0, '"captures again" has no When choices');
   await p.context().close();
   // A shot on c5 (1, 1) and "moves like a king": the king's square c5 cannot hold a take and a shot, so "Always" is refused.
   const sniper = { ...JSON.parse(SHELF).designs[1], id: 'golden-c', name: 'Sniper', squares: [{ x: 1, y: 1, mark: 'shoot' }], lines: [],
@@ -1069,11 +1069,11 @@ async function removeRule() {
   assert.equal(await shown(), '1', 'the × shows on the line under the pointer');
   await p.click(rm);
   assert.equal(await name(p), 'My Paladin', 'Remove makes the copy');
-  assert.equal(await lines(p).then(l => l.includes('cannot take a king')), false, 'and takes the rule away');
+  assert.equal(await lines(p).then(l => l.includes('cannot capture a king')), false, 'and takes the rule away');
   assert.equal(await p.locator('.sline.add').count(), 1, 'the Add row comes back');
   await p.click('[data-act="undo"]');
   assert.equal(await toast(p), 'Undone: rule.', 'Undo gives the rule back');
-  assert.equal(await lines(p).then(l => l.includes('cannot take a king')), true, 'with its line');
+  assert.equal(await lines(p).then(l => l.includes('cannot capture a king')), true, 'with its line');
   await p.context().close();
   // The phone: a tap on a seal in the plinth strip keeps the rule; a tap on the kept seal opens the rule's card with Remove.
   const q = await open('', { width: 390, height: 844 });
@@ -1084,7 +1084,7 @@ async function removeRule() {
   assert.deepEqual([await q.getAttribute(seal, 'aria-pressed'), await q.locator('.pg-card').count()], ['true', 0], 'a tap on a seal keeps its rule');
   await q.click(seal);
   assert.equal(await q.locator('.pg-card').isVisible(), true, 'a tap on the kept seal opens its card');
-  assert.equal(await q.locator('.pg-card .l2').textContent(), 'cannot take a king', 'with its line');
+  assert.equal(await q.locator('.pg-card .l2').textContent(), 'cannot capture a king', 'with its line');
   assert.equal(await focusOn(q, '.pg-card .pg-x'), true, 'the focus goes to its ×');
   await minTarget(q, '#workshop .pg-card button', 44);
   await shot(q, 'phone-sentence-390x844');
@@ -1104,12 +1104,12 @@ async function removeRule() {
   const like = '.pg-pseals [data-card="movesLike"]', says = () => q.locator('.pg-card .pg-ex').textContent();
   await q.tap(like);
   await q.tap(like);
-  assert.equal(await says(), 'On a center square, it also moves and takes like a queen.', 'the card says the rule: a queen');
+  assert.equal(await says(), 'On a center square, it also moves and captures like a queen.', 'the card says the rule: a queen');
   for (const as of ['rook', 'bishop']) {
     await q.tap('.pg-card [data-pill="movesLike"]');
     await q.locator('.pg-card .choices button', { hasText: new RegExp(`^a ${as}$`) }).tap();
     assert.equal(await q.locator('.pg-card [data-pill="movesLike"]').textContent(), `a ${as}`, `the pill says a ${as}`);
-    assert.equal(await says(), `On a center square, it also moves and takes like a ${as}.`, `the card's sentence follows the pill: a ${as}`);
+    assert.equal(await says(), `On a center square, it also moves and captures like a ${as}.`, `the card's sentence follows the pill: a ${as}`);
   }
   await q.context().close();
   // The wide layout has no card: the line's pill is the rule, and no sentence repeats it.
@@ -1129,7 +1129,7 @@ async function whyTag() {
   const before = await marks(p);
   assert.equal(await tag(p), null, 'look mode opens with no tag');
   await tap(p, 'd7');
-  assert.deepEqual(await tag(p), { sq: 'd7', occ: 'Black knight', count: '3', parts: ['line', 'passes own pieces', 'removed too', 'takes, then leaves'], foot: 'On b6 it takes a pawn and stays.' },
+  assert.deepEqual(await tag(p), { sq: 'd7', occ: 'Black knight', count: '3', parts: ['line', 'passes own pieces', 'removed too', 'captures, then leaves'], foot: 'On b6 it captures a pawn and stays.' },
     'd7 on the Paladin: the line, + its two rules, = a take that leaves');
   assert.equal(await p.getAttribute('.pg-board [data-select]', 'data-select'), 'd7', 'a frame marks the square of the tag');
   assert.deepEqual(await marks(p), before, 'the tag changes no mark');
@@ -1137,7 +1137,7 @@ async function whyTag() {
   await textNotCut(p, '.pg-why .part small, .pg-why .why-foot, .pg-why .occ');
   await shot(p, 'why-d7-1440');
   await tap(p, 'g7');
-  assert.deepEqual(await tag(p), { sq: 'g7', occ: 'Black king', count: '2', parts: ['line', 'cannot take a king', 'refused'], foot: '' }, 'g7 says refused, by "cannot take"');
+  assert.deepEqual(await tag(p), { sq: 'g7', occ: 'Black king', count: '2', parts: ['line', 'cannot capture a king', 'refused'], foot: '' }, 'g7 says refused, by "cannot capture"');
   await tap(p, 'g7');
   assert.equal(await tag(p), null, 'a second tap on its square closes the tag');
   await tap(p, 'a4');
@@ -1154,7 +1154,7 @@ async function whyTag() {
   assert.equal(await focused(p), 'd7', 'and the focus goes back to d7');
   await p.click('.sline[data-seal="0"] .l2');
   await tap(p, 'b6');
-  assert.deepEqual([(await tag(p))?.foot, await p.locator('.sline.is-focus').count()], ['It takes a pawn and stays.', 0], 'a tap on b6 opens its tag and lets the kept rule go');
+  assert.deepEqual([(await tag(p))?.foot, await p.locator('.sline.is-focus').count()], ['It captures a pawn and stays.', 0], 'a tap on b6 opens its tag and lets the kept rule go');
   await p.click('.sline[data-seal="0"] .l2');
   assert.equal(await tag(p), null, 'a tap on a rule line closes the tag');
   await tap(p, 'b6');
@@ -1169,7 +1169,7 @@ async function whyTag() {
     await door(q);
     await q.click('.slot[data-piece="paladin"]');
     await tap(q, 'd7');
-    assert.deepEqual((await tag(q))?.parts, ['line', 'passes own pieces', 'removed too', 'takes, then leaves'], `${width}x${height}: the sheet shows the parts of d7`);
+    assert.deepEqual((await tag(q))?.parts, ['line', 'passes own pieces', 'removed too', 'captures, then leaves'], `${width}x${height}: the sheet shows the parts of d7`);
     await insideViewport(q, '.pg-why .tag');
     await noSidewaysScroll(q, '.pg-why .tag');
     await textNotCut(q, '.pg-why .part small, .pg-why .why-foot, .pg-why .occ');
@@ -1208,7 +1208,7 @@ async function hoverOnly() {
   await tap(p, 'e5');
   await p.hover('.sq[data-sq="a1"]');
   assert.deepEqual(await onParts(p), CHAIN, 'a tap on e5 keeps them under its tag, wherever the pointer goes');
-  assert.deepEqual(await tag(p), { sq: 'e5', occ: 'Black pawn', count: '2', parts: ['step', 'takes again', 'then f6'], foot: 'It takes e5, then f6. Never the king on g7.' },
+  assert.deepEqual(await tag(p), { sq: 'e5', occ: 'Black pawn', count: '2', parts: ['step', 'captures again', 'then f6'], foot: 'It captures e5, then f6. Never the king on g7.' },
     'the tag of e5 names the chain');
   await shot(p, 'beast-hover-1440');
   await p.click('.slot[data-piece="archer"]');
@@ -1270,7 +1270,7 @@ async function tryWith() {
   // Move here and Take back.
   assert.deepEqual(await acts(p), ['Move here'], 'the tag of a move has Move here');
   await p.click('[data-try="move"]');
-  assert.deepEqual([await openSq(p), await toast(p), await acts(p)], ['d4', 'Moved to d4.', ['Take back']], 'Move here plays the move with the engine');
+  assert.deepEqual([await openSq(p), await toast(p), await acts(p)], ['d4', 'Moved to d4.', ['Undo']], 'Move here plays the move with the engine');
   await p.click('[data-act="takeback"]');
   assert.deepEqual([await openSq(p), await acts(p)], ['d2', ['Move here']], 'Take back puts the board back');
   // Put an enemy here: an empty take square.
@@ -1279,7 +1279,7 @@ async function tryWith() {
   await p.click('[data-act="putenemy"]');
   assert.deepEqual([(await tag(p))?.occ, await acts(p)], ['Black pawn', ['Move here']], 'the enemy stands there, and the take is ready');
   await p.click('[data-try="take"]');
-  assert.deepEqual([await openSq(p), await toast(p)], ['c3', 'Took the enemy pawn on c3.'], 'Move here on a take takes it');
+  assert.deepEqual([await openSq(p), await toast(p)], ['c3', 'Captured the enemy pawn on c3.'], 'Move here on a take takes it');
   await p.click('[data-act="takeback"]');
   await p.click('[data-act="closewhy"]');
   // The tokens wait for the tray: they show from the second item. The eye is on for the Guard, whose rule stops the pawn.
@@ -1314,7 +1314,7 @@ async function tryWith() {
   const start = await marks(p);
   await tap(p, 'e5');
   await p.click('[data-try="take"]');
-  assert.deepEqual([await openSq(p), await marks(p), await acts(p)], ['e5', ['f6 take'], ['Finish', 'Take back']], 'after e5 the chain shows its next take, f6, and Finish');
+  assert.deepEqual([await openSq(p), await marks(p), await acts(p)], ['e5', ['f6 take'], ['Finish', 'Undo']], 'after e5 the chain shows its next take, f6, and Finish');
   await p.click('[data-act="finish"]');
   assert.equal((await marks(p)).length > 1, true, 'Finish ends the chain: all its marks show from e5');
   await p.click('[data-act="takeback"]');
@@ -1333,7 +1333,7 @@ async function tryWith() {
   await p.click('.slot[data-piece="paladin"]');
   await tap(p, 'd7');
   await p.click('[data-try="take"]');
-  assert.deepEqual([await openSq(p), await marks(p), await acts(p)], [null, [], ['Take back']], 'the Paladin takes the knight on d7 and goes too');
+  assert.deepEqual([await openSq(p), await marks(p), await acts(p)], [null, [], ['Undo']], 'the Paladin takes the knight on d7 and goes too');
   await p.click('[data-tok="enemy"]');
   await tap(p, 'd7');
   await p.click('[data-tok="enemy"]');
@@ -1589,7 +1589,7 @@ async function designMenu() {
   await p.locator('.pg-toast', { hasText: 'Copied as text.' }).waitFor({ timeout: 3000 });
   assert.equal(await focusOn(p, '[data-act="more"]'), true, 'the focus goes back to ⋯');
   const text = (await clipboard(p)).split('\n');
-  assert.deepEqual(text.slice(0, 3), ['Pawn', 'Moves: like a pawn.', 'Takes: 1 square diagonally forward.'], 'Copy as text gives the sentences');
+  assert.deepEqual(text.slice(0, 3), ['Pawn', 'Moves: like a pawn.', 'Captures: 1 square diagonally forward.'], 'Copy as text gives the sentences');
   assert.match(text.at(-3), /^\| Pawn \| piece \| squares: moves like a pawn; takes 1 square diagonally forward · .* \| \d+\.\d\d \| the unit of worth \|$/, 'Copy as text gives a MATRIX row');
   assert.match(text.at(-1), /\?design=[\w-]+$/, 'Copy as text ends with the link');
   await menuItems(p);
@@ -1922,7 +1922,7 @@ async function rulesTab() {
   assert.match(rowMask, /linear-gradient/, 'the wide row has a soft edge');
   await p.click('[data-tab="rules"]');
   assert.equal(await p.getAttribute('[data-tab="rules"]', 'aria-selected'), 'true', 'Rules is the selected tab');
-  assert.deepEqual(await p.$$eval('.rgrp h4', hs => hs.map(h => h.textContent)), ['Moving', 'Taking', 'Safe', 'Moving others', 'Changing', 'Holding back'], 'the 6 groups');
+  assert.deepEqual(await p.$$eval('.rgrp h4', hs => hs.map(h => h.textContent)), ['Moving', 'Capturing', 'Safe', 'Moving others', 'Changing', 'Holding back'], 'the 6 groups');
   assert.equal(await p.locator('[data-openseal]').count(), 10, 'the 10 seals');
   assert.deepEqual(await p.locator('#kdm-seal-shadow feDropShadow').evaluate(s =>
     ['dy', 'stdDeviation', 'flood-opacity'].map(a => s.getAttribute(a))), ['1.5', '1.2', '.22'], 'the wax shadow is soft and close');
@@ -1931,7 +1931,7 @@ async function rulesTab() {
   await minTarget(p, '#workshop [data-openseal]');
   // The laws follow RULES in force (the defaults in the browser), as words and not as switches.
   assert.deepEqual(await p.$$eval('.law', ls => ls.map(l => l.textContent)), ['PromotionQ R B Nqueen, rook, bishop or knight', '50-move drawOn', 'ThreefoldOn', 'MaterialOn', 'Guard by its kingOn', 'Bishops on two coloursOn',
-    ' Fixed8×8 board · check and checkmate · no castling · no en passant · a power never takes a king.'], 'the laws and the Fixed plaque');
+    ' Fixed8×8 board · check and checkmate · no castling · no en passant · a power never captures a king.'], 'the laws and the Fixed plaque');
   assert.equal(await p.locator('.laws :is(button, input, [role="switch"])').count(), 0, 'the laws are read only');
   await p.click('[data-openseal="linesPass"]');
   assert.equal(await name(p), 'Lines pass', 'the plinth names the seal');
@@ -1960,7 +1960,7 @@ async function rulesTab() {
   assert.equal(await name(p), 'Paladin', 'Seen on opens the Paladin');
   assert.equal(await p.getAttribute('[data-tab="pieces"]', 'aria-selected'), 'true', 'the Pieces tab shows again');
   assert.equal(await p.locator('.slot[data-piece="paladin"]').evaluate(e => e === document.activeElement), true, 'the focus goes to the Paladin\'s slot');
-  assert.equal(await p.locator('.sline.is-focus').getAttribute('data-seal'), '1', 'its rule II ("cannot take") is kept');
+  assert.equal(await p.locator('.sline.is-focus').getAttribute('data-seal'), '1', 'its rule II ("cannot capture") is kept');
   assert.equal(await p.locator('.pg-brushes').isVisible(), true, 'the brushes are back');
   await shot(p, 'rules-tab-1440x900');
   await p.context().close();
@@ -1996,7 +1996,7 @@ async function rulesTab() {
   await noSidewaysScroll(ph);
   await ph.click('[data-openseal="chain"]');
   assert.equal(await ph.$eval('.pg-bigseal .kd-seal', s => Math.round(s.getBoundingClientRect().width)), 56, 'the phone\'s seal is 56 px');
-  assert.equal(await ph.locator('.pg-info .pg-ex').textContent(), 'After a take by moving, it may take again from there.', 'the phone shows the example');
+  assert.equal(await ph.locator('.pg-info .pg-ex').textContent(), 'After moving to capture, it can capture again from there.', 'the phone shows the example');
   await ph.click('[data-tab="board"]');
   assert.equal(await ph.locator('.pg-tray').isVisible(), true, 'the Board tab still holds the tray');
   await shot(ph, 'rules-tab-390x844');
@@ -2017,7 +2017,7 @@ async function kings() {
   assert.equal(await name(p), 'Earth King', 'an open king stands on the plinth with his name');
   assert.match(await p.getAttribute('.pg-figure img', 'src'), /kings\/mud\.webp$/, 'the plinth shows his figure');
   assert.deepEqual(await p.$$eval('.pline', ls => ls.map(l => [l.dataset.power, l.querySelector('b').textContent, l.querySelector('.pt').textContent, !!l.querySelector('.coin img')])), [
-    ['March', 'March', 'Any pawn may step two squares from any rank.', true], ['Leap', 'Leap', 'A rook, bishop or queen passes over your own pawns.', true]], 'his two powers, each with its coin and its words');
+    ['March', 'March', 'Your pawns may step 2 empty squares ahead from any row.', true], ['Leap', 'Leap', 'A rook, bishop or queen passes over your own pawns.', true]], 'his two powers, each with its coin and its words');
   assert.equal(await p.locator('.mini3, .pg-brushes .brush').count(), 0, 'no mini boards (decision 29), and no brushes');
   const plain = await marks(p);
   assert.deepEqual(plain, ['a1 move', 'b1 move', 'c1 move'], 'seated, the king adds no mark before a power is armed');

@@ -19,6 +19,8 @@ interface Hand {
 const ctx = { window: {} as { KD?: { scenes: { get(id: string): Hand } } } };
 runInNewContext(readFileSync(new URL('../../docs/research/rules-ui-2026-10-10/mockups/shared/scenes.js', import.meta.url), 'utf8'), ctx);
 const scenes = ctx.window.KD!.scenes;
+// Preserve the dated mockup and the internal "take" mark. Only the displayed words changed.
+const caption = (text: string) => text.replace(/\bTakes\b/g, 'Captures').replace(/\btakes\b/g, 'captures').replace(/\btake\b/g, 'capture');
 
 type D = Pick<PieceDesign, 'squares' | 'lines' | 'rules'>;
 const beast = presetOf('beast'), pawn = presetOf('pawn'), removed = (what: 'piece' | 'any'): Rule => ({ when: { on: 'takes' }, does: { a: 'removedAfter', what } });
@@ -42,7 +44,7 @@ describe('the why-trace', () => {
     for (const id of ['paladin', 'beast', 'ogre']) {
       const { hand, trace } = both(id);
       const got = trace.refused.map(r => ({ sq: sqName(r.sq), by: r.rule === undefined ? undefined : [r.rule], byWords: r.words }));
-      const want = hand.marks.filter(m => m.k === 'blocked').map(({ sq, by, byWords }) => ({ sq, by, byWords }));
+      const want = hand.marks.filter(m => m.k === 'blocked').map(({ sq, by, byWords }) => ({ sq, by, byWords: byWords && caption(byWords) }));
       expect(got, id).toEqual(want);
     }
   });
@@ -57,10 +59,10 @@ describe('the why-trace', () => {
   it('ties two rules with the knots of the scenes: gold on the Paladin and My Beast, cracked on My Beast removed after anything', () => {
     for (const id of ['paladin', 'mybeast', 'mybeast-any']) {
       const { hand, trace } = both(id);
-      expect(trace.knots, id).toEqual(hand.knots!.filter(k => k.type !== 'unknown'));
+      expect(trace.knots, id).toEqual(hand.knots!.filter(k => k.type !== 'unknown').map(k => ({ ...k, words: caption(k.words) })));
     }
     expect(both('paladin').trace.knots).toEqual([{ a: 0, b: 2, type: 'gold', words: 'Both shape d7.' }]);
-    expect(both('mybeast-any').trace.knots).toEqual([{ a: 0, b: 1, type: 'cracked', words: 'Removed too stops Takes again.' }]);
+    expect(both('mybeast-any').trace.knots).toEqual([{ a: 0, b: 1, type: 'cracked', words: 'Removed too stops Captures again.' }]);
   });
 
   it('ties no knot for two rules that never meet (the Pawn: step 2 and becomes)', () => {
@@ -102,17 +104,17 @@ describe('the Why tag words', () => {
   };
 
   it('sums the Paladin\'s d7 (the line, + its lines pass and removed too, = a take that leaves) and g7 (refused)', () => {
-    expect(why('paladin', 'd7')).toMatchObject({ occupant: 'Black knight', piece: { k: 'knight', side: 'b' }, count: 3, foot: 'On b6 it takes a pawn and stays.',
-      sum: { base: 'move', rail: 'n', stamps: ['linesPass', 'removedAfter'], result: 'take', tags: ['removedAfter'], captions: ['line', 'passes own pieces', 'removed too', 'takes, then leaves'] } });
+    expect(why('paladin', 'd7')).toMatchObject({ occupant: 'Black knight', piece: { k: 'knight', side: 'b' }, count: 3, foot: 'On b6 it captures a pawn and stays.',
+      sum: { base: 'move', rail: 'n', stamps: ['linesPass', 'removedAfter'], result: 'take', tags: ['removedAfter'], captions: ['line', 'passes own pieces', 'removed too', 'captures, then leaves'] } });
     expect(why('paladin', 'g7')).toEqual({ occupant: 'Black king', piece: { sq: 'g7', k: 'king', side: 'b' }, count: 2,
-      sum: { base: 'move', rail: 'ne', stamps: ['cannotTake'], result: 'blocked', cond: undefined, tags: [], captions: ['line', 'cannot take a king', 'refused'] } });
+      sum: { base: 'move', rail: 'ne', stamps: ['cannotTake'], result: 'blocked', cond: undefined, tags: [], captions: ['line', 'cannot capture a king', 'refused'] } });
   });
 
   it('sums the Beast\'s e5, the first take of a chain, with its next take and the refused king; f6 names the take before it', () => {
-    expect(why('beast', 'e5')).toMatchObject({ occupant: 'Black pawn', count: 2, foot: 'It takes e5, then f6. Never the king on g7.',
-      sum: { base: 'both', stamps: ['chain'], result: 'both', tags: ['chain'], captions: ['step', 'takes again', 'then f6'] } });
-    expect(why('beast', 'f6')).toMatchObject({ occupant: 'Black knight', count: 2, foot: 'It takes e5 first.',
-      sum: { base: 'empty', stamps: ['chain'], result: 'take', captions: ['not painted', 'takes again', 'takes'] } });
+    expect(why('beast', 'e5')).toMatchObject({ occupant: 'Black pawn', count: 2, foot: 'It captures e5, then f6. Never the king on g7.',
+      sum: { base: 'both', stamps: ['chain'], result: 'both', tags: ['chain'], captions: ['step', 'captures again', 'then f6'] } });
+    expect(why('beast', 'f6')).toMatchObject({ occupant: 'Black knight', count: 2, foot: 'It captures e5 first.',
+      sum: { base: 'empty', stamps: ['chain'], result: 'take', captions: ['not painted', 'captures again', 'captures'] } });
   });
 
   it('names the next takes of one order as choices, and each later order after them', () => {
@@ -122,8 +124,8 @@ describe('the Why tag words', () => {
       return [w.foot, w.sum?.captions.at(-1)];
     };
     // The routes are e5, e5-d6 and e5-f6: it takes d6 or f6, not both.
-    expect(tag('pe5 pd6 nf6')).toEqual(['It takes e5, then d6 or f6.', 'then d6 or f6']);
-    expect(tag('pe5 pd6 nf6 pg7')).toEqual(['It takes e5, then d6 or f6, then g7.', 'then d6 or f6, then g7']);
+    expect(tag('pe5 pd6 nf6')).toEqual(['It captures e5, then d6 or f6.', 'then d6 or f6']);
+    expect(tag('pe5 pd6 nf6 pg7')).toEqual(['It captures e5, then d6 or f6, then g7.', 'then d6 or f6, then g7']);
   });
 
   it('takes nothing on a mark of the paint diff that is gone: a Beast copy with no northeast square, a Paladin copy with no northwest line', () => {
@@ -155,7 +157,7 @@ describe('the Why tag words', () => {
         expect({ occupant: got.occupant, icon: got.piece?.k, side: got.piece?.side, count: got.count, stamps: sum.stamps, rail: sum.rail, now: sum.cond ?? sum.result,
           tag: sum.tags[0], foot: got.foot, captions: sum.captions }, `${id} ${q}`).toEqual({
           occupant: w.occupant, icon: w.icon, side: w.side, count: w.count, stamps: w.sum.imps.map(i => i.a), rail: w.sum.base.rail, now: w.sum.result.cond ?? w.sum.result.k,
-          tag: w.sum.result.tag?.a, foot: w.foot, captions: w.sum.captions });
+          tag: w.sum.result.tag?.a, foot: w.foot && caption(w.foot), captions: w.sum.captions.map(caption) });
       }
     }
   });
@@ -172,13 +174,13 @@ describe('the Why tag words', () => {
       ['mypawn-queen', 'd8', 3, ['line', 'like a queen, on a center square', 'becomes', 'moves, then becomes']],
       ['mypawn-queen', 'h8', 3, ['line', 'like a queen, on a center square', 'becomes', 'moves, then becomes']],
       ['mypawn-queen', 'g4', 2, ['line', 'like a queen, on a center square', 'awake here']],
-      ['archer', 'f6', 1, ['shot: 2 away', 'takes, stays on d4']],
-      ['beast', 'e5', 2, ['step', 'takes again', 'then f6'], 'It takes e5, then f6. Never the king on g7.'],
-      ['mybeast-any', 'e5', 2, ['step', 'removed after anything', 'takes, then leaves'], 'It leaves at once, so Takes again never fires.'],
-      ['ogre', 'c3', 2, ['step', 'only a king takes a guard', 'refused'], 'It may push the guard to b2.'],
+      ['archer', 'f6', 1, ['shot: 2 away', 'captures, stays on d4']],
+      ['beast', 'e5', 2, ['step', 'captures again', 'then f6'], 'It captures e5, then f6. Never the king on g7.'],
+      ['mybeast-any', 'e5', 2, ['step', 'removed after anything', 'captures, then leaves'], 'It leaves at once, so Captures again never fires.'],
+      ['ogre', 'c3', 2, ['step', 'only a king captures a guard', 'refused'], 'It may push the guard to b2.'],
     ];
     for (const [id, q, count, captions, foot] of WHY) { const w = why(id, q); expect([w.count, w.sum?.captions, w.foot], `${id} ${q}`).toEqual([count, captions, foot]); }
-    expect(why('mybeast', 'e5').foot).toBe('It takes e5, then f6. After the knight on f6, it is removed too.');
+    expect(why('mybeast', 'e5').foot).toBe('It captures e5, then f6. After the knight on f6, it is removed too.');
     // The base of "steps 2" is the dashed step (proving-ground.html:736: `cond: 'awake'`).
     expect(why('pawn', 'd6').sum).toMatchObject({ base: 'move', baseCond: 'awake' });
   });

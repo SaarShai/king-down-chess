@@ -80,7 +80,7 @@ it('a Send queued before deletion cannot restore account data after cleanup and 
     let signedIn = true;
     const api = onlineClient({ token: async () => signedIn ? 'alice' : null, fetch: fakeServer(service).fetch }); const command = vi.spyOn(api, 'command');
     const player = peopleController({ userId: 'alice', storage, server: peopleServer(api), locks }); await player.open(view.game_id);
-    player.stage(player.state().draft!.at(12, 28)[0]);
+    await player.stage(player.state().draft!.at(12, 28)[0]);
     await queued.shift()!();
     const deleting = receiptStore('alice', storage, locks); await queued.shift()!();
     const clearing = deleting.clearAccount(() => clearDeletedAccount(storage, 'alice'), async () => ({ userId: 'alice', accessToken: 'alice' }));

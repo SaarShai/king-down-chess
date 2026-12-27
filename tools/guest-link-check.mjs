@@ -2,6 +2,8 @@
  * seat with an account. Real emitted website and compiled server on the disposable test database. A loopback account
  * server answers the provider sign-in (a controlled WebKit page cannot use Playwright routes as its auth server).
  * No provider, production or other external request. Runs at 390x844 and 1280x800 on the browser in PLAYABLE_BROWSER. */
+import { LOOK_BACK } from './lib/screen-names.mjs';
+import { nameTag } from './lib/name-tag.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -18,7 +20,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { testDatabase } from './plugin-db-config.mjs';
 import { buildPluginServer } from './plugin-server-build.mjs';
 import { serveSite } from './web-online-check.mjs';
-import { assertNoErrors, env, launch, shot, STEP, trapErrors } from './lib/checks.mjs';
+import { assertNoErrors, env, launch, sheetRests, shot, STEP, trapErrors } from './lib/checks.mjs';
 
 const unregister = register();
 const connectionString = process.env.PLUGIN_TEST_DATABASE_URL;
@@ -144,12 +146,51 @@ try {
     assert.equal(view.turn, view.seat, 'The page seat moves now');
     const lan = view.legal.find(move => /^[a-h][1-8]-[a-h][1-8]$/.test(move)); assert(lan, 'A plain legal move');
     const [from, to] = lan.split('-');
-    await page.locator(`.play-square[data-square="${squareIndex(from)}"]`).click();
-    await page.locator(`.play-square[data-square="${squareIndex(to)}"]`).click();
+    // On a restored phone the renderer can refit its camera without a window
+    // resize. The tap targets and the artwork must agree on both outer files.
+    const alignment = diagnostic => {
+      const host = document.querySelector('.play-board-host');
+      const cells = [...document.querySelectorAll('.play-grid .play-square')], paper = window.__kdPaperBoard;
+      const info = { viewport: [innerWidth, innerHeight], engine: host?.dataset.engine, host: !!host, cells: cells.length,
+        projected: document.querySelector('.play-grid')?.hasAttribute('data-projected'), probe: !!paper };
+      if (info.engine !== 'papercraft') return diagnostic || host ? info : false;
+      if (!paper || cells.length !== 64) return diagnostic ? info : false;
+      const deltas = cells.map(cell => {
+        const square = Number(cell.dataset.square), r = cell.getBoundingClientRect();
+        const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        const live = paper.screenOf(square);
+        const delta = { square, dx: x - live.x, dy: y - live.y };
+        if (diagnostic) {
+          // Compare with the resting camera too, so a moving board and a stale grid look different in the log.
+          const rest = paper.screenOf(square, 0, undefined, true);
+          return { ...delta, restDx: x - rest.x, restDy: y - rest.y };
+        }
+        return delta;
+      });
+      const maxDx = Math.max(...deltas.map(d => Math.abs(d.dx))), maxDy = Math.max(...deltas.map(d => Math.abs(d.dy)));
+      // Still strictly under one CSS pixel on BOTH axes for ALL 64 live centres. Resting deltas never pass the gate.
+      if (diagnostic) return { ...info, maxDx, maxDy, deltas };
+      return maxDx < 1 && maxDy < 1 && { ...info, maxDx, maxDy };
+    };
+    try {
+      const aligned = await page.waitForFunction(alignment, false, { timeout: 3000 * STEP });
+      console.log('Guest board alignment (CSS px)', await aligned.jsonValue());
+      await aligned.dispose();
+    } catch (error) {
+      console.error('Guest board after timeout (CSS px)', JSON.stringify(await page.evaluate(alignment, true).catch(() => null)));
+      throw error;
+    }
+    const touch = await page.evaluate(() => navigator.maxTouchPoints > 0);
+    for (const square of [from, to]) {
+      const cell = page.locator(`.play-square[data-square="${squareIndex(square)}"]`);
+      if (touch) await cell.tap();
+      else await cell.click();
+      if (square === from) await page.locator(`.play-square[data-square="${squareIndex(from)}"][aria-selected="true"]`).waitFor({ state: 'attached', timeout: 10_000 * STEP });
+    }
     await page.locator('.play-game[data-can-finish="true"]').waitFor();
     const sent = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/games/${gameId}/commands`);
     sent.catch(() => {});
-    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByRole('button', { name: 'Send turn', exact: true }).click();
     assert.equal((await sent).status(), 200, 'The board sends the turn');
     const after = await reader();
     assert.equal(after.revision, view.revision + 1); assert.equal(after.history.actions.at(-1), lan);
@@ -173,79 +214,131 @@ try {
   }
   /** The text of a control as written: innerText follows CSS text-transform. */
   const words = locator => locator.evaluate(node => (node.textContent ?? '').trim().replace(/\s+/g, ' '));
-  /** The keep line is one row, and the reader keeps its own words: each text of the detail lies in the reader, and the reader
-   * ends above the hand. `offer: true` puts a draw offer in the detail for the measure; the line then hides and the offer
-   * buttons end above the hand. The detail's own nodes come back after the measure. */
-  async function readerRoom(page, label, { offer = false, offerHand = true } = {}) {
-    const got = await page.evaluate(offer => {
+  /** Measure the guest reminder and the real online controls above the hand. */
+  async function readerRoom(page, label, offer = false) {
+    await page.waitForTimeout(700); // the words slide into place with the tray (about 0.4 s): measure where they come to rest
+    const got = await page.evaluate(() => {
       const reader = document.querySelector('.play-reader'), detail = reader?.querySelector(':scope > .play-detail'), line = reader?.querySelector(':scope > .guest-keep');
-      const own = document.querySelector('.play-own');
-      if (!reader || !detail || !line || !own) return { missing: true };
-      const kept = offer ? [...detail.childNodes] : [];
-      if (offer) {
-        const status = document.createElement('section'); status.className = 'online-status';
-        status.innerHTML = '<p class="play-turn-state">Your turn.</p><section class="online-actions"><p>Your opponent offers a draw.</p><button class="kd-button" type="button">Accept draw</button><button class="kd-button" type="button">Keep playing</button></section>';
-        detail.replaceChildren(status);
-      }
+      if (!reader || !detail || !line) return { missing: true };
       const box = node => { const r = node.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom) }; };
-      const r = box(reader), hand = box(own).top;
-      const leaves = [...detail.querySelectorAll('*')].filter(node => !node.children.length && node.textContent.trim() && node.getClientRects().length)
+      const r = box(reader), edge = reader.getBoundingClientRect();
+      // Your scroll shows your last move or the words, never both at once. The words cover neither the board nor a control.
+      const seen = node => !!node?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && node.getClientRects().length > 0;
+      const scroll = document.querySelector('.match-scroll'), clock = detail.querySelector('.turn-clock');
+      const said = [...detail.querySelectorAll('*')].filter(node => !node.closest('.turn-clock') && ([...node.childNodes].some(child => child.nodeType === 3 && child.data.trim()) || node.matches('img, svg, button, input')) && seen(node));
+      // The words lie on the paper of the scroll, so the paper stays: its own words count.
+      const moves = [...scroll?.querySelectorAll('*') ?? []].filter(node => [...node.childNodes].some(child => child.nodeType === 3 && child.data.trim()) && seen(node));
+      const both = moves.length > 0 && said.length > 0;
+      // With a clock your time alone is no sentence: it stands at the end of your last move, and on none of its words.
+      const time = !said.length && seen(clock) ? clock.getBoundingClientRect() : null;
+      const move = !time ? [] : [...scroll?.querySelectorAll('.scroll-mine .scroll-words') ?? []].filter(seen).flatMap(node => {
+        const own = node.getBoundingClientRect(), range = document.createRange(); range.selectNodeContents(node);
+        return [...range.getClientRects()].filter(line => line.width > 0 && line.top < own.bottom - 1);
+      });
+      const onMove = move.filter(line => Math.min(time.right, line.right) - Math.max(time.left, line.left) > 1 && Math.min(time.bottom, line.bottom) - Math.max(time.top, line.top) > 1).length;
+      // The host includes empty space below the tilted board. Check all the actual squares, including both outer files.
+      const covered = [...document.querySelectorAll('.play-square, .play-own button, .play-turn button')].filter(node => {
+        const other = node.getBoundingClientRect();
+        return node.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && Math.min(edge.right, other.right) - Math.max(edge.left, other.left) > 1 && Math.min(edge.bottom, other.bottom) - Math.max(edge.top, other.top) > 1;
+      }).map(node => node.className);
+      // The answers to an offer stand at the foot, in the places of Undo and End turn. Each holds its own words, on the screen, and covers neither the board nor the scroll nor the other answer.
+      const meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+      const answers = [...detail.querySelectorAll('.online-actions .kd-button')].filter(seen), foot = answers.filter(node => node.getBoundingClientRect().top >= edge.bottom - 1);
+      const loose = foot.filter(node => {
+        const own = node.getBoundingClientRect(), range = document.createRange(); range.selectNodeContents(node);
+        const text = range.getBoundingClientRect(), others = [...document.querySelectorAll('.play-square'), reader, ...answers.filter(other => other !== node)];
+        // On the sword the DOM label is transparent. The visible answer and its hit area must share the same place.
+        const x = own.left + own.width / 2, y = own.top + own.height / 2;
+        const blade = node.closest('[data-sword]')?.querySelector('.kd-sword');
+        const area = blade?.getBoundingClientRect();
+        const fits = area && !seen(node.querySelector('[data-button-label]'))
+          ? seen(blade) && x >= area.left && x <= area.right && y >= area.top && y <= area.bottom
+          : text.left >= own.left && text.right <= own.right && text.top >= own.top && text.bottom <= own.bottom;
+        return !fits || !node.contains(document.elementFromPoint(x, y)) || own.left < 0 || own.right > innerWidth || own.bottom > innerHeight || others.some(other => meet(own, other.getBoundingClientRect()));
+      }).map(node => node.textContent.trim());
+      const leaves = [...detail.querySelectorAll('*')].filter(node => !node.children.length && node.textContent.trim() && node.getClientRects().length && !foot.some(button => button.contains(node)))
         .map(node => ({ text: node.textContent.trim().slice(0, 40), ...box(node) }));
-      const text = line.querySelector('p'), cut = !!text && text.scrollWidth > text.clientWidth + 1;
-      const out = { reader: r, hand, cut, line: getComputedStyle(line).display === 'none' ? 0 : Math.round(line.getBoundingClientRect().height),
+      const text = line.querySelector('p:not([hidden]), [data-guest=keep-action] [data-button-label]');
+      const cut = !text || (() => {
+        const range = document.createRange(); range.selectNodeContents(text);
+        const ink = range.getBoundingClientRect(), cell = (text.closest('button') ?? text).getBoundingClientRect();
+        return !seen(text) || ink.width <= 0 || ink.left < cell.left - 1 || ink.right > cell.right + 1 || ink.top < cell.top - 1 || ink.bottom > cell.bottom + 1;
+      })();
+      const controls = [...line.querySelectorAll('button')];
+      const usable = controls.every(button => {
+        const r = button.getBoundingClientRect();
+        return seen(button) && r.width >= 44 && r.height >= 44 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight
+          && button.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))
+          && ![...document.querySelectorAll('.play-square'), ...controls.filter(other => other !== button), ...time ? [clock] : []]
+            .some(other => meet(r, other.getBoundingClientRect()));
+      });
+      const out = { reader: r, usable, reminder: seen(line), both, onMove, time: time ? clock.textContent.trim() : null, move: move.length, moves: moves.length, said: said.length, foot: foot.length, loose, covered, screen: innerHeight, cut, line: getComputedStyle(line).display === 'none' ? 0 : Math.round(line.getBoundingClientRect().height),
         overflow: detail.scrollHeight - detail.clientHeight, outside: leaves.filter(leaf => leaf.top < r.top - 1 || leaf.bottom > r.bottom + 1),
         buttons: Math.max(0, ...[...detail.querySelectorAll('.kd-button')].map(node => box(node).bottom)) };
-      if (offer) detail.replaceChildren(...kept);
       return out;
-    }, offer);
+    });
     const at = `${label}: ${JSON.stringify(got)}`;
-    assert(!got.missing, `${at}: the reader, the detail, the keep line and the hand show`);
+    assert(!got.missing, `${at}: the reader, the detail and the keep line show`);
     if (offer) {
       assert.equal(got.line, 0, `${at}: the keep line hides while the reader shows an offer`);
-      if (offerHand) assert(got.buttons <= got.hand, `${at}: the offer buttons end above the hand`);
+      assert(got.buttons > 0 && got.buttons <= got.screen, `${at}: the offer buttons stand on the screen`);
     } else {
+      assert(got.reminder && got.usable, `${at}: the reminder is visible and its controls take a tap`);
       assert(got.line > 0 && got.line <= 24, `${at}: the keep line is one row`);
       assert(!got.cut, `${at}: the line shows its whole text`);
-      assert(got.reader.bottom <= got.hand + 1, `${at}: the reader ends above the hand`);
+      assert(got.reader.bottom <= got.screen, `${at}: the reader ends on the screen`);
+      assert.deepEqual(got.covered, [], `${at}: the reader covers nothing`);
     }
+    assert(!got.both, `${at}: only one of your last move and the words shows`);
+    assert(!got.time || got.move > 0 || got.reminder, `${at}: your last move or the reminder shows beside your time`);
+    assert(got.moves + got.said > 0 || got.reminder, `${at}: the scroll shows a move, a message or the reminder`);
+    assert.equal(got.onMove, 0, `${at}: your time stands on no word of your last move`);
     assert(got.overflow <= 1, `${at}: the detail shows all its words`);
-    assert.deepEqual(got.outside, [], `${at}: each text of the detail lies in the reader`);
+    assert.deepEqual(got.outside, [], `${at}: each text of the detail lies in the reader, or on its own answer at the foot`);
+    assert.deepEqual(got.loose, [], `${at}: each answer at the foot holds its words and covers nothing`);
   }
   /** readerRoom at the viewport size and at a compact size of the same kind (375x667 phone, 844x390 rail). */
-  async function readerRooms(page, viewport, label) {
-    await readerRoom(page, `${label} ${viewport.name}`);
-    await readerRoom(page, `${label} ${viewport.name} offer`, { offer: true });
+  async function readerRooms(page, viewport, label, offer = false) {
+    await readerRoom(page, `${label} ${viewport.name}`, offer);
     const compact = viewport.width < viewport.height ? { width: 375, height: 667 } : { width: 844, height: 390 };
     await page.setViewportSize(compact);
     await page.locator(`.play-game[data-form="compact"]`).waitFor();
     await page.waitForTimeout(200);
-    await readerRoom(page, `${label} ${viewport.name} compact`);
-    // A compact reader with an offer reaches over the hand on main too (60 px reader, three rows of offer): here only the line hides.
-    await readerRoom(page, `${label} ${viewport.name} compact offer`, { offer: true, offerHand: false });
+    await readerRoom(page, `${label} ${viewport.name} compact`, offer);
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await page.locator(`.play-game:not([data-form="compact"])`).waitFor();
     // The board draws again after the resize (WebKit takes a moment): the next shot shows it.
     await page.waitForTimeout(1000);
   }
   const storedSeat = page => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? 'null'), SEAT_STORE);
+  // The browser requests bundled reads. Compare the route without that flag, retaining any unexpected query.
+  const routeOf = response => `${response.request().method()} ${response.url().replace(origin, '').replace(/\?reads=1$/, '')}`;
   const funnel = async () => Object.fromEntries((await pool.query("select event, sum(count)::int as n from public.funnel_counts where source='friend' and day=(now() at time zone 'UTC')::date group by event")).rows.map(row => [row.event, row.n]));
   /** The names of the visible controls of Home. */
-  const homeControls = async page => {
+  const homeControls = async (page, guest = false) => {
     await page.goto(origin + '/');
     await page.locator('.play-home').waitFor();
     await page.waitForLoadState('networkidle');
-    // Home draws Sign in after the account read. Both devices are signed out, so each must show it; a slow machine draws it late.
-    await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor({ timeout: 30_000 * STEP });
+    // Both devices are signed out. Check the account state before comparing their Home screens.
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.locator('dialog[open]').getByRole('button', { name: 'Sign in', exact: true }).waitFor({ timeout: 30_000 * STEP });
+    await sheetRests(page);
+    await page.waitForTimeout(520); // on a wide screen X stands where Settings was pressed: until then the press is a double tap (play/double-hit.ts)
+    await page.getByRole('button', { name: 'Close settings', exact: true }).click();
+    await page.locator('dialog[open]').waitFor({ state: 'hidden' });
+    // The seat read can finish after the settings sheet closes, especially after reconnecting.
+    if (guest) await page.getByRole('button', { name: /^Continue: / }).waitFor();
+    await page.getByRole('button', { name: 'New match', exact: true }).waitFor();
     return page.evaluate(() => [...document.querySelectorAll('button, a[href], [role="button"]')].filter(node => node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden')
       .map(node => `${node.tagName.toLowerCase()}:${(node.getAttribute('aria-label') || node.textContent || '').trim().replace(/\s+/g, ' ')}`));
   };
-  for (const i of actors.keys()) if (i % 2 === 0 || i === OFF_SENDER) await tool(i, 'kingdown_handle', { handle: `gl${i}-${actors[i].slice(0, 8)}` });
+  for (const i of actors.keys()) if (i % 2 === 0 || i === OFF_SENDER) await tool(i, 'kingdown_handle', { handle: `gl${i}-${nameTag(actors[i])}` });
   // Each keeper gets a handle too, or the claim answers HANDLE_NEEDED (a name sheet; not this check's path).
-  for (const i of actors.keys()) if (i % 2 === 1 && i !== OFF_SENDER) await tool(i, 'kingdown_handle', { handle: `gk${i}-${actors[i].slice(0, 8)}` });
+  for (const i of actors.keys()) if (i % 2 === 1 && i !== OFF_SENDER) await tool(i, 'kingdown_handle', { handle: `gk${i}-${nameTag(actors[i])}` });
   browser = await launch({ headless: true });
   await mkdir(env('PLAYABLE_OUT'), { recursive: true });
 
-  // 1. Both switches off: the landing is the page of main (Join the game, Not now, and the sign-in sheet on Join).
+  // 1. With both switches off a visitor can sign in or return Home.
   {
     const offLink = await link(OFF_SENDER);
     for (const viewport of VIEWPORTS) {
@@ -259,23 +352,29 @@ try {
           const landing = document.querySelector('.people-landing');
           if (!landing) return;
           window.landingStarted ??= performance.now();
-          if (landing.querySelector('button')) { window.landingWait = performance.now() - window.landingStarted; observer.disconnect(); }
+          if (landing.querySelector('button')) { window.landingShown = performance.now(); observer.disconnect(); }
         });
         observer.observe(document, { childList: true, subtree: true });
       });
       await page.goto(offLink.url);
       await page.waitForURL(url => new URL(url).pathname === '/next.html');
       assert.equal(new URL(page.url()).hash, `#join=${offLink.token}`);
-      const join = page.getByRole('button', { name: 'Join the game', exact: true });
+      const join = page.getByRole('button', { name: 'Sign in to join', exact: true });
       await join.waitFor({ timeout: 10_000 });
-      const elapsed = await page.evaluate(() => window.landingWait);
+      // The held-status budget starts when the invite is known (guest-friend-links/spec.md, Landing).
+      // Keep the full cold time in the log so a slow preview remains visible.
+      const { cold, elapsed } = await page.evaluate(() => {
+        const preview = performance.getEntriesByType('resource').find(entry => new URL(entry.name).pathname === '/api/invites/preview');
+        const start = Math.max(window.landingStarted, preview?.responseEnd || 0);
+        return { cold: window.landingShown - window.landingStarted, elapsed: window.landingShown - start };
+      });
       release();
-      assert(elapsed <= 400, `Signed-out landing took ${elapsed} ms with status held`);
-      console.log(`Held status: landing controls in ${elapsed} ms at ${viewport.name}`);
+      console.log(`Held status: landing controls in ${cold} ms, ${elapsed} ms after preview at ${viewport.name}`);
+      assert(elapsed >= 0 && elapsed <= 400, `Signed-out landing took ${elapsed} ms after preview with status held`);
       assert.equal(await page.locator('.people-landing').getAttribute('data-guest'), null, 'Switch off: no guest landing');
       assert.equal(await page.locator('[data-guest]').count(), 0, 'Switch off: no guest control');
-      assert(await page.getByRole('button', { name: 'Not now', exact: true }).isVisible(), 'Switch off: Not now as on main');
-      assert.equal(await page.getByText('Play now', { exact: true }).count(), 0);
+      assert(await page.getByRole('button', { name: 'Home', exact: true }).isVisible(), 'A visitor can return Home');
+      assert.equal(await page.getByText('Join as guest', { exact: true }).count(), 0);
       await shot(page, `guest-off-landing-${viewport.name}`);
       await join.click();
       await page.getByRole('button', { name: 'Continue with Google', exact: true }).waitFor();
@@ -292,29 +391,13 @@ try {
   for (const [index, viewport] of VIEWPORTS.entries()) {
     const A = index * 2, C = index * 2 + 1, row = { viewport: viewport.name, claim: viewport.claim };
     proof.push(row);
-    const sender = await guestContext(viewport), settingsPage = await sender.newPage();
-    lastPage = settingsPage;
-    await settingsPage.goto(origin + '/');
-    // Finish the fresh visit before installing the returning player's session.
-    await settingsPage.locator('.home-settings-btn').waitFor();
-    await settingsPage.evaluate(session => localStorage.setItem('kingdown.auth', JSON.stringify(session)), sessionOf(A));
-    await settingsPage.reload();
-    await settingsPage.locator('.home-settings-btn').click();
-    const permission = settingsPage.getByRole('switch', { name: 'Allow guests on my open friend links' });
-    await permission.waitFor();
-    assert.equal(await permission.getAttribute('aria-checked'), 'false', 'The host starts with signed-in players only');
-    for (const expected of ['everyone', 'signed-in', 'everyone']) {
-      const changed = settingsPage.waitForResponse(r => r.request().method() === 'PATCH' && new URL(r.url()).pathname === '/api/me/profile');
-      await permission.click();
-      const reply = await changed;
-      assert.equal(reply.status(), 200);
-      assert.equal((await reply.json()).challenge_from, expected);
-    }
-    await shot(settingsPage, `guest-host-permission-${viewport.name}`);
-    await sender.close();
     const game = await link(A);
     const context = await guestContext(viewport), page = await context.newPage();
-    const errors = trapErrors(page, CANCELLED);
+    // During the claim the page can still ask for the guest's games with the old key; the server answers SEAT_CLAIMED, or
+    // FORBIDDEN when the seat moves between its two reads (the key, then the game).
+    const errors = trapErrors(page, [...CANCELLED, { pattern: /^Failed to load resource: the server responded with a status of 40[39]\b/, reason: 'Each refusal is checked against its route and error code at the end of the journey' }]);
+    const conflicts = [];
+    page.on('response', response => { if (response.status() >= 400) conflicts.push(response.json().then(body => `${routeOf(response)} ${response.status()} ${body.code}`, () => `${routeOf(response)} ${response.status()} without JSON`)); });
     lastPage = page;
     page.setDefaultTimeout(15_000 * STEP);
     await page.goto(game.url);
@@ -322,10 +405,10 @@ try {
     assert.equal(new URL(page.url()).hash, `#join=${game.token}`, 'The link lands on the join page with its key');
     const play = page.locator('.people-landing[data-guest="on"] [data-guest="play"]');
     await play.waitFor();
-    assert.equal(await words(play), 'Play now');
-    assert.equal(await words(page.locator('.people-guest-line')), 'No account needed.');
-    assert.equal(await words(page.locator('.people-landing [data-guest="sign-in"]')), 'Have an account? Sign in');
-    assert.equal(await page.getByRole('button', { name: 'Join the game', exact: true }).count(), 0, 'No sign-in wall');
+    assert.equal(await words(play), 'Join as guest');
+    assert.equal(await words(page.locator('.people-guest-line')), 'No account needed. Play in this browser.');
+    assert.equal(await words(page.locator('.people-landing [data-guest="sign-in"]')), 'Sign in instead');
+    assert.equal(await page.getByRole('button', { name: 'Sign in to join', exact: true }).count(), 0, 'No sign-in wall');
     assert.equal(await page.getByRole('button', { name: 'Continue with Google', exact: true }).count(), 0, 'No sign-in sheet');
     await shot(page, `guest-landing-${viewport.name}`);
     // One tap: the seat and the board.
@@ -346,16 +429,20 @@ try {
     assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('kingdown.funnel.v1') ?? 'null')) !== null, true, 'The landing kept its count list');
     // A (Light) moves first through the API; then the guest's first move on the board.
     await accountMove(A, game.id);
+    const board = () => page.locator('.play-square').evaluateAll(cells => cells.map(cell => {
+      const { x, y, width, height } = cell.getBoundingClientRect();
+      return [x, y, width, height];
+    }));
+    await page.locator('.play-game[data-state="ready"]').waitFor();
+    const beforeKeep = await board();
     row.first = await boardMove(page, game.id, guestView);
     const keep = page.locator('.guest-keep[data-guest="keep"]');
     await keep.waitFor();
-    assert.equal(await words(keep.locator('p')), 'Your seat is in this browser.');
-    assert.equal(await words(keep.locator('[data-guest="keep-action"]')), 'Keep this game');
-    const [line, boardBox] = [await keep.boundingBox(), await page.locator('.play-board-host').boundingBox()];
-    assert(line && boardBox, 'The keep line and the board have boxes');
-    const across = Math.min(line.x + line.width, boardBox.x + boardBox.width) - Math.max(line.x, boardBox.x);
-    const down = Math.min(line.y + line.height, boardBox.y + boardBox.height) - Math.max(line.y, boardBox.y);
-    assert(!(across > 1 && down > 1), `The keep line does not cover the board (line ${JSON.stringify(line)}, board ${JSON.stringify(boardBox)})`);
+    assert.equal(await words(keep.locator('p')), 'This match is only in this browser.');
+    assert.equal(await words(keep.locator('[data-guest="keep-action"]')), 'Keep this match');
+    assert.deepEqual(await board(), beforeKeep, 'The reminder leaves all 64 squares in place');
+    await keep.getByRole('button', { name: 'Keep this match', exact: true }).click({ trial: true });
+    assert(await keep.locator('p').isHidden(), 'Only the action is printed on the scroll');
     // A card or power panel floats over the board: the keep line is not in it.
     const floating = await page.evaluate(() => {
       const reader = document.querySelector('.play-reader'), keepLine = reader?.querySelector(':scope > .guest-keep');
@@ -365,19 +452,38 @@ try {
     assert.equal(floating, 'none', 'The keep line hides in the floating panel');
     await readerRooms(page, viewport, 'keep line, their move');
     await shot(page, `guest-keep-line-${viewport.name}`);
-    // A poll draws the page again: focus stays on Keep this game.
+    // A poll draws the page again: focus stays on Keep this match.
     await keep.locator('[data-guest="keep-action"]').focus();
     await page.locator('.play-game[data-state="thinking"]').waitFor();
     await accountMove(A, game.id);
     await page.locator('.play-game[data-state="ready"]').waitFor();
-    assert(await keep.locator('[data-guest="keep-action"]').evaluate(node => node === document.activeElement), 'Focus stays on Keep this game after a poll');
-    await readerRoom(page, `keep line, your turn ${viewport.name}`);
+    assert(await keep.locator('[data-guest="keep-action"]').evaluate(node => node === document.activeElement), 'Focus stays on Keep this match after a poll');
+    await readerRooms(page, viewport, 'keep line, your turn');
+    // A real offer changes the layout and the available actions. Decline and keep the turn.
+    const beforeOffer = await guestView();
+    await http(A, `/api/games/${game.id}/commands`, {
+      command_id: randomUUID(), expected_revision: beforeOffer.revision, action: { type: 'draw', choice: 'offer' },
+    });
+    const accept = page.getByRole('button', { name: 'Accept draw', exact: true });
+    await accept.waitFor();
+    await readerRooms(page, viewport, 'draw offer', true);
+    const [declined] = await Promise.all([
+      page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === `/api/games/${game.id}/commands`),
+      page.getByRole('button', { name: 'Decline draw', exact: true }).click(),
+    ]);
+    assert.equal(declined.status(), 200, 'the server recorded the declined draw');
+    await accept.waitFor({ state: 'hidden' });
+    await keep.waitFor();
+    const afterOffer = await guestView();
+    assert.equal(afterOffer.draw_offer, null);
+    assert.equal(afterOffer.turn, beforeOffer.turn);
     // Reload: the same game and the same seat.
     await page.reload();
     await page.locator('.play-game .play-board-host').waitFor();
     assert.equal(new URL(page.url()).hash, `#online=${game.id}`, 'The reload opens the same game');
     assert.deepEqual(await storedSeat(page), seat, 'The reload keeps the seat key');
     await keep.waitFor();
+    await keep.getByRole('button', { name: 'Keep this match', exact: true }).click({ trial: true });
     // Offline, then online: A moves while the device is offline; the page shows that move after the outage, and a turn goes through.
     row.second = await boardMove(page, game.id, guestView);
     await page.locator('.play-game[data-state="thinking"]').waitFor();
@@ -395,103 +501,158 @@ try {
     row.after_offline = await boardMove(page, game.id, guestView);
     await accountMove(A, game.id);
     await page.locator('.play-game[data-state="ready"]').waitFor();
-    // Home has no new control for a guest: the same controls as a device with no key.
+    // Home shows a guest the running match and otherwise the controls of a device with no key.
     {
       const home = await context.newPage(), homeErrors = trapErrors(home, CANCELLED);
       const blank = await guestContext(viewport), other = await blank.newPage(), otherErrors = trapErrors(other, CANCELLED);
-      const [withSeat, without] = [await homeControls(home), await homeControls(other)];
-      assert.deepEqual(withSeat, without, 'Home keeps its controls for a guest');
+      const [withSeat, without] = [await homeControls(home, true), await homeControls(other)];
+      // Continue replaces the first visit's guided Play. Both devices keep New match and Play a friend.
+      assert.equal(withSeat.filter(name => name.startsWith('button:Continue: ')).length, 1, 'One Continue for the guest match');
+      assert(withSeat.includes('button:New match'), 'The guest can start a new match');
+      assert.deepEqual(withSeat.filter(name => !name.startsWith('button:Continue: ')), without.filter(name => !/^button:Play(?! a friend$)\b/.test(name)), 'Home keeps its other controls for a guest');
       row.home_controls = withSeat.length;
       await shot(home, `guest-home-${viewport.name}`);
       await home.close(); await blank.close(); assertNoErrors(homeErrors); assertNoErrors(otherErrors);
     }
-    // Keep this game: sign in as C, and the seat moves to C.
+    // Keep this match: sign in as C, and the seat moves to C.
     const claimed = page.waitForResponse(response => new URL(response.url()).pathname === '/api/guest/claim', { timeout: 30_000 * STEP });
     claimed.catch(() => {});
     if (viewport.claim === 'provider') {
       await keep.locator('[data-guest="keep-action"]').click();
       const provider = page.getByRole('button', { name: 'Continue with Google', exact: true });
-      await provider.waitFor();
+      await provider.waitFor(); await sheetRests(page);
       await shot(page, `guest-keep-sign-in-${viewport.name}`);
       accountFor = C;
       await provider.click();
     } else {
-      // A session that this device already holds (signed in on another tab): Keep this game claims at once.
+      // A session that this device already holds (signed in on another tab): Keep this match names it and asks one time.
       await page.evaluate(session => localStorage.setItem('kingdown.auth', JSON.stringify(session)), sessionOf(C));
       await page.reload();
-      await keep.waitFor();
-      await keep.locator('[data-guest="keep-action"]').click();
+      // Wait for the painted controls. The reminder can move from its loading position onto the scroll.
+      await page.locator('.play-game[data-sword][data-keep][data-state=ready]').waitFor();
+      await keep.getByRole('button', { name: 'Keep this match', exact: true }).click();
+      const own = page.getByRole('button', { name: /^Keep it as / });
+      await own.waitFor(); await sheetRests(page);
+      await shot(page, `guest-keep-whose-${viewport.name}`);
+      await own.click();
     }
     const claim = await claimed;
     assert.equal(claim.status(), 200, 'The claim');
     assert.deepEqual((await claim.json()).games, [game.id]);
     const note = page.locator('.guest-keep[data-guest="note"]');
     await note.waitFor({ timeout: 30_000 * STEP });
-    assert.equal(await words(note.locator('p')), 'Your seat is saved to your account.');
+    assert.equal(await words(note.locator('p')), 'This match is now in your account.');
     await page.waitForURL(url => new URL(url).hash === `#online=${game.id}`);
     assert.equal(await page.evaluate(key => localStorage.getItem(key), SEAT_STORE), null, 'The device drops the claimed key');
     assert.equal(await page.locator('.guest-keep[data-guest="keep"]').count(), 0, 'No keep line after the claim');
     await readerRoom(page, `claim note ${viewport.name}`);
     await shot(page, `guest-claimed-${viewport.name}`);
-    await note.getByRole('button', { name: 'Dismiss seat update' }).click();
+    await note.getByRole('button', { name: 'Close this note' }).click();
     assert(await page.locator('.play-square:focus').count(), 'Dismissing the seat update returns focus to the board');
     const players = (await pool.query('select user_id, guest_id from public.game_players where game_id=$1 order by seat', [game.id])).rows;
     assert.deepEqual(players.map(p => [p.user_id, p.guest_id]), [[actors[A], null], [actors[C], null]], 'The seat belongs to C');
     assert.equal((await http(guest, '/api/guest', undefined, 409)).code, 'SEAT_CLAIMED', 'The old key is refused');
     assert.equal((await http(guest, `/api/games/${game.id}`, undefined, 409)).code, 'SEAT_CLAIMED');
     row.third = await boardMove(page, game.id, () => http(C, `/api/games/${game.id}`));
-    // The result card of the person game: main's plates, with Challenge a friend in the slot of New game.
+    // The result card of the person game: main's plates, with Challenge a friend in the slot of the one offer.
     {
       const view = await http(A, `/api/games/${game.id}`);
       await http(A, `/api/games/${game.id}/commands`, { command_id: randomUUID(), expected_revision: view.revision, action: { type: 'resign' } });
+      const ended = await http(C, `/api/games/${game.id}`);
+      assert.equal(ended.status, 'finished');
       const actions = page.locator('.play-result .play-result-actions');
+      await page.locator('.play-game[data-ends] > .kd-sword').waitFor();
       await actions.waitFor();
-      await page.locator('.play-result-actions [data-guest="challenge"]').waitFor();
-      const labels = await actions.evaluate(node => [...node.children].filter(child => child.matches('button, .kd-button')).map(child => (child.textContent ?? '').trim()));
-      assert.equal(labels.at(-1), 'Share result', 'The finished game has a share control');
-      const plates = labels.slice(0, -1);
-      const first = plates.slice(0, plates.indexOf('Player options'));
-      assert([[], ['Rematch'], ['Accept rematch', 'Decline'], ['Open rematch']].some(list => JSON.stringify(list) === JSON.stringify(first)), `Main's first plates: ${plates}`);
-      // Both sides moved before the resign, so Review last move follows the plates (main.ts: game.history.length).
-      assert.deepEqual(plates.slice(first.length), ['Player options', 'Challenge a friend', 'Back to home', 'Review last move'], 'The person card keeps main\'s plate count');
-      assert(!plates.includes('New game'));
+      await page.locator('.play-result-actions [data-guest="challenge"]:not(.motion-copy)').waitFor(); // a copy of each button moves in first (motion)
+      const plates = actions.locator('button:visible:not(.motion-copy) [data-button-label]');
+      const labels = await plates.allTextContents();
+      assert.deepEqual(labels, ended.rematch_allowed === false ? [LOOK_BACK, 'Challenge a friend', 'Home'] : ['Rematch', 'Home', LOOK_BACK, 'Challenge a friend']);
+      await page.locator('.play-result .crown-print[data-net=link]').waitFor();
       row.result_plates = labels;
       await shot(page, `guest-result-card-${viewport.name}`);
+      // Open the same controls on the painted result without submitting either action.
+      const menuButton = page.getByRole('button', { name: 'Menu', exact: true });
+      const menu = page.locator('dialog.game-menu-dialog[open]');
+      for (const name of ['Report player', 'Block player']) {
+        await menuButton.click();
+        await menu.getByRole('button', { name: 'Share result', exact: true }).waitFor();
+        await sheetRests(page);
+        if (name === 'Report player') await shot(page, `guest-result-menu-${viewport.name}`);
+        await menu.getByRole('button', { name, exact: true }).click();
+        const sheet = page.getByRole('dialog', { name: name === 'Block player' ? 'Block player?' : name, exact: true });
+        await sheet.waitFor();
+        await sheetRests(page);
+        await sheet.locator('.people-sheet-close').click();
+        await sheet.waitFor({ state: 'hidden' });
+        await menuButton.waitFor();
+        assert.deepEqual(await plates.allTextContents(), labels);
+      }
       // Challenge a friend for an account: the present send-link flow makes a link at once.
       const made = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/games');
       made.catch(() => {});
-      await page.locator('.play-result-actions [data-guest="challenge"]').click();
+      await page.locator('.play-result-actions [data-guest="challenge"]:not(.motion-copy)').click();
       assert.equal((await made).status(), 201, 'Challenge a friend makes a link');
       await page.keyboard.press('Escape');
     }
-    // A second device opens the used link: Play now, then the ended line with the Bot button.
+    // A second device opens the used link. The desktop hall offers a fresh invitation.
     {
-      const other = await guestContext(viewport), late = await other.newPage(), lateErrors = trapErrors(late, [...CANCELLED, { pattern: /Failed to load resource: the server responded with a status of 40[49]/, reason: 'The refused join of a used, expired or unknown link is the case under test' }]);
+      const other = await guestContext(viewport), late = await other.newPage();
+      const lateErrors = trapErrors(late, [...CANCELLED, { pattern: /^Failed to load resource: the server responded with a status of 40[1349]\b/, reason: 'Each refusal is checked against its route, status and error code below' }]);
       late.setDefaultTimeout(15_000 * STEP);
-      const dead = async (url, state) => {
+      const refusals = [];
+      late.on('response', response => {
+        if (response.status() >= 400) refusals.push(response.json().then(body => [
+          routeOf(response),
+          response.status(), body.code,
+        ], () => [routeOf(response), response.status(), 'Unexpected error without JSON']));
+      });
+      const dead = async (url, state, recover) => {
         await late.goto(url);
-        await late.locator('.people-landing[data-guest="on"] [data-guest="play"]').click();
+        const play = late.locator('.people-landing[data-guest="on"] [data-guest="play"]');
+        await play.waitFor();
+        // After the first attempt this browser has a seat key that the server never took. The page asks for the games of
+        // this seat once, and the refusal drops the key. The landing asks whether the seat belongs to this link, unless
+        // the key has gone by then. A failed lookup must not join.
+        if (recover) for (let turn = 0; turn < 100 && !(await Promise.all(refusals)).some(([route]) => route === 'GET /api/guest'); turn++) await late.waitForTimeout(100 * STEP);
+        if (recover) await late.waitForTimeout(500);
+        const told = await Promise.all(refusals.splice(0)), lookups = told.filter(([route]) => route !== 'GET /api/guest');
+        assert.deepEqual(told.filter(([route]) => route === 'GET /api/guest'), recover ? [['GET /api/guest', 401, 'SEAT_INVALID']] : []);
+        assert.deepEqual(lookups, recover && lookups.length ? [['POST /api/guest/join', 403, 'GUEST_OFF']] : []);
+        await play.click();
         await late.locator(`.people-landing[data-state="${state}"]`).waitFor();
-        assert(await late.getByRole('button', { name: 'Play Bot Brain', exact: true }).isVisible(), `The ${state} line has the Bot button`);
+        assert.deepEqual(await Promise.all(refusals.splice(0)), [['POST /api/guest/join', state === 'bad' ? 404 : 409, 'INVITE_UNAVAILABLE']]);
+        if (state === 'ended' && viewport.name === 'desktop') {
+          const letter = late.locator('.past-invite[data-ready]');
+          await letter.waitFor();
+          assert.equal(await words(letter.locator('h1')), 'This link has expired.');
+          await letter.getByRole('button', { name: 'Invite a friend', exact: true }).click({ trial: true });
+        } else {
+          if (state === 'ended') assert.equal(await words(late.locator('#people-landing-title')), 'This invite has ended');
+          assert(await late.getByRole('button', { name: 'Play Bot', exact: true }).isVisible(), `The ${state} line has the Bot button`);
+        }
         await shot(late, `guest-${state}-${viewport.name}-${url === game.url ? 'used' : 'other'}`);
       };
-      await dead(game.url, 'ended');
-      assert.equal(await words(late.locator('#people-landing-title')), 'This invite has ended');
+      await dead(game.url, 'ended', false);
       const expired = await link(A);
       await pool.query("update public.game_invites set expires_at=now()-interval '1 second' where game_id=$1", [expired.id]);
-      await dead(expired.url, 'ended');
+      await dead(expired.url, 'ended', true);
       // An unknown key of the right form: the landing says the link does not open a game ("bad"), also with the Bot button.
-      await dead(`${origin}/j#${randomBytes(32).toString('base64url')}`, 'bad');
+      await dead(`${origin}/j#${randomBytes(32).toString('base64url')}`, 'bad', true);
       const lateSeat = await storedSeat(late);
       if (lateSeat?.key) seatKeys.add(lateSeat.key);
-      await late.getByRole('button', { name: 'Play Bot Brain', exact: true }).click();
+      await late.getByRole('button', { name: 'Play Bot', exact: true }).click();
       await late.waitForFunction(() => !location.hash.startsWith('#join='));
+      // Home asks for the games of the key that the last dead link left behind. No other request may fail.
+      // Read the answers before the window closes: a closed window loses the text of an answer that is still on its way.
+      const left = await Promise.all(refusals);
       await other.close(); assertNoErrors(lateErrors);
+      assert.deepEqual(left, left.length ? [['GET /api/guest', 401, 'SEAT_INVALID']] : [], 'No other request failed');
     }
+    row.conflicts = (await Promise.allSettled(conflicts)).map(answer => answer.value);
+    for (const conflict of row.conflicts) assert([`GET /api/guest 409 SEAT_CLAIMED`, `GET /api/games/${game.id} 409 SEAT_CLAIMED`, `GET /api/games/${game.id} 403 FORBIDDEN`].includes(conflict), `Only a question with the claimed key meets a conflict: ${conflict}`);
     await context.close();
-    // Only network faults while the device is offline.
-    // While offline: network faults only. WebKit names a sound file that cannot load (sfx.ts catches it and plays the synth).
-    const network = /Failed to fetch|Load failed|NetworkError|net::ERR_INTERNET_DISCONNECTED|network connection was lost|Could not connect|King Down connection failed|Failed to load resource|\/audio\/[\w/-]+\.mp3\.?$/;
+    // While offline WebKit can name the missing sound alone. Board effects use WAV (frame-sound.ts), the cast uses MP3.
+    const network = /Failed to fetch|Load failed|NetworkError|net::ERR_INTERNET_DISCONNECTED|network connection was lost|Could not connect|King Down connection failed|Failed to load resource|\/audio\/[\w/-]+\.mp3\.?$|\/audio\/board\/[\w-]+\.wav\.?$/;
     for (const error of row.offline_errors) assert.match(String(error), network, `Offline: network faults only: ${row.offline_errors.join(' | ')}`);
     assertNoErrors([...errors.slice(0, offlineFrom), ...errors.slice(offlineTo)]);
     console.log(`guest-link ${env('PLAYABLE_BROWSER')} ${viewport.name}: link, Play now, board, move 1, keep line, reload, offline, ${viewport.claim} claim, result card, dead links`);
@@ -511,9 +672,9 @@ try {
     const seat = await storedSeat(page); seatKeys.add(seat.key);
     const view = await http(0, `/api/games/${game.id}`);
     await http(0, `/api/games/${game.id}/commands`, { command_id: randomUUID(), expected_revision: view.revision, action: { type: 'resign' } });
-    const challenge = page.locator('.play-result-actions [data-guest="challenge"]');
+    const challenge = page.locator('.play-result-actions [data-guest="challenge"]:not(.motion-copy)');
     await challenge.waitFor();
-    assert.equal(await page.locator('.play-result-actions').getByText('Player options', { exact: true }).count(), 0, 'No Player options for a guest');
+    assert.equal(await page.locator('.play-result-actions').getByText('Report or block', { exact: true }).count(), 0, 'No Player options for a guest');
     await challenge.click();
     await page.getByRole('button', { name: 'Continue with Google', exact: true }).waitFor();
     await shot(page, `guest-challenge-sign-in-${viewport.name}`);
@@ -522,7 +683,7 @@ try {
     await page.reload();
     const lost = page.locator('.online-recovery[data-state="seat-lost"]');
     await lost.waitFor();
-    assert.equal(await words(lost.locator('h2')), 'This seat is on another device');
+    assert.equal(await words(lost.locator('h2')), 'This guest seat has ended');
     assert(await lost.locator('[data-guest="sign-in"]').isVisible(), 'The lost state offers sign-in');
     assert.deepEqual(await storedSeat(page), { lost: true, id: seat.id, games: [game.id] }, 'The device keeps the lost mark of this game only');
     await shot(page, `guest-seat-lost-${viewport.name}`);

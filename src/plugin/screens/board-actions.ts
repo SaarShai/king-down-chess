@@ -79,7 +79,10 @@ export function playerReportButton(view: View, close = () => {}, id = 'menu-repo
     const form = document.createElement('form'); form.className = 'report-form';
     form.innerHTML = '<label>Reason<select required><option value="">Choose a reason</option></select></label><label>Note (optional)<textarea maxlength="1000" rows="3"></textarea></label><p role="alert"></p><div><button type="button">Cancel</button><button type="submit" class="primary">Send</button></div>';
     const reason = form.querySelector('select')!, note = form.querySelector('textarea')!, error = form.querySelector('p')!, [cancel, send] = form.querySelectorAll('button');
-    for (const [value, label] of Object.entries(REPORT_REASONS)) reason.add(new Option(label, value));
+    for (const [value, label] of Object.entries(REPORT_REASONS)) {
+      reason.add(new Option(label, value));
+      if (value === 'child_safety_or_illegal') reason.add(new Option('Intimate picture without consent', 'intimate'));
+    }
     cancel.onclick = closeBoardSheet;
     // The board's own Escape handler runs only while the board screen is mounted; the seat screen opens this dialog too.
     const escape = (event: KeyboardEvent) => {
@@ -91,7 +94,7 @@ export function playerReportButton(view: View, close = () => {}, id = 'menu-repo
       event.preventDefault(); if (send.disabled) return;
       send.disabled = true; error.textContent = '';
       try {
-        const sent = reportReply(await client.call('kingdown_report', reportArgs(view, reason.value as ReportCategory, note.value)));
+        const sent = reportReply(await client.call('kingdown_report', reportArgs(view, reason.value as ReportCategory | 'intimate', note.value)));
         const done = button('Close', closeBoardSheet); done.className = 'primary';
         boardSheet('Report sent', words(sent), done);
       // shortcut: a report is not idempotent, so a Send after a timeout can store a second copy. The owner sees two reports.

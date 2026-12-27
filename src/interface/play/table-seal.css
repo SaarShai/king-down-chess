@@ -1,0 +1,224 @@
+/* A small real position. The last two seals unfold to a complete board. */
+.seal-table { display: grid; justify-items: center; gap: 0; position: relative; }
+.seal-board {
+  display: grid; grid-template-columns: repeat(var(--files), 1fr); grid-template-rows: repeat(8, 1fr);
+  width: min(100%, 45dvh, 416px); aspect-ratio: 1; position: relative;
+}
+.seal-table[data-seal='1'] .seal-board { width: var(--board-size); aspect-ratio: 5/4; grid-template-rows: repeat(4, 1fr); }
+.seal-square {
+  -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
+  -webkit-appearance: none; appearance: none; position: relative; display: grid; place-items: center; width: 100%; height: 100%;
+  padding: 0; margin: 0; min-width: 0; min-height: 0; border: 0; cursor: pointer;
+  overflow: visible; opacity: 1;
+}
+.seal-square:disabled { cursor: default; }
+.seal-square:focus-visible { outline: 3px solid #ff9f37; outline-offset: -3px; z-index: 4; }
+.seal-figure { position: absolute; width: 91%; height: 91%; bottom: 11%; object-fit: contain; object-position: bottom center; pointer-events: none; z-index: 1; filter: drop-shadow(1px 3px 2px #2914086b); transition: translate 130ms var(--glide); }
+.seal-square[aria-pressed=true] .seal-figure { translate: 0 -5%; }
+/* The marks of a match (turn-guides.ts): the same corners, and the same dot in the same size of its square. */
+.seal-square > .turn-guides { z-index: 0; }
+.seal-square > .turn-guides g { stroke-width: 5.8; }
+.seal-square > .turn-guides .guide-edge { stroke-width: 8.9; }
+.seal-square > .turn-guides .guide-capture .guide-edge { stroke-width: 10.4; }
+.seal-square[data-step]::before {
+  content:''; width: 31.6%; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 0 0 1.4px #14373f;
+  background: radial-gradient(circle closest-side, #11636a 0 46%, #14373f 49% 58%, #fff9d9 61%);
+}
+.seal-flight, .seal-impact {
+  position: absolute; pointer-events: none; z-index: 3;
+}
+.seal-flight {
+  right: 50%; top: 48%; height: 4%; transform-origin: right center;
+  background: linear-gradient(90deg, transparent, #fff8ce);
+  box-shadow: 0 0 8px 2px #ff932e;
+}
+.seal-flight::after {
+  content: ''; position: absolute; top: -4px; right: -1px; width: 10px; height: 10px;
+  clip-path: polygon(0 0, 100% 50%, 0 100%, 23% 50%); background: #fffbce;
+}
+.seal-impact {
+  inset: 14%; border-radius: 50%; border: 3px solid #fff4c9;
+  box-shadow: 0 0 15px #ffbc48, 0 0 10px #ffaf47 inset;
+}
+.seal-board { margin-bottom: min(2.5dvh, 20px); }
+.seal-report { text-align: center; text-wrap: balance; color: var(--parchment); }
+.seal-heading { display: flex; gap: 13px; justify-content: center; align-items: center; }
+.seal-title { color: var(--parchment); font: 700 clamp(1.15rem, 2.65dvh, 1.62rem)/1.18 var(--font-title); letter-spacing: .01em; margin: 0; }
+.seal-seals { display: flex; gap: 6px; }
+.seal-seals span { position: relative; width: 10px; height: 10px; border-radius: 2px; transform: rotate(45deg); box-shadow: inset 0 0 0 1px #cddeb7a6; }
+.seal-seals .current, .seal-seals .earned { background: var(--honey); box-shadow: 0 0 0 1px #ffd088; }
+.seal-seals .current::after { content: ''; position: absolute; inset: 2px; background: #583c1e; }
+.seal-seals .table-icon { position: absolute; inset: 0; width: 100%; height: 100%; stroke-width: 3.5; color: var(--night); transform: rotate(-45deg); }
+/* The next step is the headline and the goal sits below it. Two lines of headline always have their room, so no step
+   moves the board or the buttons. */
+.seal-table:not([data-phase=parked]) .seal-report {
+  --step: min(1.4rem, 5.8vw);
+  display: flex; flex-direction: column; justify-content: center; gap: 6px; min-height: calc(2.28 * var(--step) + 6px + 1.35rem);
+}
+.seal-table .seal-instruction {
+  order: -1; margin: 0; color: var(--honey); font: 700 var(--step, 1.4rem)/1.14 var(--font-title); letter-spacing: .01em; text-wrap: balance;
+}
+.seal-table .seal-instruction[data-long] { font-size: calc(.86 * var(--step, 1.4rem)); }
+.seal-table:not([data-phase=parked]) .seal-title { color: var(--parchment); font: 400 1.12rem/1.2 var(--font-reading); letter-spacing: 0; }
+.seal-commit { display: flex; width: 100%; gap: 10px; min-height: var(--action-height); margin-top: var(--row-gap); }
+.seal-commit .table-primary, .seal-commit .seal-end { flex: 1; }
+.seal-commit [hidden], .seal-commit[hidden] { display: none; }
+.play-home:has(.seal-table[data-practice]) .home-start { display: none; }
+.play-home:has(.seal-table:not([data-seal='1'])) .horizon { min-height: 22dvh; }
+@media (hover: hover) and (pointer: fine) {
+  .seal-square:enabled:hover { box-shadow: inset 0 0 0 3px #feffe4ab; }
+  .seal-square:enabled:hover .seal-figure { translate: 0 -5%; }
+}
+@media (max-height: 760px) {
+  .seal-board { margin-bottom: 13px; }
+}
+
+/* Warm stone and slate, with a foot for each side. The hit plane stays square and flat. */
+.seal-board {
+  isolation: isolate; border: 0; border-radius: 8px;
+  padding: 6px;
+  background: linear-gradient(163deg, #fbe0a0 1%, #b49458 7%, #6a4926 47%, #c3a468 62%, #f2c672 77%, #826e48);
+  box-shadow: inset 0 0 0 1px #110e0e7d, inset 0 0 0 2px #f8dc9dba, inset 0 0 0 5px #142f30, inset 0 -8px #603b1c,
+    0 2px 0 #a07e40, 0 5px 0 #3e3324, 0 7px 0 #081b1c, 0 14px 25px -5px #010b0fbd;
+}
+.seal-board::before {
+  content: ''; position: absolute; inset: 5px; border-radius: 3px; background: #3a392b;
+  box-shadow: 0 0 0 1px #d7ad60ad; pointer-events: none;
+}
+.seal-board::after {
+  content: ''; position: absolute; inset: 6px; z-index: 0; pointer-events: none;
+  background: radial-gradient(ellipse at 48% 0%, #fff3c431, #b9761300 45%, #33200f16);
+  box-shadow: inset 0 2px 7px #1e150e61;
+}
+.seal-square { border-radius: 1.5px; }
+.seal-square[data-side]::before {
+  content: ''; position: absolute; z-index: 1; height: 17%; width: 65%; bottom: 5%; left: 17.5%;
+  background: #18303a; border-radius: 50%; box-shadow: inset 0 1px 1px #bacbcd, 0 1px #05151b, 0 3px 3px #1b1a1385;
+}
+.seal-square[data-side=white]::before {
+  background: #fff4cc; box-shadow: inset 0 2px #fff, 0 1px #b58b4d, 0 3px 3px #1b1a137d;
+}
+.seal-square[data-side=white] img { filter: drop-shadow(0 0 .7px #251605) drop-shadow(1px 2px 1px #061b2370); }
+.seal-square[data-side=black] img { filter: drop-shadow(0 0 .7px #fdeacc) drop-shadow(1px 2px 1px #061b2366); }
+.seal-table[data-seal='1'] .seal-board { transform: perspective(950px) rotateX(15deg); }
+.seal-table[data-seal='1'] .seal-square[data-side]::before { height: 12%; width: 56%; left: 22%; bottom: 6%; }
+.seal-table[data-seal='1'] .seal-figure { height: 88%; }
+.seal-table[data-seal='1'][data-phase=idle] [data-side=white]::before { background: #fff7cc; box-shadow: 0 2px #b58b4d, 0 0 0 2px #fffce3d6, 0 4px 7px #b45521; }
+@media (prefers-reduced-motion: no-preference) {
+  .seal-table[data-seal='1'][data-phase=idle] [data-side=white] img { animation: poise 2.2s ease-in-out 2; }
+  @keyframes poise { 45% { translate: 0 -4%; } }
+}
+
+.seal-home.table-secondary { min-width: 46px; padding: 6px 11px; gap: 5px; }
+.seal-board { container: exercise / inline-size; }
+.home-topbar:has(.seal-pause:not([hidden])) .home-film { display: none; }
+.seal-table[data-phase=idle] .seal-square[data-name]::after,
+.seal-table[data-seal="1"][data-phase=selected] .seal-square[data-target][data-name]::after {
+  content: attr(data-name); position: absolute; z-index: 3; left: 50%; translate: -50% 0;
+  color: #fff5dc; background: #0b272d; border-radius: 4px; padding: 1px 2px; box-shadow: 0 1px 3px #130a0569;
+  font: 700 clamp(.55rem, 3.25cqw, .9rem)/1.1 var(--font-reading); pointer-events: none;
+}
+.seal-table[data-phase=idle] .seal-square[data-name][data-side=white]::after { color: #162f32; background: #fff5dc; }
+.seal-square[data-shot]::after {
+  content: '×'; position: absolute; z-index: 2; top: 5%; right: 5%; width: 33%; aspect-ratio: 1;
+  display: grid; place-items: center; border-radius: 50%; color: white; background: #8f3021;
+  box-shadow: 0 0 0 1.5px #fff4ce; font: 700 clamp(13px,6cqw,23px)/1 var(--font-reading); pointer-events: none;
+}
+.seal-ghost { opacity: .42; filter: sepia(.6); transform: scale(.91); }
+.seal-commit .seal-undo { padding-inline: 11px; }
+.seal-commit .seal-end { padding-inline: 7px; gap: 4px; }
+.seal-commit .seal-next { padding-inline: 10px; }
+.seal-table [hidden] { display: none; }
+.seal-table[data-phase=parked] { margin: auto; }
+.seal-medals { display: flex; justify-content: center; gap: 4%; margin: 0 auto min(5dvh, 34px); width: min(85%, 37dvh); }
+.seal-coin {
+  position: relative; z-index: 1; display: grid; place-items: center; width: 30%; aspect-ratio: 1; color: #e4c68b;
+  border-radius: 50%; border: 2px solid #d4b073;
+  box-shadow: 0 1px #f6d664 inset, 0 0 0 3px #352516, 0 1px 0 4px #f1b764, 0 6px 0 3px #312417, 0 18px 18px #051b21a6;
+}
+.seal-coin:nth-child(2) { translate: 0 -14%; scale: 1.11; z-index: 2; }
+.seal-coin .table-icon { width: 48%; height: 48%; color: #6c918f; }
+.seal-coin {
+  background: radial-gradient(ellipse at 50% 33%, #fff0a9, #bd823d 52%, #653818 65%, #c59049 69%);
+}
+.seal-coin::before, .seal-coin::after { content: ''; position: absolute; border-radius: 50%; inset: 4%; border: 2px dotted currentColor; }
+.seal-coin::after { inset: 9%; border: 1px solid #ffe4a6; }
+.seal-coin img { width: 86%; height: 86%; object-fit: contain; position: absolute; filter: drop-shadow(0 3px 2px #332505a8); z-index: 2; }
+.seal-options:not([hidden]) { display: flex; align-items: center; justify-content: center; gap: 6px; margin-block: 10px 4px; }
+.seal-table .seal-options button { padding-inline: 12px; min-height: 46px; font-size: 1rem; gap: 5px; }
+.seal-options button[hidden] { display: none; }
+.seal-table .seal-resume { background: #09262c8a; }
+.seal-options .table-icon { width: 18px; height: 18px; }
+@media (max-width: 355px) {
+  .seal-commit { gap: 6px; --practice-gap: 6px; }
+  .seal-commit .table-primary, .seal-commit .table-secondary { font-size: 1.03rem; }
+}
+@media (orientation: landscape) and (max-height: 610px) and (min-width: 535px) {
+  .seal-medals { grid-area: 1/1/3; width: 86%; margin-bottom: 0; }
+  .seal-table .seal-options:not([hidden]) { grid-area: 3/1; margin: 0 auto; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .seal-coin { animation: mint .44s var(--glide) backwards; }
+  .seal-coin:nth-child(2) { animation-delay: 35ms; }
+  .seal-coin:nth-child(3) { animation-delay: 70ms; }
+  @keyframes mint { from { opacity: .35; transform: translateY(-18%) rotate(-16deg) scale(.88); } }
+}
+
+.practice-window {
+  --row-gap: 10px; --action-height: 54px; --board-size: min(84%, 37dvh);
+  color: var(--parchment); background: radial-gradient(ellipse at center, #1d4548, #0b2329 76%);
+  margin: auto; padding: 18px; width: min(94%, 464px);
+  border: 1px solid #bd9f6688; border-radius: 18px; max-width: none;
+  max-height: calc(100dvh - 22px - var(--safe-top) - var(--safe-bottom)); overflow-y: auto;
+}
+.practice-window::backdrop { background: #04161cf5; }
+.practice-title { display: flex; align-items: center; gap: 16px; margin-bottom: min(4dvh, 28px); }
+.practice-title h2 { font: 700 1.15rem/1.1 var(--font-title); color: var(--honey); margin: 0; }
+.practice-title .table-secondary { min-height: 44px; padding: 6px 11px; font-size: 1rem; }
+.practice-window .seal-board { width: min(100%, 50dvh); }
+.practice-window .seal-table { display: grid; grid-template-columns: minmax(0,1fr); }
+.practice-window .seal-table[data-seal='1'] .seal-board { width: var(--board-size); }
+.practice-window .seal-table .seal-home { display: none; }
+@media (max-height: 520px) and (orientation: landscape) and (min-width: 535px) {
+  .practice-window { width: min(95%,790px); --board-size: min(100%,70dvh); }
+  .practice-title { margin-bottom: 10px; }
+  .practice-window .seal-table { grid-template-columns: 1fr 1fr; gap: 12px; align-items: center; }
+  .practice-window .seal-table .seal-board { grid-area: 1 / 1 / span 2; width: min(100%,60dvh); margin-bottom: 0; }
+  .practice-window .seal-commit { grid-area: 2 / 2; }
+}
+
+@media (max-width: 365px), (max-height: 420px) {
+  .seal-table .seal-options button { padding-inline: 7px; font-size: .96rem; }
+}
+
+.seal-table[data-phase=idle] .seal-square[data-name]::after,
+.seal-table[data-seal="1"][data-phase=selected] .seal-square[data-target][data-name]::after {
+  bottom: 0; white-space: nowrap; font-size: clamp(.72rem,3.6cqw,.94rem);
+}
+/* Keep the board still. Give the player one set of choices until they return Home. */
+.play-home:has(.seal-table[data-practice]) .home-topbar-modes { visibility: hidden; }
+.seal-commit :is(.seal-book,.seal-undo) { flex: 0 0 24%; padding: 4px 2px; gap: 4px; font-size: 1.03rem; }
+.seal-commit :is(.seal-book,.seal-undo) .table-icon { color: var(--honey); }
+.seal-commit .seal-book:has(+ .seal-undo[hidden]) { flex-basis: calc(48% + var(--practice-gap, 10px)); }
+.seal-commit .seal-end:disabled { background: transparent; color: #acc4bf; box-shadow: inset 0 0 0 1px #f6eacf36; text-shadow: none; border-color: transparent; }
+.seal-commit .seal-end:disabled::before, .seal-commit .seal-end:disabled::after { display: none; }
+.seal-commit .seal-end:disabled .table-icon { color: inherit; }
+@media (max-width: 385px), (max-height: 550px) {
+  .seal-commit :is(.seal-book,.seal-undo) { flex-direction: column; font-size: .92rem; gap: 2px; }
+}
+.practice-window .seal-commit:has(.seal-next:not([hidden])) .seal-next { flex: 1; }
+
+.seal-commit .seal-home { font-size: 1rem; padding-inline: 8px; }
+
+.seal-table[data-resume] .seal-instruction { display: none; }
+.seal-table[data-resume] .seal-board { width: min(85%, 34dvh, 352px); margin-block-end: min(1.8dvh, 14px); }
+.seal-table[data-resume] .seal-resume { position: static; }
+.seal-table[data-resume] .seal-resume::after { content: ''; position: absolute; inset: 0; z-index: 6; }
+.seal-commit .seal-home.table-primary { gap: 6px; padding-inline: 6px; }
+.seal-commit .seal-next.table-secondary { flex: none; font-size: 1rem; }
+@media (orientation: landscape) and (max-height: 610px) and (min-width: 535px) {
+  .seal-table[data-resume] .seal-board { width: min(100%, 68dvh); }
+  .seal-table[data-resume] .seal-report { display: none; }
+  .seal-table[data-resume] .seal-options:not([hidden]) { grid-area: 1/2; }
+  .seal-table[data-resume] .seal-resume::after { right: 54%; }
+}

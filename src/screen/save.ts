@@ -22,6 +22,14 @@ export interface Save {
   summary?: { moves: number; captures: number; playedMs: number };
   /** Speed Play: the player's clock of a solo game (play/solo-clock.ts). Local only; it is not part of the game identity or of the account copy. */
   clock?: { initialMs: number; incrementMs: number; leftMs: number; started: boolean };
+  /** The Bot turn on which its king last held out his crown (play/yield.ts); `open`: the player has not answered. Local only, as the clock. */
+  crown?: { at: number; open?: true };
+  /** The Bot switches that this match began with (play/bot-switch.ts). Missing: a match from before them. It goes to the account with its game. */
+  bot?: readonly string[];
+  /** An unscored try from a turn of a finished match. */
+  retry?: true;
+  /** The open captures of a Beast on the last step: his square, then each square he captured. Local only, as the clock. */
+  chain?: readonly number[];
 }
 /**
  * The fields of `Save` that are settings; the rest is the saved game. account/sync.ts keeps its own copy
@@ -38,7 +46,7 @@ export interface SaveRead { save: Save | null; unreadable: boolean; raw?: string
 /** Compare only game fields; settings and JSON key order can change without changing the game. */
 export function gameJSON(s: Save | null): string {
   const game: Partial<Save> | null = s ? { ...s } : null;
-  if (game) { for (const k of SETTINGS) delete game[k]; delete game.recovery; delete game.gameAt; delete game.summary; delete game.clock; }
+  if (game) { for (const k of SETTINGS) delete game[k]; delete game.recovery; delete game.gameAt; delete game.summary; delete game.clock; delete game.crown; delete game.bot; delete game.chain; }
   return JSON.stringify(game, (_k, v) => v && typeof v === 'object' && !Array.isArray(v)
     ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v);
 }
@@ -76,7 +84,7 @@ function replayCount(raw: string, value: unknown): number {
     let same = 0;
     while (same < game.history.length && game.history[same].lan === s.moves[same]) same++;
     while (game.history.length > same) game.undo();
-    game.playLan(s.moves.slice(same));
+    game.playLan(s.moves.slice(same), 'recorded');
   } else game = savedGame(s);
   replayed = { raw, start, game };
   return game.history.length;
@@ -103,12 +111,18 @@ function checkedSave(value: unknown): Save {
   return s;
 }
 
+// Move one has no prefix. Keep the retry flag on this history, even when another tab starts a game.
+const retries = new WeakSet<readonly { lan: string }[]>();
+export const markRetry = (history: readonly { lan: string }[]) => { retries.add(history); };
+export const isRetry = (history: readonly { lan: string }[]) => retries.has(history);
+
 /** Build the legal part in a separate game. Its history length is the replay count. */
 export function savedGame(value: unknown): Game {
   const s = checkedSave(value);
   const game = new Game(s.back || undefined, recordedRules(s.rules));
   if (!s.back) game.load(game.context.fromFen(s.fen));
-  game.playLan(s.moves);
+  game.playLan(s.moves, 'recorded');
+  if (s.retry === true) markRetry(game.history);
   return game;
 }
 

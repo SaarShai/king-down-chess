@@ -193,6 +193,13 @@ describe('PaperPicker', () => {
       });
     }
 
+    it('on the Pixel board a tap on the dot over the head of the raised King makes the move', () => {
+      const s = setup('e1', 1.8, 1.8, []), middle = squareToWorld(sq('e2'), false), tapAt = (dz: number, targets?: number[]) => s.picker.pickNdc(...toNdc(s.camera, middle.x, BOARD_Y, middle.z + dz), { selected: sq('e1'), targets });
+      for (const dz of [0, TILE_SIZE * 0.1, TILE_SIZE * 0.2]) expect(tapAt(dz, [sq('e2')]), `${dz}`).toEqual({ square: sq('e2'), via: 'mark' });
+      // Lower on the head, or where he cannot go, he is put down as before.
+      expect(tapAt(TILE_SIZE * 0.3, [sq('e2')])).toEqual({ square: sq('e1'), via: 'selected' }); expect(tapAt(0, [])).toEqual({ square: sq('e1'), via: 'selected' });
+    });
+
     it('on a phone the dot is drawn larger, and its tap area grows with it', () => {
       const desk = setup('e1', 1.48, 1.48, [dotRing('e2')]), phone = setup('e1', 1.48, 1.48, [dotRing('e2')], true);
       const d = desk.plan.dots[0], p = phone.plan.dots[0], reach = p.r * 1.25;
@@ -300,6 +307,36 @@ describe('PaperPicker', () => {
     fire('pointerdown', point('e2')); fire('pointerup', { clientX: 701, clientY: 500 });
     expect(drops).toEqual([sq('e4'), null]);
     expect(hits).toHaveLength(2);
+    picker.dispose();
+  });
+
+  it('a new position between press and release keeps the tap; it still ends a running drag', () => {
+    // setPosition calls cancelDrag: the end of the opponent's move can land inside a tap (CI run 51480504542).
+    const { host: h, camera } = host(false, []), picker = new PaperPicker(h);
+    const rect = { left: 0, top: 0, width: 700, height: 700 };
+    const listeners = new Map<string, EventListener>();
+    const el = { addEventListener: (name: string, fn: EventListener) => listeners.set(name, fn),
+      removeEventListener: (name: string) => listeners.delete(name), getBoundingClientRect: () => rect } as unknown as HTMLElement;
+    const point = (square: string) => {
+      const [x, y] = groundNdc(camera, sq(square), false);
+      return { clientX: (x + 1) * rect.width / 2, clientY: (1 - y) * rect.height / 2 };
+    };
+    const hits: (number | null)[] = [], drops: (number | null)[] = [], starts: number[] = [];
+    for (const pointerType of ['mouse', 'touch']) {
+      const fire = (name: string, at: { clientX: number; clientY: number }) =>
+        listeners.get(name)!({ ...at, pointerId: 1, pointerType, isPrimary: true, button: 0, buttons: 1 } as unknown as Event);
+      hits.length = drops.length = starts.length = 0;
+      picker.listen(hit => hits.push(hit.square), () => ({ selected: null }), el,
+        from => ({ start: () => { starts.push(from); return true; }, move() {}, finish: to => drops.push(to) }));
+      fire('pointerdown', point('e2')); picker.cancelDrag(); fire('pointerup', point('e2'));
+      expect(hits).toEqual([sq('e2')]);
+      // The drag prepared on the old position does not start after the new one.
+      fire('pointerdown', point('e2')); picker.cancelDrag(); fire('pointermove', point('e4')); fire('pointerup', point('e4'));
+      expect(starts).toEqual([]);
+      fire('pointerdown', point('e2')); fire('pointermove', point('e4')); picker.cancelDrag(); fire('pointerup', point('e4'));
+      expect(drops).toEqual([null]);
+      expect(hits).toEqual([sq('e2')]);
+    }
     picker.dispose();
   });
 

@@ -1,0 +1,247 @@
+/* The bottom of the match with the sword (sword.ts gives the places, --s-*, and draws every picture and every letter on one canvas). Here the buttons of the match go to their places and lose their own plates; they keep their words for listeners. */
+:root:not(#_#_#_#_#_#_#_#_#_) .play-game[data-bar][data-sword] {
+  & > .kd-opposite { position: absolute; z-index: 0; max-width: none; pointer-events: none; image-rendering: pixelated; }
+  & > .kd-sword { position: absolute; z-index: 2; max-width: none; pointer-events: none; image-rendering: pixelated; }
+  &[data-puzzle][data-state=result] > .first-chain:is(.first-flight, [class=first-chain]) { display: none !important; } /* a solved exercise: its words need the line of the drawing */
+  &:not([data-moment], [data-state=result]) {
+    --t-log-x: var(--s-words-x) !important; --t-log-y: var(--s-words-y) !important; --t-log-w: var(--s-words-w) !important; --t-log-h: var(--s-words-h) !important; --t-shut: var(--s-words-h) !important;
+    --t-power-x: var(--s-power-x) !important; --t-power-y: var(--s-power-y) !important; --t-power-w: var(--s-power-w) !important; --t-power-h: var(--s-power-h) !important;
+    --t-undo-x: var(--s-undo-x) !important; --t-undo-y: var(--s-undo-y) !important; --t-undo-w: var(--s-undo-w) !important; --t-undo-h: var(--s-undo-h) !important;
+    --t-end-x: var(--s-end-x) !important; --t-end-y: var(--s-end-y) !important; --t-end-w: var(--s-end-w) !important; --t-end-h: var(--s-end-h) !important;
+    --t-wait-x: var(--s-undo-x) !important; --t-wait-y: var(--s-end-y) !important; --t-wait-w: calc(var(--s-end-x) + var(--s-end-w) - var(--s-undo-x)) !important; --t-wait-h: var(--s-end-h) !important;
+    --t-list-x: var(--s-list-x) !important; --t-list-y: var(--s-list-y) !important; --t-list-w: var(--s-list-w) !important; --t-list-h: var(--s-list-h) !important; --t-open: var(--s-list-h) !important;
+    --t-first-x: var(--s-words-x) !important; --t-first-y: var(--s-words-y) !important; --t-first-w: var(--s-words-w) !important; --t-first-h: var(--s-words-h) !important;
+    --t-medal-x: var(--s-foe-x) !important; --t-medal-y: var(--s-foe-y) !important; --t-medal-w: var(--s-foe-w) !important;
+    --b-name-x: var(--s-name-x); --b-name-y: var(--s-name-y); --b-name-w: var(--s-name-w); --b-name-h: var(--s-name-h);
+
+    /* A button is its word on the canvas: no plate, no frame, no second word. */
+    & > :is(.play-turn, .scroll-foot) .kd-button, & > .play-reader .online-actions > .kd-button, & > .play-own > .play-power, & .play-opp .play-power {
+      background: none !important; border: 0 !important; border-image: none !important; box-shadow: none !important; outline: 0; filter: none !important; opacity: 1 !important; translate: none !important; scale: none !important; transition: none !important;
+      &::before, &::after { content: none !important; } & > * { opacity: 0 !important; animation: none !important; transition: none !important; }
+      &:focus-visible { outline: 2px solid #ffe7a8 !important; outline-offset: -2px !important; border-radius: 4px; }
+    }
+    & > .play-own > .play-power { position: absolute; left: var(--s-power-x) !important; top: var(--s-power-y) !important; width: var(--s-power-w) !important; height: var(--s-power-h) !important; }
+    & .play-opp .play-power { left: var(--s-foe-x) !important; top: var(--s-foe-y) !important; width: var(--s-foe-w) !important; height: var(--s-foe-h) !important; min-width: 0; }
+    & .play-opp .play-opponent-group > strong { opacity: 0; }
+    & > .scroll-foot {
+      & > .kd-button { top: var(--s-later-y); height: var(--s-later-h); }
+      &[data-mode=rest] > .foot-first { left: var(--s-back-x); top: var(--s-back-y); width: var(--s-back-w); height: var(--s-back-h); }
+      &[data-mode=list] > .foot-first { left: var(--s-undo-x); top: var(--s-undo-y); width: var(--s-undo-w); height: var(--s-undo-h); }
+      &[data-mode=past] > .foot-first { left: var(--s-earlier-x); width: var(--s-earlier-w); }
+      & > .foot-later { left: var(--s-later-x); width: var(--s-later-w); } & > .foot-now { left: var(--s-now-x); width: var(--s-now-w); }
+    }
+    & > .play-turn > .play-turn-slip > .play-cancel-armed, &[data-armed]:not([data-armed='']) > .play-turn > .play-turn-slip > .play-cancel-armed { left: var(--s-undo-x); top: var(--s-undo-y); width: var(--s-undo-w); height: var(--s-undo-h); }
+
+    /* The match moves copies of its old plates and of its old paper. Here every plate and every paper is on the canvas. */
+    & :is(.motion-gold, .motion-feed, .motion-copy) { display: none !important; }
+
+    /* THE SCROLL: its paper is on the canvas too. */
+    & > .match-scroll { background: none; transition: none; &::before { content: none !important; } & > .scroll-rod, & > .kd-moves, & > .scroll-head { display: none !important; } & .scroll-toggle::before { content: none !important; }
+      &:not([data-open]) { left: var(--s-moves-x); top: var(--s-moves-y); width: var(--s-moves-w); height: var(--s-moves-h); }
+      /* Above a hand on a phone the arrow of the list stands beside Look back: a press on it opens the list too. */
+      @media (width <= 500px) { .play-game[data-sword=hand]:not([data-back=past]) > &:not([data-open]) > .scroll-toggle:not(:disabled)::after { content: ''; position: absolute; right: 0; bottom: 100%; width: calc(112px * var(--s-dot)); height: calc(66px * var(--s-dot)); } }
+      &[data-open] { --row: 44px; left: var(--s-list-x) !important; top: var(--s-list-y) !important; width: var(--s-list-w) !important; height: var(--s-list-h) !important; z-index: 3;
+        /* Two moves in a row, White and Black. Each move is a button, and its picture comes from sword.ts. */
+        & > .scroll-log { inset: calc(11px * var(--s-dot)) calc(32px * var(--s-dot)) !important; display: grid; --wide: calc(212px * var(--s-dot)); grid-template-columns: var(--wide) var(--wide); grid-auto-rows: 44px; align-content: start; gap: 0; padding: 0; scroll-snap-type: y mandatory; scrollbar-width: none; mask: none !important; background: none !important; visibility: visible !important; &::-webkit-scrollbar { display: none; }
+          & > .scroll-move { grid-area: auto !important; width: var(--wide); height: 44px; min-height: 0; margin: 0; padding: 0; border: 0 !important; border-image: none !important; box-shadow: none !important; background-color: transparent !important; background-position: 0 0; background-size: var(--wide) 44px; background-repeat: no-repeat; image-rendering: pixelated; scroll-snap-align: start; opacity: 1 !important; filter: none !important; &::before, &::after { content: none !important; } & > * { opacity: 0 !important; } &:focus-visible { outline: 2px solid #7a4a2c !important; outline-offset: -2px; } }
+          & > .scroll-replay { display: none !important; } } } }
+    /* The grey of the past lies over the whole place; the sword and the scroll stand before it. */
+    & > .past-veil { height: 100%; }
+    & > .play-reader:not([data-floating=true]) { --rod: 1px; --say: min(1rem, 16px); --name: min(1rem, 16px); padding: 1px 2px; background: none !important;
+      &:not([data-fit='0']) { --say: min(.875rem, 14px); --name: min(.875rem, 14px); } & .play-narrator > .play-art { display: none !important; } & .play-narr-tools { right: 0; top: 50%; translate: 0 -50%; } & .play-narr-copy { padding-inline-end: 0; } &:has(.play-clip) .play-narr-copy { padding-inline-end: 30px; } &:has(.play-clip) .play-headline { padding: 0; } }
+    /* A draw offer beside the clock can wrap to two lines on the short scroll. */
+    &[data-notice='2'] > .play-reader:not([data-floating=true]) .online-status .play-turn-state {
+      min-block-size: 0; font-size: min(var(--name), var(--s-words-h) / 2) !important; line-height: min(1.12em, var(--s-words-h) / 2) !important;
+    }
+    /* The words are set on the canvas (sword.ts). They stay here for listeners, and the film sign stays a button. */
+    &[data-lettered] > .play-reader:not([data-floating=true]) .play-narrator :is(.play-narr-copy, .play-narr-copy *, .play-clip), &[data-lettered] > .play-foot { opacity: 0 !important; animation: none !important; transition: none !important; }
+    &[data-lettered] > .scroll-foot[data-mode=rest] > .foot-first { visibility: hidden; }
+    &[data-quiet] > .play-reader:not([data-floating=true]) { visibility: hidden; & * { visibility: hidden; } }
+    &[data-quiet] > .play-reader:not([data-floating=true]) .online-actions > .kd-button { visibility: inherit; }
+    /* The same patch of parchment that carries the two moves. Leave Look back in place. */
+    &[data-keep] > .play-reader:not([data-floating=true]) {
+      visibility: inherit;
+      & > .guest-keep.guest-on-scroll {
+        left: calc(var(--s-moves-x) - var(--s-words-x)); top: calc(var(--s-moves-y) - var(--s-words-y) + var(--s-moves-h) / 2 - 10px);
+        width: var(--s-moves-w); height: 20px; background: none; padding: 0; gap: 0;
+        &, & * { visibility: inherit; }
+      }
+    }
+    &:not([data-keep]) > .play-reader > .guest-on-scroll { display: none; }
+    /* AN EXERCISE: the goal and what to do now stand on the left of this scroll, its drawing at the right end. Nothing lies on the words, and no line moves another. */
+    &[data-seal]:has(> .first-chain > span):not(:has(> .finish-cast)) {
+      --draw: 124px;
+      & > .task-paper { padding: 3px 6px !important; justify-content: start; background: none !important; &::before, &::after { content: none !important; } }
+      & > .task-paper > .task-words { visibility: inherit !important; margin: 0 !important; align-self: start !important; text-align: left; & .task-goal { font: 700 18px/19px var(--font-reading) !important; white-space: nowrap; } & .task-line { display: none; } }
+      & > .first-chain { --diameter: 30px !important; gap: 14px; left: calc(var(--s-words-x) + var(--s-words-w) - var(--draw)); top: calc(var(--s-words-y) + 21px); width: calc(var(--draw) - 4px); justify-content: center; &::before { content: none !important; } }
+      & > .play-reader:not([data-floating=true]) { top: calc(var(--s-words-y) + 22px) !important; left: calc(var(--s-words-x) + 6px); width: calc(var(--s-words-w) - var(--draw) - 8px); height: 29px; min-height: 0; padding: 0; translate: none; justify-content: start;
+        & :is(.play-detail, .play-narrator) { min-height: 0; height: auto; } & .play-narr-copy { display: block; font: 500 14px/14px var(--font-reading); text-align: left; padding: 0; & > :not(:empty) { display: inline !important; position: static !important; clip-path: none !important; } & :not(#_) { margin: 0; padding: 0; font: inherit; color: #33170e; text-shadow: none; } & > .play-headline:not(#_) { font-weight: 700; &::after { content: ' '; } } } & .play-narr-tools { display: none; } }
+      &:not([data-words=none]) > .play-reader:not([data-floating=true]) { visibility: inherit; & * { visibility: inherit; } }
+    }
+    /* What you ask about the rival is answered on this scroll too, so nothing covers his name. */
+    &[data-says=theirs] { --t-foe-x: var(--s-words-x) !important; --t-foe-y: var(--s-words-y) !important; --t-foe-w: var(--s-words-w) !important; --t-foe-h: var(--s-words-h) !important; }
+    & .foe-scroll { visibility: hidden !important; &::before, &::after, & * { visibility: hidden !important; } } /* his own paper never unrolls over the sky */
+    & > .kd-seat-name { display: none; }
+    /* The time stands on the scroll (clocks.ts), and nowhere else. The clock itself keeps speaking to listeners. */
+    & > .play-clock { opacity: 0 !important; animation: none !important; } & .play-last-seconds { display: none; }
+    /* Every King but the large one is a picture on the canvas. */
+    &:not([data-giant]) .play-opp .rival-seat { visibility: hidden; & * { visibility: hidden; } }
+
+    /* YOUR HAND: the cards lie on the canvas, between the board and the sword, in every state. Nothing folds: the sword needs no room of theirs. */
+    &[data-sword=hand] {
+      & > .play-own { clip-path: none !important; }
+      & > .play-own > .play-hand { position: absolute; left: var(--s-hand-x) !important; top: var(--s-hand-y) !important; width: var(--s-hand-w) !important; height: var(--s-hand-h) !important; display: grid !important; grid-auto-flow: column; grid-auto-columns: var(--s-step) !important; justify-content: center; gap: 0 !important; margin: 0; padding: 0; translate: none !important; transform: none !important; opacity: 1 !important; visibility: inherit !important; pointer-events: auto !important; transition: none !important; background: none; container: none;
+        &::before, &::after { content: none !important; }
+        & > .play-card { display: block !important; width: 100% !important; height: 100% !important; min-width: 0; margin: 0 !important; order: 0 !important; background: none !important; border: 0 !important; border-image: none !important; box-shadow: none !important; filter: none !important; translate: calc(var(--shift, 0) * 100%) !important; transform: none !important; outline: 0;
+          &::before, &::after { content: none !important; } & > * { opacity: 0 !important; animation: none !important; }
+          &:focus-visible { outline: 2px solid #ffe7a8 !important; outline-offset: -4px !important; border-radius: 6px; } } }
+      &:is([data-back=past], [data-back=list], [data-scroll-open]) > .play-own > .play-hand { pointer-events: none !important; }
+      /* HIS CARDS lie open under his name (his-hand.ts): one button for each. */
+      & .play-opp .play-his-hand { position: absolute; left: var(--s-cards-x); top: var(--s-cards-y); width: var(--s-cards-w); height: var(--s-cards-h); margin: 0; padding: 0; display: grid !important; grid-auto-flow: column; grid-auto-columns: 25%; justify-content: center;
+        & > .play-his-card { pointer-events: auto; width: 100%; height: 100%; min-width: 0; min-height: 0; margin: 0; padding: 0; background: none !important; border: 0 !important; border-image: none !important; box-shadow: none !important; filter: none !important; translate: calc(var(--shift, 0) * 100%) !important; transform: none !important; outline: 0; &::before, &::after { content: none !important; } & > * { opacity: 0 !important; } &:focus-visible { outline: 2px solid #ffe7a8 !important; outline-offset: -2px !important; border-radius: 6px; } } }
+      & .play-opp:has(.play-his-hand) .play-rival-cards { display: none !important; }
+      & > .motion-spend { visibility: hidden; } /* a played card leaves the hand by its way over the board (card-flight.ts) */
+      &:has(.play-his-card:focus-visible) > .play-opp { z-index: 3; } /* the frame of the keys lies over the picture of his card */
+      &:has(.play-his-card[aria-pressed=true]) > .play-reader .play-clip { display: none; } /* the words of his open card need the whole paper */
+      & .play-opp .play-rival-cards { position: absolute; left: var(--s-cards-x) !important; top: var(--s-cards-y) !important; width: var(--s-cards-w) !important; height: var(--s-cards-h) !important; min-width: 0; background: none !important; border: 0 !important; border-image: none !important; box-shadow: none !important; &::before, &::after { content: none !important; } & > * { opacity: 0 !important; } &:focus-visible { outline: 2px solid #ffe7a8 !important; border-radius: 6px; } }
+    }
+  }
+
+  /* The menu is the button of the still, hung from the upper edge. */
+  & .play-opp .play-menu-button { position: absolute; left: var(--s-menu-x) !important; top: var(--s-menu-y) !important; width: var(--s-menu-w) !important; height: var(--s-menu-h) !important; min-width: 0; margin: 0; background: none !important; border: 0 !important; border-image: none !important; box-shadow: none !important; outline: 0; filter: none !important; translate: none !important; transform: none !important; &::before, &::after { content: none !important; } & > * { opacity: 0 !important; } &:focus-visible { outline: 2px solid #ffe7a8 !important; outline-offset: -4px !important; border-radius: 10px; } }
+
+  /* The result uses the laptop's corner button. On a phone the scroll now occupies the old button's place. */
+  &:is([data-fit=wide], [data-ends]:has(.play-result[data-online-end=person])) .play-opp .play-menu-button {
+    left: auto !important; right: calc(12px * var(--s-dot)); top: 0 !important;
+    height: max(44px, calc(72px * var(--s-dot))) !important;
+    background: url('/ui/lands/sword/menu.webp') center top / contain no-repeat !important;
+    image-rendering: pixelated;
+    &:active { background-image: url('/ui/lands/sword/menu-down.webp') !important; }
+  }
+
+  /* THE DAILY (daily.ts), and on a phone a lesson too (task-phone.ts): the day and its coins, the goal, the last move and the word on the blade are on the canvas. The parts of the page lie below them for listeners and for the keyboard, and keep their buttons, also when the puzzle is solved. */
+  &[data-tasked] {
+    & > .kd-giant { display: none; }
+    /* A Daily hand has at most two cards. Keep them in the sky, between the rival and the menu. */
+    &[data-puzzle=daily] {
+      & > .play-reader[data-floating=true] {
+        left: 50%; translate: -50% 0; top: auto; bottom: 4px; max-height: calc(100% - var(--s-words-y) - 4px); overflow-y: auto;
+      }
+      & > .play-own { clip-path: none !important; }
+      & > .play-own > .play-hand {
+        position: absolute; display: flex !important; justify-content: flex-end; gap: 6px;
+        left: auto !important; right: calc(100% - var(--s-foe-x) - 376px * var(--s-dot)) !important;
+        top: calc(var(--s-foe-y) - 46px * var(--s-dot)) !important; width: max-content !important;
+        height: max(62px, 86px * var(--s-dot)) !important; padding: 0;
+        & > .play-card {
+          width: max(80px, 89px * var(--s-dot)) !important; height: 100% !important; margin: 0 !important;
+          & [data-button-label] > span { font-size: 14px !important; }
+        }
+        & > .play-card[data-spent=true] { display: none !important; }
+      }
+      & .play-opp .play-rival-cards {
+        position: absolute; pointer-events: auto !important; margin: 0;
+        left: var(--s-foe-x) !important; top: calc(var(--s-foe-y) - 32px * var(--s-dot)) !important;
+      }
+      & .play-opp:has(.play-power) .play-rival-cards { top: 5px !important; }
+      &[data-fit=phone] {
+        & > .play-own > .play-hand { right: 12px !important; top: max(10px, var(--s-foe-y) - 10px) !important; }
+        & .play-opp .play-rival-cards { top: var(--s-foe-y) !important; }
+        & .play-opp:has(.play-power) .play-rival-cards { left: calc(var(--s-foe-x) + var(--s-foe-w) + 12px) !important; }
+      }
+    }
+    &:not(#_) > .play-opp { visibility: inherit !important; opacity: 1 !important; pointer-events: none !important; & .play-menu-button { visibility: inherit !important; pointer-events: auto !important; } & :is(.play-opponent-group > strong, .play-seat-ring, .rival-seat) { opacity: 0 !important; } & .play-power { pointer-events: auto !important; } }
+    & .task-run { left: 13px; top: 14px; width: 228px; height: 108px; opacity: 0; }
+    & > .task-paper { left: var(--s-words-x); top: var(--s-words-y); width: var(--s-words-w); height: var(--s-words-h); background: none !important; overflow: visible; &::before, &::after { content: none !important; }
+      & > .task-picture { display: none; } & :is(.task-goal, .task-line, .trap-why) { opacity: 0; animation: none !important; }
+      & .task-replay { position: absolute; left: calc(var(--s-again-x) - var(--s-words-x)); top: calc(var(--s-again-y) - var(--s-words-y)); width: var(--s-again-w); height: var(--s-again-h); color: transparent !important; text-decoration: none; &::after { content: none; } &:focus-visible { outline: 2px solid #7a4a2c; outline-offset: -2px; border-radius: 4px; } } }
+    &[data-state=choice] > .play-reader :is(.play-turn-state, .play-title) { color: #2a1a24 !important; text-shadow: none !important; }
+    /* The answer (after/answer.ts): the controls lie on the drawn plate and on the drawn sword. The way of the gem is 360 dots, and the thumb is 36 wide. */
+    & > .daily-answer { display: contents; & > * { position: absolute; z-index: 6; margin: 0; padding: 0; border: 0; background: none; color: transparent; font-size: 0; cursor: pointer; touch-action: manipulation; }
+      & > .daily-answer-slide { left: calc(var(--s-slide-x) + 0px); top: var(--s-slide-y); width: var(--s-slide-w); height: var(--s-slide-h); appearance: none; opacity: 0; cursor: grab; touch-action: none; &:active { cursor: grabbing; } &::-webkit-slider-thumb { appearance: none; width: 36px; height: 48px; } &::-moz-range-thumb { width: 36px; height: 48px; border: 0; } &::-webkit-slider-runnable-track { height: 48px; } &:focus-visible { opacity: 1; outline: 2px solid #ffe7a8; outline-offset: -11px; } &::-webkit-slider-thumb { background: none; } &::-moz-range-thumb { background: none; } }
+      & > .daily-answer-less { left: var(--s-less-x); top: var(--s-less-y); width: var(--s-less-w); height: var(--s-less-h); } & > .daily-answer-more { left: var(--s-more-x); top: var(--s-more-y); width: var(--s-more-w); height: var(--s-more-h); }
+      & > .daily-answer-again { left: var(--s-next-x); top: var(--s-next-y); width: var(--s-next-w); height: var(--s-next-h); } & > button { outline: 0; &:focus-visible { outline: 2px solid #ffe7a8; outline-offset: -4px; border-radius: 4px; } }
+    }
+    &:has(> .daily-answer) > :is(.task-paper, .play-reader, .play-turn) { visibility: hidden !important; }
+    & > .play-reader:not([data-floating=true]) { left: var(--s-words-x) !important; top: var(--s-words-y) !important; width: var(--s-words-w) !important; height: var(--s-words-h); min-height: 0; translate: none !important; }
+    & :is(.kd-daily-next-puzzle, .first-actions > .table-primary, .kd-learn-cheer .kd-gauntlet-primary) { left: var(--s-next-x) !important; top: var(--s-next-y) !important; width: var(--s-next-w) !important; height: var(--s-next-h) !important; background: none !important; border: 0 !important; border-image: none !important; box-shadow: none !important; filter: none !important; outline: 0; transition: none !important; animation: none !important; translate: none !important; &::before, &::after { content: none !important; } & > * { opacity: 0 !important; } &:focus-visible { outline: 2px solid #ffe7a8 !important; outline-offset: -4px !important; border-radius: 4px; } }
+  }
+
+  /* "CAPTURE OR PUSH?" (ask.ts): the question and Cancel are on the drawn scroll, the two answers on the drawn blade. */
+  &[data-asked]:not(#_#_#_) > .play-reader { display: contents !important; visibility: inherit;
+    & :is(.play-detail, .play-b, .play-head, .play-head-tools, .play-sub, .play-tools, .play-choices, .kd-target-choice, .kd-row) { display: contents !important; }
+    & :is(.kd-paper-deco, .play-short, .play-lines, .play-summary) { display: none !important; } & :is(.play-state-line, .play-turn-state, .play-headline, strong) { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    & .kd-button { position: absolute !important; z-index: 6; left: var(--s-end-x); top: var(--s-end-y); width: var(--s-end-w) !important; height: var(--s-end-h) !important; min-width: 0; min-height: 0; margin: 0; padding: 0; background: none !important; border: 0 !important; border-image: none !important; box-shadow: none !important; outline: 0; filter: none !important; opacity: 1 !important; translate: none !important; animation: none !important; transition: none !important; &::before, &::after { content: none !important; } & > * { opacity: 0 !important; } &:focus-visible { outline: 2px solid #ffe7a8 !important; outline-offset: -4px !important; border-radius: 4px; } }
+    & .kd-row > .kd-button:first-child { left: var(--s-undo-x); top: var(--s-undo-y); width: var(--s-undo-w) !important; height: var(--s-undo-h) !important; }
+    & .play-choice-cancel { left: calc(var(--s-words-x) + .72 * var(--s-words-w)); top: var(--s-words-y); width: calc(.28 * var(--s-words-w)) !important; height: var(--s-words-h) !important; &:focus-visible { outline-color: #7a4a2c !important; } } }
+
+  /* A LESSON, AND THE DAILY ON A PHONE (task-phone.ts). The drawing of an exercise shows what the board shows: here the goal has the paper. The way to the map is in the menu, so the sword carries the next lesson alone. */
+  &[data-tasked=full]:not(#_#_) {
+    & > .first-chain, & > .first-army, & .first-trail, & .first-guard { display: none !important; } /* the stone shows what can be captured, and afterwards the way with its numbers (pool.ts) */
+    & > .task-paper { left: var(--s-words-x) !important; top: var(--s-words-y) !important; width: var(--s-words-w) !important; height: var(--s-words-h) !important; min-height: 0; padding: 0 !important; transform: initial !important; translate: initial !important; animation: none !important; }
+    & > .play-reader:not([data-floating=true]) { visibility: inherit; background: none !important; border: 0 !important; outline: 0 !important; box-shadow: none !important; &::before, &::after { content: none !important; } & > .kd-paper-deco { display: none !important; } }
+    & > .first-actions, & > .kd-learn-cheer { position: static !important; display: contents !important; & > * { opacity: 0; } & .kd-gauntlet-actions { display: contents !important; } & :is(p, h2) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } & button:not(.table-primary, .kd-gauntlet-primary) { display: none !important; } }
+    & :is(.first-actions > .table-primary, .kd-learn-cheer .kd-gauntlet-primary) { position: absolute !important; z-index: 6; min-width: 0; margin: 0 !important; opacity: 1 !important; font-size: 0; color: transparent !important; visibility: visible !important; pointer-events: auto !important; }
+  }
+
+  /* A card in the finger is its picture alone, at the size of a square and dot for dot: the canvas of the hand shows the name. */
+  & > .card-carried { width: calc(8px + 168px * var(--s-dot)) !important; height: calc(8px + 84px * var(--s-dot)) !important; margin-left: -24px; display: block !important; padding: 4px !important; box-shadow: inset 0 0 0 2px #0c0815, inset 0 0 0 4px #e8b65a !important; & > span { display: none; } & > img { width: calc(168px * var(--s-dot)) !important; height: calc(84px * var(--s-dot)) !important; margin: 0 !important; clip-path: none !important; object-fit: cover !important; } }
+
+  /* THE END. While the last blow falls, the sword and the scroll stay as they are, and nothing of the old table comes back. */
+  &:is([data-moment], [data-state=result]) {
+    & > :is(.match-scroll, .play-own, .play-turn, .play-foot, .scroll-foot, .play-clock, .kd-seat, .kd-seat-name), & > .play-opp, &:not([data-reading=result]) > .play-reader { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; & * { visibility: hidden !important; } }
+    &::after { content: none !important; }
+    & > .kd-sword { z-index: 4; } /* the close picture of the beaten King hangs behind the scroll */
+  }
+  /* Leave the other seat hidden. Only its menu returns, with the same player options as on the plain table. */
+  &[data-ends]:has(.play-result[data-online-end=person]) > .play-opp {
+    z-index: 5; visibility: visible !important; opacity: 1 !important;
+    & > .play-menu-button { pointer-events: auto !important; &, & > * { visibility: visible !important; } }
+  }
+  /* "initial", not "none": the build writes two of these as translate(0,0), and then the buttons count their places from the wrong corner.
+     Then the banner, the scroll with the ways back and the sword with the next match stand on the canvas. The buttons lie above them, the old card is only for listeners. */
+  &[data-ends] > .play-reader { position: static !important; background: none !important; border: 0 !important; box-shadow: none !important; transform: initial !important; translate: initial !important; animation: none !important; &::before, &::after { content: none !important; } & > .kd-paper-deco { display: none !important; }
+    & :is(.play-detail, .play-result, .play-result-body, .play-result-actions, .result-next, .result-tools) { position: static !important; transform: initial !important; translate: initial !important; filter: none !important; animation: none !important; opacity: 1 !important; visibility: visible !important; background: none !important; border: 0 !important; border-image: none !important; box-shadow: none !important; overflow: visible !important; container: none !important; contain: none !important; &::before, &::after { content: none !important; } }
+    & :is(h3, p, .kd-paper-diorama, .play-result-seal, .play-crown) { position: absolute !important; opacity: 0 !important; pointer-events: none; animation: none !important; &, & * { animation: none !important; } }
+    & .play-result button { display: none; position: absolute; z-index: 3; min-width: 0; margin: 0 !important; background: none !important; border: 0 !important; border-image: none !important; box-shadow: none !important; outline: 0; filter: none !important; opacity: 1 !important; translate: initial !important; transform: initial !important; scale: initial !important; animation: none !important; transition: none !important; &::before, &::after { content: none !important; } & > * { opacity: 0 !important; } &:focus-visible { outline: 2px solid #ffe7a8 !important; outline-offset: -2px !important; border-radius: 4px; } }
+    & .play-result[data-online-end] button[data-net=link] {
+      display: block; left: var(--link-left); top: var(--s-to-home-y);
+      width: var(--link-width); height: var(--s-to-home-h);
+    }
+    & .play-result[data-online-end] button[data-net=main] {
+      display: block; left: var(--s-to-next-x); top: var(--s-to-next-y);
+      width: var(--s-to-next-w); height: var(--s-to-next-h);
+    }
+    &:not(:has(.play-result[data-online-end])) {
+      & .play-result .play-result-home { display: block; left: var(--s-to-home-x) !important; top: var(--s-to-home-y) !important; width: var(--s-to-home-w) !important; height: var(--s-to-home-h) !important; }
+      & .play-result:has(.play-result-turn) .play-result-review { display: none; }
+      & .play-result :is(.play-result-turn, .play-result:not(:has(.play-result-turn)) .play-result-review) { display: block; left: var(--s-to-past-x) !important; top: var(--s-to-past-y) !important; width: var(--s-to-past-w) !important; height: var(--s-to-past-h) !important; }
+      & .play-result .play-result-full, & .play-result:not(:has(.play-result-full)) .crown-print { display: block; left: var(--s-to-share-x) !important; top: var(--s-to-share-y) !important; width: var(--s-to-share-w) !important; height: var(--s-to-share-h) !important; }
+      & .play-result .result-next > .kd-button[data-kind=main] { display: block; left: var(--s-to-next-x) !important; top: var(--s-to-next-y) !important; width: var(--s-to-next-w) !important; height: var(--s-to-next-h) !important; }
+    }
+  }
+}
+
+/* The two stills and the film share a place. Giant life sets their opacity,
+   including in check and with reduced motion. Only a last film outlives play. */
+.play-game.play-game > .kd-giant.kd-giant.kd-giant[data-part=loom] { visibility: hidden; }
+.play-game.play-game:not([data-moment], [data-state=result]) > .kd-giant.kd-giant.kd-giant[data-part=loom] { visibility: inherit; }
+.play-game.play-game:is([data-moment], [data-state=result]) > .kd-giant.kd-giant.kd-giant.kd-giant[data-last] { visibility: inherit; }
+
+/* The review of a match takes the room below the letters of the board. Its place comes from the old card, which is gone here. */
+:root:not(#_#_#_#_#_#_#_#_#_):has(.play-game[data-sword][data-ends]:not([data-ends=phone])) dialog.match-replay { left: 8px !important; top: 716px !important; width: 702px !important; height: 216px !important; }
+/* The short page of the Guide about a piece you hold ends at the lower edge of the window: no strip of the sword below it. */
+:root:not(#_#_#_#_#_#_#_#_#_):has(.play-game[data-sword]) .guide-dialog > .field-guide[data-brief] { min-height: 100%; }
+
+.play-game:not([data-ends]) .result-more { display: none !important; }
+
+/* The clock leaves as little as 80 × 45 px for the offer. The rival's name stays above the board. */
+@media (max-width: 480px) {
+  :root:not(#_#_#_#_#_#_#_#_#_#_) .play-game[data-bar][data-sword][data-online-action=true][data-layout=portrait] > .play-reader:not([data-floating=true]) .online-status {
+    & .draw-full { display: none; }
+    & .draw-brief { display: inline; }
+    & > :is(p, .play-turn-state) { font-size: min(.875rem, 14px) !important; line-height: 1 !important; }
+    & .online-actions > .kd-button ~ .kd-button { padding-inline: 0; white-space: normal; }
+    & .online-actions > .kd-button ~ .kd-button [data-button-label] { white-space: normal; font-size: 14px !important; line-height: 1.1 !important; }
+  }
+}

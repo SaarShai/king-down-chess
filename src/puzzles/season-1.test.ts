@@ -1,20 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { Game } from '../game';
 import { TEACHING_PACK } from './index';
 import { judgeTurn, puzzleGame, solutionTurns } from './play';
 import { SEASON_1, SEASON_1_RESERVE, SEASON_1_SETS, seasonPuzzle } from './season-1';
 import type { PuzzleTreeNode, TacticPuzzle } from './types';
 
 const board = (fen: string) => fen.split(' ')[0];
-
-/** End the open turn of the solver with the first legal action that ends it (after a free first action). */
-function endTurn(game: Game) {
-  const mover = game.pos.turn;
-  while (game.pos.turn === mover && game.status === 'playing') {
-    const move = game.legal.find(m => game.context.makeMove(game.pos, m).turn !== mover) ?? game.legal[0];
-    game.play(move);
-  }
-}
 
 /** Each path from the root to an end of the tree, as its actions. */
 function paths(node: PuzzleTreeNode, line: string[] = []): string[][] {
@@ -136,9 +126,10 @@ describe.each(SEASON_1.map(p => [p.id, p] as const))('season 1: %s', (_, p: Tact
   });
 
   it('the trap is wrong and the judge gives its reason', () => {
-    const game = puzzleGame(p);
+    const game = puzzleGame(p), solver = game.pos.turn;
     expect(game.playLan([p.trap!.lan])).toBe(1);
-    endTurn(game);
+    // A free mark leaves the move: End turn is the rest of the trap.
+    if (game.pos.turn === solver) expect(game.playLan(['--'])).toBe(1);
     expect(judgeTurn(p, game)).toEqual({ kind: 'wrong', trapWhy: p.trap!.why });
   });
 });

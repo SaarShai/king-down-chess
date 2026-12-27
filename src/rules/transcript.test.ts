@@ -33,7 +33,9 @@ const ALWAYS_ON: PowerName[] = ['HolyLight', 'Mercy', 'DeathTouch', 'Darkness', 
 type Rng = () => number;
 const pick = <T>(r: Rng, list: readonly T[]): T => list[Math.floor(r() * list.length)];
 const deal = (r: Rng, n: number): CardName[] => {
-  const pool = [...ALL_CARDS], out: CardName[] = [];
+  // Preserve the seeded November corpus when new trial cards are appended.
+  // The directed pass below still visits every card, including both trials.
+  const pool = ALL_CARDS.slice(0, ALL_CARDS.indexOf('MorphS') + 1), out: CardName[] = [];
   while (out.length < n) out.push(pool.splice(Math.floor(r() * pool.length), 1)[0]);
   return out;
 };
@@ -205,6 +207,40 @@ describe('KDGN round trip', () => {
     expect(out).toContain('[WhiteHand "Freeze Hop"]');
     expect(out).toMatch(/\n1\. !F:d5&Ke1-d1 \{Freeze\} \*\n$/);
     expect(parseTranscript(out).rules.hands).toEqual([['Freeze', 'Vault'], ['Haste']]);
+  });
+
+  // Codes written by b780f50dc, before the material rule changed.
+  it.each([
+    ['AQIeN2svOC84LzgvOC8zcjQvOC9LQTYgdyAtIC0gMCAxAAAAAA9iZWFzdENoYWluTWF4PTMCAAEnuW8', ['Ab1*d3', 'Kh8-g8']],
+    ['AQIeN2svOC84LzgvOC84LzgvSzcgdyAtIC0gMCAxIGxOAAABDAAPYmVhc3RDaGFpbk1heD0zAQFvk8Y', ['Ka1-b1']],
+  ] as const)('opens an old Archer or Salvation recording %s', (code, moves) => {
+    const data = decodeReplayCode(code);
+    expect(data.moves).toEqual(moves);
+    expect(data.result).toBe('1/2-1/2');
+    expect(replayTranscript(data).status).toBe('drawMaterial');
+    expect(encodeReplayCode(data)).toBe(code);
+  });
+
+  it('reads and rewrites older records past the Archer draw without allowing a live continuation', () => {
+    const old = parseTranscript('[StartFEN "7k/8/8/8/8/3r4/8/KA6 w - - 0 1"]\n\n1. Ab1*d3 Kh8-g8 *\n');
+    const game = replayTranscript(old);
+    expect(game.history.map(h => h.lan)).toEqual(old.moves);
+    expect(game.status).toBe('drawMaterial');
+    expect(game.playLan(['Ab1-c1'])).toBe(0);
+    for (const input of [old, game]) {
+      const text = parseTranscript(formatTranscript(input)), code = decodeReplayCode(encodeReplayCode(input));
+      for (const data of [text, code]) {
+        expect(data).toMatchObject({ moves: old.moves, result: '1/2-1/2', resigned: null });
+        expect(replayTranscript(data).pos).toEqual(game.pos);
+      }
+    }
+    expect(old.result).toBe('*');
+    expect(() => replayTranscript({ ...old, moves: ['Ab1*d3', 'Kh8-a1'] })).toThrow(/ply 2/);
+    expect(() => replayTranscript({ ...old, result: '1-0' })).toThrow(/result/);
+    const resignation = { ...old, resigned: 1 as const, result: '1-0' as const };
+    expect(decodeReplayCode(encodeReplayCode(resignation))).toMatchObject({ resigned: 1, result: '1-0' });
+    const bare = { ...old, startFen: '7k/8/8/8/8/8/8/K7 w - - 0 1', moves: ['Ka1-b1'] };
+    expect(() => replayTranscript(bare)).toThrow(/after the end/);
   });
 
   it('records a resignation and checks the result against the moves', () => {

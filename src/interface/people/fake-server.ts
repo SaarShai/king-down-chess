@@ -5,6 +5,7 @@
  * (a lost connection, a lost reply, a server fault, an ended sign-in) come from a queue. No app code imports it.
  */
 import type { Icon } from '../../account/profile';
+import type { FakeFriends } from './fake-friends';
 import type { DraftPreview, FriendsPage, HistoryPage, InboxEntry, InvitationPage, InvitationRow, JoinPreview, PlayerRecord, View } from '../../match/protocol';
 
 /** The fixture calls that the paths use (`fixtureService()` has them). */
@@ -38,7 +39,8 @@ export function memoryStorage() {
 }
 const json = (status: number, value: unknown) => status === 204 ? new Response(null, { status }) : new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
 
-export function fakeServer(games: FakeGames) {
+/** `friends` adds the paths of friends, blocks, reports and the profile (`fake-friends.ts`). */
+export function fakeServer(games: FakeGames, friends?: FakeFriends) {
   const faults: FakeFault[] = [], calls: FakeCall[] = [], signedOut = new Set<string>();
   let offline = false;
   async function route(actor: string, method: string, path: string, query: URLSearchParams, body: any): Promise<unknown> {
@@ -63,6 +65,16 @@ export function fakeServer(games: FakeGames) {
     }
     if (method === 'POST' && path === '/api/invites/preview') return games.preview(actor, body && typeof body === 'object' && 'invite_id' in body ? { invite_id: body.invite_id } : body.token);
     if (method === 'POST' && path === '/api/invites/redeem') return games.join(actor, body && typeof body === 'object' && 'invite_id' in body ? { invite_id: body.invite_id } : body.token);
+    if (friends) {
+      if (method === 'GET' && path === '/api/friends' && query.get('mine')) return friends.page(actor, query.get('handle') ?? undefined);
+      if (path === '/api/relations') return method === 'DELETE' ? friends.unrelate(actor, body) : friends.relate(actor, body);
+      if (path === '/api/blocks') { if (body.blocked !== undefined) await (body.blocked ? friends.relate(actor, { ...body, kind: 'block' }) : friends.unrelate(actor, { ...body, kind: 'block' })); return { blocked: await friends.isBlocked(actor, body) }; }
+      if (path === '/api/reports') return { id: 7, created_at: new Date().toISOString() };
+      if (path === '/api/me/profile' && games.profile) {
+        if (body?.accepting_games !== undefined) friends.setInvites(actor, body.accepting_games);
+        return { ...await games.profile(actor), accepting_games: friends.takesInvites(actor) };
+      }
+    }
     if (method === 'GET' && path === '/api/friends' && games.friends) {
       return games.friends(actor, { ...(query.get('handle') && { handle: query.get('handle') }), ...(query.get('after') && { after: query.get('after') }), ...(query.get('limit') && { limit: Number(query.get('limit')) }) });
     }
@@ -71,7 +83,7 @@ export function fakeServer(games: FakeGames) {
       const list = await games.inbox(actor);
       if (!query.has('invitations') || !games.invitations) return list;
       const page = await games.invitations(actor, { ...(query.get('before') && { before: query.get('before') }), ...(query.get('limit') && { limit: Number(query.get('limit')) }) });
-      return { games: list, ...page };
+      return { games: list, ...page, ...(friends && { friend_requests: await friends.requests(actor) }) };
     }
     if (method === 'GET' && path === '/api/me/record' && games.history && games.record && games.profile) {
       const [me, record, page] = await Promise.all([games.profile(actor), games.record(actor), games.history(actor, query.get('before') ?? undefined)]);
@@ -99,6 +111,7 @@ export function fakeServer(games: FakeGames) {
     if (fault && (fault.times = (fault.times ?? 1) - 1) <= 0) faults.splice(at, 1);
     if (fault?.kind === 'network') return 'network';
     if (fault?.kind === 'status') return { status: fault.status, body: { code: fault.code, message: `Fake ${fault.code}` } };
+    if (path === '/api/status' && searchParams.get('friends') === '1') return { status: 200, body: { friends: !!friends } };
     if (!actor || signedOut.has(actor)) return { status: 401, body: { code: 'UNAUTHENTICATED', message: 'Sign in again' } };
     try {
       const value = await route(actor, method, path, searchParams, body);

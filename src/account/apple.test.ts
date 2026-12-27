@@ -29,9 +29,9 @@ function storage(data: Record<string, string>) {
   return { getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => { map.set(key, value); }, removeItem: (key: string) => { map.delete(key); }, key: (i: number) => [...map.keys()][i] ?? null, get length() { return map.size; } };
 }
 it('clears the deleted owner, its archived copy and drafts, but keeps other accounts', () => {
-  const store = storage({ 'kingdown.sync-owner': '{"userId":"alice"}', 'kingdown.save': 'private', 'kingdown.local.alice': 'private', 'kingdown.people-draft.alice.game': 'private', 'kingdown.account-command.alice': 'private', 'kingdown.account-game.alice': 'private', 'kingdown.account-command.bob': 'keep', 'kingdown.people-draft.bob.game': 'keep', 'kingdown.local.bob': 'keep' });
+  const store = storage({ 'kingdown.sync-owner': '{"userId":"alice"}', 'kingdown.save': 'private', 'kingdown.matches': 'private', 'kingdown.rivals': 'private', 'kingdown.crowns': 'private', 'kingdown.local.alice': 'private', 'kingdown.people-draft.alice.game': 'private', 'kingdown.account-command.alice': 'private', 'kingdown.account-game.alice': 'private', 'kingdown.account-command.bob': 'keep', 'kingdown.people-draft.bob.game': 'keep', 'kingdown.local.bob': 'keep' });
   clearDeletedAccount(store, 'alice');
-  expect(JSON.parse(store.getItem('kingdown.sync-owner')!).userId).toBe('anonymous'); expect(store.getItem('kingdown.save')).toBeNull(); expect(store.getItem('kingdown.people-draft.alice.game')).toBeNull();
+  expect(JSON.parse(store.getItem('kingdown.sync-owner')!).userId).toBe('anonymous'); expect(store.getItem('kingdown.save')).toBeNull(); expect(store.getItem('kingdown.matches')).toBeNull(); expect(store.getItem('kingdown.rivals')).toBeNull(); expect(store.getItem('kingdown.crowns')).toBeNull(); expect(store.getItem('kingdown.people-draft.alice.game')).toBeNull();
   expect(store.getItem('kingdown.people-draft.bob.game')).toBe('keep'); expect(store.getItem('kingdown.local.bob')).toBe('keep');
   expect(store.getItem('kingdown.account-command.alice')).toBeNull(); expect(store.getItem('kingdown.account-game.alice')).toBeNull(); expect(store.getItem('kingdown.account-command.bob')).toBe('keep');
 });
@@ -47,8 +47,8 @@ it('restores another account after deletion and blocks a stale tab from writing 
   expect(store.getItem('kingdown.sync-owner')).not.toContain('alice');
 });
 it('keeps another owner and anonymous play when it clears a deleted account', () => {
-  const store = storage({ 'kingdown.sync-owner': '{"userId":"bob","accounts":["alice","bob"]}', 'kingdown.save': 'bob', 'kingdown.local.alice': 'remove' });
-  clearDeletedAccount(store, 'alice'); expect(store.getItem('kingdown.save')).toBe('bob'); expect(JSON.parse(store.getItem('kingdown.sync-owner')!).accounts).toEqual(['bob']);
+  const store = storage({ 'kingdown.sync-owner': '{"userId":"bob","accounts":["alice","bob"]}', 'kingdown.save': 'bob', 'kingdown.matches': 'bob', 'kingdown.local.alice': 'remove' });
+  clearDeletedAccount(store, 'alice'); expect(store.getItem('kingdown.save')).toBe('bob'); expect(store.getItem('kingdown.matches')).toBe('bob'); expect(JSON.parse(store.getItem('kingdown.sync-owner')!).accounts).toEqual(['bob']);
   store.removeItem('kingdown.sync-owner'); clearDeletedAccount(store, 'alice'); expect(store.getItem('kingdown.save')).toBe('bob');
 });
 

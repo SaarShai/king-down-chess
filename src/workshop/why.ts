@@ -12,7 +12,7 @@ import { DIR, canonical, likeSquares, type Ability, type Dir, type PieceDesign, 
 import { START, holds, movesOf, type Refused, type TryState } from './moves';
 import type { Kind, Scene, ScenePiece } from './scene';
 import { cap } from './text';
-import { LIKE, blockOf, choiceText, whenWords } from './vocab';
+import { LIKE, blockOf, choiceText, whenWords } from './display-words';
 
 type D = Pick<PieceDesign, 'squares' | 'lines' | 'rules'>;
 /** `+` the rule adds the mark, `-` it refuses or removes the mark, `~` it changes the mark (for example "removed too"). */
@@ -89,7 +89,7 @@ export function traceOf(d: D, board: Uint8Array, from: number, st: TryState = ST
     const key = `${r.why} ${r.caps.join('-')} ${r.sq}`, i = rules.findIndex(x => x.does.a === r.why);
     if (seen.has(key)) continue;
     seen.add(key);
-    const words = r.why === 'guardImmune' ? 'Only a king takes a guard' : r.why === 'cannotTake' ? cap(blockOf(r.why).short(rules[i])) : `${label(i)}: not a king`;
+    const words = r.why === 'guardImmune' ? 'Only a king captures a guard' : r.why === 'cannotTake' ? cap(blockOf(r.why).short(rules[i])) : `${label(i)}: not a king`;
     refused.push(i < 0 ? { ...r, words } : { ...r, rule: i, words });
   }
   return { by, base, refused, knots };
@@ -111,7 +111,7 @@ export interface Why {
 }
 /** The caption of a painted square or of the mark now (whyData's names, proving-ground.html:928). */
 const SAY: Record<Kind | 'empty' | 'blocked' | 'blocked-move', string> = {
-  move: 'move', take: 'takes', both: 'move or take', shot: 'shot: takes from here', moveshot: 'move or shot', blocked: 'refused', 'blocked-move': 'refused', empty: 'not painted',
+  move: 'move', take: 'captures', both: 'move or capture', shot: 'shot from here', moveshot: 'move or shot', blocked: 'refused', 'blocked-move': 'refused', empty: 'not painted',
 };
 /** The legend kind of a painted mark. */
 export const KIND: Record<Square['mark'], Kind> = { move: 'move', take: 'take', both: 'both', shoot: 'shot', moveShoot: 'moveshot' };
@@ -155,18 +155,18 @@ export function whyWords(d: D & { name?: string }, sc: Scene, trace: Trace, q: s
   for (const e of sc.effects) if (e.k === 'pip' && e.on === q && takes2.includes(e.sq)) (order[e.n] ??= []).push(e.sq);
   const then = order.filter(Boolean).map(l => list(l, 'or')).join(', then ');
   const kept = takes(m) && !takes2.length && rules.some(r => r.does.a === 'removedAfter')
-    ? stays(m) ? `It takes ${one(occ!.k)} and stays.` : other ? `On ${other.sq} it takes ${one(at(other.sq)!.k)} and stays.` : '' : '';
+    ? stays(m) ? `It captures ${one(occ!.k)} and stays.` : other ? `On ${other.sq} it captures ${one(at(other.sq)!.k)} and stays.` : '' : '';
   // A take that removes the piece at once stops the rule of a cracked knot (My Beast, removed after anything).
   const gone = rules.findIndex(r => r.does.a === 'removedAfter'), knot = tags.includes('removedAfter') ? trace.knots.find(k => k.type === 'cracked' && (k.a === gone || k.b === gone)) : undefined;
   const stopped = knot ? `It leaves at once, so ${blockOf(rules[knot.a === gone ? knot.b : knot.a].does.a).label} never fires.` : '';
-  const foot = [kept, stopped, takes2.length ? `It takes ${q}, then ${then}.` : '', ...next.filter(x => x.k === 'blocked').map(x => `Never the ${at(x.sq)!.k} on ${x.sq}.`),
+  const foot = [kept, stopped, takes2.length ? `It captures ${q}, then ${then}.` : '', ...next.filter(x => x.k === 'blocked').map(x => `Never the ${at(x.sq)!.k} on ${x.sq}.`),
     ...takes2.filter(t => changes(t, 'removedAfter')).map(t => `After the ${at(t)!.k} on ${t}, it is removed too.`),
-    m.on ? `It takes ${m.on} first.` : '', moved].filter(Boolean).join(' ');
+    m.on ? `It captures ${m.on} first.` : '', moved].filter(Boolean).join(' ');
   // The base: a painted step ("step"), a painted shot ("shot: 2 away"), a painted line, or the dashed step of "steps 2".
   const k = Math.max(Math.abs(file(s) - file(from)), Math.abs(rank(s) - rank(from))), step2 = !base && imps.some(x => x.a === 'step2');
   const baseWords = rail ? 'line' : step2 ? 'step 2' : painted?.includes('shot') ? `shot: ${k} away` : painted && k === 1 ? 'step' : SAY[painted ?? 'empty'];
-  const now = m.cond === 'asleep' ? 'asleep here' : tags.includes('becomes') ? `${foe(q) ? 'takes' : 'moves'}, then becomes` : tags.includes('removedAfter') ? 'takes, then leaves'
-    : takes2.length ? `then ${then}` : m.cond ? `${m.cond} here` : m.k === 'shot' ? `takes, stays on ${sqName(from)}` : SAY[m.k];
+  const now = m.cond === 'asleep' ? 'asleep here' : tags.includes('becomes') ? `${foe(q) ? 'captures' : 'moves'}, then becomes` : tags.includes('removedAfter') ? 'captures, then leaves'
+    : takes2.length ? `then ${then}` : m.cond ? `${m.cond} here` : m.k === 'shot' ? `captures, stays on ${sqName(from)}` : SAY[m.k];
   return {
     occupant, piece: occ, count: 1 + imps.length,
     sum: {

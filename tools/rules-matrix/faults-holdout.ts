@@ -34,6 +34,7 @@ const BALANCED: Partial<Rules> = {
   mercyAura: true, mercyAuraPawnsTake: true, mercyTakesPawns: true, marchUses: 0, holyLightTakesPawns: true,
   holyLightShelter: true, holyLightShelterOrtho: true, darknessMoves: true, darknessKingStep2: true,
   deathTouchReach: true, deathTouchReachOrtho: true, deathTouchReachForwardBack: true,
+  iceWallUses: 1,
 };
 
 /** The product patch of the Play page for a game with king powers and no cards (`gameConfig('play').rules('powers', …)`). */

@@ -1,3 +1,5 @@
+import { matchPromotions } from '../../rules/readings';
+import { FIRST_DEAL } from '../../first-deal';
 import { expect, it } from 'vitest';
 import { Game } from '../../game';
 import { GameRules } from '../../game-rules';
@@ -8,7 +10,7 @@ import { cardLine, pieces, powerLines } from './texts';
 import { guideEntries } from './guide';
 import { DraftTurn } from './turn';
 import { diagramFor, firstMinute, learningEntry, stepLine, type LearnSubject } from './learning';
-const context = new GameRules(POWERS_BALANCED);
+const context = new GameRules({ ...POWERS_BALANCED, ...matchPromotions({ backRank: FIRST_DEAL }) });
 const subjects: LearnSubject[] = [
   ...Object.keys(pieces).map(type => ({ kind: 'piece' as const, type: +type as PieceType })),
   ...Object.values(KINGS).flat().map(id => ({ kind: 'power' as const, id })),
@@ -39,18 +41,21 @@ it.each(subjects)('all released subjects have complete learning content: $kind $
   if (subject.kind === 'card' || subject.kind === 'power' && entry.uses !== 'Always on') expect(stepLine(subject).length).toBeGreaterThan(15);
 });
 it('panels read the active rules and preserve approved copy', () => {
-  expect(learningEntry({ kind: 'piece', type: P }, context).full).toContain('No en passant');
-  expect(learningEntry({ kind: 'piece', type: K }, new GameRules({ classicChess: true })).full).not.toContain('No castling');
-  expect(learningEntry({ kind: 'power', id: 'Freeze' }, context).uses).toBe('1 use per game');
-  expect(learningEntry({ kind: 'power', id: 'IceWall' }, context).uses).toBe('2 uses per game');
+  expect(learningEntry({ kind: 'piece', type: P }, context).full).toContain('There is no en passant.');
+  expect(learningEntry({ kind: 'piece', type: K }, new GameRules({ classicChess: true })).full).not.toContain('There is no castling');
+  expect(learningEntry({ kind: 'power', id: 'Freeze' }, context).uses).toBe('1 use per match');
+  expect(learningEntry({ kind: 'power', id: 'IceWall' }, context).uses).toBe('1 use per match');
   expect(learningEntry({ kind: 'power', id: 'Mercy' }, context).full).toContain('except by pawns');
   expect(learningEntry({ kind: 'card', id: 'Vault' }, context).name).toBe('Hop');
   expect(stepLine({ kind: 'card', id: 'March' })).toContain('Tap');
   const darkness = new GameRules({ ...POWERS_BALANCED, kings: [{ king: 'Shadow', power: 'Darkness' }, null] });
-  expect(learningEntry({ kind: 'piece', type: P }, darkness).limits).toContain('Darkness overrides the base pawn rule');
+  expect(learningEntry({ kind: 'piece', type: P }, darkness).limits).toContain('With Darkness it moves forward or diagonally forward');
+  const mercy = (other: 'Mercy' | 'March') => learningEntry({ kind: 'piece', type: K }, new GameRules({ ...POWERS_BALANCED, kings: [{ king: 'Spirit', power: 'Mercy' }, { king: 'Spirit', power: other }] })).short;
+  expect(mercy('March')).toBe('Moves 1 or 2 squares. Captures only pawns and Guards next to him. The other King can check him.');
+  expect(mercy('Mercy')).toBe('Moves 1 or 2 squares. Captures only pawns and Guards next to him.');
   expect(learningEntry({ kind: 'card', id: 'March' }, darkness).limits).toContain('With Darkness, pawns capture only straight ahead.');
-  expect(learningEntry({ kind: 'card', id: 'Flight' }, context).limits).toContain('cannot land on your back rank');
-  expect(learningEntry({ kind: 'card', id: 'EarthQuake' }, context).limits).toContain('A pawn cannot land on rank 1 or 8.');
+  expect(learningEntry({ kind: 'card', id: 'Flight' }, context).limits).toContain('not to your first row');
+  expect(learningEntry({ kind: 'card', id: 'EarthQuake' }, context).limits).toContain('A pawn is never pushed onto the first or last row.');
   expect(learningEntry({ kind: 'piece', type: A }, context).isNew).toBe(true);
 });
 it('diagram frames use real back ranks and both sides', () => {
@@ -65,18 +70,28 @@ it('diagram frames use real back ranks and both sides', () => {
 it('Guide and Help lines match the engine (rules-round page 3)', () => {
   // Death Touch gives check two squares forward or back over an empty square.
   const death = learningEntry({ kind: 'power', id: 'DeathTouch' }, context).limits;
-  expect(death).not.toContain('It adds no attacked square.'); expect(death).toContain('The reach can give check.');
+  expect(death).not.toContain('It adds no attacked square.'); expect(death).toContain('That reach can give check.');
   // A Darkness king on either side removes en passant in a Classic game.
   for (const side of [0, 1] as const) {
     const kings: [null | { king: 'Shadow'; power: 'Darkness' }, null | { king: 'Shadow'; power: 'Darkness' }] = [null, null]; kings[side] = { king: 'Shadow', power: 'Darkness' };
     const classic = new GameRules({ ...POWERS_BALANCED, classicChess: true, kings });
     const pawn = learningEntry({ kind: 'piece', type: P }, classic);
-    expect(pawn.full).toContain('No en passant in this game.'); expect(pawn.full).not.toContain('En passant is allowed.');
+    expect(pawn.full).toContain('There is no en passant.'); expect(pawn.full).not.toContain('En passant is allowed.');
     expect(pawn.limits).not.toContain('En passant is allowed.');
   }
   expect(learningEntry({ kind: 'piece', type: P }, new GameRules({ classicChess: true })).full).toContain('En passant is allowed.');
-  expect(guideEntries('How a turn works').find(entry => entry.id === 'move')!.full).toContain('Your king must be safe after each action.');
+  expect(guideEntries('How a turn works').find(entry => entry.id === 'move')!.full).toContain('Your King must be safe after each move.');
   expect(learningEntry({ kind: 'power', id: 'Strike' }, context).full).toContain('any of your pieces');
-  expect(learningEntry({ kind: 'card', id: 'Flight' }, context).full).toContain('any of your pieces');
+  expect(learningEntry({ kind: 'card', id: 'Flight' }, context).full).toContain('Fly your piece (not the king)');
   expect(learningEntry({ kind: 'card', id: 'EarthQuake' }, context).limits).not.toContain('A piece at the edge stays.');
+});
+
+it('explains the actual promotion reading for plain, March and Darkness pawns', () => {
+  const pawn = { kind: 'piece', type: P } as const;
+  for (const king of [null, { king: 'Mud', power: 'March' }, { king: 'Shadow', power: 'Darkness' }] as const) {
+    const entry = learningEntry(pawn, new GameRules({ kings: [king, null], promotionSet: 'lineup:KNOBAANS:KNOBAANS' }));
+    expect(entry.full).toContain('On the last row, your pawn can become any lineup piece except the king.');
+    expect(entry.full + entry.limits).not.toMatch(/queen, rook/i);
+    expect(learningEntry(pawn, new GameRules({ kings: [king, null] })).full).toMatch(/queen, rook/i);
+  }
 });

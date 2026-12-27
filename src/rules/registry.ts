@@ -177,7 +177,7 @@ const CAPITAL_KEYS: readonly (keyof Rules)[] = ['capitalSanctuary', 'capitalNoCa
 export const PIECES: readonly PieceDescriptor[] = Object.freeze([
   built({ name: 'pawn', letter: 'P', type: 1, status: 'chess', body: 'P', drawn: true, atoms: preset('pawn'), atomsCover: 'exact',
     hooks: ['promotes', 'firstDoubleStep'],
-    ruleKeys: ['promotionSet', 'pawnCapitalCapture', 'marchUses', 'darknessMoves', 'darknessKeep', 'darknessTakeAhead', 'darknessStepDiag', 'darknessPawnArmor', 'holyLightAura', ...CAPITAL_KEYS],
+    ruleKeys: ['promotionSet', 'pawnCapitalCapture', 'marchUses', 'marchStep', 'darknessMoves', 'darknessKeep', 'darknessTakeAhead', 'darknessStepDiag', 'darknessPawnArmor', 'holyLightAura', ...CAPITAL_KEYS],
     canon: { netInput: 0, poolCount: 0, promotion: false, morph: false, returnable: false, spentLetter: null }, eval: { value: 100, table: 'fitted' } }),
   built({ name: 'knight', letter: 'N', type: 2, status: 'chess', body: 'N', drawn: true, atoms: preset('knight'), atomsCover: 'exact',
     hooks: [], ruleKeys: ['holyLightKnights', ...CAPITAL_KEYS],
@@ -258,13 +258,13 @@ export const POWERS_SHARED_BALANCED: readonly (keyof Rules)[] = Object.freeze(['
 
 type PowerRow = [PowerName, string, PowerTag | null, keyof Rules | null, boolean, (keyof Rules)[], (keyof Rules)[]];
 const POWER_ROWS: readonly PowerRow[] = [
-  ['Freeze', 'Freeze', 'freeze', 'freezeUses', false, ['freezeUses'], ['freezeUses', 'markFree', 'freezeQuiet', 'markTurns']],
-  ['IceWall', 'Ice Wall', 'ward', 'iceWallUses', false, [], ['iceWallUses', 'markFree', 'markTurns']],
+  ['Freeze', 'Freeze', 'freeze', 'freezeUses', false, ['freezeUses'], ['freezeUses', 'markFree', 'freezeHalf', 'freezeQuiet', 'markTurns']],
+  ['IceWall', 'Ice Wall', 'ward', 'iceWallUses', false, ['iceWallUses'], ['iceWallUses', 'markFree', 'markTurns']],
   ['Strike', 'Strike', 'strike', 'strikeUses', false, ['strikePawns', 'strikeCaptures'], ['strikeUses', 'strikeMode', 'strikeCaptures', 'strikePawns']],
   ['Haste', 'Haste', 'haste', 'hasteUses', false, ['hasteCaptures'], ['hasteUses', 'hasteSecond', 'hasteCaptures', 'hasteApart', 'hasteNoThreat', 'hasteNoForward', 'hasteNoCheck']],
   ['Flight', 'Flight', 'flight', 'flightUses', false, [], ['flightUses']],
-  ['Sacrifice', 'Sacrifice', 'sacrifice', 'sacrificeUses', false, [], ['sacrificeUses', 'sacrificeBehind']],
-  ['March', 'March', 'march', 'marchUses', true, ['marchUses'], ['marchUses']],
+  ['Sacrifice', 'Sacrifice', 'sacrifice', 'sacrificeUses', false, [], ['sacrificeUses', 'sacrificeHome', 'sacrificeNoQueen', 'sacrificeBehind']],
+  ['March', 'March', 'march', 'marchUses', true, ['marchUses'], ['marchStep', 'marchUses']],
   ['Leap', 'Leap', 'leap', 'leapUses', true, [], ['leapUses']],
   ['HolyLight', 'Holy Light', null, null, true, ['holyLightTakesPawns', 'holyLightShelter', 'holyLightShelterOrtho'],
     ['holyLightTakesPawns', 'holyLightAura', 'holyLightShelter', 'holyLightShelterOrtho', 'holyLightKnights']],
@@ -286,11 +286,13 @@ export const POWERS_LIST: readonly PowerDescriptor[] = Object.freeze(POWER_ROWS.
 }));
 
 /** The eleven cards of the strict fair band, in deal order: the default deal. */
-export const FAIR_BAND = ['Freeze', 'Strike', 'Flight', 'Sacrifice', 'Salvation', 'Firewall', 'Burn', 'Control', 'Mimic', 'Vault', 'SkyLift'] as const satisfies readonly CardName[];
+// Trial cards are legal in explicit study hands. Only this list admits one to deals.
+export const TRIAL_DEAL: readonly ('GiftRing' | 'CrashLanding')[] = Object.freeze([]);
+export const FAIR_BAND = ['Freeze', 'Strike', 'Flight', 'Sacrifice', 'Salvation', 'Firewall', 'Burn', 'Control', 'Mimic', 'Vault', 'SkyLift', ...TRIAL_DEAL] as const satisfies readonly CardName[];
 /** The 21 released cards, in deal order (Q20). */
 export const RELEASED_DEAL = [
   'Freeze', 'IceWall', 'Strike', 'Haste', 'Flight', 'Sacrifice', 'March', 'Leap', 'Salvation', 'MirrorB', 'Firewall',
-  'EarthQuake', 'Burn', 'FireStarter', 'Control', 'Rally', 'MorphP', 'Mimic', 'Vault', 'Curse', 'SkyLift',
+  'EarthQuake', 'Burn', 'FireStarter', 'Control', 'Rally', 'MorphP', 'Mimic', 'Vault', 'Curse', 'SkyLift', ...TRIAL_DEAL,
 ] as const satisfies readonly CardName[];
 
 /** [id, display name, move tags, parent]: in `ALL_CARDS` order, so the index is the hash slot. */
@@ -299,7 +301,7 @@ const CARD_ROWS: readonly [CardName, string, PowerTag[], CardName | null][] = [
   ['Haste', 'Haste', ['haste'], null], ['Flight', 'Flight', ['flight'], null], ['Sacrifice', 'Sacrifice', ['sacrifice'], null],
   ['March', 'March', ['march'], null], ['Leap', 'Leap', ['leap'], null],
   ['Mimic', 'Mimic', ['mimic'], null], ['Vault', 'Hop', ['vault'], null], ['Curse', 'Curse', ['curse'], null],
-  ['SkyLift', 'Sky Lift', ['skylift'], null], ['Salvation', 'Salvation', ['salvation'], null],
+  ['SkyLift', 'Lift', ['skylift'], null], ['Salvation', 'Salvation', ['salvation'], null],
   ['Rage', 'Rage', ['rage'], null], ['RageB', 'Rage B', ['rageb'], 'Rage'],
   ['Mirror', 'Mirror', [], null], ['MirrorB', 'Mirror', [], 'Mirror'],
   ['Firewall', 'Firewall', ['firewall'], null], ['FirewallB', 'Firewall B', ['firewallb'], 'Firewall'],
@@ -311,6 +313,8 @@ const CARD_ROWS: readonly [CardName, string, PowerTag[], CardName | null][] = [
   ['Spawn', 'Spawn', ['spawn'], null], ['SpawnK', 'Spawn K', ['spawnk'], 'Spawn'], ['Spawn2', 'Spawn2', ['spawn2'], 'Spawn'],
   ['SpawnK2', 'Spawn K2', ['spawnk2'], 'Spawn'],
   ['MorphP', 'Morph', ['morphp'], 'Morph'], ['MorphS', 'Morph S', ['morphs'], 'Morph'],
+  ['GiftRing', 'Gift Ring', ['giftring'], null],
+  ['CrashLanding', 'Crash Landing', ['crashlanding'], null],
 ];
 const SPENDABLE: readonly CardName[] = ['Freeze', 'IceWall', 'Strike', 'Haste', 'Flight', 'Sacrifice', 'March', 'Leap'];
 /** Every card the engine deals, in `ALL_CARDS` order: the one-use king powers, then the card-only cards. */

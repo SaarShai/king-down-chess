@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, expect, it } from 'vitest';
@@ -10,7 +10,8 @@ const head = 'a'.repeat(40);
 const stages = ['ci', 'staging', 'staging-checks', 'merge', 'main-ci', 'engines', 'publish', 'live-check', 'log'];
 const evidence = process.env.KINGDOWN_RELEASE_EVIDENCE || tmpdir();
 mkdirSync(evidence, { recursive: true });
-const folder = mkdtempSync(join(evidence, 'kingdown-release-test-'));
+// Match the physical working directory in the release dry run even if tmpdir() is a symlink.
+const folder = realpathSync(mkdtempSync(join(evidence, 'kingdown-release-test-')));
 afterAll(() => rmSync(folder, { recursive: true, force: true }));
 const run = (command: string, args: string[], settings: NodeJS.ProcessEnv = {}) => {
   return spawnSync(command, args, {

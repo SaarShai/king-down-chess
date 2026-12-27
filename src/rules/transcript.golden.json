@@ -553,7 +553,7 @@
    "Lf4-h4"
   ],
   "code": "AQEIS0dBTkFNTE4AAAQGHA4LAx0FAhhlABZqEBwKHxgJFyIjGgcQDBACDAMHIBNbStY",
-  "text": "[Format \"KDGN 1\"]\n[Event \"King Down game\"]\n[Mode \"cards\"]\n[WhiteKing \"none\"]\n[BlackKing \"none\"]\n[WhiteHand \"March Morph RageB SkyLift\"]\n[BlackHand \"MorphB Sacrifice Strike\"]\n[BackRank \"KGANAMLN\"]\n[StartFEN \"kganamln/pppppppp/8/8/8/8/PPPPPPPP/KGANAMLN w - - 0 1\"]\n[PlyCount \"24\"]\n[Termination \"playing\"]\n[Result \"*\"]\n\n1. Mf1<>g1!B&-- {Rage B} !I+:e8=B {Morph B (lab)}\n2. h2-h3 a7-a5\n3. !I:e1=N {Morph (lab)} Lg8xa2\n4. Mg1<>h1 d7-d5\n5. !K:c1<>g1 {Sky Lift} Nd8-d6! {Strike}\n6. h3-h5!M {March} g7-g5\n7. d2-d3 Ka8-a7\n8. Nd1-c3 La2-a6\n9. Nc1-a2 Be8-a4\n10. Lf1xf7 Ba4-b5\n11. Lf7-f4 Nh8-f7\n12. Lf4-h4 *\n"
+  "text": "[Format \"KDGN 1\"]\n[Event \"King Down game\"]\n[Mode \"cards\"]\n[WhiteKing \"none\"]\n[BlackKing \"none\"]\n[WhiteHand \"March Morph RageB SkyLift\"]\n[BlackHand \"MorphB Sacrifice Strike\"]\n[BackRank \"KGANAMLN\"]\n[StartFEN \"kganamln/pppppppp/8/8/8/8/PPPPPPPP/KGANAMLN w - - 0 1\"]\n[PlyCount \"24\"]\n[Termination \"playing\"]\n[Result \"*\"]\n\n1. Mf1<>g1!B&-- {Rage B} !I+:e8=B {Morph B (lab)}\n2. h2-h3 a7-a5\n3. !I:e1=N {Morph (lab)} Lg8xa2\n4. Mg1<>h1 d7-d5\n5. !K:c1<>g1 {Lift} Nd8-d6! {Strike}\n6. h3-h5!M {March} g7-g5\n7. d2-d3 Ka8-a7\n8. Nd1-c3 La2-a6\n9. Nc1-a2 Be8-a4\n10. Lf1xf7 Ba4-b5\n11. Lf7-f4 Nh8-f7\n12. Lf4-h4 *\n"
  },
  {
   "name": "cards 1",
@@ -617,7 +617,7 @@
    "h2-h4"
   ],
   "code": "AQEIQVFNS0dST1IAAAQDDAQdAxAaCxgBMB00AhseAAITChIOAwwSCgIHHwASHgUhS036",
-  "text": "[Format \"KDGN 1\"]\n[Event \"King Down game\"]\n[Mode \"cards\"]\n[WhiteKing \"none\"]\n[BlackKing \"none\"]\n[WhiteHand \"Haste Salvation Flight MorphB\"]\n[BlackHand \"MirrorB GrowthB SkyLift\"]\n[BackRank \"AQMKGROR\"]\n[StartFEN \"aqmkgror/pppppppp/8/8/8/8/PPPPPPPP/AQMKGROR w - - 0 1\"]\n[PlyCount \"24\"]\n[Termination \"playing\"]\n[Result \"*\"]\n\n1. g2~e4 {Flight} !K:c8<>h8!Z {Mirror: Sky Lift}\n2. Mc1<>b1!H&Mb1<>c1 {Haste} b7-b6\n3. !I+:f1=A {Morph B (lab)} !K:a8<>b8 {Sky Lift}\n4. Mc1<>d1 f7-f6\n5. c2-c4 e7-e5\n6. d2-d3 Kd8-e7\n7. a2-a4 b6-b5\n8. Og1>f2-e3 Ge8-f7\n9. Md1-d2 g7-g6\n10. Aa1-a2 Rc8-e8\n11. d3-d4 Ke7-d8\n12. h2-h4 *\n"
+  "text": "[Format \"KDGN 1\"]\n[Event \"King Down game\"]\n[Mode \"cards\"]\n[WhiteKing \"none\"]\n[BlackKing \"none\"]\n[WhiteHand \"Haste Salvation Flight MorphB\"]\n[BlackHand \"MirrorB GrowthB SkyLift\"]\n[BackRank \"AQMKGROR\"]\n[StartFEN \"aqmkgror/pppppppp/8/8/8/8/PPPPPPPP/AQMKGROR w - - 0 1\"]\n[PlyCount \"24\"]\n[Termination \"playing\"]\n[Result \"*\"]\n\n1. g2~e4 {Flight} !K:c8<>h8!Z {Mirror: Lift}\n2. Mc1<>b1!H&Mb1<>c1 {Haste} b7-b6\n3. !I+:f1=A {Morph B (lab)} !K:a8<>b8 {Lift}\n4. Mc1<>d1 f7-f6\n5. c2-c4 e7-e5\n6. d2-d3 Kd8-e7\n7. a2-a4 b6-b5\n8. Og1>f2-e3 Ge8-f7\n9. Md1-d2 g7-g6\n10. Aa1-a2 Rc8-e8\n11. d3-d4 Ke7-d8\n12. h2-h4 *\n"
  },
  {
   "name": "both 0",
@@ -692,7 +692,7 @@
    "Kd1-e1"
   ],
   "code": "AQEIQk1SS0dMQVELCgQSCgkIBAkGCw0YMg0iITkcBzUeKhVHIAAeAB8NFhoDFB8J-ep8",
-  "text": "[Format \"KDGN 1\"]\n[Event \"King Down game\"]\n[Mode \"both\"]\n[WhiteKing \"Shadow:DeathTouch\"]\n[BlackKing \"Spirit:Mercy\"]\n[WhiteHand \"FirewallB Curse Hop Mimic\"]\n[BlackHand \"Hop March SkyLift Rage\"]\n[BackRank \"BMRKGLAQ\"]\n[StartFEN \"bmrkglaq/pppppppp/8/8/8/8/PPPPPPPP/BMRKGLAQ w - - 0 1\"]\n[PlyCount \"24\"]\n[Termination \"playing\"]\n[Result \"*\"]\n\n1. Ge1-g3!X {Mimic} !K:c8<>g8 {Sky Lift}\n2. Lf1-b5 Mb8<>c8\n3. Qh1-e4!V {Hop} Lf8xf2!A&Lf2-f3 {Rage}\n4. Lb5-f1 Qh8-f8!V {Hop}\n5. Lf1-d3 b7-b6\n6. Qe4-e3 d7-d6\n7. !C:a7-a6 {Curse} b6-b4!M {March}\n8. !E:e2<>f3 {Firewall B} f7-f6\n9. Ld3-c3 Mc8<>b8\n10. Qe3-b6 Ba8-c6\n11. Lc3xb4 Rg8-h8\n12. Kd1-e1 *\n"
+  "text": "[Format \"KDGN 1\"]\n[Event \"King Down game\"]\n[Mode \"both\"]\n[WhiteKing \"Shadow:DeathTouch\"]\n[BlackKing \"Spirit:Mercy\"]\n[WhiteHand \"FirewallB Curse Hop Mimic\"]\n[BlackHand \"Hop March SkyLift Rage\"]\n[BackRank \"BMRKGLAQ\"]\n[StartFEN \"bmrkglaq/pppppppp/8/8/8/8/PPPPPPPP/BMRKGLAQ w - - 0 1\"]\n[PlyCount \"24\"]\n[Termination \"playing\"]\n[Result \"*\"]\n\n1. Ge1-g3!X {Mimic} !K:c8<>g8 {Lift}\n2. Lf1-b5 Mb8<>c8\n3. Qh1-e4!V {Hop} Lf8xf2!A&Lf2-f3 {Rage}\n4. Lb5-f1 Qh8-f8!V {Hop}\n5. Lf1-d3 b7-b6\n6. Qe4-e3 d7-d6\n7. !C:a7-a6 {Curse} b6-b4!M {March}\n8. !E:e2<>f3 {Firewall B} f7-f6\n9. Ld3-c3 Mc8<>b8\n10. Qe3-b6 Ba8-c6\n11. Lc3xb4 Rg8-h8\n12. Kd1-e1 *\n"
  },
  {
   "name": "both 1",

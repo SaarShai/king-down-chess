@@ -120,9 +120,11 @@ describe('papercraft contrast fixes', () => {
     expect(hud).toMatch(/\.play-key-cursor\[hidden\] \{\s*display: none/);
     expect(hud).toMatch(/polygon:last-child \{[^}]*stroke: var\(--kd-ink\)[^}]*stroke-dasharray/);
   });
-  it('fades only the art of the other cards while one is armed, so their names keep full contrast', () => {
-    const rule = css('reading-b.css').split('\n').find(line => line.includes(".play-hand:has([aria-pressed='true']) .play-card:not("));
-    expect(rule).toMatch(/:focus-visible\) img \{ opacity: \.45; \}$/);
+  it('keeps the other cards and names at full contrast while the armed card stands apart', () => {
+    const hand = css('reading-b.css');
+    expect(hand).toContain(".play-card:has(~ [aria-pressed='true']) { translate: -3px; }");
+    expect(hand).toContain("[aria-pressed='true'] ~ .play-card { translate: 3px; }");
+    expect(hand).not.toMatch(/\.play-hand:has\(\[aria-pressed='true'\]\)[^{]*\.play-card[^{}]*\{[^}]*opacity:/);
   });
   it('gives the guide diagram coordinates on a dark cell at least 4.5:1', () => {
     const screens = css('paper-skin-screens.css');

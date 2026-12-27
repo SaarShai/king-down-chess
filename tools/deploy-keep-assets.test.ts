@@ -2,14 +2,14 @@
 // (tools/lib/deploy-site-kit.ts).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.setConfig({ testTimeout: 60_000 }); // each case runs a real script or hook in a child process; under load one takes more than vitest's 5 s
-import { buildFolder, closeSites, keep, keepAssets, runAsync, site, tree } from './lib/deploy-site-kit';
+import { buildFolder, closeSites, keep, keepAssets, oldBuild, pages, runAsync, site, tree } from './lib/deploy-site-kit';
 
 afterEach(closeSites);
 
 describe('deploy-keep-assets.mjs', () => {
   // Each form in which a Vite build names a file under assets/, also with a query or a fragment. The
   // image holds a quoted name that the walk must not read; the page holds a sibling name outside
-  // assets/. The live list of a previous release names a file that this release does not keep.
+  // assets/. The list names an older file that only an open tab still uses.
   const live = (): Record<string, string> => ({
     'index.html': '<script type="module" src="/assets/index-AAAA1111.js"></script><link rel="stylesheet" href="./assets/style-BBBB2222.css"><a href="./page-CCCC3333.js"><img srcset="/assets/small-PPPP6666.webp 1x, /assets/big-QQQQ7777.webp 2x">',
     'sw.js': 'const PRECACHE = ["assets/pre-DDDD4444.js","assets/plain.js"];',
@@ -21,19 +21,37 @@ describe('deploy-keep-assets.mjs', () => {
     'assets/kept-files.json': '["older-LLLL2222.js"]\n', 'assets/older-LLLL2222.js': 'older',
   });
   const build = (): Record<string, string> => ({ 'index.html': '<script type="module" src="/assets/index-New11111.js"></script>', 'sw.js': 'new worker', 'assets/index-New11111.js': 'import"./shared-EEEE5555.js"', 'assets/shared-EEEE5555.js': 'shared' });
-  const kept = ['big-QQQQ7777.webp', 'data-OOOO5555.json', 'dep-GGGG7777.js', 'font-JJJJ0000.woff2', 'index-AAAA1111.js', 'lazy-FFFF6666.js', 'pic-II-I9999.webp', 'pre-DDDD4444.js', 'shape-NNNN4444.svg', 'small-PPPP6666.webp', 'style-BBBB2222.css', 'worker-HHHH8888.js'];
+  const kept = ['big-QQQQ7777.webp', 'data-OOOO5555.json', 'dep-GGGG7777.js', 'font-JJJJ0000.woff2', 'index-AAAA1111.js', 'lazy-FFFF6666.js', 'older-LLLL2222.js', 'pic-II-I9999.webp', 'pre-DDDD4444.js', 'shape-NNNN4444.svg', 'small-PPPP6666.webp', 'style-BBBB2222.css', 'worker-HHHH8888.js'];
 
   it('keeps each file that the live build names, and changes no file of the build', async () => {
     const site_ = await site(live), folder = buildFolder(build());
     const result = await keep(folder, site_.url);
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toContain(`serves 13 content-named files under /assets/; 1 are in the build with the same bytes; kept 12: ${kept.join(', ')}`);
+    expect(result.stdout).toContain(`serves 14 content-named files under /assets/; 1 are in the build with the same bytes; kept 13: ${kept.join(', ')}`);
     expect(tree(folder)).toEqual({ ...build(), ...Object.fromEntries(kept.map(file => [`assets/${file}`, live()[`assets/${file}`]])), 'assets/kept-files.json': `${JSON.stringify(kept)}\n` });
-    expect(site_.requests.map(r => `${r.method} ${r.path}`).sort()).toEqual(['GET /', 'GET /sw.js', ...['shared-EEEE5555.js', ...kept].map(file => `GET /assets/${file}`)].sort());
+    expect(site_.requests.map(r => `${r.method} ${r.path}`).sort()).toEqual(['GET /', 'GET /sw.js', 'GET /assets/kept-files.json', ...['shared-EEEE5555.js', ...kept].map(file => `GET /assets/${file}`)].sort());
     expect(site_.requests.filter(r => r.cookie !== undefined)).toEqual([]);
   });
 
+  it('serves the first build’s lazy chunk after two different builds replace it', async () => {
+    const first = oldBuild();
+    let served = first;
+    const local = await site(() => served);
+    for (const bundle of ['index-Mid12345', 'index-New67890']) {
+      const folder = buildFolder(pages(bundle));
+      const result = await keep(folder, local.url);
+      expect(result.status, result.stderr).toBe(0);
+      served = tree(folder);
+    }
+    const chunk = await fetch(`${local.url}/assets/chunk-OldB1234.js`);
+    expect([chunk.status, await chunk.text()]).toEqual([200, first['assets/chunk-OldB1234.js']]);
+    expect(JSON.parse(served['assets/kept-files.json'])).toEqual([
+      'art-OldD1234.webp', 'chunk-OldB1234.js', 'index-Mid12345.js', 'index-OldA1234.js', 'style-OldC1234.css',
+    ]);
+  });
+
   it.each([
+    ['an inherited file with a wrong ETag', {}, { path: '/assets/older-LLLL2222.js', type: 'text/javascript', headers: { etag: '"0123456789abcdef0123456789abcdef"' } }, 'GET /assets/older-LLLL2222.js: the bytes do not match the MD5'],
     ['a missing file', { 'assets/lazy-FFFF6666.js': undefined }, {}, 'GET /assets/lazy-FFFF6666.js: expected HTTP 200, got 404'],
     ['an HTML fallback', {}, { path: '/assets/lazy-FFFF6666.js', type: 'text/html', body: '<!doctype html>' }, 'GET /assets/lazy-FFFF6666.js: expected text/javascript or application/javascript, got text/html'],
     ['other bytes at a name of the build', { 'assets/shared-EEEE5555.js': 'changed' }, {}, '/assets/shared-EEEE5555.js: the live file differs from the build\'s file of the same name'],
@@ -42,6 +60,9 @@ describe('deploy-keep-assets.mjs', () => {
     ['an HTML fallback for the worker', {}, { path: '/sw.js', type: 'text/html' }, 'GET /sw.js: expected text/javascript or application/javascript, got text/html'],
     ['a page of another type', {}, { path: '/', type: 'text/plain' }, 'GET /: expected text/html, got text/plain'],
     ['an old file of a type with no check', { 'assets/style-BBBB2222.css': 'b{background:url(/assets/photo-MMMM3333.jpg)}', 'assets/photo-MMMM3333.jpg': 'jpeg' }, {}, 'GET /assets/photo-MMMM3333.jpg: the live build names a file of a type with no check'],
+    ['a cut file (3 of its 4 bytes)', {}, { path: '/assets/lazy-FFFF6666.js', type: 'text/javascript', headers: { 'content-length': '3', connection: 'close' } }, 'GET /assets/lazy-FFFF6666.js: the bytes do not match the MD5 in the ETag'],
+    ['a file whose bytes miss its ETag', {}, { path: '/assets/lazy-FFFF6666.js', type: 'text/javascript', headers: { etag: 'W/"0123456789abcdef0123456789abcdef"' } }, 'GET /assets/lazy-FFFF6666.js: the bytes do not match the MD5 in the ETag (0123456789abcdef0123456789abcdef)'],
+    ['a file with no length and no MD5', {}, { path: '/assets/lazy-FFFF6666.js', type: 'text/javascript', headers: { 'content-length': '', etag: '"size-1"' } }, 'GET /assets/lazy-FFFF6666.js: the reply has no Content-Length and no MD5 ETag'],
     ['an old file with an upper-case extension', { 'assets/style-BBBB2222.css': 'b{background:url(/assets/photo-MMMM3333.PNG)}', 'assets/photo-MMMM3333.PNG': 'png' }, {}, 'GET /assets/photo-MMMM3333.PNG: the live build names a file of a type with no check'],
   ])('stops at %s and writes no file', async (_, change, reply, message) => {
     const files = { ...live(), ...change } as Record<string, string>;

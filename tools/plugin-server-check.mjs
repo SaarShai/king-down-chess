@@ -14,6 +14,7 @@ import { checkRuntime, summarizeEngines } from './engines-check.mjs';
 import { serveSite } from './web-online-check.mjs';
 import { PARKED_PATHS } from './chatgpt-plugin.mjs';
 import { MUSE_PATHS } from './muse-connector.mjs';
+import { nameTag } from './lib/name-tag.mjs';
 
 /** A Vercel function's art lives in the enclosing output's static layer. */
 async function staticLayer(directory) {
@@ -162,7 +163,7 @@ try {
   const open = await tool(actors[0], 'kingdown_open', {});
   assert(!open.isError); assert.equal(open.structuredContent.screen, 'home'); assert.equal(open._meta.view, undefined);
   const options = { fairy: true, pool: ['R','A','G','Q','M','S','O'], arrangement: false, classic: false, cards: false, cardPool: [], kingPowers: false };
-  for (const [i, actor] of actors.entries()) assert(!(await tool(actor, 'kingdown_handle', {handle:`http${i}-${actor.slice(0,8)}`})).isError);
+  for (const [i, actor] of actors.entries()) assert(!(await tool(actor, 'kingdown_handle', {handle:`http${i}-${nameTag(actor)}`})).isError);
   const created = await tool(actors[0], 'kingdown_create', {kind:'solo',options,colour:'white',board_id:open._meta.board_id}); assert(!created.isError); const initial = created._meta.view;
   assert.equal(initial.revision, 0); assert(initial.legal.length); assert.equal(open.structuredContent.legal, undefined);
   const command = { game_id: initial.game_id, command_id: 'http-first', expected_revision: 0, lan: initial.legal.find(lan => !lan.includes('!')) };
@@ -177,7 +178,13 @@ try {
   const restarted = await configurePlugin({ KINGDOWN_PLUGIN_ORIGIN: origin, KINGDOWN_PLUGIN_DATABASE_URL: connectionString, KINGDOWN_INTERNAL_SECRET: secret }, { localDev: true });
   await app.pool.end(); app = restarted;
   assert.equal((await tool(actors[0], 'kingdown_resume', {board_id:open._meta.board_id}))._meta.view.fen, ai._meta.view.fen);
-  const waiting = (await tool(actors[0], 'kingdown_create', { kind: 'friend', options, colour: 'white' })).structuredContent;
+  // The link flow needs open account access. The outer finally restores the disposable database.
+  savedAccountAccess = (await pool.query('select enabled from public.web_account_access where singleton=true')).rows[0]?.enabled;
+  assert.equal(typeof savedAccountAccess, 'boolean');
+  await pool.query('update public.web_account_access set enabled=true where singleton=true');
+  const friend = await tool(actors[0], 'kingdown_create', { kind: 'friend', options, colour: 'white' });
+  assert(!friend.isError, 'Create the link match before requesting an invitation');
+  const waiting = friend.structuredContent;
   const invite = (await tool(actors[0], 'kingdown_invite', { game_id: waiting.game_id })).structuredContent;
   assert.match(invite.code, /^[A-HJKMNP-Z2-9]{6}$/); assert.equal(invite.link,undefined);
   const joined = (await tool(actors[1], 'kingdown_join', { code: invite.code })).structuredContent;
@@ -190,8 +197,6 @@ try {
   assert.equal((await tool(actors[1], 'kingdown_get', {game_id:waiting.game_id,board_id:recoveryBoard.board_id})).structuredContent.game_id,recovered.structuredContent.game_id);
   assert.equal((await tool(actors[0], 'kingdown_create', {kind:'solo',options,board_id:recoveryBoard.board_id}))._meta.code,'FORBIDDEN');
   await app.pool.end(); app = undefined;
-  savedAccountAccess = (await pool.query('select enabled from public.web_account_access where singleton=true')).rows[0]?.enabled;
-  assert.equal(typeof savedAccountAccess, 'boolean');
   await pool.query('update public.web_account_access set enabled=false where singleton=true');
   app = await configurePlugin(webEnv, { localDev: true, websiteKeys });
   const off = await fetch(`${origin}/api/me/profile`, { headers: { Authorization: `Bearer ${token}` } });

@@ -3,7 +3,8 @@ import type { BossArchetypeId, GauntletMode } from '../gauntlet/types';
 import type { Color, Move, Position, Rules } from '../rules/engine';
 import { KINGS, PLAIN_KINGS, type KingName, type PowerName } from '../rules/rules';
 import type { Game } from '../game';
-import { FEEL_PROFILES } from './feel';
+import { alarmed, FINISH_DEPTH, FINISH_LEAD, giftTargets, materialLead, seenMoves } from './bot-sight';
+import { FEEL_PROFILES, GENTLE_PROFILE } from './feel';
 import type { SearchOptions } from './search';
 import type { SkillName } from './skill';
 
@@ -173,11 +174,27 @@ export function matchSearchOptions<T extends SearchOptions>(plan: T): T & { card
  * The Bot Brain's options for its next action on `game`. `persona` overrides the King persona
  * (default: `botPersona`, the side's own King).
  */
-export function gameBotOptions(game: Game, skill: SkillName, timeMs?: number, boss?: BossPolicy, persona?: KingName): SearchOptions {
+export function originalBotOptions(game: Game, skill: SkillName, timeMs?: number, boss?: BossPolicy, persona?: KingName): SearchOptions {
   const history = game.history.map(h => game.context.positionKey(h.pos));
   const king = persona ?? (boss ? (boss.king ?? game.rules.kings?.[game.pos.turn]?.king ?? null) : botPersona(game.rules, game.pos.turn));
   const seed = botSeed(skill, game.pos, game.rules, history, game.context.positionKey(game.pos), boss?.salt, boss?.archetype, king);
   return { ...botSearchOptions(skill, seed, { timeMs, ply: game.pos.ply }, boss?.archetype, king), history, historyIds: game.history.map(h => game.context.repetitionIdentity(h.pos)) };
+}
+
+export function gameBotOptions(game: Game, skill: SkillName, timeMs?: number, boss?: BossPolicy, persona?: KingName): SearchOptions {
+  const plan = originalBotOptions(game, skill, timeMs, boss, persona);
+  // An ordinary match against Friendly or Focused. Fierce, Sovereign Boss and the Gauntlet keep their plan.
+  if (boss || (skill !== 'beginner' && skill !== 'casual')) return plan;
+  if (materialLead(game.pos, game.pos.turn) >= FINISH_LEAD) {
+    const { candidates: _candidates, ...clean } = plan;
+    return { ...clean, maxDepth: FINISH_DEPTH, finish: true };
+  }
+  // `steady`: the same human choice on a slow phone and on a fast laptop.
+  const targets = skill === 'beginner' ? giftTargets(game) : undefined;
+  const candidates = { ...plan.candidates!, steady: true as const, ...(targets && { giftTargets: targets }) };
+  if (skill === 'casual' || alarmed(game)) return { ...plan, candidates: Object.freeze(candidates) };
+  const rootMoves = seenMoves(game, candidates.seed, targets);
+  return { ...plan, candidates: Object.freeze({ ...candidates, margin: GENTLE_PROFILE.slipMax, gentle: true as const }), ...(rootMoves && { rootMoves }) };
 }
 
 export function legalBotMove(game: Game, move: Move | null): Move | undefined {

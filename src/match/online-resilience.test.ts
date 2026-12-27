@@ -63,6 +63,7 @@ function memoryStore() {
   }
   type Client = ReturnType<typeof client>;
   const store = {
+    contactOpen: async () => true, linksOpen: async () => true,
     pool: { query: async (sql: string, params?: unknown[]) => query(sql, params) },
     async transaction<T>(action: (c: never) => Promise<T>): Promise<T> {
       const run = queue.then(async () => {
@@ -107,11 +108,11 @@ function memoryStore() {
         action: ['join', 'expire', 'decline'].includes(r.kind) ? { type: r.kind } : r.kind === 'computer' ? { type: 'computer', actions: r.actions! } : (r.payload as { action: never }).action } as LoggedCommand));
     },
     async hasJoined(game: string) { return (logs.get(game) ?? []).some(r => r.kind === 'join'); },
-    async privacy() { return { presets: true, online: true, unblocked: true, avatar: null }; },
+    async privacy() { return { presets: true, online: true, contact: true, rematch_pair: true, can_offer: true, avatar: null }; },
     async lockAccounts() {}, async friendTry() {}, async codeTry() {}, async toolTry() {},
     async now() { return new Date(); },
     async inviteExpired(_c: unknown, token: string) { const i = [...invites.values()].find(x => x.token_hash === token); return !i || i.expires_at.getTime() <= Date.now(); },
-    async mayJoin() { return true; }, async unblocked() { return true; }, async pairCount() { return 0; }, async pendingCount() { return 0; }, async canSwitch() { return false; },
+    async mayJoin() { return true; }, async unblocked() { return true; }, async takesInvites() { return true; }, async pairCount() { return 0; }, async pendingCount() { return 0; }, async namedCounts() { return { open: 0, day: 0, declined: 0, closed: 0 }; }, async startedToday() { return 0; }, async waitingRandom() { return false; }, async canSwitch() { return false; },
     async avatar() { return null; },
     async addInvite(c: Client, row: Omit<Invite, 'state' | 'expires_at'> & { expires_at: Date | string }) {
       c.changes.push(() => invites.set(row.token_hash, { ...row, expires_at: new Date(row.expires_at), state: 'open' }));
@@ -280,6 +281,23 @@ describe('Play a Friend: the real service under double sends and races', () => {
     const linked = (await w.service.view(w.alice, w.gameId)).rematch_game_id!;
     expect(w.games.has(linked)).toBe(true);
     expect((await w.service.view(w.bob, linked)).seat).toBe(0);
+  });
+
+  it('rematch: both players keep the army of the game before it, also in a second rematch, and get new cards', async () => {
+    const w = await started({ ...DEFAULT_OPTIONS, arrangement: false, cards: true, cardPool: DEAL_CARDS }), first = w.games.get(w.gameId)!;
+    const hands = new Set([first.deal!.join()]);
+    let gameId = w.gameId, revision = w.joined.revision;
+    for (let round = 0; round < 4; round++) {
+      revision = (await w.service.command(w.bob, gameId, act(revision, { type: 'resign' }))).revision;
+      revision = (await w.service.command(w.alice, gameId, act(revision, { type: 'rematch', choice: 'offer' }))).revision;
+      gameId = (await w.service.command(w.bob, gameId, act(revision, { type: 'rematch', choice: 'accept' }))).rematch_game_id!;
+      const next = w.games.get(gameId)!, view = await w.service.view(w.alice, gameId);
+      expect(next.draw).toBe(first.draw);
+      expect(next.snapshot!.fen.split('/')[0]).toBe(first.draw!.toLowerCase());
+      expect(view.status).toBe('playing');
+      hands.add(next.deal!.join()); revision = view.revision;
+    }
+    expect(hands.size).toBeGreaterThan(1);
   });
 
   it('a stale tab back after the deadline: its move ends the game on time and changes nothing else', async () => {

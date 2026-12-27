@@ -82,7 +82,7 @@ export default async function ({ open }) {
     await tap(B8);
     assert.match(await contextText(page), /Black knight/, `${size}: a tap while the computer thinks shows the card`);
     assert.ok(await contextWordsInView(page, 'Moves in an L'), 'the read keeps knight rules during search');
-    assert.match(await contextText(page), /^Bot Brain is thinking\. Wait for its move\.$/m);
+    assert.match(await contextText(page), /^Bot is thinking\. Wait for its move\.$/m);
     await close();
 
     // The game is over: Ra1-a8 mates.
@@ -93,7 +93,7 @@ export default async function ({ open }) {
     await page.click('#over button[value="close"]');
     await tap(F7);
     assert.match(await contextText(page), /Black pawn/, `${size}: a tap after the game ends shows the card`);
-    assert.ok(await contextWordsInView(page, 'Moves 1 square forward'), 'the read keeps pawn rules after the end');
+    assert.ok(await contextWordsInView(page, 'Moves 1 square ahead'), 'the read keeps pawn rules after the end');
     assert.match(await contextText(page), /wins|Checkmate/i);
     await close();
 
@@ -103,7 +103,7 @@ export default async function ({ open }) {
     await waitForUi(page, ui => /e7-e5/.test(ui.lan.join(' ')));
     await tap(E4);
     assert.match(await contextText(page), /White pawn/, `${size}: a tap in an old link game shows the card`);
-    assert.ok(await contextWordsInView(page, 'Moves 1 square forward'), 'the read keeps pawn rules in an old link game');
+    assert.ok(await contextWordsInView(page, 'Moves 1 square ahead'), 'the read keeps pawn rules in an old link game');
     assert.equal(await page.textContent('#end-turn'), 'End turn', 'an old link game has no Send your turn');
     assert.equal(await page.locator('#end-turn').getAttribute('aria-disabled'), 'false');
     await close();

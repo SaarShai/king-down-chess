@@ -16,8 +16,9 @@
  * Runs inside a Web Worker (worker.ts).
  */
 import {
-  A, BLACK, C, CardCtx, Color, G, GenMode, HAND_MAX, K, L, Move, P, Position, RULES, S, T, TAG_POWER, WHITE, cardAt, colorOf, drawsOnLost, filterFree, filterHeld, filterMarks, followSq, freePass, genGuardDrops,
-  KING_RAY, onlyRayAttacksCanOpen, epAfter, genClassic, genHasteFollowUp, genPiece, genPowerMoves, handOf, heldCount, holdsTurn, takesAsTurn, attackedOnRays, possibleKingAttackRays, isAttacked, isMarkTag, isStill, keepsLost, landed, lapsing, materialDraw, moverOf, overShots, piece,
+  legalMoves,
+  A, BLACK, C, CardCtx, Color, G, GenMode, HAND_MAX, K, L, Move, P, Position, RULES, S, T, TAG_POWER, WHITE, cardAt, colorOf, drawsOnLost, makeMove, filterFree, filterHeld, filterMarks, followSq, followRing, giftNeighbours, freePass, genGuardDrops,
+  KING_RAY, onlyRayAttacksCanOpen, epAfter, epAfterGift, genClassic, genHasteFollowUp, genPiece, genPowerMoves, handOf, heldCount, holdsTurn, takesAsTurn, attackedOnRays, possibleKingAttackRays, isAttacked, isMarkTag, isStill, keepsLost, landed, lapsing, materialDraw, moverOf, overShots, piece,
   beastCaptureGraph, beastLimit, beastRunAfter, filterBeastRun, withBeastChainCache, moveNumber, doubleFirstPending, nextHalfmove, powerOf, powerUses, returnable, rightsAfter, spend, squareOf, tracksLast, typeOf,
 } from '../rules/engine';
 import { ALL_CARDS, type CardName, type KingName, type PowerName, type Rules } from '../rules/rules';
@@ -27,7 +28,7 @@ import { NET2_CARDS, nnue2Card, nnue2Charges, nnue2Move, nnue2Power, nnue2Refres
 import { newNet3Out, nnue3Card, nnue3Charges, nnue3Out, nnue3Power, type Net3Out } from './nnue/net-v3';
 import {
   markLeftIndex, Z_ALL_HI, Z_ALL_LO, Z_CASTLE_HI, Z_CASTLE_LO, Z_DRAWN_HI, Z_DRAWN_LO, Z_FREE_HI, Z_FREE_LO, Z_HASTE_HI, Z_HASTE_LO, Z_HI, Z_LAST_HI, Z_LAST_LO, Z_LEFTB_HI, Z_LEFTB_LO, Z_LEFT_HI, Z_LEFT_LO,
-  Z_EP_HI, Z_EP_LO, Z_FIRST_HI, Z_FIRST_LO, Z_LO, Z_LOST_HI, Z_LOST_LO, Z_MARK_HI, Z_MARK_LO, Z_RAGE_HI, Z_RAGE_LO,
+  Z_EP_HI, Z_EP_LO, Z_FIRST_HI, Z_FIRST_LO, Z_LO, Z_LOST_HI, Z_LOST_LO, Z_MARK_HI, Z_MARK_LO, Z_RING_HI, Z_RING_LO, Z_RAGE_HI, Z_RAGE_LO,
   Z_TURN_HI, Z_TURN_LO, Z_USED_HI, Z_USED_LO, Z_WAIT_HI, Z_WAIT_LO, Z_WARD_HI, Z_WARD_LO,
   beastRunIndex, Z_BEAST_LO, Z_BEAST_HI, combine, drawnIndex, epForKey, lastIndex, lostIndex, positionKey, usedIndex, waitIndex, zIndex,
 } from '../rules/position-key';
@@ -37,7 +38,9 @@ import { mulberry32 } from '../gauntlet/rng';
 import type { BossArchetypeId } from '../gauntlet/types';
 import { rootFeatures, rootResource } from './bot-features';
 import { BOSS_STYLES, Cue, KING_HOLD_MULTIPLIERS, KING_SIGNATURE, STYLE_BUDGET_CP, STYLE_CP, isKingName, stylePoints } from './bot-policy';
-import { eligibleChallenger, FEEL_PROFILES, feelSelect, type FeelReason, type ScoredCandidate } from './feel';
+import { likedMoves, OWN_KIND, ownMistakes, ownPower, tasteOf, WHOLE, type Taste } from './tempers';
+import { momentOf } from './power-play';
+import { eligibleChallenger, FEEL_PROFILES, GENTLE_PROFILE, feelSelect, type FeelProfile, type FeelReason, type ScoredCandidate } from './feel';
 import { moveMotif, perceive, threatMotif, type Motif } from './perception';
 import type { SkillName } from './skill';
 
@@ -225,6 +228,7 @@ let usedPair: [number, number] = [0, 0];
 let hasteSq = -1;
 /** Freeze/Ice Wall marks, one slot per marking side (`Position.marks`): square (-1 = none), turns left (0: ended, for a Rescue), card-mode Ice Wall, Firewall. */
 let markSq = new Int32Array([-1, -1]), markLeft = new Float64Array([1, 1]), markWard = new Uint8Array(2), markAll = new Uint8Array(2);
+type Ring = readonly number[] | undefined;
 let free = false;
 /** The pending second move is a Rage's (1), a RageB's (2) or a Rally's (3), else 0 (`Position.rage`). */
 let rageKind = 0;
@@ -252,6 +256,7 @@ const FRAMES = MAX_PLY + QMAX + 8;
 let linearFrames = Array.from({ length: FRAMES }, newLinearFrame);
 let linear: LinearFrame | undefined;
 let fBase = new Int32Array(FRAMES), fUsed0 = new Int32Array(FRAMES), fUsed1 = new Int32Array(FRAMES);
+let rings = new Array<Ring>(2), fRings = new Array<Ring>(FRAMES * 2);
 let fMark = new Int32Array(FRAMES), fHaste = new Int32Array(FRAMES), fLostTop = new Int32Array(FRAMES);
 let fHLo = new Int32Array(FRAMES), fHHi = new Int32Array(FRAMES);
 let fMark1 = new Int32Array(FRAMES), fMarkLeft = new Float64Array(FRAMES), fMarkLeft1 = new Float64Array(FRAMES), fFree = new Uint8Array(FRAMES), fWard = new Uint8Array(FRAMES);
@@ -285,6 +290,9 @@ let powerPlyMax = 2;
  */
 let cardTakes = false;
 
+/** The side that hunts the enemy king (`SearchOptions.finish`, `huntTerm`), or -1. `initPosition` clears it. */
+let hunter: Color | -1 = -1;
+
 /**
  * What one unspent use is worth to its owner, in centipawns, so the search spends it only for more
  * than that. Without this term the search would burn a one-use power on the first move that scores a
@@ -295,7 +303,7 @@ export const HOLD_DEFAULT = Object.freeze({
   Freeze: 40, IceWall: 30, Strike: 120, Haste: 150, Flight: 60, March: 15, Leap: 20,
   // Card-only holds. SkyLift: 100 was not better than 60 in the clean gate of 2026-12-07 (2,000 games), so 60 stays.
   // Mimic, Vault and Curse keep their defaults.
-  Mimic: 60, Vault: 30, Curse: 40, SkyLift: 60,
+  Mimic: 60, Vault: 30, Curse: 40, SkyLift: 60, GiftRing: 40, CrashLanding: 70,
   // The 2014 cards (2026-10-04). The clean gate of 2026-12-07 kept Firewall 90 and Control 100 (each
   // beat 60) and Burn 30 (45 was not better); the others keep guesses beside the measured cards'
   // places. A Mirror holds what the card it would play holds (`powerTerm`), not a number of its own.
@@ -363,11 +371,11 @@ function saveScratch() {
     board, linearFrames, linear, nnFrames, nnAcc, nnOn, nn2, nn3, outFrames, nnOut, fOut, hLo, hHi, hashOut, words, rows, rowAt, unlockAt, flagsAt, delayAt, fIrreversible, reserveMask, undoSq, undoPc, sp,
     bufs, orderBufs, heaps, heapAt, heapLen, beastRuns,
     nodes, twice, stop, hardDeadline, rootDepth, nodeBudget, work, workClock, clockMask, gameHistory, historyEntries, exactHistory, rankedChains, broadRoot, gateKeyed, recentCaptures,
-    sideAt, usedPair, hasteSq, markSq, markLeft, markWard, markAll, free, rageKind, lastName, trackLast, lapse, drawnN, ctx, moveNo,
+    sideAt, usedPair, hasteSq, markSq, markLeft, markWard, markAll, rings, fRings, free, rageKind, lastName, trackLast, lapse, drawnN, ctx, moveNo,
     lost, trackLost, usedHashed, lostHashed, waitN, lostLogIdx, lostLogDelta, lostTop,
     fBase, fUsed0, fUsed1, fMark, fHaste, fLostTop, fHLo, fHHi, fMark1, fMarkLeft, fMarkLeft1, fFree, fWard, fWait0, fWait1,
     fMoveNo, fRage, fDrawn0, fDrawn1, fLast0, fLast1, fCastle, fEp, fEpKey, fsp, castleR, epSq, classic, epKeySq, rootPly, powerPlyMax, cardTakes,
-    usesMax, kingUsesMax, powerAt, takerMask, handAt, powerRow, slotRow, typesAt, kingAt, kingN, evalKey, evalScore, dblDone, dblPend, fDbl, lastGate,
+    usesMax, kingUsesMax, powerAt, takerMask, handAt, powerRow, slotRow, typesAt, kingAt, kingN, evalKey, evalScore, dblDone, dblPend, fDbl, lastGate, hunter,
   };
 }
 
@@ -376,11 +384,11 @@ function restoreScratch(saved: ReturnType<typeof saveScratch>): void {
     board, linearFrames, linear, nnFrames, nnAcc, nnOn, nn2, nn3, outFrames, nnOut, fOut, hLo, hHi, hashOut, words, rows, rowAt, unlockAt, flagsAt, delayAt, fIrreversible, reserveMask, undoSq, undoPc, sp,
     bufs, orderBufs, heaps, heapAt, heapLen, beastRuns,
     nodes, twice, stop, hardDeadline, rootDepth, nodeBudget, work, workClock, clockMask, gameHistory, historyEntries, exactHistory, rankedChains, broadRoot, gateKeyed, recentCaptures,
-    sideAt, usedPair, hasteSq, markSq, markLeft, markWard, markAll, free, rageKind, lastName, trackLast, lapse, drawnN, ctx, moveNo,
+    sideAt, usedPair, hasteSq, markSq, markLeft, markWard, markAll, rings, fRings, free, rageKind, lastName, trackLast, lapse, drawnN, ctx, moveNo,
     lost, trackLost, usedHashed, lostHashed, waitN, lostLogIdx, lostLogDelta, lostTop,
     fBase, fUsed0, fUsed1, fMark, fHaste, fLostTop, fHLo, fHHi, fMark1, fMarkLeft, fMarkLeft1, fFree, fWard, fWait0, fWait1,
     fMoveNo, fRage, fDrawn0, fDrawn1, fLast0, fLast1, fCastle, fEp, fEpKey, fsp, castleR, epSq, classic, epKeySq, rootPly, powerPlyMax, cardTakes,
-    usesMax, kingUsesMax, powerAt, takerMask, handAt, powerRow, slotRow, typesAt, kingAt, kingN, evalKey, evalScore, dblDone, dblPend, fDbl, lastGate,
+    usesMax, kingUsesMax, powerAt, takerMask, handAt, powerRow, slotRow, typesAt, kingAt, kingN, evalKey, evalScore, dblDone, dblPend, fDbl, lastGate, hunter,
   } = saved);
   tableKey = lastGate ? gatedTableKey : combine;
 }
@@ -417,17 +425,19 @@ function setUsed(c: Color, v: number): void {
   usedPair[c] = v;
 }
 /** The keys of side `by`'s mark on `sq`: square, turns left other than 1 (0: ended), a card-mode Ice Wall, a Firewall. */
-function markKey(by: number, sq: number, left: number, ward: boolean, all: boolean): void {
+function markKey(by: number, sq: number, left: number, ward: boolean, all: boolean, ring?: Ring): void {
   const i = by * 64 + sq;
   hLo ^= Z_MARK_LO[i]; hHi ^= Z_MARK_HI[i];
   if (left !== 1) { const i = markLeftIndex(left); hLo ^= by ? Z_LEFTB_LO[i] : Z_LEFT_LO[i]; hHi ^= by ? Z_LEFTB_HI[i] : Z_LEFT_HI[i]; }
+  if (ring) for (const s of ring) { hLo ^= Z_RING_LO[by * 64 + s]; hHi ^= Z_RING_HI[by * 64 + s]; }
   if (ward) { hLo ^= Z_WARD_LO[by]; hHi ^= Z_WARD_HI[by]; }
   if (all) { hLo ^= Z_ALL_LO[by]; hHi ^= Z_ALL_HI[by]; }
 }
 /** Set side `by`'s mark (-1 clears it), with its keys. */
-function setMark(by: number, v: number, left: number, ward = false, all = false): void {
-  if (markSq[by] >= 0) markKey(by, markSq[by], markLeft[by], markWard[by] === 1, markAll[by] === 1);
-  if (v >= 0) markKey(by, v, left, ward, all);
+function setMark(by: number, v: number, left: number, ward = false, all = false, ring?: Ring): void {
+  if (markSq[by] >= 0) markKey(by, markSq[by], markLeft[by], markWard[by] === 1, markAll[by] === 1, rings[by]);
+  if (v >= 0) markKey(by, v, left, ward, all, ring);
+  rings[by] = v >= 0 ? ring : undefined;
   markSq[by] = v; markLeft[by] = left; markWard[by] = v >= 0 && ward ? 1 : 0; markAll[by] = v >= 0 && all ? 1 : 0;
 }
 function setRage(v: number): void {
@@ -598,6 +608,27 @@ function ctxDelta(c: Color, used: number, drawn: number): void {
   }
 }
 
+/**
+ * The king hunt (`SearchOptions.finish`), in centipawns for the hunter: how little room the enemy king has,
+ * how far he stands from the centre and how near the hunter's pieces are. The evaluation knows material and
+ * places, not mating nets, so without it a side that is far ahead takes pawns and drifts.
+ */
+const HUNT = { room: 120, edge: 40, near: 40 };
+function huntTerm(c: Color): number {
+  const k = kingSq(c ^ 1);
+  if (k < 0) return 0;
+  const f = k & 7, r = k >> 3;
+  let v = (Math.max(3 - f, f - 4) + Math.max(3 - r, r - 4)) * HUNT.edge;
+  for (let s = 0; s < 64; s++) {
+    const pc = board[s];
+    const d = Math.max(Math.abs((s & 7) - f), Math.abs((s >> 3) - r));
+    if (d === 1) { if ((pc && colorOf(pc) !== c) || isAttacked(board, s, c)) v += HUNT.room; }
+    if (pc && colorOf(pc) === c && typeOf(pc) !== P && typeOf(pc) !== G) v += (7 - d) * HUNT.near;
+  }
+  return v + (8 - neighbours(f, r)) * HUNT.room;
+}
+const neighbours = (f: number, r: number): number => (f % 7 ? 3 : 2) * (r % 7 ? 3 : 2) - 1;
+
 /** The leaf score: the board's evaluation plus both sides' unspent powers, from `c`'s point of view. */
 function evaluateNode(c: Color): number {
   // The key holds the side to move; `c` joins it, so a caller that asks for the other side gets its own entry.
@@ -607,7 +638,8 @@ function evaluateNode(c: Color): number {
   if (cacheable && evalKey[idx] === key && !tracingLeaves()) return evalScore[idx];
   const score = evalBoardAcc(board, c, livePower(WHITE), livePower(1), nnAcc, nnOut, linear) + powerTerm(c) - powerTerm((c ^ 1) as Color)
     // A waiting guard counts as the material it is, so entering is judged by where it stands, not by the material it adds.
-    + (waitN[c] - waitN[c ^ 1]) * VALUES[G];
+    + (waitN[c] - waitN[c ^ 1]) * VALUES[G]
+    + (hunter < 0 ? 0 : hunter === c ? huntTerm(hunter) : -huntTerm(hunter as Color));
   if (cacheable) { evalKey[idx] = key; evalScore[idx] = score; }
   return score;
 }
@@ -717,6 +749,7 @@ function apply(m: Move, c: Color): number {
   const updateCards = !!m.power || !!m.drop, resources = updateCards || markSq[0] >= 0 || markSq[1] >= 0;
   fHLo[fsp] = hLo; fHHi[fsp] = hHi;
   fBase[fsp] = base; fUsed0[fsp] = usedPair[0]; fUsed1[fsp] = usedPair[1];
+  fRings[fsp * 2] = rings[0]; fRings[fsp * 2 + 1] = rings[1];
   fMark[fsp] = markSq[0]; fMark1[fsp] = markSq[1]; fHaste[fsp] = hasteSq; fLostTop[fsp] = lostTop;
   fMarkLeft[fsp] = markLeft[0]; fMarkLeft1[fsp] = markLeft[1]; fFree[fsp] = free ? 1 : 0;
   fWard[fsp] = markWard[0] | markWard[1] << 1 | markAll[0] << 2 | markAll[1] << 3;
@@ -756,6 +789,12 @@ function apply(m: Move, c: Color): number {
   // one stays as `left` 0 while a Rescue may renew it); the mover's own ended mark goes when its turn
   // ends; a new mark replaces only the mover's own slot, and a Rescue renews it. A mark follows its piece.
   if (!still) for (let by = 0; by < 2; by++) {
+    const ring = rings[by];
+    if (ring) {
+      const next = followRing(m, markSq[by], ring);
+      setMark(by, next?.sq ?? -1, next ? markLeft[by] : 1, false, false, next?.ring);
+      continue;
+    }
     const s = markSq[by] >= 0 ? followSq(m, markSq[by]) : -1;
     if (s !== markSq[by]) setMark(by, s, s < 0 ? 1 : markLeft[by], markWard[by] === 1, markAll[by] === 1);
   }
@@ -763,12 +802,13 @@ function apply(m: Move, c: Color): number {
   const mineSq = markSq[c], mineLeft = markLeft[c], mineWard = markWard[c] === 1, mineAll = markAll[c] === 1;
   if (markSq[o] >= 0 && !holdTurn) {
     const left = markLeft[o] - 1, stays = left > 0 || (left === 0 && lapse);
-    setMark(o, stays ? markSq[o] : -1, stays ? left : 1, markWard[o] === 1, markAll[o] === 1); // a cleared mark stores 1: the frames are unsigned
+    setMark(o, stays ? markSq[o] : -1, stays ? left : 1, markWard[o] === 1, markAll[o] === 1, rings[o]); // a cleared mark stores 1: the frames are unsigned
   }
   if (mineSq >= 0 && mineLeft === 0 && !holdTurn) setMark(c, -1, 1);
-  if (m.power === 'rescue') setMark(c, mineSq, mineLeft === 0 ? 1 : mineLeft + 1, mineWard, mineAll);
+  if (m.power === 'rescue') setMark(c, mineSq, mineLeft === 0 ? 1 : mineLeft + 1, mineWard, mineAll, rings[c]);
   else if (isMark) setMark(c, m.to, RULES.markTurns, (m.power === 'ward' || m.power === 'firewall') && handAt[c].length > 0, m.power === 'firewall');
-  setFree((isMark && RULES.markFree) || m.power === 'growthb');
+  else if (m.power === 'giftring') setMark(c, m.to, 1, false, false, giftNeighbours(board, m.to));
+  setFree((isMark && RULES.markFree) || m.power === 'growthb' || m.power === 'giftring');
   const rage = m.power === 'rage' || m.power === 'rageb' || m.power === 'rally';
   setHaste(m.power === 'haste' || rage ? m.to : -1);
   setRage(m.power === 'rage' ? 1 : m.power === 'rageb' ? 2 : m.power === 'rally' ? 3 : 0);
@@ -778,13 +818,13 @@ function apply(m: Move, c: Color): number {
   if (classic) {
     // As in makeMove: a still move keeps the right only when the side still has the move (a free
     // mark), not on the doubled first ply. The key below still uses the side that moves next.
-    const ep = !still ? epAfter(board, m, c) : holdTurn ? epSq : -1;
+    const ep = m.power === 'giftring' ? epAfterGift(board, epSq) : !still ? epAfter(board, m, c) : holdTurn ? epSq : -1;
     const key = ep < 0 ? -1 : epForKey({
       board, turn: (holdTurn ? c : c ^ 1) as Color, halfmove: 0, ply: rootPly + fsp + 1, move: moveNo, ...(dblDone ? { doubled: true as const } : {}),
       ep, free, haste: hasteSq < 0 ? undefined : hasteSq,
       marks: [
-        markSq[0] < 0 ? undefined : { sq: markSq[0], left: markLeft[0], ward: !!markWard[0], all: !!markAll[0] },
-        markSq[1] < 0 ? undefined : { sq: markSq[1], left: markLeft[1], ward: !!markWard[1], all: !!markAll[1] },
+        markSq[0] < 0 ? undefined : { sq: markSq[0], left: markLeft[0], ward: !!markWard[0], all: !!markAll[0], ring: rings[0] },
+        markSq[1] < 0 ? undefined : { sq: markSq[1], left: markLeft[1], ward: !!markWard[1], all: !!markAll[1], ring: rings[1] },
       ],
     });
     setEp(ep, key);
@@ -828,8 +868,8 @@ function snapshotKey(c: Color, updateCards: boolean, resources: boolean): void {
         if (reserveMask & (1 << slot)) row[STOCK_BASE + slot] = lost[slot];
       }
     }
-    markAccess(row, WHITE, markSq[WHITE], markLeft[WHITE], !!markWard[WHITE], !!markAll[WHITE]);
-    markAccess(row, BLACK, markSq[BLACK], markLeft[BLACK], !!markWard[BLACK], !!markAll[BLACK]);
+    markAccess(row, WHITE, markSq[WHITE], markLeft[WHITE], !!markWard[WHITE], !!markAll[WHITE], rings[WHITE]);
+    markAccess(row, BLACK, markSq[BLACK], markLeft[BLACK], !!markWard[BLACK], !!markAll[BLACK], rings[BLACK]);
   }
   flagsAt[fsp] = stateFlags(castleR, epKeySq, hasteSq, free, rageKind, RULES.secondPlayerDoubleFirstTurn && moveNo === 1 ? (dblDone ? 2 : 1) : 0, c, beastRuns[fsp]);
   delayAt[fsp] = Math.max(0, unlockAt[r] - moveNo);
@@ -877,6 +917,7 @@ function undo(base: number): void {
   dblDone = !!(fDbl[fsp] & 1); dblPend = !!(fDbl[fsp] & 2);
   castleR = fCastle[fsp]; epSq = fEp[fsp]; epKeySq = fEpKey[fsp];
   hasteSq = fHaste[fsp]; rageKind = fRage[fsp]; free = !!fFree[fsp];
+  rings[0] = fRings[fsp * 2]; rings[1] = fRings[fsp * 2 + 1];
   markSq[0] = fMark[fsp]; markSq[1] = fMark1[fsp];
   markLeft[0] = fMarkLeft[fsp]; markLeft[1] = fMarkLeft1[fsp];
   const bits = fWard[fsp];
@@ -1027,6 +1068,9 @@ function genCandidates(out: Move[], c: Color, mode: GenMode, ply: number, beastP
   // Only the opponent's mark binds the side to move; its own Freeze only keeps a Curse off its piece.
   // A mark that has ended (`left` 0, for a Rescue) binds nothing.
   if (markSq[c ^ 1] >= 0 && markLeft[c ^ 1] > 0) filterMarks(c, markSq[c ^ 1], (c ^ 1) as Color, out, 0, markWard[c ^ 1] === 1, markAll[c ^ 1] === 1, board);
+  const theirs = rings[c ^ 1], mine = rings[c];
+  if (theirs && markLeft[c ^ 1] > 0) for (const s of theirs) filterMarks(c, s, (c ^ 1) as Color, out, 0, false, false, board);
+  if (mine && markLeft[c] > 0) for (const s of mine) filterHeld(c, s, false, out, board);
   if (markSq[c] >= 0 && markLeft[c] > 0) filterHeld(c, markSq[c], markWard[c] === 1, out, board);
   // Legality is "make it, then look at our king" — but only a move that could expose the king needs
   // the look: we are in check; the king itself moves (Death Touch, Mercy and the Darkness step
@@ -1153,6 +1197,19 @@ function gain(m: Move): number {
 const encode = (m: Move): number =>
   (m.from | (m.to << 6) | ((m.promo ?? m.drop ?? 0) << 12) | (Math.min(m.captures.length, 15) << 16) | ((m.drop2 ?? 0) << 20)) + 1;
 
+// Order forcing landings before other quiet moves, including the rival's
+// jumps. This is an ordering hint only. Search still sees every legal reply.
+function landingOrder(m: Move): number {
+  const p = board[m.from], us = colorOf(p), them = (us ^ 1) as Color, king = kingSq(them);
+  board[m.from] = 0;
+  board[m.to] = p;
+  const check = king >= 0 && isAttacked(board, king, us);
+  const exposed = typeOf(p) !== G && isAttacked(board, m.to, them);
+  board[m.to] = 0;
+  board[m.from] = p;
+  return (check ? 1 << 22 : 0) + (exposed ? -VALUES[typeOf(p)] : 1 << 20);
+}
+
 function score(moves: Move[], ply: number, ttEnc: number, refutation = 0): Int32Array {
   if (orderBufs[ply].length < moves.length) orderBufs[ply] = new Int32Array(moves.length * 2);
   const s = orderBufs[ply];
@@ -1168,6 +1225,7 @@ function score(moves: Move[], ply: number, ttEnc: number, refutation = 0): Int32
     else if (m.captures.length || m.promo || m.power === 'salvation') s[i] = (1 << 24) + gain(m) * 16 - VALUES[m.drop ?? typeOf(board[m.from])];
     else if (enc === k0) s[i] = (1 << 23) + 1;
     else if (enc === k1) s[i] = 1 << 23;
+    else if (m.power === 'crashlanding') s[i] = landingOrder(m);
     else s[i] = Math.min(tables.history[(m.from << 6) | m.to], (1 << 22) - 1);
   }
   return s;
@@ -1291,7 +1349,7 @@ function terminalScore(c: Color, ply: number, hm: number): number | null {
   if (kingSq(c) < 0) return -MATE + ply;
   if (kingSq(c ^ 1) < 0) return MATE - ply;
   if ((RULES.fiftyMove && hm >= 100) || (RULES.threefold && ply > 0 && repeated(ply)) ||
-      materialDraw(board, usedPair, trackLost ? lost : undefined, waitN, drawnN, lastName)) {
+      materialDraw(board, usedPair, trackLost ? lost : undefined, waitN, drawnN, lastName, markSq[0] >= 0 || markSq[1] >= 0)) {
     // Mate ends the game before a draw-clock/history condition can claim it.
     return attacked(c) && genNode(bufs[ply], c, ply).length === 0 ? -MATE + ply : 0;
   }
@@ -1360,13 +1418,17 @@ function provesLegalMove(moves: Move[], c: Color, k: number, lob: boolean, noChe
 /** A promotion that captures nothing. Quiescence searches it with the captures: it wins material too. */
 const quietPromotion = (m: Move): boolean => !m.captures.length && m.promo !== undefined && !m.power;
 const promoBuf: Move[] = [];
+// Count two ranks for the ordinary March and three for its longer trial.
+const promotionReach = (c: Color): number => RULES.marchStep === 'three' && powerAt[c] === 'March' ? 24 : 16;
+
 /**
- * Append side `c`'s quiet promotions to a captures-only list. A pawn can reach the last rank from two
- * ranks away (an always-on March), and the Darkness pawn steps diagonally, so each pawn that near asks
+ * Append side `c`'s quiet promotions to a captures-only list. March can advance several ranks
+ * and the Darkness pawn steps diagonally, so each pawn that near asks
  * the generator. For a node with no mark, Haste or free move: the caller filters legality.
  */
 function addQuietPromotions(out: Move[], c: Color): void {
-  const lo = c === WHITE ? 40 : 8, hi = c === WHITE ? 56 : 24;
+  const reach = promotionReach(c);
+  const lo = c === WHITE ? 56 - reach : 8, hi = c === WHITE ? 56 : 8 + reach;
   for (let s = lo; s < hi; s++) {
     const p = board[s];
     if (!p || typeOf(p) !== P || colorOf(p) !== c) continue;
@@ -1454,8 +1516,8 @@ function quiesce(alpha: number, beta: number, ply: number, qdepth: number, hm: n
           }
           if (type !== S) {
             minAttacker = Math.min(minAttacker, VALUES[type]);
-            // Two ranks away: an always-on March double step can promote too.
-            if (type === P && (c === WHITE ? from >= 40 : from < 24)) promotionPossible = true;
+            // A March pawn can promote from farther away than an ordinary pawn.
+            if (type === P && (c === WHITE ? 63 - from : from) < 8 + promotionReach(c)) promotionPossible = true;
             continue;
           }
           const ranked = rankedBeast(from);
@@ -1723,6 +1785,8 @@ const cashesIn = (m: Move): boolean => !!m.power && gain(m) > 0;
 const CASH_IN = 30;
 
 export type CandidateRequest = Readonly<{
+  /** Friendly remembers captures prepared with Gift Ring through his next turn. */
+  giftTargets?: readonly number[];
   k: number;
   margin: number;
   skill: SkillName;
@@ -1738,7 +1802,25 @@ export type CandidateRequest = Readonly<{
    * and its mate proofs run inside the search clock.
    */
   prior?: number;
+  /** Friendly on the website plays `GENTLE_PROFILE` (feel.ts). Only with `skill: 'beginner'`. */
+  gentle?: true;
+  /** With `gentle`: a slip may lose up to this many centipawns, not 350. He then overlooks that a piece of his is attacked. */
+  careless?: number;
+  /** With `careless`: on this many of 100 quiet turns he may slip, not on 65. */
+  often?: number;
+  /**
+   * Friendly and Focused on the website: the choice after the search ends by its node allowance, the same on every
+   * device, and may use what is left of the clock of the level. Without it that stage has 8 or 24 ms, and a slow
+   * phone then plays the best move in silence, so the level is strongest where it should be kindest.
+   */
+  steady?: true;
+  /** The king plays his own way (`tempers.ts`; needs `king`). Without it nothing here changes. */
+  temper?: true;
+  /** With `temper`: the one move that this king remembers (`recalled` in `tempers.ts`). */
+  last?: Readonly<{ from: number; to: number }>;
 }>;
+const profileOf = (request: CandidateRequest) => !request.gentle ? FEEL_PROFILES[request.skill]
+  : request.careless ? { ...GENTLE_PROFILE, slipMax: request.careless, ...(request.often && { slip: request.often / 100 }) } : GENTLE_PROFILE;
 
 export type ExactRoot = ScoredCandidate<Move> & { bound: 'exact'; depth: number; features: number; cashIn: boolean };
 export type BotChoiceReason = FeelReason | 'terminal' | 'noDepth' | 'principalOnly' | 'scoreConflict' | 'cashIn' | 'safetyFallback' | 'kingPrior';
@@ -1765,6 +1847,8 @@ interface Shortlist {
 const PERCEPTION_SALT = 0x2545f491;
 /** Nominate at most this many slip-band moves for a check of the enemy reply. */
 const TRAP_CHECKS = 8;
+/** Salt of the stream that draws the slips of a level with `slipSpread`, and how many slips it nominates. */
+const SPREAD_SALT = 0x3c6ef372, SPREAD_SLIPS = 2, SPREAD_CHECKS = 12;
 
 export interface SearchOptions {
   candidates?: CandidateRequest;
@@ -1811,6 +1895,10 @@ export interface SearchOptions {
    * hold the search far past `timeMs` (the new page, decision 44). Default: off.
    */
   workClock?: boolean;
+  /** The side to move is far ahead and hunts the enemy king (`huntTerm`). Default off: the plain evaluation. */
+  finish?: boolean;
+  /** Keep opening Freeze unless all alternatives allow an immediate mate. */
+  saveFreeze?: boolean;
 }
 export interface SearchResult {
   move: Move | null; score: number; depth: number;
@@ -1884,8 +1972,9 @@ export function horizonScore(pos: Position): number {
 }
 
 /** Load `pos` into the search state. `takes`: the card takes of the tree (`cardTakes`); off by default. */
-function initPosition(pos: Position, takes = false): void {
+function initPosition(pos: Position, takes = false, finish = false): void {
   cardTakes = takes;
+  hunter = finish ? pos.turn : -1;
   board.set(pos.board);
   linear = initLinearFrame(board);
   if (linear) linearFrames[0] = linear;
@@ -1916,6 +2005,7 @@ function initPosition(pos: Position, takes = false): void {
   usedPair[1] = pos.used?.[1] ?? 0;
   for (let by = 0; by < 2; by++) {
     const k = pos.marks?.[by];
+    rings[by] = k?.ring;
     markSq[by] = k ? k.sq : -1; markLeft[by] = k?.left ?? 1; markWard[by] = k?.ward ? 1 : 0; markAll[by] = k?.all ? 1 : 0;
   }
   free = !!pos.free;
@@ -1972,8 +2062,8 @@ function initPosition(pos: Position, takes = false): void {
     sideAccess(row, side, usedPair[side], drawnN[side], waitN[side], lastName[side], pos.lost ? lost : undefined);
   }
   unlockAt[0] = unlockMove(row);
-  markAccess(row, WHITE, markSq[WHITE], markLeft[WHITE], !!markWard[WHITE], !!markAll[WHITE]);
-  markAccess(row, BLACK, markSq[BLACK], markLeft[BLACK], !!markWard[BLACK], !!markAll[BLACK]);
+  markAccess(row, WHITE, markSq[WHITE], markLeft[WHITE], !!markWard[WHITE], !!markAll[WHITE], rings[WHITE]);
+  markAccess(row, BLACK, markSq[BLACK], markLeft[BLACK], !!markWard[BLACK], !!markAll[BLACK], rings[BLACK]);
   flagsAt[0] = stateFlags(castleR, epKeySq, hasteSq, free, rageKind, RULES.secondPlayerDoubleFirstTurn && moveNo === 1 ? (dblDone ? 2 : 1) : 0, pos.turn, pos.beastRun);
   delayAt[0] = Math.max(0, unlockAt[0] - moveNo);
 }
@@ -2120,7 +2210,7 @@ let owned: (TableContext & { owner: object; tables: typeof tables }) | undefined
 
 function tableContext(pos: Position, opts: SearchOptions): TableContext {
   return {
-    base: JSON.stringify([RULES, evalParams(), hold, opts.powerPlies ?? 2, opts.cardTakes ?? false]),
+    base: JSON.stringify([RULES, evalParams(), hold, opts.powerPlies ?? 2, opts.cardTakes ?? false, ...(opts.finish ? ['finish', pos.turn] : [])]),
     net: activeNetB64(),
     history: opts.history?.map(Number) ?? [],
     rootKey: positionKey(pos),
@@ -2160,12 +2250,13 @@ const sameTableContext = (a: TableContext | undefined, b: TableContext): boolean
 
 function withSearchContext<T>(run: () => T): T {
   const priorRules = { ...RULES }, priorEval = captureEvalState();
-  const priorHold = hold, priorTables = tables;
+  const priorHold = hold, priorTables = tables, priorMoment = moment;
   const priorHeap = heapMin, priorLegality = fastLegality;
   try {
     return withScratch(run);
   } finally {
     tables = priorTables;
+    moment = priorMoment;
     hold = priorHold;
     heapMin = priorHeap;
     fastLegality = priorLegality;
@@ -2238,12 +2329,21 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
   const limit = opts.nodeBudget;
   if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 0)) throw new RangeError('Invalid search node budget');
   const request = opts.candidates;
+  moment = undefined;
   if (request !== undefined && (!request || !Number.isInteger(request.k) || request.k < 1 || request.k > 8 ||
     !Number.isFinite(request.margin) || request.margin < 0 ||
+    (request.giftTargets !== undefined && (request.skill !== 'beginner' || !Array.isArray(request.giftTargets)
+      || request.giftTargets.some(s => !Number.isInteger(s) || s < 0 || s >= 64))) ||
     typeof request.skill !== 'string' || !Object.hasOwn(FEEL_PROFILES, request.skill) ||
     !Number.isInteger(request.seed) || request.seed < 0 || request.seed > 0xffffffff ||
     (request.archetype !== undefined && (typeof request.archetype !== 'string' || !Object.hasOwn(BOSS_STYLES, request.archetype))) ||
     (request.king !== undefined && !isKingName(request.king)) ||
+    (request.gentle !== undefined && (request.gentle !== true || request.skill !== 'beginner')) ||
+    (request.careless !== undefined && (!request.gentle || !Number.isInteger(request.careless) || request.careless < GENTLE_PROFILE.slipMax || request.careless > 1000)) ||
+    (request.often !== undefined && (!request.careless || !Number.isInteger(request.often) || request.often < 1 || request.often > 100)) ||
+    (request.steady !== undefined && (request.steady !== true || !FEEL_PROFILES[request.skill].attention)) ||
+    (request.temper !== undefined && (request.temper !== true || request.king === undefined)) ||
+    (request.last !== undefined && (!request.temper || ![request.last.from, request.last.to].every(s => Number.isInteger(s) && s >= 0 && s < 64))) ||
     (request.prior !== undefined && (!Number.isInteger(request.prior) || request.prior < 1 || request.prior > 200 || request.king === undefined)) ||
     opts.multiPv === 2 || (opts.temperature ?? 0) > 0 || opts.rng !== undefined)) throw new RangeError('Invalid search candidate request');
   nodeBudget = limit ?? Infinity;
@@ -2253,7 +2353,7 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
   hardDeadline = start + timeMs;
   workClock = !!opts.workClock; work = 0; clockMask = 127;
 
-  initPosition(pos, !!opts.cardTakes);
+  initPosition(pos, !!opts.cardTakes, !!opts.finish);
   powerPlyMax = opts.powerPlies ?? 2;
   gateKeyed = powerPlyMax < MAX_PLY && (usesMax[0] >= 0 || usesMax[1] >= 0);
   rootDepth = 1;
@@ -2273,7 +2373,17 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
 
   const temperature = opts.temperature ?? 0;
   const multi = opts.multiPv === 2 || temperature > 0 || (limit !== undefined && request === undefined);
-  const rootMoves = opts.rootMoves ? [...opts.rootMoves] : genLegal(bufs[0], pos.turn, 'all', 0);
+  let rootMoves = opts.rootMoves ? [...opts.rootMoves] : genLegal(bufs[0], pos.turn, 'all', 0);
+  if (opts.saveFreeze) {
+    const alternatives = rootMoves.filter(m => m.power !== 'freeze');
+    if (alternatives.length && alternatives.length < rootMoves.length) {
+      // Both a free mark and the move after it must fit the clock. Unproved danger never forces Freeze.
+      const proof = (move: Move) => rootMateProof(pos, move, historyIds, true);
+      const saves = alternatives.every(m => proof(m) === 'mate')
+        ? rootMoves.filter(m => m.power === 'freeze' && proof(m) === 'safe') : [];
+      rootMoves = saves.length ? saves : alternatives;
+    }
+  }
   // A broad Beast root needs a strong first bound before the bulk of its chains.
   const broad = !opts.rootMoves && rootMoves.length > 128 && rootMoves.some(m => m.captures.length > 1);
   broadRoot = broad && !multi;
@@ -2295,8 +2405,15 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
   // The King's signature prior: the root moves with the King's signature cue. Card, power and pass
   // moves never count, so the prior spends nothing.
   const signature = new Set<Move>();
-  const priorCp = request?.prior && request.king && !multi && !broad && !forced && !opts.rootMoves ? request.prior : 0;
-  if (priorCp) {
+  const taste = request?.temper ? tasteOf(pos, request.king!, request.skill, request.last) : undefined;
+  if (request?.temper) {
+    // A use of his power counts more or less than its score (`power-play.ts`), here at the root only.
+    const add = ownPower(request.king!, powerOf(pos.turn)) && !handAt[pos.turn].length ? momentOf(pos, rootMoves, powerOf(pos.turn), request.skill, request.last) : undefined;
+    if (add) for (const m of rootMoves) { const cp = add(m); if (cp) (moment ??= new Map()).set(m, cp); }
+  }
+  const priorCp = request?.prior && request.king && !multi && !broad && !forced && !opts.rootMoves ? taste?.budget ?? request.prior : 0;
+  if (priorCp && taste) for (const m of rootMoves) { if (!m.power && !m.pass && !holdsSearchTurn(m) && taste.points(m) >= OWN_KIND) signature.add(m); }
+  else if (priorCp) {
     const cue = Cue[KING_SIGNATURE[request!.king!]], features = rootFeatures(pos);
     for (const m of rootMoves) if (!m.power && !m.pass && !holdsSearchTurn(m) && features(m, false) & cue) signature.add(m);
   }
@@ -2329,7 +2446,7 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
       if (styled && i === 0) priorLow = v; // the first move has the full window: its score is exact
       if (priorLow > -INF && Math.abs(priorLow) < MATE_BOUND) {
         passRows.push({ move: m, low: priorLow });
-        if (!proofs.has(m)) proofs.set(m, priorProof(pos, m, historyIds ?? (historyKeys.length ? undefined : [])));
+        if (!proofs.has(m)) proofs.set(m, rootMateProof(pos, m, historyIds ?? (historyKeys.length ? undefined : [])));
       }
       const grade = scores[count++] ??= { move: m, score: v };
       grade.move = m;
@@ -2381,7 +2498,9 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
     // grades; single-line roots keep a stopped pass once the first move finishes, and a broad Beast
     // root caches its chains on depth 1 so deeper passes grow far slower than 3.5x.
     const nextIter = (elapsed - prevElapsed) * 3.5;
-    const need = multi ? nextIter : broadRoot ? 0 : nextIter * 0.4;
+    // A styled signature can need two scouts at the root (scorePriorRoot). Allow half a pass
+    // before starting another depth. The hard deadline and the mate proof stay the same.
+    const need = multi ? nextIter : broadRoot ? 0 : nextIter * (taste && signature.size ? 0.5 : 0.4);
     const softCap = broadRoot ? 0.92 : 0.75;
     if (depth < maxDepth && (elapsed + need > timeMs || elapsed > timeMs * softCap)) {
       result.incomplete = true;
@@ -2399,7 +2518,7 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
     // The candidate stage comes first, as for a Bot with no prior: its cash-in, its mate and its
     // score check keep their rights. The prior acts only when that stage kept the search's own move.
     const principal = result.move;
-    finishCandidates(pos, result, request, lastScores, cash, historyKeys, historyIds, timeMs, start, principalNodes);
+    finishCandidates(pos, result, request, lastScores, cash, historyKeys, historyIds, timeMs, start, principalNodes, taste);
     const receipt = result.shortlist;
     if (prior && receipt) {
       receipt.prior = { inBudget: prior.inBudget, unsafe: prior.unsafe };
@@ -2413,6 +2532,11 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
       }
     }
     if (phaseStart !== undefined) result.verifyMs = performance.now() - phaseStart;
+    // The game reads the true score: whether he is beaten, and what the move is worth.
+    if (moment && result.move && Math.abs(result.score) < MATE_BOUND) result.score -= moment.get(result.move) ?? 0;
+    const first = result.shortlist;
+    if (moment && first?.principalMove && first.principalScore !== null && Math.abs(first.principalScore) < MATE_BOUND) first.principalScore -= moment.get(first.principalMove) ?? 0;
+    moment = undefined;
     return result;
   }
   // A cash-in that scores less than CASH_IN below the best move is played now, also under a band.
@@ -2457,7 +2581,17 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
   return result;
 }
 
+/** What the moment adds to the score of the root moves that use the power (`power-play.ts`), only with `CandidateRequest.temper`. */
+let moment: Map<Move, number> | undefined;
+
 function scoreRoot(pos: Position, m: Move, depth: number, alpha: number, multi: boolean, first: boolean, cash: boolean): number {
+  const add = moment?.get(m);
+  if (!add) return trueRootScore(pos, m, depth, alpha, multi, first, cash);
+  const value = trueRootScore(pos, m, depth, Math.abs(alpha) < MATE_BOUND ? alpha - add : alpha, multi, first, cash);
+  return Math.abs(value) < MATE_BOUND ? value + add : value; // a mate stays a mate
+}
+
+function trueRootScore(pos: Position, m: Move, depth: number, alpha: number, multi: boolean, first: boolean, cash: boolean): number {
   const hm = nextHalfmove(board, m, pos.halfmove);
   const sameTurn = holdsSearchTurn(m);
   const rootFrame = fsp;
@@ -2510,13 +2644,13 @@ function scorePriorRoot(pos: Position, m: Move, depth: number, alpha: number, bu
 }
 
 /**
- * The immediate-mate proof of one signature move, once for each move of a search, inside the search
- * clock. A proof that the deadline cuts reads `unknown`, and the move is not played. The power gate is restored.
+ * Check one root action against mate inside the search clock. A timeout gives `unknown`.
+ * With `completeTurn`, also consider the move after a free mark. Restore the power gate after each proof.
  */
-function priorProof(pos: Position, m: Move, historyIds: readonly string[] | undefined): MateProof {
+function rootMateProof(pos: Position, m: Move, historyIds: readonly string[] | undefined, completeTurn = false): MateProof {
   const gate = powerPlyMax;
   try {
-    return immediateMateProof(pos, m, historyIds, () => performance.now() >= hardDeadline);
+    return immediateMateProof(pos, m, historyIds, () => performance.now() >= hardDeadline, completeTurn);
   } finally {
     powerPlyMax = gate;
   }
@@ -2563,9 +2697,18 @@ type Nomination = ScoredCandidate<Move> & { cashIn: boolean; order: number };
 const rankNomination = (a: Nomination, b: Nomination): number =>
   b.score - a.score || Number(b.bound === 'exact') - Number(a.bound === 'exact') || a.order - b.order;
 
-function nominate(pos: Position, principal: Move, best: number, request: CandidateRequest, grades: Grade[],
-  cash: Set<Move>, expired: () => boolean): Nomination[] {
-  const profile = FEEL_PROFILES[request.skill];
+/** The level of the Bot. What a move may lose is counted from the best score that holds no bonus and no price of the moment: neither makes a mistake bigger. */
+function levelNow(request: CandidateRequest, best: number, grades: readonly Grade[]): FeelProfile {
+  const level = profileOf(request);
+  if (!moment) return level;
+  let top = -INF;
+  for (const { move, score } of grades) top = Math.max(top, score - (moment.get(move) ?? 0));
+  const add = best - top;
+  return add ? { ...level, maxLoss: Math.max(0, level.maxLoss + add), slipMin: Math.max(0, level.slipMin + add), slipMax: level.slipMax + add } : level;
+}
+
+function nominate(pos: Position, principal: Move, best: number, request: CandidateRequest, profile: FeelProfile, grades: Grade[],
+  cash: Set<Move>, expired: () => boolean, taste?: Taste): Nomination[] {
   const zeroTemp = pos.ply >= profile.openingPlies && profile.temperature === 0;
   const principalResource = rootResource(pos, principal);
   if (!principalResource) return [];
@@ -2576,7 +2719,9 @@ function nominate(pos: Position, principal: Move, best: number, request: Candida
   const ordinary: Nomination[] = [], paidRows: Nomination[] = [], groups = new Map<string, Nomination>();
   let bestCash: Nomination | undefined, bestSlip: Nomination | undefined, bestStyled: Nomination | undefined;
   let bestTrap: Nomination | undefined, trapChecks = 0;
-  const styled = !zeroTemp && (request.king !== undefined || request.archetype !== undefined);
+  const spread = profile.slipSpread ? mulberry32((request.seed ^ SPREAD_SALT) >>> 0) : undefined;
+  const slips: Nomination[] = [];
+  const styled = !taste && !zeroTemp && (request.king !== undefined || request.archetype !== undefined);
   let featureFn: ((move: Move, spends?: boolean) => number) | undefined;
   function rank(row: Nomination) {
     const list = row.spends ? paidRows : ordinary;
@@ -2586,11 +2731,17 @@ function nominate(pos: Position, principal: Move, best: number, request: Candida
     if (list.length > request.k) list.pop();
     if (row.cashIn && (!bestCash || rankNomination(row, bestCash) < 0)) bestCash = row;
     const loss = best - row.score;
-    if (!row.spends && loss > profile.slipMin && loss < profile.slipMax &&
-        (!bestSlip || rankNomination(row, bestSlip) < 0)) bestSlip = row;
+    // A king with a temper makes no planned mistake with himself (`ownMistakes`): another move takes that place.
+    const inBand = !row.spends && loss > profile.slipMin && loss < profile.slipMax && !(taste && row.move.from === taste.king && !row.move.drop);
+    // A king with human mistakes (`Temper.bold`): a silly one is out, a bold one comes first.
+    const human = inBand && taste?.human ? taste.human(row.move) : 1, mistake = inBand && human > 0;
+    if (mistake) {
+      // Friendly draws its slips over the whole band (below); another level takes the mildest one.
+      if (spread) slips.push({ ...row, order: spread() - (taste ? taste.points(row.move) + (human === 2 ? taste.dare ?? 0 : 0) : 0) });
+      else if (!bestSlip || rankNomination(row, bestSlip) < 0) bestSlip = row;
+    }
     // Perception: a slip-band move whose refutation is a hard kind of enemy reply.
-    if (profile.attention && !bestTrap && !row.spends && !row.pass && loss > profile.slipMin && loss < profile.slipMax &&
-        trapChecks < TRAP_CHECKS) {
+    if (profile.attention && !bestTrap && mistake && !row.pass && trapChecks < TRAP_CHECKS) {
       trapChecks++;
       // A slow clock skips the check: nominate() returns no rows once the time is up.
       if (!expired() && threatMotif(pos, row.move)) bestTrap = row;
@@ -2626,6 +2777,16 @@ function nominate(pos: Position, principal: Move, best: number, request: Candida
     if (!old || (old.score === score && cashIn !== old.cashIn ? cashIn : rankNomination(row, old) < 0)) groups.set(row.group, row);
   }
   for (const row of groups.values()) rank(row);
+  /** The moves of his own kind (`tempers.ts`), each with the score of the search. */
+  function liked(): Nomination[] {
+    const rows = new Map<Move, Nomination>();
+    let top = -INF;
+    grades.forEach(({ move, score }, i) => {
+      if (move !== principal && !move.pass && !move.power) rows.set(move, { move, score, bound: i === 0 || score > top ? 'exact' : 'upperBound', cashIn: false, order: i });
+      top = Math.max(top, score);
+    });
+    return likedMoves(taste!, [...rows.values()].map(row => ({ move: row.move, loss: best - row.score })), 3).map(move => rows.get(move)!);
+  }
   const selected = [pinned];
   let paid = Number(!!pinned.spends);
   function add(row?: Nomination) {
@@ -2634,11 +2795,16 @@ function nominate(pos: Position, principal: Move, best: number, request: Candida
     if (row.spends) paid++;
   }
   add(ordinary[0]);
-  add(ordinary[1]);
+  if (taste) for (const row of liked()) add(row);
+  else add(ordinary[1]);
   add(bestStyled);
   add(bestCash);
   if (profile.slip > 0) add(bestSlip);
   add(bestTrap);
+  slips.sort((a, b) => a.order - b.order);
+  for (let i = 0, spare = SPREAD_SLIPS; spare && i < slips.length && i < SPREAD_CHECKS && !expired(); i++) {
+    if (!walksIntoCapture(pos, slips[i].move, taste)) { add(slips[i]); spare--; }
+  }
   for (const row of [...ordinary, ...paidRows].sort(rankNomination)) {
     if (selected.length >= request.k) break;
     add(row);
@@ -2646,10 +2812,24 @@ function nominate(pos: Position, principal: Move, best: number, request: Candida
   return expired() ? [] : selected;
 }
 
+/**
+ * A clumsy slip: the moved piece (not a pawn) lands where a plain enemy move captures it. A person overlooks
+ * a piece that stands attacked, or an Archer or a Beast; he does not put a Bishop beside a pawn.
+ * A king with human mistakes (`Temper.bold`) may: for a prize of a whole piece, or when he attacks and no pawn stands ready.
+ */
+function walksIntoCapture(pos: Position, move: Move, taste?: Taste): boolean {
+  if (typeOf(moverOf(pos.board, move, pos.turn)) === P) return false;
+  const after = makeMove(pos, move);
+  if (after.turn === pos.turn || !isAttacked(after.board, move.to, after.turn) || threatMotif(pos, move)) return false;
+  if (taste?.human?.(move) !== 2) return true;
+  if (move.captures.some(s => typeOf(pos.board[s]) !== P)) return false;
+  return legalMoves(after).some(reply => reply.captures.includes(move.to) && typeOf(moverOf(after.board, reply, after.turn)) === P);
+}
+
 let verifierTables: typeof tables | undefined;
 
 function finishCandidates(pos: Position, result: SearchResult, request: CandidateRequest, grades: Grade[],
-  cash: Set<Move>, history: number[], historyIds: readonly string[] | undefined, timeMs: number, start: number, principalNodes: number): void {
+  cash: Set<Move>, history: number[], historyIds: readonly string[] | undefined, timeMs: number, start: number, principalNodes: number, taste?: Taste): void {
   const receipt = result.shortlist = newShortlist(result);
   const principal = result.move;
   if (!principal || !result.depth) return;
@@ -2663,9 +2843,10 @@ function finishCandidates(pos: Position, result: SearchResult, request: Candidat
     // Deep cold probes (depth >= 4) are less likely to finish. Keep 4 ms slack after rescoring so
     // already-scored exact candidates still reach feelSelect and the immediate-mate guard.
     const cap = result.depth > 3 ? 8 : 24;
-    deadline = Math.min(hardDeadline - 4, now + Math.min(cap, 0.08 * timeMs));
+    deadline = request.steady ? hardDeadline - 4 : Math.min(hardDeadline - 4, now + Math.min(cap, 0.08 * timeMs));
     if (deadline - now < 2) return;
-    rescoreDeadline = Math.max(now + 2, deadline - 4);
+    // `steady`: a quarter of the time stays for the choice and its mate proof, which are slow on a slow phone too.
+    rescoreDeadline = request.steady ? now + 0.75 * (deadline - now) : Math.max(now + 2, deadline - 4);
     // Use primary throughput to screen deep probes before allocating scratch space or clearing tables.
     const projected = (deadline - now) * nodes / (now - start);
     if (result.depth > 3 && 2 * principalNodes > Math.min(rescoreBudget, projected)) return;
@@ -2673,17 +2854,17 @@ function finishCandidates(pos: Position, result: SearchResult, request: Candidat
   const expired = () => Number.isFinite(deadline) && performance.now() >= deadline;
   const rescoreExpired = () => Number.isFinite(rescoreDeadline) && performance.now() >= rescoreDeadline;
   if (expired()) return;
-  const nominations = nominate(pos, principal, result.score, request, grades, cash, expired);
+  const profile = levelNow(request, result.score, grades), nominations = nominate(pos, principal, result.score, request, profile, grades, cash, expired, taste);
   if (nominations.length < 2 || expired()) return;
 
-  const primaryTables = tables, powerPlies = powerPlyMax, takes = cardTakes;
+  const primaryTables = tables, powerPlies = powerPlyMax, takes = cardTakes, finish = hunter >= 0;
   const coreCharged = result.charged ?? 0;
   let stageCharged = 0;
   const verifier = scratchDepth === 1 ? verifierTables ??= newSearchTables() : newSearchTables();
   try {
     withScratch(() => withBeastChainCache(() => {
       tables = verifier;
-      initPosition(pos, takes); // the card takes of the primary search
+      initPosition(pos, takes, finish); // the card takes and the king hunt of the primary search
       setGameHistory(history, historyIds);
       rankedChains = new WeakMap();
       recentCaptures = [];
@@ -2720,8 +2901,8 @@ function finishCandidates(pos: Position, result: SearchResult, request: Candidat
         return;
       }
 
-      const profile = FEEL_PROFILES[request.skill];
-      const eligible = rows.filter((row, i) => i === 0 || eligibleChallenger(row, result.score, profile, pos.ply));
+      const eligible = rows.filter((row, i) => i === 0 || eligibleChallenger(row, result.score, profile, pos.ply) &&
+        !(profile.slipSpread && !row.spends && result.score - row.score > profile.slipMin && walksIntoCapture(pos, row.move, taste)));
       // Perception (Friendly and Focused): roll, for each row, whether the mover sees its own hard move and
       // the hard enemy reply that it allows. Fierce and Sovereign Boss have no attention: no roll, no change.
       let available: ExactRoot[] = eligible;
@@ -2735,8 +2916,12 @@ function finishCandidates(pos: Position, result: SearchResult, request: Candidat
         }
         const seen = perceive(profile.attention, motifs, mulberry32((request.seed ^ PERCEPTION_SALT) >>> 0));
         if (expired()) return;
+        const gift = request.giftTargets;
+        if (gift) eligible.forEach((row, i) => {
+          if (row.move.captures.some(s => gift.includes(s))) seen[i].hidden = false;
+        });
         receipt.perception = seen.map(p => ({ motif: p.motif ?? null, threat: p.threat ?? null, hidden: p.hidden, trap: p.trap }));
-        available = eligible.map((row, i) => seen[i].hidden || seen[i].trap ? { ...row, hidden: seen[i].hidden, trap: seen[i].trap } : row);
+        available = eligible.map((row, i) => { const hidden = seen[i].hidden && !(taste?.sharp && taste.points(row.move) >= WHOLE); return hidden || seen[i].trap ? { ...row, hidden, trap: seen[i].trap } : row; });
       }
       const cashIn = available.reduce<ExactRoot | undefined>((best, row) => row.cashIn && !row.hidden && row.move !== principal &&
         result.score - row.score <= profile.cardMargin && (!best || row.score > best.score) &&
@@ -2747,10 +2932,11 @@ function finishCandidates(pos: Position, result: SearchResult, request: Candidat
       for (const row of rows) {
         if (expired()) return;
         row.features = features(row.move, row.spends);
-        row.style = stylePoints(row.features, request.king, request.archetype);
+        row.style = taste ? taste.points(row.move) : stylePoints(row.features, request.king, request.archetype);
       }
       if (expired()) return;
-      const choice = feelSelect(available, profile, mulberry32(request.seed), pos.ply, STYLE_BUDGET_CP, STYLE_CP);
+      if (taste) available = ownMistakes(taste, available.map(row => ({ ...row, style: taste.points(row.move) })), result.score, profile);
+      const choice = feelSelect(available, profile, mulberry32(request.seed), pos.ply, taste?.budget ?? STYLE_BUDGET_CP, taste?.cp ?? STYLE_CP);
       const selected = cashIn ?? choice.candidate;
       if (selected.move !== principal) {
         receipt.proposedMove = selected.move;
@@ -2777,10 +2963,11 @@ function finishCandidates(pos: Position, result: SearchResult, request: Candidat
 type MateProof = 'safe' | 'mate' | 'unknown';
 
 /** Look for an opponent mate before their turn passes. The proof opens the full rule move list. */
-function immediateMateProof(pos: Position, move: Move, historyIds: readonly string[] | undefined, expired: () => boolean): MateProof {
+function immediateMateProof(pos: Position, move: Move, historyIds: readonly string[] | undefined, expired: () => boolean, completeTurn = false): MateProof {
   const mover = pos.turn, enemy = (mover ^ 1) as Color;
   const priorAction = RULES.secondPlayerDoubleFirstTurn && !!pos.doubled;
-  if ((RULES.threefold && !historyIds) || pos.free || pos.haste !== undefined || pos.rage || priorAction || holdsSearchTurn(move)) return 'unknown';
+  const held = holdsSearchTurn(move);
+  if ((RULES.threefold && !historyIds) || pos.free || pos.haste !== undefined || pos.rage || priorAction || (held && !completeTurn)) return 'unknown';
   powerPlyMax = Infinity;
   const seen = new Map<string, number>();
   if (RULES.threefold) {
@@ -2793,12 +2980,12 @@ function immediateMateProof(pos: Position, move: Move, historyIds: readonly stri
     nodes++;
     return true;
   };
-  function walk(side: Color, hm: number, ply: number): MateProof {
+  function walk(side: Color, hm: number, ply: number, continuing = false): MateProof {
     if (expired()) return 'unknown';
     if (kingSq(mover) < 0) return 'mate';
     if (kingSq(enemy) < 0) return 'safe';
     const check = attacked(side);
-    if (side === mover) {
+    if (side === mover && !continuing) {
       if (!check) return 'safe';
       const escapes = genLegal(bufs[ply], side, 'all', ply, check);
       if (expired()) return 'unknown';
@@ -2807,26 +2994,27 @@ function immediateMateProof(pos: Position, move: Move, historyIds: readonly stri
     const key = RULES.threefold ? frameIdentity(fsp) : '';
     const old = seen.get(key) ?? 0;
     if ((RULES.fiftyMove && hm >= 100) || (RULES.threefold && old >= 2) ||
-      materialDraw(board, usedPair, trackLost ? lost : undefined, waitN, drawnN, lastName)) return 'safe';
+      materialDraw(board, usedPair, trackLost ? lost : undefined, waitN, drawnN, lastName, markSq[0] >= 0 || markSq[1] >= 0)) return 'safe';
     const replies = genLegal(bufs[ply], side, 'all', ply, check);
     if (expired()) return 'unknown';
-    if (!replies.length) return 'safe';
+    if (!replies.length) return continuing && check ? 'mate' : 'safe';
     if (ply > 6) return 'unknown';
     seen.set(key, old + 1);
     let unknown = false;
     try {
       for (const reply of replies) {
         if (!visit()) return 'unknown';
-        const next = holdsSearchTurn(reply) ? side : mover;
+        const next = holdsSearchTurn(reply) ? side : (side ^ 1) as Color;
         const nextHm = nextHalfmove(board, reply, hm);
         const base = apply(reply, side);
         let proof: MateProof;
-        try { proof = walk(next, nextHm, ply + 1); }
+        try { proof = walk(next, nextHm, ply + 1, continuing && next === mover); }
         finally { undo(base); }
-        if (proof === 'mate') return proof;
+        // The mover needs one safe continuation. The enemy needs one mating reply.
+        if (proof === (continuing ? 'safe' : 'mate')) return proof;
         unknown ||= proof === 'unknown';
       }
-      return unknown ? 'unknown' : 'safe';
+      return unknown ? 'unknown' : continuing ? 'mate' : 'safe';
     } finally {
       if (old) seen.set(key, old);
       else seen.delete(key);
@@ -2835,13 +3023,14 @@ function immediateMateProof(pos: Position, move: Move, historyIds: readonly stri
   if (!visit()) return 'unknown';
   const hm = nextHalfmove(board, move, pos.halfmove);
   const base = apply(move, mover);
-  try { return walk(enemy, hm, 1); }
+  try { return walk(held ? mover : enemy, hm, 1, held); }
   finally { undo(base); }
 }
 
 /** Cold fixed-depth oracle for search regression fixtures. */
 export function probeRootScore(pos: Position, move: Move, depth: number, opts: Pick<SearchOptions, 'history' | 'historyIds' | 'powerPlies' | 'cardTakes'> = {}): number {
   return withSearchContext(() => {
+    moment = undefined;
     syncAutoTables(); // the leaf reads the tables without a sync, and this probe skips `searchCore`
     tables = newSearchTables();
     initPosition(pos, !!opts.cardTakes);

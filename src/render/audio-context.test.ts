@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { getSharedAudioContext, hasSharedAudioContext, resetSharedAudioContextForTest, traceAudio, unlockSharedAudioContext } from './audio-context';
+import { getSharedAudioContext, hasSharedAudioContext, prepareSharedAudioContext, resetSharedAudioContextForTest, traceAudio, unlockSharedAudioContext, useAmbientAudio } from './audio-context';
 
 afterEach(() => { resetSharedAudioContextForTest(); vi.unstubAllGlobals(); });
 
@@ -76,4 +76,28 @@ it('sets audioSession.type to playback and primes a silent 1-sample buffer once 
   expect(audioSession.type).toBe('playback');
   expect(connect).toHaveBeenCalledOnce();
   expect(start).toHaveBeenCalledOnce();
+});
+
+it('keeps the play page in the ambient category through every unlock', () => {
+  const audioSession = { type: 'auto' };
+  vi.stubGlobal('navigator', { audioSession });
+  vi.stubGlobal('AudioContext', fakeContext().FakeContext);
+  useAmbientAudio();
+  unlockSharedAudioContext();
+  unlockSharedAudioContext();
+  expect(audioSession.type).toBe('ambient');
+});
+
+it('makes a context ahead of the press that stays unshared until the press takes it', () => {
+  const { log, FakeContext } = fakeContext();
+  vi.stubGlobal('AudioContext', FakeContext);
+  prepareSharedAudioContext();
+  prepareSharedAudioContext();
+  expect(log.made).toBe(1);
+  expect(hasSharedAudioContext()).toBe(false);
+  const c = unlockSharedAudioContext();
+  expect(log.made).toBe(1);
+  expect(log.resumed).toBe(1);
+  expect(hasSharedAudioContext()).toBe(true);
+  expect(getSharedAudioContext()).toBe(c);
 });

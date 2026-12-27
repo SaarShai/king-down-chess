@@ -13,6 +13,8 @@ const ways = document.querySelector<HTMLElement>('#ways')!;
 const row = document.querySelector<HTMLElement>('#options')!;
 const buttons = Array.from(row.querySelectorAll('button'));
 const welcome = document.querySelector<HTMLElement>('#welcome')!;
+const greeting = welcome.textContent;
+const play = document.querySelector<HTMLElement>('#play')!;
 const dialog = document.querySelector('dialog')!;
 const message = document.querySelector<HTMLElement>('#message')!;
 const notice = document.querySelector<HTMLElement>('#notice')!;
@@ -40,8 +42,10 @@ function session(active: boolean) {
   if (dialog.open) dialog.close();
   if (active) forgetEmailCode();
   ways.hidden = active;
+  play.hidden = !active;
   notice.textContent = '';
-  welcome.textContent = active ? "You're in. The gates open tonight." : 'The gates open tonight.';
+  welcome.removeAttribute('data-retry');
+  welcome.textContent = active ? "You're in." : greeting;
   welcome.focus({ preventScroll: true });
   if (!active) void load();
 }
@@ -160,6 +164,9 @@ async function load() {
 reload.onclick = () => { notice.textContent = ''; void load(); };
 if (open && location.hash === '#retry') {
   history.replaceState(null, '', location.pathname);
-  notice.textContent = retry;
+  welcome.dataset.retry = '';
+  welcome.textContent = retry;
+  welcome.focus({ preventScroll: true });
+  welcome.scrollIntoView({ block: 'center' });
 }
 void load();

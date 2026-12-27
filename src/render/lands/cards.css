@@ -1,0 +1,36 @@
+/* The matching hand and full pictures for the sword, card drag and Guide.
+ * --kd-small is 168 x 84 dots, for a hand and a row; --kd-large is 480 x 240, for the page of the card. One dot is one CSS pixel in his window, and a picture never gets smaller or larger: what does not fit stays outside. */
+:root[data-cards=new] {
+  & img[src*='/card-salvation.'] { --kd-small: url('/ui/lands/hand/salvation.webp'); --kd-large: url('/ui/lands/cards/salvation.webp'); }
+  & img[src*='/card-strike.'] { --kd-small: url('/ui/lands/hand/strike.webp'); --kd-large: url('/ui/lands/cards/strike.webp'); }
+  & img[src*='/card-freeze.'] { --kd-small: url('/ui/lands/hand/freeze.webp'); --kd-large: url('/ui/lands/cards/freeze.webp'); }
+  & img[src*='/card-firewall.'] { --kd-small: url('/ui/lands/hand/firewall.webp'); --kd-large: url('/ui/lands/cards/firewall.webp'); }
+  & img[src*='/card-haste.'] { --kd-small: url('/ui/lands/hand/haste.webp'); --kd-large: url('/ui/lands/cards/haste.webp'); }
+  & img[src*='/card-flight.'] { --kd-small: url('/ui/lands/hand/flight.webp'); --kd-large: url('/ui/lands/cards/flight.webp'); }
+  & img[src*='/card-vault.'] { --kd-small: url('/ui/lands/hand/vault.webp'); --kd-large: url('/ui/lands/cards/vault.webp'); }
+  & img[src*='/card-earthquake.'] { --kd-small: url('/ui/lands/hand/earthquake.webp'); --kd-large: url('/ui/lands/cards/earthquake.webp'); }
+  & img[src*='/card-control.'] { --kd-small: url('/ui/lands/hand/control.webp'); --kd-large: url('/ui/lands/cards/control.webp'); }
+  & img[src*='/card-rally.'] { --kd-small: url('/ui/lands/hand/rally.webp'); --kd-large: url('/ui/lands/cards/rally.webp'); }
+  & img[src*='/card-mimic.'] { --kd-small: url('/ui/lands/hand/mimic.webp'); --kd-large: url('/ui/lands/cards/mimic.webp'); }
+  & img[src*='/card-burn.'] { --kd-small: url('/ui/lands/hand/burn.webp'); --kd-large: url('/ui/lands/cards/burn.webp'); }
+  & img[src*='/card-curse.'] { --kd-small: url('/ui/lands/hand/curse.webp'); --kd-large: url('/ui/lands/cards/curse.webp'); }
+  & img[src*='/card-firestarter.'] { --kd-small: url('/ui/lands/hand/firestarter.webp'); --kd-large: url('/ui/lands/cards/firestarter.webp'); }
+  & img[src*='/card-giftring.'] { --kd-small: url('/ui/lands/hand/giftring.webp'); --kd-large: url('/ui/lands/cards/giftring.webp'); }
+  & img[src*='/card-icewall.'] { --kd-small: url('/ui/lands/hand/icewall.webp'); --kd-large: url('/ui/lands/cards/icewall.webp'); }
+  & img[src*='/card-leap.'] { --kd-small: url('/ui/lands/hand/leap.webp'); --kd-large: url('/ui/lands/cards/leap.webp'); }
+  & img[src*='/card-march.'] { --kd-small: url('/ui/lands/hand/march.webp'); --kd-large: url('/ui/lands/cards/march.webp'); }
+  & img[src*='/card-mirrorb.'] { --kd-small: url('/ui/lands/hand/mirrorb.webp'); --kd-large: url('/ui/lands/cards/mirrorb.webp'); }
+  & img[src*='/card-morphp.'] { --kd-small: url('/ui/lands/hand/morphp.webp'); --kd-large: url('/ui/lands/cards/morphp.webp'); }
+  & img[src*='/card-sacrifice.'] { --kd-small: url('/ui/lands/hand/sacrifice.webp'); --kd-large: url('/ui/lands/cards/sacrifice.webp'); }
+  & img[src*='/card-skylift.'] { --kd-small: url('/ui/lands/hand/skylift.webp'); --kd-large: url('/ui/lands/cards/skylift.webp'); }
+
+  & :is(.card-carried, .fg-plate, .fg-rail) > img:is([src*='/card-salvation.'], [src*='/card-strike.'], [src*='/card-freeze.'], [src*='/card-firewall.'], [src*='/card-haste.'], [src*='/card-flight.'], [src*='/card-vault.'], [src*='/card-earthquake.'], [src*='/card-control.'], [src*='/card-rally.'], [src*='/card-mimic.'], [src*='/card-burn.'], [src*='/card-curse.'], [src*='/card-firestarter.'], [src*='/card-giftring.'], [src*='/card-icewall.'], [src*='/card-leap.'], [src*='/card-march.'], [src*='/card-mirrorb.'], [src*='/card-morphp.'], [src*='/card-sacrifice.'], [src*='/card-skylift.']), & .fg-rail button > img:is([src*='/card-salvation.'], [src*='/card-strike.'], [src*='/card-freeze.'], [src*='/card-firewall.'], [src*='/card-haste.'], [src*='/card-flight.'], [src*='/card-vault.'], [src*='/card-earthquake.'], [src*='/card-control.'], [src*='/card-rally.'], [src*='/card-mimic.'], [src*='/card-burn.'], [src*='/card-curse.'], [src*='/card-firestarter.'], [src*='/card-giftring.'], [src*='/card-icewall.'], [src*='/card-leap.'], [src*='/card-march.'], [src*='/card-mirrorb.'], [src*='/card-morphp.'], [src*='/card-sacrifice.'], [src*='/card-skylift.']) { content: var(--kd-small); object-fit: none !important; object-position: 50% 0; image-rendering: pixelated; }
+  /* A card in the finger is the same card as in the hand. */
+  & .play-game > .card-carried { width: 126px !important; height: 112px !important; grid-template-rows: 84px 22px; padding: 3px !important; border: 0 !important; border-image: none !important; border-radius: 0; background: #0c0b1b !important; box-shadow: 0 0 0 1px #c6854d inset, 0 0 0 1px #0c0815 !important; filter: none; & img { border-radius: 0; } & span { color: #efece7 !important; line-height: 22px; } }
+  /* The list of cards in the Guide: every picture has the same place, wide enough to see what it shows. */
+  & .fg-rail[data-section=card] button { grid-template-columns: 120px minmax(0, 1fr) 16px; }
+  & .fg-rail[data-section=card] button > img { width: 120px !important; height: 72px !important; margin: 0 !important; border-radius: 0; object-fit: none !important; filter: none; }
+  & .fg-rail[data-section=card] button > img:is([src*='/card-salvation.'], [src*='/card-strike.'], [src*='/card-freeze.'], [src*='/card-firewall.'], [src*='/card-haste.'], [src*='/card-flight.'], [src*='/card-vault.'], [src*='/card-earthquake.'], [src*='/card-control.'], [src*='/card-rally.'], [src*='/card-mimic.'], [src*='/card-burn.'], [src*='/card-curse.'], [src*='/card-firestarter.'], [src*='/card-giftring.'], [src*='/card-icewall.'], [src*='/card-leap.'], [src*='/card-march.'], [src*='/card-mirrorb.'], [src*='/card-morphp.'], [src*='/card-sacrifice.'], [src*='/card-skylift.']) { height: 84px !important; }
+  /* The page of one card opens with its large picture. */
+  & .fg-card-head .fg-plate:has(> img:is([src*='/card-salvation.'], [src*='/card-strike.'], [src*='/card-freeze.'], [src*='/card-firewall.'], [src*='/card-haste.'], [src*='/card-flight.'], [src*='/card-vault.'], [src*='/card-earthquake.'], [src*='/card-control.'], [src*='/card-rally.'], [src*='/card-mimic.'], [src*='/card-burn.'], [src*='/card-curse.'], [src*='/card-firestarter.'], [src*='/card-giftring.'], [src*='/card-icewall.'], [src*='/card-leap.'], [src*='/card-march.'], [src*='/card-mirrorb.'], [src*='/card-morphp.'], [src*='/card-sacrifice.'], [src*='/card-skylift.'])) { flex: 0 0 100%; width: 100%; height: 240px; & > img { content: var(--kd-large); width: 480px !important; height: 240px !important; margin: 0 !important; border-radius: 0; filter: none; } }
+}

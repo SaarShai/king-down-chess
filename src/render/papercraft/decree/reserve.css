@@ -1,0 +1,50 @@
+/* In the existing painting aperture, above the original card name. */
+.play-game .play-card .play-reserve {
+  position: absolute;
+  inset: 3px 3px 23px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 0 3px;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: 6px 6px 1px 1px;
+  color: #fff9dc;
+  background: radial-gradient(ellipse 52% 110% at 16% 50%, #ddf5fc, #88c5d6cb 42%, #163446eb 85%, #0b2734f5);
+  font: 700 clamp(11px, 17cqw, 16px)/1 var(--font-reading);
+}
+.play-game .play-card .play-reserve > img {
+  flex: 0 1 auto;
+  min-width: 0;
+  width: 40%;
+  height: 100%;
+  mix-blend-mode: normal;
+  border: none;
+  padding: 1px 0;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 1px #082337);
+}
+.play-game .play-card .play-reserve:has(img + img) {
+  background: linear-gradient(#82aabacf, #c1f0fbde 47%, #163446dc);
+  color: #082337;
+}
+.play-game .play-card .play-reserve:has(img:nth-child(4)) {
+  flex-wrap: wrap;
+}
+.play-game .play-card .play-reserve:has(img:nth-child(4)) > img {
+  height: calc(50% - 1px);
+}
+@media (min-height: 665px) {
+  .play-game[data-layout=wide] .play-card .play-reserve:has(img:only-child) {
+    flex-direction: column;
+    background: radial-gradient(ellipse 67% 58% at 50% 36%, #effdff, #78a4b6c4 57%, #0d2d3df0);
+  }
+  .play-game[data-layout=wide] .play-card .play-reserve > img:only-child {
+    height: calc(100% - 22px);
+    width: 100%;
+  }
+}
+@media (max-width: 370px), (max-height: 625px) {
+  .play-game .play-card .play-reserve { inset: 3px 3px 20px; }
+}
