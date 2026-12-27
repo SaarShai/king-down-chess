@@ -1,0 +1,13 @@
+import type { SignInOption } from '../account/providers';
+
+export function embeddedBrowser(agent: string) {
+  return /Instagram|FBAN|FBAV|FB_IAB|FBIOS|FB4A|TikTok|musical_ly|BytedanceWebview|Aweme/i.test(agent);
+}
+
+/** Keep the keyboard and visual order identical. A browser embedded in another app cannot open Google. */
+export function options(enabled: readonly SignInOption[], apple: boolean, embedded: boolean): SignInOption[] {
+  const order: SignInOption[] = embedded ? ['email', 'apple', 'facebook', 'github'] : ['google', 'apple', 'facebook', 'github', 'email'];
+  const shown = order.filter(way => enabled.includes(way) && (way !== 'apple' || apple));
+  if (!embedded && !shown.includes('google') && shown.includes('email')) return ['email', ...shown.filter(w => w !== 'email')];
+  return shown;
+}

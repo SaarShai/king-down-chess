@@ -22,7 +22,7 @@ function accountSession(session: Session | null): AccountSession | null {
   return typeof userId === 'string' && userId && typeof accessToken === 'string' && accessToken ? { userId, accessToken } : null;
 }
 
-export function connect(storageKey: string, { manualCallback = false, apple = false }: { manualCallback?: boolean; apple?: boolean } = {}) {
+export function connect(storageKey: string, { manualCallback = false, apple = false, github = false }: { manualCallback?: boolean; apple?: boolean; github?: boolean } = {}) {
   const useApple = () => apple && appleSignInEnabled(import.meta.env);
   // PKCE: the sign-in page sends back a one-time code; this browser exchanges it with a verifier it kept.
   const { url, publishableKey } = publicAccountConfig(import.meta.env);
@@ -74,7 +74,7 @@ export function connect(storageKey: string, { manualCallback = false, apple = fa
     if (expected) await signOutSession(expected);
   };
   return {
-    providers: async () => (await availableProviders(url, publishableKey, { apple: useApple() })).filter(option => !inApp || option === 'email' || option === 'apple'),
+    providers: async () => (await availableProviders(url, publishableKey, { apple: useApple(), github })).filter(option => !inApp || option === 'email' || option === 'apple'),
     /** Called with the session now and on every change (null when signed out). */
     onSession(cb: (s: Session | null) => void): () => void {
       let active = true;

@@ -1,28 +1,33 @@
 import { offerName } from './return';
-import type { Client } from '../account/client';
+import type { Client, SignInOption } from '../account/client';
+import { appleSignInEnabled } from '../account/apple';
 import { emailCodeForm, forgetEmailCode } from '../account/email-code';
 import { AUTH_KEY } from '../account/session';
 import { beginAccountSignIn, cancelAccountSignIn, EARLY_SIGN_IN, type SignInHost } from '../online/sign-in';
+import { embeddedBrowser, options } from './options';
 
 const gate = document.querySelector<HTMLElement>('.gate')!;
 const open = gate.dataset.signup === 'on';
 const ways = document.querySelector<HTMLElement>('#ways')!;
+const row = document.querySelector<HTMLElement>('#options')!;
+const buttons = Array.from(row.querySelectorAll('button'));
 const welcome = document.querySelector<HTMLElement>('#welcome')!;
-const google = document.querySelector<HTMLButtonElement>('#google')!;
-const email = document.querySelector<HTMLButtonElement>('#email')!;
 const dialog = document.querySelector('dialog')!;
-const back = document.querySelector<HTMLButtonElement>('#close')!;
 const message = document.querySelector<HTMLElement>('#message')!;
 const notice = document.querySelector<HTMLElement>('#notice')!;
+const reload = document.querySelector<HTMLButtonElement>('#reload')!;
 const closed = 'Sign-up is closed for this preview.';
 const retry = 'Sign-in did not finish. Please try again.';
-const limited = 'We can’t send more codes right now. Try Google or come back later.';
-
+const blocked = 'Allow site data in your browser, then try again.';
+const embedded = embeddedBrowser(navigator.userAgent);
+const apple = appleSignInEnabled(import.meta.env);
+let shown: SignInOption[] = [];
 let pending: Promise<Client> | undefined;
+
 function client(): Promise<Client> {
   if (!open) throw new Error('Sign-up closed');
   return pending ??= import('../account/client').then(({ connect }) =>
-    connect(AUTH_KEY, { manualCallback: true })
+    connect(AUTH_KEY, { manualCallback: true, apple, github: true })
   ).catch(error => { pending = undefined; throw error; });
 }
 function host(): SignInHost {
@@ -37,29 +42,32 @@ function session(active: boolean) {
   notice.textContent = '';
   welcome.textContent = active ? "You're in. The gates open tonight." : 'The gates open tonight.';
   welcome.focus({ preventScroll: true });
+  if (!active) void load();
 }
 
-function reset() { google.disabled = email.disabled = false; }
-google.onclick = async () => {
-  if (!open) { notice.textContent = closed; return; }
-  google.disabled = email.disabled = true;
-  notice.textContent = 'Opening Google…';
-  try {
-    if (!(await (await client()).providers()).includes('google')) {
-      notice.textContent = 'Google is unavailable. Please use email.';
-      reset();
-      return;
-    }
-    await beginAccountSignIn('google', EARLY_SIGN_IN, host());
-  } catch {
-    notice.textContent = 'Google could not open. Try again or use email.';
-    reset();
+function busy(on: boolean) {
+  for (const button of buttons) button.disabled = on || !!button.hidden;
+}
+function display(enabled: SignInOption[]) {
+  shown = options(enabled, apple, embedded);
+  if (!shown.length) throw new Error('No methods available');
+  for (const button of buttons) button.hidden = true;
+  for (const way of shown) {
+    const button = buttons.find(b => b.id === way)!;
+    button.hidden = false;
+    button.classList.toggle('gold', way === shown[0]);
+    row.append(button);
   }
-};
-window.addEventListener('pageshow', event => {
-  if (event.persisted) { reset(); notice.textContent = ''; }
-});
-
+  const note = document.querySelector<HTMLElement>('#embedded')!;
+  note.hidden = !embedded || !enabled.includes('google');
+  note.textContent = shown.includes('email') ? 'Google needs a browser. Use email here.' : 'Open in your browser to use Google.';
+  busy(false);
+  ways.setAttribute('aria-busy', 'false');
+}
+function limited() {
+  return shown.includes('google') ? 'We can’t send more codes right now. Try Google or come back later.'
+    : 'We can’t send more codes right now. Please try again later.';
+}
 const form = emailCodeForm(async () => {
   cancelAccountSignIn(host());
   const auth = await client();
@@ -73,33 +81,84 @@ const form = emailCodeForm(async () => {
   };
 }, words => {
   message.textContent = words;
-  if (words === limited) {
+  if (words === limited()) {
     dialog.close();
-    google.focus();
-    notice.textContent = limited;
+    row.querySelector<HTMLButtonElement>('.gold')?.focus();
+    notice.textContent = words;
     message.textContent = '';
   }
-}, () => session(true), { limit: limited, send: 'Send me a code' });
+}, () => session(true), { get limit() { return limited(); }, send: 'Send me a code' });
 dialog.querySelector('h2')!.after(form);
-back.onclick = () => dialog.close();
-email.onclick = () => {
+document.querySelector<HTMLButtonElement>('#close')!.onclick = () => dialog.close();
+
+for (const button of buttons) button.onclick = async () => {
+  const way = button.id as SignInOption;
+  if (!shown.includes(way)) return;
   notice.textContent = '';
-  if (!open) {
-    for (const field of form.querySelectorAll<HTMLInputElement | HTMLButtonElement>('button, input')) field.disabled = true;
-    message.textContent = closed;
+  if (way === 'email') {
+    if (!open) {
+      for (const field of form.querySelectorAll<HTMLInputElement | HTMLButtonElement>('button, input')) field.disabled = true;
+      message.textContent = closed;
+    }
+    dialog.showModal();
+    form.querySelector<HTMLInputElement>('label:not([hidden]) input')?.focus();
+    return;
   }
-  dialog.showModal();
-  form.querySelector<HTMLInputElement>('label:not([hidden]) input')?.focus();
+  if (!open) { notice.textContent = closed; return; }
+  busy(true);
+  const name = button.title.split(' ').at(-1);
+  notice.textContent = 'Opening ' + name + '…';
+  try { await beginAccountSignIn(way, EARLY_SIGN_IN, host()); }
+  catch {
+    notice.textContent = name + ' could not open. Try again or choose another way.';
+    busy(false);
+  }
 };
 
-reset();
-if (open) {
-  if (location.hash === '#retry') {
-    history.replaceState(null, '', location.pathname);
-    notice.textContent = retry;
+window.addEventListener('pageshow', event => {
+  if (event.persisted && open) {
+    try { cancelAccountSignIn(host()); } catch { /* Storage can change while away. */ }
+    busy(false); notice.textContent = '';
+    void client().then(auth => auth.readSession()).then(value => session(!!value)).catch(() => {});
   }
-  void client().then(async auth => {
-    auth.onSession(current => session(!!current?.user.id && !!current.access_token));
-    session(!!await auth.readSession());
-  }).catch(() => { notice.textContent = 'Could not check your account. Please try again.'; });
+});
+
+let listening = false;
+async function load() {
+  reload.hidden = true;
+  row.hidden = false;
+  ways.setAttribute('aria-busy', 'true');
+  if (!open) {
+    display(['google', 'facebook', 'github', 'email']);
+    return;
+  }
+  let problem = blocked;
+  try {
+    if (!navigator.cookieEnabled) throw new Error();
+    for (const store of [localStorage, sessionStorage]) {
+      const name = 'kingdown.early-probe';
+      store.setItem(name, '1');
+      store.removeItem(name);
+    }
+    problem = 'Sign-up options could not load. Check your connection.';
+    const auth = await client();
+    if (!listening) {
+      auth.onSession(current => session(!!current?.user.id && !!current.access_token));
+      listening = true;
+    }
+    if (await auth.readSession()) { session(true); return; }
+    display(await auth.providers());
+  } catch {
+    if (ways.hidden) return;
+    ways.setAttribute('aria-busy', 'false');
+    notice.textContent = problem;
+    row.hidden = true;
+    reload.hidden = false;
+  }
 }
+reload.onclick = () => { notice.textContent = ''; void load(); };
+if (open && location.hash === '#retry') {
+  history.replaceState(null, '', location.pathname);
+  notice.textContent = retry;
+}
+void load();
