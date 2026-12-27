@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import pg from 'pg';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { checkPublicTypes } from './deploy-live-check.mjs';
 import { FILMS } from '../src/render/lands/giant-films.ts';
 import { ENGINES } from './plugin-runtime-build.mjs';
 import { isCharacterRuntimePublic, isCharacterRuntimeStartup } from './lib/character-runtime-public.mjs';
@@ -37,6 +38,7 @@ const exists = path => stat(path).then(s => s, () => undefined);
 try {
   // Keep the relative function links: they must resolve inside the copy.
   await cp(resolve(treeArg || 'kingdown-deploy/.vercel/output'), tree, { recursive: true, verbatimSymlinks: true });
+  checkPublicTypes(join(tree, 'static'));
   const config = JSON.parse(await readFile(join(tree, 'config.json'), 'utf8'));
   assert.equal(config.version, 3);
   const fn = join(tree, 'functions/mcp.func');
