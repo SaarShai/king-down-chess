@@ -19,11 +19,8 @@ export const readingOf = (rules: Rules): PowerReading | undefined => (Object.key
 /** Independent of king powers. Games without a recorded reading keep the September four. */
 export type PromotionReading = 'standard' | 'lineup';
 export const TODAYS_PROMOTION: PromotionReading = 'lineup';
-/**
- * Matches between two people, which the server deals. A friend can have an older page open, and that page loses its board
- * as soon as a Pawn can promote from a lineup. Change this to TODAYS_PROMOTION one release after the pages learned it.
- */
-export const ONLINE_PROMOTION: PromotionReading = 'standard';
+/** An offer for new matches only. The server must confirm support from both seats. */
+export const ONLINE_PROMOTION: PromotionReading = 'lineup';
 
 /** Only a deal, or the full starting FEN of two separately arranged sides. Never derive rights from a later board. */
 export function matchPromotions(start: { backRank?: string; fen?: string; preset?: string },

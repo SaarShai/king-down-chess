@@ -17,15 +17,15 @@ export const PUBLIC_TOOL_DOCS = 'public/muse-connector.html';
 const EFFECTS: Record<MuseTool, string> = {
   kingdown_games: 'None. It reads the unfinished games of the account.',
   kingdown_view: 'None. It reads one game.',
-  kingdown_explain: 'None. It reads the rules, and the position of a game against the computer.',
-  kingdown_new_game: 'It makes one casual game against the computer in the account; the game also shows on kingdown.dev. When you play Black, the computer plays its first move. The same `request_id` gives the same game again, not a second game.',
-  kingdown_move: 'It plays your complete turn and the computer\'s reply in that game; casual games change no rating. Choices, a refusal, an unfinished turn and an old revision play nothing.',
-  kingdown_end: 'Resign ends the game, and the computer wins. Abort ends the game with no result. A game that ended does not start again. An old revision changes nothing.',
+  kingdown_explain: 'None. It reads the rules, and the position of a game against the Bot.',
+  kingdown_new_game: 'It makes one casual game against the Bot in the account; the game also shows on kingdown.dev. When you play Black, the Bot plays its first move. The same `request_id` gives the same game again, not a second game.',
+  kingdown_move: 'It plays your complete turn and the Bot\'s reply in that game; casual games change no rating. Choices, a refusal, an unfinished turn and an old revision play nothing.',
+  kingdown_end: 'Resign ends the game, and the Bot wins. Abort ends the game with no result. A game that ended does not start again. An old revision changes nothing.',
 };
 /** The meaning of each `result` value of the write tools. A value with no line here, or a line with no value, stops the generator. */
 const RESULTS: Record<string, string> = {
-  played: 'Your turn played, and the computer replied in the same call.',
-  computer: 'An earlier call stopped before the computer moved. The computer moved now; say your move again.',
+  played: 'Your turn played, and the Bot replied in the same call.',
+  computer: 'An earlier call stopped before the Bot moved. The Bot moved now; say your move again.',
   choices: 'The words fit more than one move. The result gives numbered choices with their `move_ids`. Nothing played.',
   refused: 'The words fit no legal move. The result gives the reason and some legal moves. Nothing played.',
   pending: 'The turn has more actions (a king power such as Haste). The result gives the next choices. Nothing played.',
@@ -40,7 +40,7 @@ type Schema = {
 const code = (text: string) => `\`${text}\``;
 /** The words for each code of the connector layer (src/muse/tools.ts Refusal). A new MuseLayerCode fails typecheck here: add its words. */
 const LAYER: Record<MuseLayerCode | 'INTERNAL_ERROR', string> = {
-  NO_GAME: 'no game against the computer', PERSON_GAME: 'the game is against a person; the sentence gives its link',
+  NO_GAME: 'no game against the Bot', PERSON_GAME: 'the game is against a person; the sentence gives its link',
   NOT_STARTED: 'the setup of the game is not complete', INTERNAL_ERROR: 'any other fault; "Could not update the game. Try again."',
 };
 const layerCodes = Object.entries(LAYER).map(([c, words]) => `${code(c)} (${words})`);
@@ -98,7 +98,7 @@ export async function toolDocs(publicPage = false): Promise<string> {
   return [
     '# Muse tool documentation',
     '',
-    publicPage ? 'Use the King Down tools in Meta Muse to start, play and end casual games against the computer. This page comes from the tool listing that each MCP client gets.' : 'This file comes from the tool listing of [src/muse/tools.ts](../../../src/muse/tools.ts), through [tools/muse-tool-docs.ts](../../../tools/muse-tool-docs.ts). Do not edit it. After a tool change, run `npm run muse:docs`. The test `tools/muse-tool-docs.docs.test.ts` fails while this file and the listing differ.',
+    publicPage ? 'Use the King Down tools in Meta Muse to start, play and end casual games against the Bot. This page comes from the tool listing that each MCP client gets.' : 'This file comes from the tool listing of [src/muse/tools.ts](../../../src/muse/tools.ts), through [tools/muse-tool-docs.ts](../../../tools/muse-tool-docs.ts). Do not edit it. After a tool change, run `npm run muse:docs`. The test `tools/muse-tool-docs.docs.test.ts` fails while this file and the listing differ.',
     '',
     'The listing is the answer to `tools/list` that each MCP client gets, and so the portal\'s MCP snapshot.',
     '',
@@ -133,7 +133,7 @@ export async function toolDocs(publicPage = false): Promise<string> {
     ...Object.entries(RESULTS).map(([value, meaning]) => `| ${code(value)} | ${cell(meaning)} |`),
     '',
     '- `kingdown_move` and `kingdown_end` carry `expected_revision`, the revision of the last result for the game. When it is not the revision of the game, the tool changes nothing and gives the current state (`changed`).',
-    '- A write that comes again changes nothing more. The same `kingdown_move` or `kingdown_end` again has an old `expected_revision`, so it gives `changed`, with the current state and the last turns. The same `request_id` again gives the same game in its current position, with `computer: []`: the first move of the computer does not come again. Thus each tool has the idempotent hint.',
+    '- A write that comes again changes nothing more. The same `kingdown_move` or `kingdown_end` again has an old `expected_revision`, so it gives `changed`, with the current state and the last turns. The same `request_id` again gives the same game in its current position, with `computer: []`: the first move of the Bot does not come again. Thus each tool has the idempotent hint.',
     '- The server makes the command ID of each write from the game ID, the revision and the actions; `kingdown_new_game` makes it from `request_id`. Two equal calls at the same time have the same command ID, and the game service plays the command once: the second call gets the receipt of the first, or `STALE_REVISION`.',
     '- After a lost reply, send the same call again: the answer gives the current state. Or read the game with `kingdown_view`.',
     '',

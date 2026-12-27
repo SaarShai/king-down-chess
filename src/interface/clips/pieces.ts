@@ -30,9 +30,10 @@ export const PIECE_CLIPS: readonly Clip[] = [
   { id: 'check', name: 'Check', hero: 'd1', crop: 'b1', ms: 9400,
     fen: '8/7k/8/8/3r4/8/5B2/1R1K4 w - - 0 1',
     beats: [[1500, 'b1', 'no'], [3100, 'd1'], [4600, 'f2'], [6000, 'd4'], [8200, 'end']], stills: [1900, 3600, 5980] },
-  { id: 'promotion', name: 'Last row', hero: 'd7', crop: 'b5', ms: 7200,
+  // Four distinct types fill the tray, including a Guard and an Archer. No Queen was dealt.
+  { id: 'promotion', name: 'Last row', promotionSet: 'lineup:RBAKGABR:RBAKGABR', hero: 'd7', crop: 'b5', ms: 7200,
     fen: '8/3P4/7k/1r3b2/8/8/8/K7 w - - 0 1',
-    beats: [[800, 'd7'], [1900, 'd8'], [3500, '=Q'], [5900, 'end']], stills: [1880, 3480, 5880] },
+    beats: [[800, 'd7'], [1900, 'd8'], [3500, '=R'], [5900, 'end']], stills: [1880, 3480, 5880] },
   { id: 'clock', name: 'Your clock', hero: 'b2', crop: 'b1', ms: 9900, clock: 2700,
     fen: '7k/8/8/8/5p2/8/1R6/3K4 w - - 0 1',
     beats: [[500, 'b2'], [1300, 'b3'], [2300, 'end'], [2900, 'foe', 'f4-f3'], [4900, 'b3']], stills: [1280, 3300, 9200] },

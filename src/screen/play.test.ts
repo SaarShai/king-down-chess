@@ -1075,7 +1075,7 @@ describe('a save without rules on the game page', () => {
 
   it('keeps the fresh ?rules=2017 game with no recovery notice for a save that 2017 cannot replay', () => {
     const { play } = page({ ...RULES_2017 });
-    const save: Save = { ...original, back: '', fen: '4k3/8/8/8/8/8/8/2A1K3 w - - 0 1', moves: ['Ac1-d2'] };
+    const save: Save = { ...original, back: '', fen: '4k3/p7/8/8/8/8/8/2A1K3 w - - 0 1', moves: ['Ac1-d2'] };
     stored.set(SAVE_KEY, JSON.stringify(save));
     play.restore(save, { ...request, urlRules: true });
     play.refresh();
@@ -1198,7 +1198,8 @@ describe('partial save recovery', () => {
     expect(shown().saveNotice).toContain('Loaded 1 of 2 actions.');
     expect(play.savedGames.blocked()).toBe(true);
     expect(stored.get(SAVE_KEY)).toBe(raw);
-    expect(readSave()).toMatchObject({ save: hasteDraw, partial: true, raw });
+    // Optional trial settings that are undefined are absent in a stored JSON save.
+    expect(readSave()).toMatchObject({ save: JSON.parse(raw), partial: true, raw });
   });
 
   it('accepts Haste draw recovery without a pass and reloads a complete save', () => {

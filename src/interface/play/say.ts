@@ -44,7 +44,7 @@ const ALWAYS: Partial<Record<string, (type: number, move: Move) => string | fals
   Mercy: type => type === K && 'Mercy: he can move 2 squares.',
   Darkness: (type, move) => type === K ? 'Darkness: he can move 2 squares.' : type === P && (move.captures.length ? 'Darkness: pawns capture straight ahead.' : 'Darkness: pawns can move diagonally.'),
   DeathTouch: type => type === K && 'Death Touch: he captures from his place.',
-  March: type => type === P && 'March: pawns can always move 2 squares.',
+  March: type => type === P && 'March: pawns can move 2 empty squares ahead.',
 };
 const bare = new WeakMap<GameRules, GameRules[]>(), known = new WeakMap<Move, string>();
 /** The rules of this match without the king's power of one side. */

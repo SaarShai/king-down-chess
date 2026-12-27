@@ -21,6 +21,6 @@ export function helpTopic(subject: HelpSubject, rules = defaultRules, side: Colo
   }
   const entry = learningEntry(subject, rules, undefined, side);
   // A power or a card also gives its limits: the Rule sheet shows all the information (learning decision 2).
-  const detail = subject.kind === 'piece' ? entry.full : `${entry.full} ${entry.limits}`.replaceAll(text.finish, finish);
-  return { name: entry.name, line: entry.short, detail: detail.replace(`Tap ${text.finish} to end the chain.`, `Tap ${finish} to end the chain.`), badge: subject.kind === 'power' ? alwaysOnLabel(subject.id) : '' };
+  const detail = subject.kind === 'piece' ? entry.full : `${entry.full} ${entry.limits}`;
+  return { name: entry.name, line: entry.short, detail: detail.replaceAll(text.finish, finish), badge: subject.kind === 'power' ? alwaysOnLabel(subject.id) : '' };
 }

@@ -366,6 +366,7 @@ function onlinePage(client: Awaited<ReturnType<typeof online>>['light']) {
     drama, DraftTurn, S, typeOf, colorOf, isDirect, findKing, lastReplySteps, lastTurnOf, boardReplay: replayController(), replyMotion: () => true, board: undefined, screen: soft,
     cells: [], sealing: [], resources: [], choice: [], lastActions: [], replySteps: [], detail: { dataset: {}, querySelectorAll: () => [] }, document: { hidden: false, querySelector: () => null }, setTimeout: () => 0,
     selected: null, inspected: null, thinking: false, ended: false, arrangement: undefined, playingAction: null, rushing: undefined, lastPlay: undefined, scroll: undefined, endReply: null, endResult: undefined, checkShown: false, inApp: false,
+    arrival: undefined, leaveArrival: () => {}, friendsOn: () => false,
     onlineActive: true, onlineState: undefined, onlineReconnecting: false, mountingOnline: false, shownRevision: -1, reading: 'normal', generation: 1, gauntletPrompt: null, gauntletActive: false, trySpotlight: null,
     flyFirst: (_: unknown, __: unknown, play: () => Promise<unknown>) => play(), people: { controller: client }, armResult: () => ({ stop() {}, go() {} }), holdMate: () => soft,
     start: async ({ game, draft, player }: { game: Game; draft: DraftTurn; player: Color }) => {

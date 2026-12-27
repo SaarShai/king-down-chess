@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { gameBotOptions as levelOptions } from '../../ai/bot-policy';
+import { gameBotOptions as levelOptions, originalBotOptions } from '../../ai/bot-policy';
 import { Game } from '../../game';
 import { gameBotOptions } from './bot-match';
 import { beginBot, botOf, keepBot } from './bot-switch';
@@ -33,7 +33,7 @@ it('leaves even games, old matches, other levels and bosses alone', () => {
     expect(gameBotOptions(ahead, 'club', undefined, boss)).toEqual(levelOptions(ahead, 'club', undefined, boss));
     if (!list.includes('finish')) expect(gameBotOptions(ahead, 'club')).toEqual(levelOptions(ahead, 'club'));
     for (const skill of ['beginner', 'casual', 'strong'] as const) {
-      if (!list.includes('battle')) expect(gameBotOptions(ahead, skill)).toEqual(levelOptions(ahead, skill));
+      if (!list.includes('battle')) expect(gameBotOptions(ahead, skill)).toEqual(list.length ? levelOptions(ahead, skill) : originalBotOptions(ahead, skill));
     }
   }
 });

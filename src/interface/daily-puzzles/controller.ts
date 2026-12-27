@@ -36,7 +36,7 @@ import { takeBack } from '../play/wrong-move';
 import { judgeSleeping } from '../../puzzles/sleeping';
 import type { Layers } from '../play/page/frame';
 import { dailyCardRule } from './card-rule';
-import { temptation } from '../play/shelf/temptation';
+import { dailyOpening } from '../play/shelf/temptation';
 
 /** The game page side (main.ts). */
 export interface PuzzleHost {
@@ -57,7 +57,7 @@ export interface PuzzleHost {
   announce(line: string): void;
   /** The history of the browser, for a painted page behind the Daily (play/page/frame.ts). */
   layers?: Layers;
-  /** Show the clip of a solved puzzle while its board still stands: `record` is the tempting wrong move, never the answer. False: there is no clip, and the picture of the result is shared. `instead`: the clip could not be made. */
+  /** Show the clip of a solved puzzle while its board still stands: `record` is the unsolved starting board. False: there is no clip, and the picture of the result is shared. `instead`: the clip could not be made. */
   clip?(source: HTMLElement, record: Game, instead: () => void): boolean;
 }
 
@@ -134,7 +134,7 @@ export function previewTarget(search: string): PreviewTarget | null {
 }
 
 const previewState = (set: number, index: 0 | 1 | 2): DailyPuzzleState => ({
-  ...firstState(), activeSetNumber: set, puzzleIndex: index, results: Array(index).fill('clean'),
+  ...firstState(set), puzzleIndex: index, results: Array(index).fill('clean'),
 });
 
 /** The narrator line of a puzzle: its element and goal, in the owner's words. A puzzle that saves the game is one turn, and it ends in a draw. */
@@ -225,7 +225,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
 
   function startFolio() {
     view = 'sheet';
-    const model = { state, puzzles: setPuzzles(state.activeSetNumber) }, actions = {
+    const model = { state, puzzles: setPuzzles(state) }, actions = {
       ...navigation(),
       onBegin: () => {
         if (!earlier && progress && state.activeSetNumber !== dailyNumber(now())) return currentSet();
@@ -245,7 +245,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
     if (closed || isComplete(state)) return;
     view = 'board';
     const index = state.puzzleIndex;
-    const puzzle = preview?.single && index === preview.index ? preview.single : setPuzzles(state.activeSetNumber)[index];
+    const puzzle = preview?.single && index === preview.index ? preview.single : setPuzzles(state)[index];
     const board = game ?? puzzleGame(puzzle);
     playing = { puzzle, game: board, left: game ? remainingTurns : puzzle.turns ?? 1 };
     on();
@@ -265,7 +265,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
     const result = state, current = dailyNumber(now());
     function playAgain() {
       replay = true;
-      state = firstState(result.activeSetNumber);
+      state = { ...firstState(result.activeSetNumber), order: result.order };
       closeSheet(); void open();
     }
     const next = earlier ? { label: 'Play again', open: playAgain }
@@ -282,7 +282,7 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
       ...navigation(), next, unsaved: progress?.unsaved(result.activeSetNumber),
       onShare: async () => {
         const source = filmed && host.clip && document.querySelector<HTMLElement>('.look-page [data-key=share]');
-        const record = source && temptation(setPuzzles(result.activeSetNumber)[2]);
+        const record = source && dailyOpening(setPuzzles(result)[2]);
         return source && record && host.clip?.(source, record, () => { filmed = false; void picture().catch(() => {}); }) ? undefined : picture();
       },
       onHome: exit,

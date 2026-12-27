@@ -9,6 +9,7 @@ import type { PlayerSettings } from '../plugin/settings';
 import type { Icon } from '../account/profile';
 import type { ClaimReply, GuestReply } from '../match/protocol';
 import type { InviteLink, StatusReply } from '../api/http';
+import { READS } from '../match/readers';
 import { CachePolicyUnavailable, withPrivateCachePolicy } from './cache-policy';
 
 export type { InviteLink };
@@ -63,6 +64,9 @@ function requestSignal(owners: AbortSignal[], timeoutMs = REQUEST_TIMEOUT_MS): {
   };
 }
 
+// Keep strict request bodies and the old /status reply intact.
+const reader = `?reads=${READS}`;
+
 export function onlineClient({ token, seat, session, origin = '', fetch: send = (input, init) => fetch(input, init), tries = 4, wait = ms => new Promise(done => setTimeout(done, ms)) }: ClientOptions) {
   async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal, account = session?.()): Promise<T> {
     const owners = [signal, account].filter(owner => owner !== undefined);
@@ -108,7 +112,7 @@ export function onlineClient({ token, seat, session, origin = '', fetch: send = 
     /** Seat the guest on an open link (seat key only). The same key and link again give the same view. */
     async guestJoin(token: string, signal?: AbortSignal): Promise<View> {
       for (let attempt = 1; ; attempt++) {
-        try { return await call<View>('POST', '/api/guest/join', { token }, signal); }
+        try { return await call<View>('POST', '/api/guest/join' + reader, { token }, signal); }
         catch (error) {
           // A whole class can press at once. A random part keeps them from pressing together again.
           if (!(error instanceof OnlineError && error.busy) || attempt >= tries) throw error;
@@ -116,25 +120,25 @@ export function onlineClient({ token, seat, session, origin = '', fetch: send = 
         }
       }
     },
-    recoverGuestJoin: (token: string) => call<View>('POST', '/api/guest/join', { token, recover_only: true }),
+    recoverGuestJoin: (token: string) => call<View>('POST', '/api/guest/join' + reader, { token, recover_only: true }),
     /** The guest's seat and games (seat key only). */
     guestStatus: (signal?: AbortSignal) => call<GuestReply>('GET', '/api/guest', undefined, signal),
     /** Move the guest's seats to the signed-in account (account token only; the key goes in the body). */
     guestClaim: (seat_key: string, signal?: AbortSignal) => call<ClaimReply>('POST', '/api/guest/claim', { seat_key }, signal),
     /** A friend game comes with its invitation. */
-    create: (options: CreateOptions, command_id: string = crypto.randomUUID(), signal?: AbortSignal) => call<{ view: View; invite?: InviteLink }>('POST', '/api/games', { ...options, ...(command_id && { command_id }) }, signal),
+    create: (options: CreateOptions, command_id: string = crypto.randomUUID(), signal?: AbortSignal) => call<{ view: View; invite?: InviteLink }>('POST', '/api/games' + reader, { ...options, ...(command_id && { command_id }) }, signal),
     preview: (key: { token: string } | { code: string } | { invite_id: string }, signal?: AbortSignal, resume = false) => call<JoinPreview>('POST', '/api/invites/preview' + (resume ? '?resume=1' : ''), key, signal),
     settings: (changes?: Partial<PlayerSettings>, signal?: AbortSignal) => call<{ settings: PlayerSettings; me: { handle: string | null; icon: Icon | null; deletion?: { run_after: string } } }>(changes && Object.keys(changes).length ? 'PATCH' : 'GET', '/api/me/settings', changes && Object.keys(changes).length ? changes : undefined, signal),
     handle: (input: { handle?: string; icon?: Icon; check?: boolean }, signal?: AbortSignal) => call<{ me: { handle: string | null; icon: Icon | null }; available?: boolean }>('POST', '/api/me/handle', input, signal),
     record: (cursor: { before?: string; blocks_after?: string; notices_before?: string } = {}, signal?: AbortSignal) => call<{ handle: string | null; icon: Icon | null; record: PlayerRecord; blocks: { user_id: string; handle: string | null }[]; history: HistoryEntry[]; next_before: string | null; next_blocks_after: string | null } & AccountNotices>('GET', '/api/me/record' + (Object.keys(cursor).length ? '?' + new URLSearchParams(cursor) : ''), undefined, signal),
     lobby: (signal?: AbortSignal) => call<Lobby & { server_now: string }>('GET', '/api/lobby', undefined, signal),
-    find: (input: Record<string, unknown>, signal?: AbortSignal) => call<View>('POST', '/api/games/find', input, signal),
-    accept: (gameId: string, rating_policy?: RatingPolicy, signal?: AbortSignal) => call<View>('POST', `/api/games/${encodeURIComponent(gameId)}/accept`, { ...(rating_policy && { rating_policy }) }, signal),
+    find: (input: Record<string, unknown>, signal?: AbortSignal) => call<View>('POST', '/api/games/find' + reader, input, signal),
+    accept: (gameId: string, rating_policy?: RatingPolicy, signal?: AbortSignal) => call<View>('POST', `/api/games/${encodeURIComponent(gameId)}/accept` + reader, { ...(rating_policy && { rating_policy }) }, signal),
     cancel: (gameId: string, signal?: AbortSignal) => call<View>('POST', `/api/games/${encodeURIComponent(gameId)}/cancel`, {}, signal),
-    block: (input: { game_id?: string; user_id?: string; blocked?: boolean }, signal?: AbortSignal) => call<{ blocked: boolean; view?: View }>('POST', '/api/blocks', input, signal),
+    block: (input: { game_id?: string; user_id?: string; blocked?: boolean }, signal?: AbortSignal) => call<{ blocked: boolean; view?: View }>('POST', '/api/blocks' + reader, input, signal),
     /** The full view (with the rules), or the commands after `since`. */
     hasAccountSeat: (gameId: string) => call<boolean>('GET', `/api/games/${encodeURIComponent(gameId)}?seat_only=1`),
-    game: (gameId: string, since?: number, signal?: AbortSignal) => call<View>('GET', `/api/games/${encodeURIComponent(gameId)}${since === undefined ? '' : `?since=${since}`}`, undefined, signal),
+    game: (gameId: string, since?: number, signal?: AbortSignal) => call<View>('GET', `/api/games/${encodeURIComponent(gameId)}${since === undefined ? reader : `?since=${since}`}`, undefined, signal),
     previewDraft: (gameId: string, input: DraftInput, signal?: AbortSignal) => call<DraftPreview>('POST', `/api/games/${encodeURIComponent(gameId)}/preview`, input, signal),
     /** Records activity only when the caller asks for it. */
     seen: (gameId: string, signal?: AbortSignal) => call<void>('POST', `/api/games/${encodeURIComponent(gameId)}/seen`, undefined, signal),
@@ -143,7 +147,7 @@ export function onlineClient({ token, seat, session, origin = '', fetch: send = 
       const account = session?.();
       for (let attempt = 1; ; attempt++) {
         signal?.throwIfAborted();
-        try { return await call('POST', `/api/games/${encodeURIComponent(gameId)}/commands`, { command_id, expected_revision, action }, signal, account); }
+        try { return await call('POST', `/api/games/${encodeURIComponent(gameId)}/commands` + (action.type === 'choose' || action.type === 'rematch' ? reader : ''), { command_id, expected_revision, action }, signal, account); }
         catch (error) { signal?.throwIfAborted(); account?.throwIfAborted(); if (attempt >= tries || !retryable(error)) throw error; await wait(250 * 2 ** attempt); }
       }
     },
@@ -152,7 +156,7 @@ export function onlineClient({ token, seat, session, origin = '', fetch: send = 
       const isSignal = signalOrInput instanceof AbortSignal;
       return call<InviteLink>('POST', `/api/games/${encodeURIComponent(gameId)}/invite`, isSignal ? undefined : signalOrInput, isSignal ? signalOrInput : signal);
     },
-    redeem: (key: { token: string } | { code: string } | { invite_id: string }, signal?: AbortSignal) => call<View>('POST', '/api/invites/redeem', key, signal),
+    redeem: (key: { token: string } | { code: string } | { invite_id: string }, signal?: AbortSignal) => call<View>('POST', '/api/invites/redeem' + reader, key, signal),
     declineInvite: (inviteId: string, signal?: AbortSignal) => call<InvitationRow>('POST', `/api/invites/${encodeURIComponent(inviteId)}/decline`, {}, signal),
     /** With `mine`: your friends and the requests to you, or with a whole name one player and what they are to you. */
     friends: (input: { handle?: string; after?: string; limit?: number; mine?: true } = {}, signal?: AbortSignal) => {
@@ -182,9 +186,9 @@ export function onlineClient({ token, seat, session, origin = '', fetch: send = 
     setNotifications: (changes: Partial<Record<NotifyKind, { email?: boolean; push?: boolean }>>) => call<Record<NotifyKind, { email: boolean; push: boolean }>>('PUT', '/api/me/notifications', changes),
     relations: () => call<{ kind: 'follow' | 'block'; user_id: string; handle: string | null; created_at: string }[]>('GET', '/api/relations'),
     /** Asks a player to be friends, or accepts their request; the reply says which. */
-    askFriend: (target: Target) => call<{ state: 'friend' | 'asked' }>('POST', '/api/relations', { kind: 'follow', ...target }),
+    askFriend: (target: Target & { request_id?: string }) => call<{ state: 'friend' | 'asked' }>('POST', '/api/relations', { kind: 'request_id' in target ? 'accept' : 'follow', ...target }),
     /** `decline` is "Not now" to a friend request. */
-    relate: (kind: 'follow' | 'block' | 'decline', target: Target) => call<void>('POST', '/api/relations', { kind, ...target }),
+    relate: (kind: 'follow' | 'block' | 'decline', target: Target & { request_id?: string }) => call<void>('POST', '/api/relations', { kind, ...target }),
     unrelate: (kind: 'follow' | 'block', target: Target) => call<void>('DELETE', '/api/relations', { kind, ...target }),
     report: (report: Report, signal?: AbortSignal) => call<{ id: number; created_at: string }>('POST', '/api/reports', report, signal),
   };

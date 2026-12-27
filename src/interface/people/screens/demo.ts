@@ -62,7 +62,7 @@ let asking: Awaited<ReturnType<typeof book.requests>> = [];
 const friends: FriendsHost = {
   api: {
     friends: ({ handle }) => served(handle ? `friends:${handle}` : 'friends', () => book.page('me', handle)),
-    askFriend: player => served(`ask:${player.user_id}`, async () => (await book.relate('me', { kind: 'follow', ...player }))! as { state: 'friend' | 'asked' }),
+    askFriend: player => served(`ask:${player.user_id}`, async () => (await book.relate('me', { kind: 'request_id' in player ? 'accept' : 'follow', ...player }))! as { state: 'friend' | 'asked' }),
     relate: (kind, player) => served(`${kind}:${player.user_id}`, async () => { await book.relate('me', { kind, ...player }); }),
     unrelate: (kind, player) => served(`end:${player.user_id}`, () => book.unrelate('me', { kind, ...player })),
   },

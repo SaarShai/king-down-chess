@@ -1,3 +1,4 @@
+import { lessonWords } from '../lesson-words';
 import { newPromotionText } from '../../promotion-text';
 import { kingDisplayName } from '../../king-label';
 import { adjacent, mercyCheck } from './power-refusal';
@@ -18,9 +19,12 @@ import type { ReleasedCardId } from '../../content/cards';
 
 // The copy table supplies short lines. The shared current content supplies full rules.
 const pieceContext = new GameRules();
+export const pieceRule = (guide: ReturnType<typeof pieceGuide>) =>
+  [guide.moves, guide.captures, guide.special].filter(Boolean).join(' ')
+    .replace('You can stop early if your king is safe.', 'If your king is safe, tap End turn to stop.');
 const piece = (type: PieceType, name: string, short: string) => {
   const guide = pieceGuide(pieceContext, type);
-  const full = [guide.moves, guide.captures, type === P ? newPromotionText : guide.special].filter(Boolean).join(' ').replace(/\bTakes\b/g, 'Captures').replace(/\btakes\b/g, 'captures').replace(/\btaken\b/g, 'captured').replace(/\btake\b/g, 'capture').replace('Stop when your king is safe.', 'Tap End turn to end the chain.');
+  const full = pieceRule(type === P ? { ...guide, special: newPromotionText } : guide);
   const extra = type === P ? ' The path must be clear. There is no en passant.' : type === K ? ' Never leave him in check. There is no castling.' : '';
   return { name, short, full: full + extra };
 };
@@ -36,22 +40,22 @@ export const pieces: Record<number, { name: string; short: string; full: string 
   [G]: piece(G, 'Guard', 'Moves 1 square. Never captures. Only a King can capture it.'),
   [M]: piece(M, 'Maester', 'Moves or captures 1 square. Swaps with friendly pieces next to it, your King too.'),
   [O]: piece(O, 'Ogre', 'Moves or captures 1 square. Pushes any piece but a King 1 square and follows.'),
-  [L]: piece(L, 'Paladin', 'Moves like a Queen over friendly pieces. No danger to Kings. Dies capturing non-pawns.'),
+  [L]: piece(L, 'Paladin', 'Moves like a Queen over your pieces. No check. Leaves after capturing a non-pawn.'),
 };
 /** Short lines of the powers and cards, by engine ID. The Vault card shows as "Hop" (cardName). */
 export const powerLines: Partial<Record<CardName, string>> = {
   CrashLanding: 'Fly any piece except a King or pawn into a one-square gap between two enemy non-kings.',
   GiftRing: 'Give your rival a piece and freeze it and adjacent enemies for one turn, except kings.',
   Freeze: 'An enemy piece misses its next turn. You can still move.', IceWall: 'Your piece cannot be captured next turn. You can still move.',
-  Strike: 'Move a piece like a Queen, without a capture.', Haste: 'Move 1 piece twice, without captures.',
+  Strike: 'Move a piece like a Queen, without a capture.', Haste: 'Move 1 piece once or twice, without captures.',
   Flight: 'Fly a piece to any empty square in your half.', Sacrifice: 'Turn your pawn into a piece you lost.',
-  March: 'Your pawns can always move 2 squares ahead.', Leap: 'A Rook, Bishop or Queen jumps over friendly pawns.',
+  March: 'Your pawns can move 2 empty squares ahead.', Leap: 'A Rook, Bishop or Queen jumps over friendly pawns.',
   HolyLight: 'Pawns cannot check your King. Your pieces on his 4 sides are safe.', Mercy: 'King: 1 or 2 squares, captures only pawns and Guards. Only pawns capture your pieces next to him.',
-  DeathTouch: 'King captures without moving: next to him, or 2 ahead or back.', Darkness: 'King: 1 or 2 squares. Pawns also move diagonally, capture only ahead.',
+  DeathTouch: 'King captures in place, next to him or 2 ahead or back if clear.', Darkness: 'King: 1 or 2 squares. Pawns also move diagonally, capture only ahead.',
   Salvation: 'Bring a lost piece back to your first row.', MirrorB: 'Use another card in your hand without losing it.',
   Firewall: 'Nobody can capture your pieces next turn. You can still move.', EarthQuake: 'Tap a square to push the pieces around it.',
   Burn: 'Capture like a Queen, but only on the 4 centre squares.', FireStarter: 'Capture like a Queen, but only on the enemy’s first row.',
-  Control: 'One of your pieces moves and captures like your piece next to it.', Rally: 'Move 2 different pieces, without captures.',
+  Control: 'One of your pieces moves and captures like your piece next to it.', Rally: 'Move 1 or 2 different pieces, without captures.',
   MorphP: 'Your pawn becomes a Knight or a Bishop.', Mimic: 'Move a piece like another of your pieces, without a capture.',
   Vault: 'Your Rook, Bishop or Queen jumps over 1 piece.', Curse: 'Move an enemy piece 1 square, to an empty square.',
   SkyLift: 'Swap 2 of your pieces of different kinds.',
@@ -66,7 +70,7 @@ export function returnLine(card: 'Sacrifice' | 'Salvation', names: readonly stri
   return card === 'Sacrifice' ? `Turn your pawn into your lost ${list}.` : `Bring your lost ${list} back to your first row.`;
 }
 export const cardLine = (card: CardName): string => card === 'March'
-  ? 'A pawn moves 2 squares ahead. Not from its start row.' : powerLines[card] ?? '';
+  ? 'Move a pawn 2 empty squares ahead. Not from its start row.' : powerLines[card] ?? '';
 /** The result line of an online rematch. A rematch swaps the sides (src/match/service.ts); seat 0 plays White. */
 export function rematchLine(rematch: Rematch, seat: Color): string {
   const side = `You play ${seat ? 'White' : 'Black'} next.`;
@@ -78,10 +82,10 @@ export const text = {
   newArmy: 'Same lineup for both sides. Tap a piece to see its moves.',
   homeLabel: 'Home', backTo: (place: string) => `Back to ${place}`, kings: 'Kings', cards: 'Cards', rules: 'Rules',
   yourCards: 'Your cards', cardsLeft: (n: number) => `${n} ${n === 1 ? 'card' : 'cards'} left`, unlimited: 'Unlimited', yourGames: 'Your matches', showAllGames: 'Show all matches',
-  rematchHint: 'Tap Play again for the same level.', casual: 'Friendly', clever: 'Focused', club: 'Fierce', computerFailed: 'Bot cannot play now. Open the Menu and tap Home.', title: 'King Down', intro: 'Chess with new pieces.', army: 'This match’s lineup', level: 'Bot level', playBot: 'Play against the Bot', pieces: 'Pieces', computer: 'Bot', you: 'You', menu: 'Menu', undo: 'Undo', replay: 'Replay', finish: 'End turn', send: 'Send turn', close: 'Close',
+  rematchHint: 'Tap Play again for the same level.', casual: 'Friendly', clever: 'Focused', club: 'Fierce', computerFailed: 'Bot cannot play now. Open the Menu and tap Home.', title: 'King Down', intro: 'Chess with new pieces.', army: 'This match’s lineup', level: 'Bot level', playBot: 'Play against the Bot', pieces: 'Pieces', computer: 'Bot', you: 'You', menu: 'Menu', undo: 'Undo', replay: lessonWords.answer, finish: 'End turn', send: 'Send turn', close: 'Close',
   setup: 'Game', withPowers: 'With powers', withCards: 'With cards', withBoth: 'With powers and cards',
   noPowers: 'Kings have no powers. Players have no cards.', powersNote: 'Each king has 1 power. Players have no cards.', cardsNote: 'Both players get the same 4 cards. Kings have no powers.', bothNote: 'Each king has an always-on power. Both players get the same 4 cards.',
-  clockTurn: 'Your turn', clockMatch: 'Match', clockUp: 'Time is up', ready: 'Your turn.', first: 'Your turn. You move first.', firstMinute: 'Tap a piece to see how it moves.', draft: '', notFinal: '', check: 'Check. Your King is attacked.', thinking: 'Bot is thinking…', choose: 'Choose a piece, then a marked square.', staged: 'Your move is ready. Tap End turn, or Undo to change it.', continue: 'Capture again, or tap End turn.', endChain: 'No more captures.', mustContinue: 'Capture again to keep your King safe.', noStep: 'Nothing to undo.', needMove: 'Make a move first.', choiceFirst: 'Choose one, or cancel.', wait: 'Not your turn yet. Bot is thinking.', sent: 'Turn ended. Bot plays now.', invalid: 'Choose one of your pieces first.', final: 'The match is over.', cancel: 'Cancel', take: 'Capture', push: 'Push', promote: 'Promote to', coordinates: 'Coordinates', sound: 'Sound', on: 'On', motion: 'Motion speed', thinkPause: 'Pause before Bot moves', normal: 'Normal', fast: 'Fast', off: 'Off', home: 'Back to home', resign: 'Resign', resignTitle: 'Resign this match?', resignCause: 'Bot wins.', resignStaged: 'Bot wins. Your unfinished move does not count.', keepPlaying: 'Keep playing', rematch: 'Play again', newGame: 'New match', result: 'Match result', win: 'You win. Checkmate.', loss: 'Bot wins. Checkmate.', resigned: 'Bot wins. You resigned.', outOfTime: 'Bot wins. Your time ran out.', timePlayed: 'Time! Your turn ended.', clockLabel: 'Your clock', clockFree: 'Not started', clockPaused: 'Paused', stalemate: 'Draw. One side cannot move, and is not in check.', draw50: 'Draw. 100 turns with no capture and no pawn move.', drawRepetition: 'Draw. The same position came 3 times.', drawMaterial: 'Draw. Neither side can checkmate.', noMoves: 'This piece cannot move now.', blocked: 'Blocked for now', kingSwap: 'Moves, captures or swaps 1 square. Swaps with your King from afar on your first row.', undone: 'Last move undone.', loading: 'Loading the board.', loadFailed: 'The board cannot load. Reload the page.', last: 'Last move', steps: 'Turn steps', shortcuts: 'On the board, use the arrow keys to move and Enter to choose. Shift+Enter ends your turn. Z undoes or replays. M turns the sound on or off. Escape clears your choice.', commitHint: 'Shift+Enter to end your turn.', sendHint: 'Shift+Enter to send your turn.', openBoard: 'Open board', small: 'This view is too small for the board.',
+  clockTurn: 'Your turn', clockMatch: 'Match', clockUp: 'Time is up', ready: 'Your turn.', first: 'Your turn. You move first.', firstMinute: 'Tap a piece to see how it moves.', draft: '', notFinal: '', check: 'Check. Your King is attacked.', thinking: 'Bot is thinking…', choose: 'Choose a piece, then a marked square.', staged: 'Your move is ready. Tap End turn, or Undo to change it.', continue: 'Capture again, or tap End turn.', endChain: 'No more captures.', mustContinue: 'Capture again to keep your King safe.', noStep: 'Nothing to undo.', needMove: 'Make a move first.', choiceFirst: 'Choose one, or cancel.', wait: 'Not your turn yet. Bot is thinking.', sent: 'Turn ended. Bot plays now.', invalid: 'Choose one of your pieces first.', final: 'The match is over.', cancel: 'Cancel', take: 'Capture', push: 'Push', promote: 'Promote to', coordinates: 'Coordinates', sound: 'Sound', on: 'On', motion: 'Motion speed', thinkPause: 'Pause before Bot moves', normal: 'Normal', fast: 'Fast', off: 'Off', home: 'Back to home', resign: 'Resign', resignTitle: 'Resign this match?', resignCause: 'Bot wins.', resignStaged: 'Bot wins. Your unfinished move does not count.', keepPlaying: 'Keep playing', rematch: 'Play again', newGame: 'New match', result: 'Match result', win: 'You win. Checkmate.', loss: 'Bot wins. Checkmate.', resigned: 'Bot wins. You resigned.', outOfTime: 'Bot wins. Your time ran out.', timePlayed: 'Time! Your turn ended.', clockLabel: 'Your clock', clockFree: 'Not started', clockPaused: 'Paused', stalemate: 'Draw. One side cannot move, and is not in check.', draw50: 'Draw. 100 actions without a capture or pawn move.', drawRepetition: 'Draw. The same position came 3 times.', drawMaterial: 'Draw. Neither side can checkmate.', noMoves: 'This piece cannot move now.', blocked: 'Blocked for now', kingSwap: 'Moves, captures or swaps 1 square. Swaps with your King from afar on your first row.', undone: 'Last move undone.', loading: 'Loading the board.', loadFailed: 'The board cannot load. Reload the page.', last: 'Last move', steps: 'Turn steps', shortcuts: 'On the board, use the arrow keys to move and Enter to choose. Shift+Enter ends your turn. Z undoes or replays. M turns the sound on or off. Escape clears your choice.', commitHint: 'Shift+Enter to end your turn.', sendHint: 'Shift+Enter to send your turn.', openBoard: 'Open board', small: 'This view is too small for the board.',
   pieceView: 'Pieces', figures: 'Figures', symbols: 'Symbols',
   hand: 'Hand', ribbon: 'Ribbon', power: 'power', card: 'card', alwaysOnShort: 'Always on',
   versus: 'VS', king: 'King',
@@ -182,7 +186,7 @@ export function cardCondition(draft: DraftTurn, id: CardName, online = false): s
     March: 'Only for a pawn that left its start row, with 2 empty squares ahead.', Leap: 'No piece can jump over a pawn now.',
     Burn: 'Nothing to capture with it now.', FireStarter: 'Nothing to capture with it now.',
     Vault: 'No piece can jump over another now.', MirrorB: 'No other card in your hand to copy now.',
-    SkyLift: 'No pieces can swap now. Pawns and the King never swap.', MorphP: 'No pawn can change now.',
+    SkyLift: 'No pieces can swap now. Lift excludes pawns and the King.', MorphP: 'No pawn can change now.',
     Flight: 'No piece can fly now.', Strike: 'No piece can use Strike now.',
     Control: 'No piece can copy the piece next to it now.', Mimic: 'No piece can copy a move now.',
     EarthQuake: 'No piece has room to be pushed now.', Curse: 'No enemy can be moved now.',
@@ -300,7 +304,7 @@ export const crownLine = (rival: string) => `The ${rival} gave up.`;
 /** After a first crown: the next match, against another King. */
 /** Look back with the one slider (after/look.ts). */
 /** The answer of a Daily puzzle (after/answer.ts). */
-export const answerWords = { title: 'Replay', back: 'Earlier', on: 'Later', again: 'Try again', start: 'The start of the puzzle.' };
+export const answerWords = { title: lessonWords.answer, back: 'Earlier', on: 'Later', again: 'Try again', start: 'The start of the puzzle.' };
 export const lookWords = { title: 'Look back', play: 'Play from here', moves: 'Moves', close: 'Back to the match', start: 'Before the first move.' };
 /** The hanging cloth that asks before a match is left (after/cloth.ts). */
 export const leaveWords = { title: 'Leave the match?', stay: 'Stay', go: 'Leave' };
@@ -315,7 +319,7 @@ export function resultText(status: string, resigned: boolean | 'crown', losingSi
   const speaks = rival !== text.computer;
   const cause = resigned ? timedOut ? speaks ? '“Your time ran out. The match is mine.”' : 'Your time ran out.' : 'You resigned.' : status === 'checkmate' ? 'Checkmate.' : ({
     stalemate: losingSide === player ? 'You cannot move, and you are not in check.' : speaks ? '“My side cannot move, and I am not in check.”' : 'Bot cannot move, and is not in check.',
-    draw50: speaks ? '“100 turns, no capture, no pawn move. I fell asleep.”' : '100 turns with no capture and no pawn move.', drawRepetition: 'The same position came 3 times.', drawMaterial: 'Neither side can checkmate.' } as Record<string, string>)[status] ?? '';
+    draw50: speaks ? '“100 turns, no capture, no pawn move. I fell asleep.”' : '100 actions without a capture or pawn move.', drawRepetition: 'The same position came 3 times.', drawMaterial: 'Neither side can checkmate.' } as Record<string, string>)[status] ?? '';
   return { title, cause };
 }
 /** The solo result sheet: both players, the side of the rematch (the sides swap) and the numbers of the game. */
@@ -419,7 +423,7 @@ const actionCue: Partial<Record<CardName, string>> = {
   Mimic: 'Move a piece like another of yours. No capture.',
   Haste: 'Choose a piece to move twice. No captures.',
   Flight: 'Choose a piece to fly to your half.',
-  Sacrifice: 'Choose a pawn. A lost piece takes its place.',
+  Sacrifice: 'Choose a pawn to replace with a lost piece.',
   March: 'Choose a pawn to move 2 squares.',
   Leap: 'Choose a Rook, Bishop or Queen to jump.',
   Salvation: 'Choose where a lost piece returns.',
@@ -466,11 +470,11 @@ export function freeLine(action: string, canFinish: boolean, canMove: boolean, c
 /** The computer's power, in the third person. The copy table's lines speak to the owner. */
 export const opponentLines: Partial<Record<PowerName, string>> = {
   Freeze: 'Bot can make your piece miss its next turn.', IceWall: 'Bot can protect a piece from capture for 1 turn.',
-  Strike: 'Bot can move a piece like a Queen, without a capture.', Haste: 'Bot can move 1 piece twice, without captures.',
+  Strike: 'Bot can move a piece like a Queen, without a capture.', Haste: 'Bot can move 1 piece once or twice, without captures.',
   Flight: 'Bot can fly a piece to any empty square in its own half.', Sacrifice: 'Bot can turn a pawn into a lost piece.',
-  March: 'Bot’s pawns can always move 2 squares ahead.', Leap: 'Bot’s Rook, Bishop or Queen can jump over friendly pawns.',
+  March: 'Bot’s pawns can move 2 empty squares ahead.', Leap: 'Bot’s Rook, Bishop or Queen can jump over friendly pawns.',
   HolyLight: 'Your pawns cannot check Bot’s King. His pieces on his 4 sides are safe.', Mercy: 'Bot’s King moves 1 or 2 squares. Only your pawns can capture pieces next to him.',
-  DeathTouch: 'Bot’s King captures without moving: next to him, or 2 ahead or back.', Darkness: 'Bot’s King moves 1 or 2. His pawns also move diagonally, capture only ahead.',
+  DeathTouch: 'Bot’s King captures in place, next to him or 2 ahead or back if clear.', Darkness: 'Bot’s King moves 1 or 2. His pawns also move diagonally, capture only ahead.',
 } satisfies Record<PowerName, string>;
 /** The longer rules of the Bot's power while a match is set up. His scroll in a match has one line on a wide phone or a small window. */
 const setupLines: Partial<Record<PowerName, string>> = {

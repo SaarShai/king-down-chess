@@ -4,6 +4,8 @@
   "version": "0.0.1",
   "type": "module",
   "scripts": {
+    "ports:status": "tsx tools/ports/status.ts",
+    "ports:check": "KINGDOWN_TEST_NO_TYPECHECK=1 KINGDOWN_TEST_FILE=tools/ports/replay.test.ts npm test -- --maxWorkers=1",
     "bench": "tsx tools/bench-engine.ts",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

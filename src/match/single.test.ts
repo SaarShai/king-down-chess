@@ -24,6 +24,7 @@ function memory(initial?: Game) {
   let game = initial;
   const client = { query: async () => ({ rows: [] }) };
   const store = {
+    contactOpen: async () => true, linksOpen: async () => true,
     pool: client, transaction: async (work: (client: object) => unknown) => work(client), lockAccounts: async () => {}, startedToday: async () => 0,
     insert: async (next: Game) => { game = structuredClone(next); return true; },
     load: async () => structuredClone(game!), receipt: async () => false, commands: async () => [], canSwitch: async () => false,

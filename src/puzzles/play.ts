@@ -163,5 +163,6 @@ export function countdownPrompt(prompt: string, goal: TacticPuzzle['goal'], rema
   if (!MATE_GOALS.has(goal) || remainingTurns < 1) return prompt;
   // The first turn has played the card, so its sentence goes.
   const rest = prompt.replace(/ Sacrifice uses your whole turn: one pawn becomes a piece you lost\.$/, '').replace(/^(?:Force mate (?:with)?in \w+ turns?|Mate in \d+)\.\s*/i, '');
-  return `Now mate in ${remainingTurns}.${rest === prompt || !rest ? '' : ` ${rest}`}`;
+  const hint = remainingTurns === 1 ? rest.replace(/^Turn 1: [^.]+\. Turn 2: /, '').replace(/^(Strike|Flight), then (Freeze|Firewall)\.$/, '$2, then move.') : rest;
+  return `Now mate in ${remainingTurns}.${hint === prompt || !hint ? '' : ` ${hint}`}`;
 }

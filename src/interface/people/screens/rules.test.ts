@@ -66,7 +66,7 @@ it('gives one line for each refusal of a link or an invite', () => {
   expect(inviteProblem(refuse('OPEN_INVITE_LIMIT'), 'dana')).toBe(personText.openInvites);
   expect(inviteProblem(refuse('FRIEND_INVITE_LIMIT'), 'dana-r')).toBe('You sent dana-r 2 invites. Cancel one, or wait.');
   expect(inviteProblem(refuse('FRIEND_GAME_LIMIT', INVITE_NOTICES.gameLimit(6, 'dana-r')), 'dana-r')).toBe('You have 6 matches with dana-r. Finish one of them first.');
-  expect(inviteProblem(new OnlineError('FORBIDDEN', 403, INVITE_NOTICES.permission), 'dana-r')).toBe('dana-r does not take invites now.');
+  expect(inviteProblem(new OnlineError('FORBIDDEN', 403, INVITE_NOTICES.permission), 'dana-r')).toBe(personText.none);
   expect(inviteProblem(new OnlineError('NOT_FOUND', 404, INVITE_NOTICES.notFound), 'zz')).toBe(personText.none);
   expect(inviteProblem(new OnlineError('RATE_LIMITED', 429, ''), 'dana-r')).toBe(personText.tooMany);
   // A limit for a day: waiting a minute or cancelling an invitation does not help.

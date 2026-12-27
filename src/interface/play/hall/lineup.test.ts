@@ -9,9 +9,9 @@ const root = new URL('../../../../', import.meta.url), read = (path: string) => 
 
 it('the first paint shows the floor of the lineup only before the castle, without a waiting match, after the first full match', () => {
   const page = read('next.html'), asks = /if \((home === 'e'[^\n]+?)\) document\.documentElement\.setAttribute\('data-lineup-first'/.exec(page)![1];
-  const shows = ({ home = 'e', waits = false, games = 1, search = '?bar=sword' }: { home?: string; waits?: boolean; games?: number; search?: string }) => !!new Function('home', 'waits', 'query', 'read', `return ${asks}`)(home, waits, new URLSearchParams(search), () => ({ games }));
-  expect(shows({})).toBe(true); expect(shows({ games: 0, search: '?bar=sword&games=6' })).toBe(true);
-  for (const other of [{ home: 'a' }, { waits: true }, { games: 0 }, { search: '?home=hall' }, { search: '?bar=sword&games=0' }])expect(shows(other), JSON.stringify(other)).toBe(false);
+  const shows = ({ home = 'e', waits = false, games = 1, search = '?bar=sword' }: { home?: string; waits?: boolean; games?: number; search?: string }) => !!new Function('home', 'waits', 'query', 'read', 'website', `return ${asks}`)(home, waits, new URLSearchParams(search), () => ({ games }), true);
+  expect(shows({ search: '?home=hall' })).toBe(true); expect(shows({})).toBe(true); expect(shows({ games: 0, search: '?bar=sword&games=6' })).toBe(true);
+  for (const other of [{ home: 'a' }, { waits: true }, { games: 0 }, { search: '?home=hall&look=before' }, { search: '?bar=sword&games=0' }])expect(shows(other), JSON.stringify(other)).toBe(false);
   // The same files as Home itself, or the floor would jump.
   const file = '/ui/lands/home/e/lineup.webp'; expect(read('src/interface/pixel/opening.css')).toContain(`[data-home-place=e][data-lineup-first] { --place: url('${file}'); }`);
   expect(read('src/interface/play/hall/lineup.ts')).toContain('`url(\'${FOLDER}e/lineup.webp\')`');

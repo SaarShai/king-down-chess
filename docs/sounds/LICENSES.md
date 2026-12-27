@@ -417,3 +417,42 @@ What Google publishes, read on 23 December 2026:
 
 So the four match files of that time could be public in the game, also in a commercial one. Google states the right as a plan benefit, not as a
 detailed licence: it does not say what happens to a song after the plan ends, and it promises no exclusive right to the tune.
+
+## Result music, 27 December 2026
+
+`end-win.mp3`, `end-lose.mp3`, `end-draw.mp3` are the supplied eight-second result cuts from the project's music session. The owner selected the three B cuts. Each plays once with Music on, using the player's existing sound controls.
+
+## Match scores, 27 December 2026
+
+The owner selected these project recordings for matches in the corresponding land. Each set follows the regular match tempo and four levels. The music starts with the usual score and changes after a move if all four parts arrive.
+
+- `flame-calm.mp3`, `flame-tense.mp3`, `flame-battle.mp3`, `flame-last.mp3`
+- `frost-calm.mp3`, `frost-tense.mp3`, `frost-battle.mp3`, `frost-last.mp3`
+- `earth-calm.mp3`, `earth-tense.mp3`, `earth-battle.mp3`, `earth-last.mp3`
+
+The twelve files above use the smaller stereo masters from pack 1. The timing and relative levels follow the same score.
+
+The second group of project recordings uses the supplied masters from the same session. Each land plays only after the first move.
+
+- `sky-calm.mp3`, `sky-tense.mp3`, `sky-battle.mp3`, `sky-last.mp3`
+- `spirit-calm.mp3`, `spirit-tense.mp3`, `spirit-battle.mp3`, `spirit-last.mp3`
+- `shadow-calm.mp3`, `shadow-tense.mp3`, `shadow-battle.mp3`, `shadow-last.mp3`
+
+## Rook, Gift Ring and king effects, 27 December 2026
+
+These are supplied project effects in `public/audio/board`. The four running steps and Gift Ring ribbon use the project's effects and Kenney Impact Sounds (CC0 1.0). The selected ice take replaces the ribbon recording from 870 ms. The king recordings use the supplied mixes at their original levels. Their source lists are kept with the project sound sessions.
+
+- `gift-ring.wav`, `run-step-1.wav`, `run-step-2.wav`, `run-step-3.wav`, `run-step-4.wav`, `freeze-b.wav`
+- `frost-wakes-a.wav`, `frost-captures-b.wav`
+- `sky-wakes.wav`, `sky-captures.wav`, `sky-hurt.wav`
+- `shadow-wakes-d.wav`, `shadow-wakes-e.wav`, `shadow-captures-d.wav`, `shadow-hurt.wav`, `shadow-check.wav`, `shadow-win.wav`, `shadow-lose.wav`
+- `flame-wakes.wav`, `flame-captures.wav`, `flame-hurt.wav`, `flame-check.wav`, `flame-wins.wav`, `flame-loses.wav`
+- `earth-capture.wav`, `earth-hurt.wav`, `earth-check.wav`
+- `capture-flame.wav`, `capture-shadow.wav`, `capture-frost.wav`, `crash-b.wav`
+- `button-c.wav`
+
+The on-board effects use the selected Flame B, Shadow A and Frost C capture mixes. Each includes its own fall. The Crash Landing mix starts with the leap. The Play recording contains two separate presses. Only one plays for each activation.
+
+## Selected footfalls and the closing sheath, 27 December 2026
+
+The studio supplied the original stereo WAV files in `public/audio/board`. Each of the Pawn, Ogre, Guard, Bishop and Archer walks uses four short takes from set A. The session records and source credits are in the sound team's walk inventory. The closing sheath uses the separate B recording.

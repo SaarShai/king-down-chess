@@ -20,14 +20,23 @@
     <meta property="og:description" content="Chess with new pieces, king powers and cards." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://kingdown.dev/" />
-    <meta property="og:image" content="https://kingdown.dev/ui/faces-pixel/home.jpg" />
+    <meta property="og:image" content="https://kingdown.dev/ui/friends/link-wide.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Small pixel figures of King Down on a stone chessboard, the Beast in front of the Shadow King." />
+    <meta property="og:image:alt" content="A King falls beside a Pawn." />
+    <meta property="og:image" content="https://kingdown.dev/ui/faces-pixel/link-square.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1080" />
+    <meta property="og:image:height" content="1080" />
+    <meta property="og:image:alt" content="A King falls beside a Pawn." />
+    <meta property="og:video" content="https://kingdown.dev/ui/friends/link-wide.mp4" />
+    <meta property="og:video:type" content="video/mp4" />
+    <meta property="og:video:width" content="1200" />
+    <meta property="og:video:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="King Down" />
     <meta name="twitter:description" content="Chess with new pieces, king powers and cards." />
-    <meta name="twitter:image" content="https://kingdown.dev/ui/faces-pixel/home.jpg" />
+    <meta name="twitter:image" content="https://kingdown.dev/ui/friends/link-wide.png" />
     <link rel="canonical" href="https://kingdown.dev/" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232b2621'/%3E%3Cpath d='M6 12l5 5 5-8 5 8 5-5-2 13H8z' fill='%23d9a441' stroke='%23f3ead7' stroke-width='1.5' stroke-linejoin='round' transform='rotate(-14 16 16)'/%3E%3C/svg%3E" />
     <link rel="preload" href="/fonts/cinzel-latin.woff2" as="font" type="font/woff2" crossorigin />
@@ -96,8 +105,8 @@
     <dialog id="sheet-moves" aria-labelledby="moves-title">
       <header class="sheet-head"><h2 id="moves-title">Moves</h2><form method="dialog"><button aria-label="Close">×</button></form></header>
       <div class="sheet-body"><ol id="moves" aria-label="Moves. Each move opens the board after it."></ol>
-      <div class="taken"><b>White took</b><span id="took-w"></span></div>
-      <div class="taken"><b>Black took</b><span id="took-b"></span></div>
+      <div class="taken"><b>White captured</b><span id="took-w"></span></div>
+      <div class="taken"><b>Black captured</b><span id="took-b"></span></div>
       <div id="over-moments" class="fields" aria-live="polite"></div>
 </div>
     </dialog>
@@ -225,7 +234,7 @@
       </form>
     </dialog>
     <dialog id="move-choice" aria-labelledby="move-choice-title" aria-describedby="move-choice-goal move-choice-detail">
-      <h2 id="move-choice-title" tabindex="-1" autofocus>Take or shove?</h2>
+      <h2 id="move-choice-title" tabindex="-1" autofocus>Capture or push?</h2>
       <p id="move-choice-goal" hidden></p>
       <p id="move-choice-detail"></p>
       <div class="btns">

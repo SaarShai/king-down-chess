@@ -4,7 +4,7 @@ import { getSharedAudioContext, resetSharedAudioContextForTest } from '../../ren
 import { soundtrack } from './score';
 
 const calls = vi.hoisted(() => ({
-  open: vi.fn(), play: vi.fn(), stop: vi.fn(), turn: vi.fn(), answer: vi.fn(), dispose: vi.fn(), keep: vi.fn(),
+  open: vi.fn(), finish: vi.fn(), play: vi.fn(), stop: vi.fn(), turn: vi.fn(), answer: vi.fn(), dispose: vi.fn(), keep: vi.fn(),
 }));
 vi.mock('../../render/music', () => ({
   Music: class { constructor(public ctx: AudioContext) { Object.assign(this, calls); } },
@@ -129,7 +129,24 @@ it('keeps music off a slow link until the player asks for it', async () => {
   score.gesture();
   await vi.dynamicImportSettled();
   expect(calls.play).not.toHaveBeenCalled();
-  score.set(true);
+  expect(score.enabled).toBe(false);
+  score.set(!score.enabled);
+  expect(score.enabled).toBe(true);
   await vi.dynamicImportSettled();
   expect(calls.play).toHaveBeenLastCalledWith('menu');
+});
+
+it('plays a live result once and drops it on hide without replay on a press or resume', async () => {
+  const { doc } = screen();
+  const score = soundtrack(true);
+  score.gesture();
+  await vi.dynamicImportSettled();
+  score.enter(false); score.ready();
+  score.end('loss'); score.end('loss'); score.gesture();
+  expect(calls.finish).toHaveBeenCalledExactlyOnceWith('loss');
+  doc.hidden = true; doc.dispatchEvent(new Event('visibilitychange'));
+  expect(calls.stop).toHaveBeenCalled();
+  doc.hidden = false; doc.dispatchEvent(new Event('visibilitychange'));
+  score.enter(true); score.end('loss');
+  expect(calls.finish).toHaveBeenCalledOnce();
 });

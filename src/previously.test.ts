@@ -16,6 +16,13 @@ function played(fen: string, moves: string[], rules: Partial<Rules> = {}): Game 
 }
 
 describe('Previously', () => {
+  it('says whose piece the Ogre pushed and uses the card names on the board', () => {
+    const push = played('7k/8/8/8/8/8/P7/O3K3 w - - 0 1', ['Oa1>a2-a3']);
+    expect(previouslyTurn(push.history, 1, push.context)?.line).toBe('their ogre pushed their pawn.');
+    const hop = played('7k/8/8/8/8/8/P7/R3K3 w - - 0 1', ['Ra1-a3!V'], { hands: [['Vault'], []] });
+    expect(previouslyTurn(hop.history, 1, hop.context)?.detail).toBe('Rook a1 to a3 with Hop.');
+  });
+
   it.each([[R, 'R', 'a rook'], [A, 'A', 'an archer'], [O, 'O', 'an ogre']])('names a Sacrifice for %s', (_, symbol, piece) => {
     const rules: Partial<Rules> = { kings: [{ king: 'Stratus', power: 'Sacrifice' }, null] };
     const game = played(`4k3/8/8/8/8/8/P7/4K3 w - - 0 1 l${symbol}`, [`!S:a2=${symbol}`], rules);
@@ -57,6 +64,7 @@ describe('Previously', () => {
   it.each([
     [{ from: 8, to: 8, captures: [], power: 'morph', promo: A }, 'their pawn became an archer.', 'Pawn a2 becomes archer with Morph.'],
     [{ from: 4, to: 4, captures: [], power: 'quake', pushes: [{ from: 8, to: 16 }] }, 'they pushed a pawn with Earthquake.', 'Pushes pawn a2 to a3 with Earthquake.'],
+    [{ from: 4, to: 4, captures: [], power: 'quakeb', pushes: [{ from: 8, to: 16 }] }, 'they pushed a pawn with Earthquake.', 'Pushes pawn a2 to a3 with Earthquake.'],
     [{ from: 4, to: 4, captures: [], power: 'growthb' }, 'they drew a card with Growth.', 'King e1 uses Growth.'],
     [{ from: 4, to: 4, captures: [], power: 'firestarter' }, 'their king used Fire Starter.', 'King e1 uses Fire Starter.'],
     [{ from: 16, to: 16, captures: [], power: 'spawnk2', drop: P, drop2: 17 }, 'their pawn entered on a3.', 'Pawn enters on a3 and b3 with Spawn.'],
@@ -109,7 +117,7 @@ describe('Previously', () => {
     const game = played('7k/8/8/r3r3/8/8/8/R5K1 b - - 0 1', ['Kh8-h7', 'Ra1xa5!H', 'Ra5xe5'], rules);
     expect(previouslyTurn(game.history, 1, game.context)).toEqual({
       from: 1, to: 3,
-      line: 'their rook took 2 pieces.', detail: 'Rook a1 takes a5 with Haste, then takes e5.', before: 'King h8 to h7.',
+      line: 'their rook captured 2 pieces.', detail: 'Rook a1 captures a5 with Haste, then captures e5.', before: 'King h8 to h7.',
     });
   });
 
@@ -117,7 +125,7 @@ describe('Previously', () => {
     const rules: Partial<Rules> = { kings: [{ king: 'Flame', power: 'Haste' }, null], hasteCaptures: true, beastChainMax: 0 };
     const game = played('k7/6pp/5pp1/3pp1pp/2nS3p/8/8/K7 b - - 0 1',
       ['Ka8-a7', 'Sd4xc4xd5xe5xf6!H', 'Sf6xg7xh7xg6xh5xg5xh4'], rules);
-    expect(previouslyTurn(game.history, 1, game.context)?.line).toBe('their beast took 10 pieces.');
+    expect(previouslyTurn(game.history, 1, game.context)?.line).toBe('their beast captured 10 pieces.');
   });
 
   it('keeps the free mark and the friend move', () => {
@@ -143,14 +151,14 @@ describe('Previously', () => {
   it('keeps the Reaver landing square after a take', () => {
     const pos = fromFen('7k/8/8/8/8/2p5/8/KV6 w - - 0 1');
     const move: Move = { from: 1, to: 27, captures: [18] };
-    expect(previouslyTurn([{ pos, move, lan: '' }], 1, names)?.detail).toBe('Reaver b1 takes c3, to d4.');
+    expect(previouslyTurn([{ pos, move, lan: '' }], 1, names)?.detail).toBe('Reaver b1 captures c3, to d4.');
   });
 
   it('keeps both moves of the friend Rage turn', () => {
     const rules: Partial<Rules> = { hands: [['Rage'], []], hasteCaptures: false };
     const game = played('4k3/8/p7/8/8/8/8/R3K2n w - - 0 1', ['Ra1xa6!A', 'Ra6-h6'], rules);
     expect(previouslyTurn(game.history, 1, game.context)).toEqual({
-      from: 0, to: 2, line: 'their rook took your pawn.', detail: 'Rook a1 takes a6 with Rage, then to h6.', before: null,
+      from: 0, to: 2, line: 'their rook captured your pawn.', detail: 'Rook a1 captures a6 with Rage, then to h6.', before: null,
     });
   });
 
@@ -164,19 +172,19 @@ describe('Previously', () => {
 
   it('names every bite in a long friend turn', () => {
     const game = played('7k/6p1/5p2/3pp3/2nS4/8/8/K7 b - - 0 1', ['Kh8-h7', 'Sd4xc4xd5xe5xf6'], { beastChainMax: 0 });
-    expect(previouslyTurn(game.history, 1, game.context)?.detail).toBe('Beast d4 takes c4 and d5 and e5 and f6.');
+    expect(previouslyTurn(game.history, 1, game.context)?.detail).toBe('Beast d4 captures c4 and d5 and e5 and f6.');
   });
 
-  it('keeps two Haste takes and a promotion', () => {
+  it('keeps two Haste captures and a promotion', () => {
     const rules: Partial<Rules> = { kings: [{ king: 'Flame', power: 'Haste' }, null], hasteCaptures: true };
     const game = played('k6q/6r1/5P2/8/8/8/8/K7 b - - 0 1', ['Ka8-a7', 'f6xg7!H', 'g7xh8=Q'], rules);
-    expect(previouslyTurn(game.history, 1, game.context)?.detail).toBe('Pawn f6 takes g7 with Haste, then takes h8, becomes queen.');
+    expect(previouslyTurn(game.history, 1, game.context)?.detail).toBe('Pawn f6 captures g7 with Haste, then captures h8, becomes queen.');
   });
 
   it('keeps your whole Haste turn before the friend move', () => {
     const rules: Partial<Rules> = { kings: [{ king: 'Flame', power: 'Haste' }, null] };
     const game = played('7k/8/8/r3r3/8/8/8/R5K1 w - - 0 1', ['Ra1xa5!H', 'Ra5xe5', 'Kh8-h7'], rules);
-    expect(previouslyTurn(game.history, 0, game.context)?.before).toBe('Rook a1 takes a5 with Haste, then takes e5.');
+    expect(previouslyTurn(game.history, 0, game.context)?.before).toBe('Rook a1 captures a5 with Haste, then captures e5.');
   });
 
   it('plays the opened turn once', () => {
@@ -231,7 +239,7 @@ it('keeps owned designed names and articles without changing ambient rules', () 
     const ambient = structuredClone(RULES);
     for (const [position, move, line, detail] of [
       [pos, { from: 8, to: 16, captures: [] }, 'their Owned Ward moved to a3.', 'Owned Ward a2 to a3.'],
-      [victim, { from: 0, to: 8, captures: [8] }, 'their rook took your Owned Ward.', 'Rook a1 takes a2.'],
+      [victim, { from: 0, to: 8, captures: [8] }, 'their rook captured your Owned Ward.', 'Rook a1 captures a2.'],
       [pos, { from: 16, to: 16, captures: [], drop: T }, 'their Owned Ward entered on a3.', 'Owned Ward enters on a3.'],
       [pos, { from: 48, to: 56, captures: [], promo: T }, 'their pawn moved to a8.', 'Pawn a7 to a8, becomes Owned Ward.'],
       [pos, { from: 48, to: 48, captures: [], promo: T, power: 'morphp' }, 'their pawn became Owned Ward.', 'Pawn a7 becomes Owned Ward with Morph.'],

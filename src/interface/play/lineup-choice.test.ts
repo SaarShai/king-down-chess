@@ -3,6 +3,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FIRST_DEAL } from '../../first-deal';
 import { mulberry32 } from '../../lib/math';
 import { toFen } from '../../rules/setup';
+import { markRetry, savedGame } from '../../screen/save';
+import { crownWaits } from './crowns/result';
 import { lineupChoice } from './lineup-choice';
 import { openLineups } from './lineup-editor';
 import { at, match, plan, waves, type Kind } from './lineup-way';
@@ -14,6 +16,17 @@ const at_ = (search: string) => vi.stubGlobal('location', { search });
 beforeEach(() => { at_('?bar=sword'); }); afterEach(() => { vi.unstubAllGlobals(); });
 const both = (draft: NewGameDraft, row: string) => { const ranks = toFen(draft.game.pos).split(' ')[0].split('/'); expect([ranks[0], ranks[7], draft.back]).toEqual([row.toLowerCase(), row, row]); };
 const edit = (draft: NewGameDraft) => openLineups({ draft, friend: false }, false, mulberry32(9))!;
+
+it('keeps a first-turn retry out of Shuffle even when the picker gets no move list', () => {
+  const draft = createDraft({ ...choices, setup: 'powers' }, mulberry32(20), 'AGKBBNNL');
+  expect(edit(draft)).toBeDefined();
+  markRetry(draft.game.history);
+  const restored = savedGame({ back: draft.back, fen: '', rules: draft.rules, moves: [], white: 'human', black: 'ai', retry: true });
+  for (const game of [draft.game, restored]) {
+    expect(crownWaits(game, 1)).toBe(false);
+    expect(edit({ ...draft, game })).toBeUndefined();
+  }
+});
 
 it('goes through the tested lineups both ways, and Random stands outside them', () => {
   const editor = edit(createDraft(choices, mulberry32(125))); expect(editor.name).toBe('Random');
@@ -76,7 +89,7 @@ it('on every paper a finger can press the three buttons, and none lies on anothe
   // 66 dots are 44 pixels on a phone; the paper beside the name of the King opposite hangs only in a window.
   for (const [form, least] of [[SHORT, 66], [beside(false), 44], [beside(true), 44]] as const) {
     const { back, next, shuffle, name } = form.places;
-    for (const [, , w, h] of [back, next, shuffle]) { expect(w).toBeGreaterThanOrEqual(least); expect(h).toBeGreaterThanOrEqual(least); }
+    for (const [, , w, h] of [back, next, shuffle, name]) { expect(w).toBeGreaterThanOrEqual(least); expect(h).toBeGreaterThanOrEqual(least); }
     const boxes = [back, next, shuffle, name]; for (const [i, [x, y, w, h]] of boxes.entries()) for (const [a, b, c, d] of boxes.slice(i + 1)) expect(x < a + c && a < x + w && y < b + d && b < y + h).toBe(false);
   }
 });

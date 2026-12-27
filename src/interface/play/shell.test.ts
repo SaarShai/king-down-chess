@@ -32,7 +32,7 @@ it('uses the in-game piece rule without inactive chess actions', () => {
 it.each(guideEntries('Pieces'))('reads $name facts from pieceGuide', entry => {
   const context = new GameRules();
   const type = +entry.id as PieceType, source = pieceGuide(context, type);
-  const facts = [source.moves, source.captures, type === P ? newPromotionText : source.special].filter(Boolean).join(' ').replace(/\bTakes\b/g, 'Captures').replace(/\btakes\b/g, 'captures').replace(/\btaken\b/g, 'captured').replace(/\btake\b/g, 'capture').replace('Stop when your king is safe.', 'Tap End turn to end the chain.');
+  const facts = [source.moves, source.captures, type === P ? newPromotionText : source.special].filter(Boolean).join(' ').replace('You can stop early if your king is safe.', 'If your king is safe, tap End turn to stop.');
   const extra = type === P ? ' The path must be clear. There is no en passant.' : type === K ? ' Never leave him in check. There is no castling.' : '';
   expect(pieces[type].full, entry.name).toBe(facts + extra);
   expect(entry.full, entry.name).toBe(facts + extra);
@@ -100,26 +100,28 @@ it('uses short lines from the copy table', () => {
     Queen: 'Moves straight or diagonally. Pieces block it.', King: 'Moves 1 safe square. Only Kings capture Guards.',
     Archer: 'Moves 1 square. Only its shots capture, over any piece: 2 straight, 2 diagonally ahead.', Beast: 'Moves 1 square. Or captures next to it and moves there, up to 3 times.',
     Guard: 'Moves 1 square. Never captures. Only a King can capture it.', Maester: 'Moves or captures 1 square. Swaps with friendly pieces next to it, your King too.',
-    Ogre: 'Moves or captures 1 square. Pushes any piece but a King 1 square and follows.', Paladin: 'Moves like a Queen over friendly pieces. No danger to Kings. Dies capturing non-pawns.',
+    Ogre: 'Moves or captures 1 square. Pushes any piece but a King 1 square and follows.', Paladin: 'Moves like a Queen over your pieces. No check. Leaves after capturing a non-pawn.',
   });
   const approved = {
     Freeze: 'An enemy piece misses its next turn. You can still move.', IceWall: 'Your piece cannot be captured next turn. You can still move.',
-    Strike: 'Move a piece like a Queen, without a capture.', Haste: 'Move 1 piece twice, without captures.',
+    Strike: 'Move a piece like a Queen, without a capture.', Haste: 'Move 1 piece once or twice, without captures.',
     Flight: 'Fly a piece to any empty square in your half.', Sacrifice: 'Turn your pawn into a piece you lost.',
-    March: 'Your pawns can always move 2 squares ahead.', Leap: 'A Rook, Bishop or Queen jumps over friendly pawns.',
+    March: 'Your pawns can move 2 empty squares ahead.', Leap: 'A Rook, Bishop or Queen jumps over friendly pawns.',
     HolyLight: 'Pawns cannot check your King. Your pieces on his 4 sides are safe.', Mercy: 'King: 1 or 2 squares, captures only pawns and Guards. Only pawns capture your pieces next to him.',
-    DeathTouch: 'King captures without moving: next to him, or 2 ahead or back.', Darkness: 'King: 1 or 2 squares. Pawns also move diagonally, capture only ahead.',
+    DeathTouch: 'King captures in place, next to him or 2 ahead or back if clear.', Darkness: 'King: 1 or 2 squares. Pawns also move diagonally, capture only ahead.',
     Salvation: 'Bring a lost piece back to your first row.', MirrorB: 'Use another card in your hand without losing it.',
     Firewall: 'Nobody can capture your pieces next turn. You can still move.', EarthQuake: 'Tap a square to push the pieces around it.',
     Burn: 'Capture like a Queen, but only on the 4 centre squares.', FireStarter: 'Capture like a Queen, but only on the enemy’s first row.',
-    Control: 'One of your pieces moves and captures like your piece next to it.', Rally: 'Move 2 different pieces, without captures.',
+    Control: 'One of your pieces moves and captures like your piece next to it.', Rally: 'Move 1 or 2 different pieces, without captures.',
     MorphP: 'Your pawn becomes a Knight or a Bishop.', Mimic: 'Move a piece like another of your pieces, without a capture.',
     Vault: 'Your Rook, Bishop or Queen jumps over 1 piece.', Curse: 'Move an enemy piece 1 square, to an empty square.',
     SkyLift: 'Swap 2 of your pieces of different kinds.',
+    GiftRing: 'Give your rival a piece and freeze it and adjacent enemies for one turn, except kings.',
+    CrashLanding: 'Fly any piece except a King or pawn into a one-square gap between two enemy non-kings.',
   };
   expect(powerLines).toEqual(approved);
   for (const section of ['Kings and powers', 'Cards']) for (const entry of guideEntries(section)) {
-    const line = section === 'Cards' && entry.id === 'March' ? 'A pawn moves 2 squares ahead. Not from its start row.' : approved[entry.id as keyof typeof approved];
+    const line = section === 'Cards' && entry.id === 'March' ? 'Move a pawn 2 empty squares ahead. Not from its start row.' : approved[entry.id as keyof typeof approved];
     expect(entry.short, entry.name).toBe(line);
   }
 });
@@ -127,7 +129,7 @@ it('uses short lines from the copy table', () => {
 it('names End turn in the Beast rule for both Guide and Full rule', () => {
   const guide = guideEntries('Pieces').find(entry => entry.name === 'Beast')!;
   for (const rule of [guide.full, pieces[+guide.id].full]) {
-    expect(rule).toContain('Tap End turn to end the chain.'); expect(rule).not.toContain('Stop here');
+    expect(rule).toContain('If your king is safe, tap End turn to stop.'); expect(rule).not.toContain('Stop here');
   }
 });
 it.each([
@@ -135,7 +137,7 @@ it.each([
   ['checkmate', false, 0, 'You lose', 'Checkmate.'],
   ['playing', true, 0, 'You lose', 'You resigned.'],
   ['stalemate', false, 1, 'Draw', 'Bot cannot move, and is not in check.'],
-  ['draw50', false, 1, 'Draw', '100 turns with no capture and no pawn move.'],
+  ['draw50', false, 1, 'Draw', '100 actions without a capture or pawn move.'],
   ['drawRepetition', false, 1, 'Draw', 'The same position came 3 times.'],
   ['drawMaterial', false, 1, 'Draw', 'Neither side can checkmate.'],
 ] as const)('separates result %s from its cause', (status, resigned, side, title, cause) => {

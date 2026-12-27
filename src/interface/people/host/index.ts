@@ -2,19 +2,20 @@
 import type { Client } from '../../../account/client';
 import { userOf, type User } from '../../../account/account';
 import { AUTH_KEY, CALLBACK_FIELDS, SIGN_IN_FLOW_KEY, sessionKey, type AccountSession } from '../../../account/session';
-import { handleProblem, type Icon } from '../../../account/profile';
+import type { Icon } from '../../../account/profile';
 import type { CreateOptions, Friend, InvitationRow, View } from '../../../match/protocol';
 import { DEFAULT_OPTIONS } from '../../../match/setup';
 import { DEFAULT_OPTIONS as PANEL_OPTIONS, singleKinds, type GameOptions } from '../../play/new-game';
 import { onlineClient, OnlineError } from '../../../online/client';
 import { beginAccountSignIn, cancelAccountSignIn, consumeSignInReturn, YOU_SIGN_IN, type SignInHost as ReturnHost } from '../../../online/sign-in';
 import { appleSignInEnabled } from '../../../account/apple';
+import { webWays } from '../../../account/web-ways';
 import { availableProviders, type Provider } from '../../../account/providers';
 import { publicAccountConfig } from '../../../account/public-config';
 import { apiOrigin, inApp } from '../../../platform';
 import { clearDeletedAccount, deletedAccountKey } from '../../../account/local';
 import { peopleController, type PeopleController, type PeopleState } from '../controller';
-import { checkFriends, friendsOn } from '../friends';
+import { checkFriends, friendsOn, friendTarget } from '../friends';
 import { faultOf, ObsoleteAction, peopleServer, type InviteKey, type PeopleServer } from '../server';
 import { bindSeatKing, preferredKing, seatKingKey } from '../seat-king';
 import { personGame, waitingGames } from './games';
@@ -25,9 +26,8 @@ import type { ClaimOutcome } from '../guest';
 import { WAYS, friendText, guestText, leavingText, type Way } from '../screens/copy';
 import { accountData, AccountDataClosed, type AccountData } from '../../../account/data';
 import { toFen } from '../../../rules/setup';
-import { DraftTurn } from '../../play/turn';
-import { draftPlan, restage, sameDraftTurn } from '../replica';
-import type { PersonHost, Player, Rules } from '../screens/person';
+import { draftPlan, sameDraftTurn, type DraftPlan } from '../replica';
+import type { PersonHost, Rules } from '../screens/person';
 import type { FigureHost } from '../screens/figure';
 import type { LandingHost } from '../screens/landing';
 import type { ReadyName } from '../screens/names';
@@ -46,15 +46,11 @@ export function keepDraft(storage: Pick<Storage, 'setItem'>, user: string, state
   const value = state.view && state.draft && JSON.stringify({ revision: state.view.revision, ...draftPlan(state.draft) });
   return gate.write(() => { if (key && value) storage.setItem(key, value); });
 }
-export function restoreDraft(storage: Pick<Storage, 'getItem'>, user: string, state: PeopleState) {
-  if (!state.draft || !state.view) return;
+export function storedPlan(storage: Pick<Storage, 'getItem'>, user: string, view: View): DraftPlan | undefined {
   try {
-    const saved = JSON.parse(storage.getItem(draftKey(user, state.view.game_id)) ?? 'null');
-    if (!sameDraftTurn(state.view, saved?.revision)) return;
-    if (Array.isArray(saved.actions) && saved.actions.length <= 4 && saved.actions.every((a: unknown) => typeof a === 'string') && state.game) {
-      const candidate = new DraftTurn(state.game);
-      if (restage(candidate, saved.actions, saved.chain)) restage(state.draft, saved.actions, saved.chain);
-    }
+    const saved = JSON.parse(storage.getItem(draftKey(user, view.game_id)) ?? 'null');
+    if (sameDraftTurn(view, saved?.revision) && Array.isArray(saved.actions) && saved.actions.length <= 4
+      && saved.actions.every((a: unknown) => typeof a === 'string' && a.length <= 120 && a !== '--')) return saved;
   } catch { /* The server position stays when the local draft cannot open. */ }
 }
 export interface HostOptions {
@@ -98,8 +94,9 @@ export function onlineHost(options: HostOptions) {
   let pendingClaim: ClaimOutcome | undefined, guestOpen: Promise<{ join: boolean; counts: boolean }> | undefined;
   let authPromise: Promise<Client> | undefined, session: AccountSession | null = null, user: User | null = null, writer: AccountData | undefined;
   let profile: { handle: string | null; icon: Icon | null; deletion?: { run_after: string } | null } | null = null, toldLeaving = '', figures = 0, figureSaved: Promise<unknown> = Promise.resolve(), views: View[] = [], loading: Promise<void> | undefined;
-  let incomingInvites: InvitationRow[] = [], inviteUpdates: InvitationRow[] = [], cachedKnown: Player[] = [], friendRequests: Friend[] = [];
+  let incomingInvites: InvitationRow[] = [], inviteUpdates: InvitationRow[] = [], friendRequests: Friend[] = [];
   /** `friendAnswers` counts the answers to requests: a list that was read before the last one is old. */
+  let answeringInvite: number | undefined, inviteAnswers = 0;
   let answering = false, friendAnswers = 0, invitesOn: { user: string; on: boolean } | undefined;
   const rivals = new Map<string, Friend | undefined>();
   let controller: ReturnType<typeof peopleController> | undefined, stop = () => {}, unsubscribe = () => {}, epoch = 0;
@@ -126,7 +123,7 @@ export function onlineHost(options: HostOptions) {
       if (current?.user.id !== session?.userId || session && current && typeof current.access_token === 'string' && sessionKey({ userId: current.user.id, accessToken: current.access_token }) !== sessionKey(session)) {
         const changing = !!session;
         // A guest game goes on through a sign-in: the claim settles its commands first, then moves the seat.
-        epoch++; closeSafety(current?.user.id); if (!guestPlay) stopGame(); session = null; profile = null; views = []; incomingInvites = []; inviteUpdates = []; cachedKnown = []; friendRequests = [];
+        epoch++; closeSafety(current?.user.id); if (!guestPlay) stopGame(); session = null; profile = null; views = []; incomingInvites = []; inviteUpdates = []; friendRequests = [];
         if (changing) options.home(); options.changed();
       }
       options.changed();
@@ -254,12 +251,11 @@ export function onlineHost(options: HostOptions) {
   async function openGuest(id: string, seat: GuestSeat, change: (state: PeopleState) => void) {
     const mark = guestEpoch, gate = accountData(seat.id, guestStorage);
     const live = async () => { current.signal.throwIfAborted(); if (mark !== guestEpoch) { current.stop(); throw new ObsoleteAction(); } };
-    const current = peopleController({ server: guestServer(peopleServer(guestClient(seat.key)), seat.key), storage: guestStorage, userId: seat.id, locks: navigator.locks, current: live });
+    const current = peopleController({ server: guestServer(peopleServer(guestClient(seat.key)), seat.key), storage: guestStorage, userId: seat.id, locks: navigator.locks, current: live, savedDraft: view => storedPlan(guestStorage, seat.id, view) });
     controller = current; guestPlay = { id: seat.id, key: seat.key, gate };
-    let restored = false, kept = '';
+    let kept = '';
     unsubscribe = current.subscribe(state => {
       if (controller !== current) return;
-      if (state.view && !restored && state.game) { restored = true; restoreDraft(guestStorage, seat.id, state); }
       // Home finds the match again without its link, also after the browser was closed.
       const now = state.view && `${state.view.revision} ${state.view.status} ${!!state.game}`;
       if (now && now !== kept) { kept = now; guestRows.keep(seat.id, [played(state)!]); }
@@ -347,7 +343,7 @@ export function onlineHost(options: HostOptions) {
   };
   async function signIn() {
     const current = await (await auth()).readSession();
-    if (session?.userId !== current?.userId || session && current && sessionKey(session) !== sessionKey(current)) { epoch++; closeSafety(current?.userId); if (!guestPlay) stopGame(); views = []; incomingInvites = []; inviteUpdates = []; cachedKnown = []; friendRequests = []; }
+    if (session?.userId !== current?.userId || session && current && sessionKey(session) !== sessionKey(current)) { epoch++; closeSafety(current?.userId); if (!guestPlay) stopGame(); views = []; incomingInvites = []; inviteUpdates = []; friendRequests = []; }
     const mark = epoch;
     session = current; writer = undefined;
     if (current) {
@@ -435,9 +431,9 @@ export function onlineHost(options: HostOptions) {
   }
   // A visible Home can check the inbox without fetching every board and result on each tick.
   let fullList: { epoch: number; at: number; games: string } | undefined;
-  let checkingInbox = false;
-  const refresh = () => readHome(false);
-  const pollHome = () => readHome(true);
+  let refreshing = false;
+  const refresh = () => readHome('refresh');
+  const pollHome = () => readHome('poll');
   /** The matches of this browser's guest seat, each in its last known state. A sign-in does not take them from Home: they
    *  stay beside the account's matches until the player keeps them, because somebody else can sign in on the same device. */
   const guestHome = () => { const seat = app ? null : seats.read(); return seat ? guestRows.views(seat.id) : []; };
@@ -471,26 +467,40 @@ export function onlineHost(options: HostOptions) {
       if (shown) options.changed();
     }
   })().finally(() => { readingGuest = undefined; });
-  async function readHome(poll: boolean): Promise<void> {
-    const guest = readGuestHome(poll);
+  async function readHome(reason: 'poll' | 'refresh' | 'answer'): Promise<void> {
+    const poll = reason === 'poll', guest = readGuestHome(poll);
     if (!session) return guest;
     const mark = epoch;
     if (loading) {
-      if (poll || !checkingInbox) return loading;
+      // Share ordinary refreshes. Replies need a new snapshot, and a later refresh must see arrivals after a reply.
+      if (poll || reason === 'refresh' && refreshing) return loading;
       await loading;
-      if (mark === epoch) return refresh();
+      if (mark === epoch) return loading ?? readHome(reason);
       return;
     }
     const recent = poll && fullList?.epoch === epoch && Date.now() - fullList.at < 15_000;
-    checkingInbox = recent;
-    const told = friendAnswers;
+    refreshing = reason === 'refresh';
+    const told = friendAnswers, seen = inviteAnswers;
     const reading = (async () => {
       try {
         const [listed, history] = await Promise.all([api.invitations({ limit: 50 }), recent ? undefined : api.record()]);
         if (mark !== epoch) return;
         const inbox = Array.isArray(listed) ? listed : listed.games ?? [];
         const games = JSON.stringify(inbox.map(row => [row.game_id, row.revision, row.status, row.action, row.updated_at]));
-        const invitationRows = Array.isArray(listed) ? [] : listed.invitations ?? [];
+        // The cursor counts all states and both directions. Even a completely filtered page can have a successor.
+        const rows = new Map<string, InvitationRow>();
+        let batch = Array.isArray(listed) ? undefined : listed;
+        const cursors = new Set<string>();
+        while (batch) {
+          for (const row of batch.invitations ?? []) if (!rows.has(row.invite_id)) rows.set(row.invite_id, row);
+          const before = batch.next_before;
+          if (!before || cursors.has(before)) break;
+          cursors.add(before);
+          batch = await api.invitations({ before, limit: 50 });
+          if (mark !== epoch) return;
+        }
+        if (seen !== inviteAnswers) return;
+        const invitationRows = [...rows.values()];
         const nextIncoming = invitationRows.filter(row => row.direction === 'incoming' && row.state === 'open');
         const nextUpdates = invitationRows.filter(row => row.direction === 'outgoing' && (row.state === 'declined' || row.state === 'expired') && (() => {
           try { return storage.getItem(inviteSeenKey(session!.userId, row.invite_id)) !== row.state; } catch { return true; }
@@ -523,7 +533,7 @@ export function onlineHost(options: HostOptions) {
             catch (reason) { answers[i] = { status: 'rejected', reason }; }
           }
         }));
-        if (mark !== epoch) return;
+        if (mark !== epoch || seen !== inviteAnswers) return;
         const before = JSON.stringify([views, incomingInvites, inviteUpdates, friendRequests]);
         const next = answers.flatMap(answer => answer.status === 'fulfilled' ? [answer.value] : []);
         // A failed row read keeps the last known position. It cannot remove a saved game.
@@ -537,31 +547,29 @@ export function onlineHost(options: HostOptions) {
       } catch {
         if (mark === epoch && !recent) options.toast('Could not load your online matches. Check your connection and try again.');
       }
-    })().finally(() => { if (loading === reading) { loading = undefined; checkingInbox = false; } });
+    })().finally(() => { if (loading === reading) loading = undefined; });
     return loading = reading;
   }
   /** The player answered a request, or friends changed: read Home again, after a read that began before it. */
   async function answered(player?: { user_id: string }): Promise<void> {
     friendAnswers++; if (player) friendRequests = friendRequests.filter(row => row.user_id !== player.user_id);
-    const older = loading; if (older) await older.catch(() => {});
-    return refresh();
+    return readHome('answer');
   }
   const host: PersonHost & LandingHost & FigureHost = {
+    get named() { return friendsOn(); },
     get rules() { return options.rules(); }, setRules: options.setRules,
     me: () => session ? profile ?? { handle: null, icon: null } : null,
     ways: async () => {
       if (inApp || options.auth) return (await auth()).providers();
       const { url, publishableKey } = publicAccountConfig(import.meta.env);
-      const params = new URLSearchParams(location.search);
-      const ways = await availableProviders(url, publishableKey, { apple: appleSignInEnabled(import.meta.env), github: params.get('github') === '1' });
-      return params.get('facebook') === '1' ? ways : ways.filter(way => way !== 'facebook');
+      const enabled = await availableProviders(url, publishableKey, { apple: appleSignInEnabled(import.meta.env), github: true });
+      return webWays(WAYS.filter(way => enabled.includes(way)));
     },
-    // The ways that `ways` can report, from the same build flag and address, with no request. In the app the client keeps
-    // only email and Apple (account/client.ts). An injected client gives no such list, so its sheet waits for the answer.
+    // Reserve the maximum number of rows before the service responds. Native keeps its own providers.
     ...(!options.auth && { possibleWays: () => {
-      const apple = appleSignInEnabled(import.meta.env), params = new URLSearchParams(location.search);
-      const on = { apple, google: !inApp, github: !inApp && params.get('github') === '1', facebook: !inApp && params.get('facebook') === '1', email: true };
-      return WAYS.filter(way => on[way]);
+      const apple = appleSignInEnabled(import.meta.env);
+      const possible = WAYS.filter(way => way !== 'apple' || apple);
+      return inApp ? possible.filter(way => way === 'apple' || way === 'email') : webWays(possible);
     } }),
     start: way => {
       if (location.hash.startsWith('#join=')) return startSignIn(way, '/j#' + location.hash.slice(6));
@@ -578,7 +586,7 @@ export function onlineHost(options: HostOptions) {
       try { await signIn(); accepted = undefined; }
       catch (error) {
         // With a session but no profile, the page would ask for a new name in place of the player's own one.
-        epoch++; closeSafety(); session = null; profile = null; views = []; incomingInvites = []; inviteUpdates = []; cachedKnown = []; friendRequests = [];
+        epoch++; closeSafety(); session = null; profile = null; views = []; incomingInvites = []; inviteUpdates = []; friendRequests = [];
         options.changed();
         throw error;
       }
@@ -617,26 +625,14 @@ export function onlineHost(options: HostOptions) {
     known: async () => {
       if (!session) return [];
       const page = await api.friends({ limit: 20 });
-      cachedKnown = page.friends.map(friend => ({ handle: friend.handle, icon: friend.icon }));
-      return cachedKnown;
+      return page.friends.map(friend => ({ handle: friend.handle, icon: friend.icon }));
     },
     find: async text => {
       const clean = text.trim().toLowerCase();
-      if (clean.length < 2) return [];
-      if (!cachedKnown.length && session) {
-        try { cachedKnown = (await api.friends({ limit: 50 })).friends.map(friend => ({ handle: friend.handle, icon: friend.icon })); }
-        catch (error) { if (error instanceof ObsoleteAction) throw error; /* Exact handle search below still runs when handle format is valid. */ }
-      }
-      const matches = cachedKnown.filter(player => player.handle.startsWith(clean));
-      if (handleProblem(clean) !== null) return matches;
-      try {
-        const exact = await api.friends({ handle: clean });
-        for (const friend of exact.friends) if (!matches.some(m => m.handle === friend.handle)) matches.push({ handle: friend.handle, icon: friend.icon });
-        return matches;
-      } catch (error) {
-        if (error instanceof OnlineError && error.code === 'NOT_FOUND') return matches;
-        throw error;
-      }
+      if (clean.length < 2 || !session) return [];
+      // Recheck the session and eligibility even after a previous list read. The typed name stays local.
+      const page = await api.friends({ limit: 50 });
+      return page.friends.filter(player => player.handle.startsWith(clean)).map(({ handle, icon }) => ({ handle, icon }));
     },
     // The creator plays Black so the invited friend moves first on all three paths.
     invite: async (player, rules, choices, onCreated) => {
@@ -681,7 +677,30 @@ export function onlineHost(options: HostOptions) {
     share: navigator.share ? data => navigator.share(data) : undefined,
     coarse: matchMedia('(pointer: coarse)').matches,
   };
-  function reset() { epoch++; closeSafety(); stopGame(); session = null; writer = undefined; profile = null; user = null; views = []; incomingInvites = []; inviteUpdates = []; cachedKnown = []; friendRequests = []; options.home(); options.changed(); }
+  function reset() { epoch++; closeSafety(); stopGame(); session = null; writer = undefined; profile = null; user = null; views = []; incomingInvites = []; inviteUpdates = []; friendRequests = []; options.home(); options.changed(); }
+  async function answerInvite(invite: InvitationRow, yes: boolean) {
+    if (answeringInvite === epoch) return;
+    const mark = answeringInvite = epoch;
+    try {
+      const accept = seatReply(true);
+      if (yes) {
+        const king = preferredKing(storage);
+        const view = await api.redeem({ invite_id: invite.invite_id }).catch(accept.failed);
+        const notice = await accept(view, king);
+        options.open(view.game_id, notice);
+      } else {
+        const reply = await api.declineInvite(invite.invite_id).catch(accept.failed);
+        await accept.current();
+        if (reply.state === 'open') throw new Error('The invite is still open.');
+        options.toast(reply.state === 'declined' ? 'Invite declined.' : reply.state === 'accepted' ? 'Invite already accepted.'
+          : reply.state === 'expired' ? 'Invite expired.' : 'Invite cancelled.');
+      }
+      inviteAnswers++;
+      incomingInvites = incomingInvites.filter(i => i.invite_id !== invite.invite_id);
+      if (!yes) options.changed();
+      void readHome('answer');
+    } finally { if (mark === epoch) answeringInvite = undefined; }
+  }
   const resultHost = {
     linkFor,
     async replaceLink(view: View) {
@@ -701,30 +720,18 @@ export function onlineHost(options: HostOptions) {
     api, host, get safety() { return accountSafety(); }, get user() { return user; }, get userId() { return session?.userId; }, get views() { return homeViews(); }, get incomingInvites() { return incomingInvites; }, get inviteUpdates() { return inviteUpdates; }, get friendRequests() { return friendRequests; }, get controller() { return controller; }, get signedIn() { return !!session; },
     /** This build has an account service, so Home can offer sign-in. */
     get canSignIn() { try { return !!options.auth || !!publicAccountConfig(import.meta.env); } catch { return false; } },
-    async acceptInvite(invite: InvitationRow) {
-      const accept = seatReply(true), king = preferredKing(storage);
-      const view = await api.redeem({ invite_id: invite.invite_id }).catch(accept.failed);
-      const notice = await accept(view, king);
-      incomingInvites = incomingInvites.filter(i => i.invite_id !== invite.invite_id);
-      options.open(view.game_id, notice);
-      void refresh();
-    },
-    async declineInvite(invite: InvitationRow) {
-      await api.declineInvite(invite.invite_id);
-      incomingInvites = incomingInvites.filter(i => i.invite_id !== invite.invite_id);
-      options.toast('Invite declined.');
-      options.changed();
-      void refresh();
-    },
+    acceptInvite: (invite: InvitationRow) => answerInvite(invite, true),
+    declineInvite: (invite: InvitationRow) => answerInvite(invite, false),
     /** The answer to a request on Home. A yes says so once; Not now has no words. A second press waits for the first answer. When
      * the other player refuses now or is gone, the request leaves Home too. */
     async answerFriend(player: Friend, yes: boolean) {
       if (answering) return;
       answering = true;
       try {
-        const { state } = yes ? await api.askFriend({ user_id: player.user_id }) : { state: await api.relate('decline', { user_id: player.user_id }) };
+        const target = friendTarget(player, true);
+        if (yes) await api.askFriend(target); else await api.relate('decline', target);
         void answered(player);
-        if (state) options.toast((state === 'friend' ? friendText.now : friendText.asked)(player.handle));
+        if (yes) options.toast(friendText.now(player.handle));
       } catch (error) {
         const { code } = faultOf(error);
         if (code === 'NOT_FOUND' || code === 'FORBIDDEN') void answered(player);
@@ -752,7 +759,7 @@ export function onlineHost(options: HostOptions) {
     },
     /** "Add friend" on the card of a finished match: a request, or the yes to theirs. */
     async befriendRival(gameId: string): Promise<'friend' | 'asked'> {
-      const key = `${session?.userId} ${gameId}`, player = rivals.get(key)!, { state } = await api.askFriend({ user_id: player.user_id });
+      const key = `${session?.userId} ${gameId}`, player = rivals.get(key)!, { state } = await api.askFriend(friendTarget(player));
       rivals.set(key, { ...player, state });
       void answered(player); return state;
     },
@@ -852,12 +859,11 @@ export function onlineHost(options: HostOptions) {
         return value;
       };
       const scoped = onlineClient({ origin: apiOrigin, fetch: options.fetch, token: async () => (await live()).accessToken });
-      const current = peopleController({ server: peopleServer(scoped), storage, userId: account, locks: navigator.locks, current: live }); controller = current;
-      let restored = false, seen = -1;
+      const current = peopleController({ server: peopleServer(scoped), storage, userId: account, locks: navigator.locks, current: live, savedDraft: view => storedPlan(storage, account, view) }); controller = current;
+      let seen = -1;
       unsubscribe = current.subscribe(state => {
         if (controller !== current) return;
         if (state.view) {
-          if (!restored && state.game) { restored = true; restoreDraft(storage, session!.userId, state); }
           remember(played(state)!);
           if (state.view.status === 'finished' && state.view.revision !== seen) { seen = state.view.revision; void scoped.record({}, current.signal).then(record => {
             if (controller !== current) return;

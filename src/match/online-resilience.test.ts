@@ -63,6 +63,7 @@ function memoryStore() {
   }
   type Client = ReturnType<typeof client>;
   const store = {
+    contactOpen: async () => true, linksOpen: async () => true,
     pool: { query: async (sql: string, params?: unknown[]) => query(sql, params) },
     async transaction<T>(action: (c: never) => Promise<T>): Promise<T> {
       const run = queue.then(async () => {
@@ -107,7 +108,7 @@ function memoryStore() {
         action: ['join', 'expire', 'decline'].includes(r.kind) ? { type: r.kind } : r.kind === 'computer' ? { type: 'computer', actions: r.actions! } : (r.payload as { action: never }).action } as LoggedCommand));
     },
     async hasJoined(game: string) { return (logs.get(game) ?? []).some(r => r.kind === 'join'); },
-    async privacy() { return { presets: true, online: true, contact: true, avatar: null }; },
+    async privacy() { return { presets: true, online: true, contact: true, rematch_pair: true, can_offer: true, avatar: null }; },
     async lockAccounts() {}, async friendTry() {}, async codeTry() {}, async toolTry() {},
     async now() { return new Date(); },
     async inviteExpired(_c: unknown, token: string) { const i = [...invites.values()].find(x => x.token_hash === token); return !i || i.expires_at.getTime() <= Date.now(); },

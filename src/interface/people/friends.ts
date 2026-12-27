@@ -7,7 +7,7 @@
  */
 import { handleProblem } from '../../account/profile';
 import type { FoundPlayer, Friend, FriendsPage } from '../../match/protocol';
-import { friendText, personText } from './screens/copy';
+import { friendText } from './screens/copy';
 import { inviteProblem, longLimit } from './screens/problems';
 import { faultOf, ObsoleteAction } from './server';
 
@@ -22,11 +22,16 @@ export async function checkFriends(read: () => Promise<{ friends?: boolean }>): 
 /** "Add friend" on the card of a match: for a player who can be asked, who asked first, or who is asked already. */
 export const canAdd = ({ state }: Friend): boolean => state === 'open' || state === 'asks' || state === 'asked';
 
+type FriendTarget = { user_id: string; request_id?: string };
+/** An answer must never become an outgoing request, even with a stale or incomplete response. */
+export const friendTarget = (player: Friend, answering = player.state === 'asks'): FriendTarget =>
+  answering ? { user_id: player.user_id, request_id: player.request_id ?? '' } : { user_id: player.user_id };
+
 export interface FriendsApi {
   friends(input: { mine: true; handle?: string }): Promise<FriendsPage>;
   /** Asks, or accepts a request. */
-  askFriend(player: { user_id: string }): Promise<{ state: 'friend' | 'asked' }>;
-  relate(kind: 'decline', player: { user_id: string }): Promise<void>;
+  askFriend(player: FriendTarget): Promise<{ state: 'friend' | 'asked' }>;
+  relate(kind: 'decline', player: FriendTarget): Promise<void>;
   unrelate(kind: 'follow', player: { user_id: string }): Promise<void>;
 }
 /** A line about a player. `named`: the line says the name itself, so a page need not write it above the line. */
@@ -132,12 +137,12 @@ export function friendsModel({ api, me, invite, requests: first = [], changed, o
   /** What the page says about a player that the server found. */
   function found(player: FoundPlayer): Answer {
     const words = (build: (name: string) => string): Answer => ({ kind: 'player', player, say: say(build, player.handle) });
-    if (player.state === 'closed' || player.user_id === null) return words(friendText.cannot);
+    if (player.state === 'closed' || player.user_id === null) return line(friendText.none);
     switch (player.state) {
       case 'friend': befriend(player); return good(friendText.already(player.handle));
       case 'asks': return { kind: 'player', player, action: 'accept' };
       case 'asked': return words(friendText.asked);
-      case 'blocked': return words(() => friendText.blocked);
+      case 'blocked': return line(friendText.none);
       default: return { kind: 'player', player, action: 'add' };
     }
   }
@@ -175,13 +180,18 @@ export function friendsModel({ api, me, invite, requests: first = [], changed, o
     async search() {
       const name = typedName(typed);
       if (!name || searching) return;
-      if (name === me()?.toLowerCase()) answer = line(friendText.self);
+      if (name === me()?.toLowerCase()) answer = line(friendText.none);
       else if (friends.some(friend => friend.handle === name && !gone.has(friend.user_id))) answer = good(friendText.already(name));
       else if (handleProblem(name) !== null) answer = line(friendText.none);
       else {
         const mark = ++asked;
         searching = true; answer = { kind: 'none' }; changed();
-        try { const [player] = (await api.friends({ mine: true, handle: name })).friends; if (mark === asked) answer = player ? found(player) : line(friendText.none); }
+        // Refresh permissions without sending the typed name. Filter only the accounts already available to this player.
+        try {
+          const page = await api.friends({ mine: true });
+          const player = [...page.friends, ...(page.requests ?? []), ...(page.opponents ?? [])].find(p => p.handle === name);
+          if (mark === asked) answer = player ? found(player) : line(friendText.none);
+        }
         catch (error) { if (mark === asked && !(error instanceof ObsoleteAction)) answer = line(missing(error) ? friendText.none : friendProblem(error, name, friendText.cannot, isOnline())); }
         if (mark !== asked) return;
         searching = false;
@@ -201,7 +211,7 @@ export function friendsModel({ api, me, invite, requests: first = [], changed, o
       if (answer.kind !== 'player' || !('action' in answer)) return;
       const { player, action } = answer, mark = asked;
       await act(player, async () => {
-        const { state } = await api.askFriend({ user_id: player.user_id });
+        const { state } = await api.askFriend(friendTarget(player, action === 'accept'));
         if (state === 'friend') befriend(player);
         answered(player, state === 'friend' ? friendText.now(player.handle) : '');
         // The answer stays, and the field is free for the next name.
@@ -209,21 +219,20 @@ export function friendsModel({ api, me, invite, requests: first = [], changed, o
       }, error => {
         if (mark !== asked) return;
         const why = problem(error, player, friendText.cannot);
-        answer = refused(error) ? { kind: 'player', player, say: why } : { kind: 'player', player, action, fault: why };
+        answer = refused(error) ? line(friendText.none) : { kind: 'player', player, action, fault: why };
       });
     },
     accept: player => act(player, async () => {
-      const { state } = await api.askFriend({ user_id: player.user_id });
-      if (state === 'friend') befriend(player);
-      // Their request ended in the meantime, so this Accept was a request of my own.
-      answered(player, state === 'friend' ? friendText.now(player.handle) : friendText.asked(player.handle));
-      if (isAnswer(player)) answer = found({ ...player, state });
+      await api.askFriend(friendTarget(player, true));
+      befriend(player);
+      answered(player, friendText.now(player.handle));
+      if (isAnswer(player)) answer = found({ ...player, state: 'friend' });
     }, error => {
       const why = problem(error, player, friendText.cannot);
       if (refused(error)) answered(player, why.text); else fault = why;
     }),
     notNow: player => act(player, async () => {
-      await end(api.relate('decline', { user_id: player.user_id }));
+      await end(api.relate('decline', friendTarget(player, true)));
       answered(player);
       if (isAnswer(player)) answer = found({ ...player, state: 'open' });
     }, error => { fault = problem(error, player, friendText.cannot); }),
@@ -234,7 +243,7 @@ export function friendsModel({ api, me, invite, requests: first = [], changed, o
     }, error => { note = { user_id: player.user_id, ...problem(error, player, friendText.cannot) }; }),
     async invite(player) {
       let sent = false;
-      await act(player, async () => { await invite!(player); sent = true; }, error => { note = { user_id: player.user_id, ...problem(error, player, personText.closed) }; });
+      await act(player, async () => { await invite!(player); sent = true; }, error => { note = { user_id: player.user_id, ...problem(error, player, friendText.cannot) }; });
       return sent;
     },
     edit(on) {

@@ -1,3 +1,4 @@
+import { CARD_PICTURES } from './card-pictures';
 import { fit, isReady, line, ready, widthOf, wrap, write, type Look } from '../../interface/play/page/letters';
 import { isPiece, partsOf, writeNamed } from './named';
 import { drawAsk, type Ask } from './ask';
@@ -20,7 +21,7 @@ const FORMS = {
 export const HIS_WINDOW = { back: [342, 1, 48, 48], moves: [390, 1, 246, 48], words: [357, 3, 264, 44], aside: [390, 3, 231, 44], foe: [159, 8, 166, 46], cards: [162, 56, 400, 92] } as const satisfies Record<string, Box>;
 export const HIS_PHONE = { cards: [167, 86, 376, 128] } as const satisfies Record<string, Box>;
 /** The cards with a new small picture. Every other one shows the picture of today, drawn again with fewer dots. */
-export const HIS = ['control', 'earthquake', 'firewall', 'flight', 'freeze', 'haste', 'icewall', 'leap', 'march', 'mimic', 'rally', 'salvation', 'skylift', 'strike', 'vault'] as const;
+export const HIS = CARD_PICTURES;
 const SMALL = [96, 67] as const, WIDE = 120, STRIP = 18, TICKS = 12;
 /** The way of a card at each tick, in 28 parts, and how far the light has climbed. The ticks are those of your own hand: twelve, 60 in a second. */
 const WAY = [0, 2, 5, 9, 14, 18, 22, 25, 27, 28, 28, 28, 28], CLIMB = [0, .04, .125, .22, .34, .49, .63, .77, .91, 1.02, 1.13, 1.24, 1.35], COMES = [0, 0, 0, 0, 1, 2, 3, 5, 6, 8, 9, 10, 12];
@@ -33,7 +34,11 @@ const jewel = (g: Pen, x: number, r: number, ink: string) => { g.fillStyle = ink
 /** The picture of a card with so many dots. */
 function art(id: string, w: number, h: number, get: Get): CanvasImageSource | undefined {
   const own = (HIS as readonly string[]).includes(id), image = get(own ? `/ui/lands/hand/his/${id}.webp` : `/ui/pixel-art/card-${id || 'back'}.webp`); if (!image) return undefined;
-  const [canvas, g] = sheet(w, h); if (own) { const large = w === WIDE; g.drawImage(image, large ? SMALL[0] : 0, large ? Math.round((76 - h) / 2) : 0, w, h, 0, 0, w, h); return canvas; }
+  // The studio also supplies single 120 x 84 faces. Keep the centre when the card opens.
+  if (own && image.naturalWidth === WIDE && w !== WIDE) return shrink(`his/${id}`, image, w, h);
+  const [canvas, g] = sheet(w, h);
+  if (own && image.naturalWidth === WIDE) { g.drawImage(image, 0, -Math.round((image.naturalHeight - h) / 2)); return canvas; }
+  if (own) { const large = w === WIDE; g.drawImage(image, large ? SMALL[0] : 0, large ? Math.round((76 - h) / 2) : 0, w, h, 0, 0, w, h); return canvas; }
   // The middle of the picture of today, cut to the same form.
   const wide = Math.min(image.naturalWidth, Math.round(image.naturalHeight * w / h)), [part, pen] = sheet(wide, image.naturalHeight); pen.drawImage(image, -Math.floor((image.naturalWidth - wide) / 2), 0);
   return shrink(`his/${id}`, part, w, h);

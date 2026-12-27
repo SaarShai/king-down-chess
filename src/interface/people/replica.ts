@@ -4,20 +4,66 @@
  */
 import { Game } from '../../game';
 import { matchesReplayedFen, needsServerPreview } from '../../account-game/engine-identity';
-import type { LoggedCommand, View } from '../../match/protocol';
-import { replayHistory } from '../../plugin/screens/board-model';
+import type { DraftPreview, LoggedCommand, View } from '../../match/protocol';
+import { previewSteps, replayHistory } from '../../plugin/screens/board-model';
 import type { Move, Position } from '../../rules/engine';
+import { ALL_CARDS, DEFAULT_RULES, KINGS, parseRule, type Rules } from '../../rules/rules';
 import { recordedRules } from '../../rules/recorded';
-import type { DraftTurn } from '../play/turn';
+import { DraftTurn } from '../play/turn';
 
 /** One action of a turn: the position before it, the move and the position after it. */
 export interface Step { before: Position; move: Move; after: Position; lan: string }
 /** The opponent's last turn, for the arrival motion and its words. */
 export interface ReceivedTurn { seq: number; at: string; steps: Step[] }
 
+/** Refuse unknown rules before a renderer or a later pawn move can consult them. */
+export function readableRules(view: View): boolean {
+  const rules = view.rules;
+  if (!rules) return true;
+  try {
+    for (const [key, value] of Object.entries(rules)) {
+      if (!Object.hasOwn(DEFAULT_RULES, key)) return false;
+      const name = key as keyof Rules;
+      if (value !== DEFAULT_RULES[name] && typeof DEFAULT_RULES[name] !== 'object' && parseRule(`${key}=${value}`)[name] !== value) return false;
+    }
+    return (!rules.hands || rules.hands.length === 2 && rules.hands.every(hand => hand.every(card => ALL_CARDS.includes(card))))
+      && (!rules.kings || rules.kings.length === 2 && rules.kings.every(k => !k || KINGS[k.king]?.includes(k.power)));
+  } catch { return false; }
+}
+
+/** At the turn start the LAN list is authoritative. Ask for move objects if this engine lacks even one. */
+export function listedDraft(game: Game, view: View): DraftTurn | undefined {
+  try {
+    const known = new Map(game.legal.map(move => [game.context.toLan(game.pos, move), move]));
+    if (!view.legal.length || view.legal.some(lan => !known.has(lan))) return;
+    const moves = view.legal.map(lan => ({ lan, move: known.get(lan)! }));
+    return new DraftTurn(game, [{ position: game.pos, moves, status: 'playing' }]);
+  } catch { return; }
+}
+
+/** Rebuild a whole prefix from the pinned worker. No locally generated follow-up, pass or card. */
+export function previewDraft(game: Game, view: View, actions: readonly string[], preview: DraftPreview): DraftTurn | undefined {
+  try {
+    if (JSON.stringify(preview.actions) !== JSON.stringify(actions) || !previewSteps(view, preview, game.context)) return;
+    const frames = preview.positions.map(({ fen, moves, status, turn }, i) => {
+      const position = game.context.fromFen(fen);
+      if (position.turn !== turn || !matchesReplayedFen(position, fen)) throw new Error('Inconsistent position');
+      return { position, moves: i ? moves : moves.filter(m => view.legal.includes(m.lan)), status, played: actions[i - 1] };
+    });
+    if (!frames[0].moves.length || view.legal.some(lan => !frames[0].moves.some(m => m.lan === lan))) return;
+    const draft = new DraftTurn(game, frames);
+    for (const lan of actions) {
+      const choice = draft.serverStep!.moves.find(m => m.lan === lan);
+      if (!choice) return;
+      draft.stage(choice.move);
+    }
+    return draft;
+  } catch { return; }
+}
+
 /** The copy from a full view (its rules and history); undefined when this page cannot replay it to the view's FEN. */
 export function replicaOf(view: View): Game | undefined {
-  if (!view.rules || !view.history) return;
+  if (!view.rules || !view.history || !readableRules(view)) return;
   try {
     const game = new Game(undefined, recordedRules(view.rules));
     game.load(game.context.fromFen(view.history.initial_fen));
@@ -35,17 +81,17 @@ export function replicaOf(view: View): Game | undefined {
       const status = game.context.status(game.pos);
       if (status !== 'playing') game.status = status;
     }
-    return game;
+    return matchesReplayedFen(game.pos, view.fen) ? game : undefined;
   } catch { return; }
 }
 
 /** A copy that knows only the view's position: an engine that cannot replay the history (M3, a second engine). */
 export function positionOf(view: View): Game | undefined {
-  if (!view.fen) return;
+  if (!view.fen || !readableRules(view)) return;
   try {
     const game = new Game(undefined, recordedRules(view.rules));
     game.load(game.context.fromFen(view.fen));
-    return game;
+    return matchesReplayedFen(game.pos, view.fen) ? game : undefined;
   } catch { return; }
 }
 
@@ -99,7 +145,20 @@ export function lastTurnOf(game: Game, view: View): ReceivedTurn | undefined {
 export function turnActions(draft: DraftTurn): string[] | undefined {
   if (!draft.canFinish) return;
   const context = draft.game.context;
-  const lans = draft.steps.map(step => context.toLan(step.before, step.move));
+  const lans = draft.actions;
+  if (draft.serverStep) {
+    const chain = draft.previewMove;
+    if (chain) {
+      const choice = draft.serverStep.moves.find(({ move }) => move.from === chain.from && move.captures.length === chain.captures.length && chain.captures.every((sq, i) => move.captures[i] === sq));
+      if (!choice) return;
+      lans.push(choice.lan);
+    } else if (draft.open) {
+      const pass = draft.serverStep.moves.find(m => m.move.pass);
+      if (!pass) return;
+      lans.push(pass.lan);
+    }
+    return lans;
+  }
   let pos = draft.now;
   const chain = draft.previewMove;
   if (chain) {
@@ -129,9 +188,15 @@ export interface DraftPlan {
   chain?: { from: number; captures: readonly number[] };
 }
 
+/** On a matching engine, either the entire saved plan is legal or the player starts at the server board. */
+export function localDraft(game: Game, plan?: DraftPlan): DraftTurn {
+  const draft = new DraftTurn(game);
+  return plan && !restage(draft, plan.actions, plan.chain) ? new DraftTurn(game) : draft;
+}
+
 /** A chain can stop between two captures where no complete, legal move exists yet. */
 export function draftPlan(draft: DraftTurn): DraftPlan {
-  const actions = draft.steps.map(step => draft.game.context.toLan(step.before, step.move));
+  const actions = draft.actions;
   const chain = draft.previewMove;
   return chain ? { actions, chain: { from: chain.from, captures: chain.captures } } : { actions };
 }

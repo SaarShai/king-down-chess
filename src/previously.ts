@@ -1,12 +1,9 @@
 import type { Game } from './game';
-import { POWER_NAME } from './powers-ui';
-import { A, TAG_POWER, sqName, typeOf, type Color, type Move, type Position, type PowerName, type PowerTag } from './rules/engine';
+import { cardName } from './powers-ui';
+import { A, TAG_POWER, colorOf, sqName, typeOf, type CardName, type Color, type Move, type Position, type PowerTag } from './rules/engine';
 
-const powerName = (tag: PowerTag): string => {
-  const card = TAG_POWER[tag];
-  if (card === 'SkyLift') return 'Lift';
-  return POWER_NAME[card as PowerName] ?? card.replace(/(?:B|K2?|[PS]|2)$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace('Earth Quake', 'Earthquake');
-};
+// Old match records use suffixes for variants of the same card, e.g. EarthQuakeB.
+const powerName = (tag: PowerTag): string => cardName(TAG_POWER[tag].replace(/(?:B|K2?|[PS]|2)$/, '') as CardName);
 
 type PieceNames = Pick<Game['context'], 'nameOf' | 'aName' | 'theName'>;
 
@@ -32,10 +29,10 @@ export function previouslyTurn(history: Readonly<Game['history']>, side: Color, 
   const takes = friend.reduce((count, ply) => count + ply.move.captures.length, 0);
   const victim = (sq: number) => names.nameOf(typeOf(pos.board[sq]));
   const summary = move.pass ? `their ${name} stayed; the turn ended.` : move.captures.length
-    ? `their ${name} ${typeOf(pos.board[move.from]) === A && move.from === move.to ? 'shot' : 'took'} ${takes > 1 ? `${takes} pieces` : `your ${victim(move.captures[0])}`}.`
+    ? `their ${name} ${typeOf(pos.board[move.from]) === A && move.from === move.to ? 'shot' : 'captured'} ${takes > 1 ? `${takes} pieces` : `your ${victim(move.captures[0])}`}.`
     : move.power === 'sacrifice' ? `they traded a pawn for ${names.aName(move.promo!)}.`
     : move.drop ? `their ${name} ${move.power === 'salvation' ? 'returned' : 'entered'} on ${sqName(move.to)}.`
-    : move.shove ? `their ${name} shoved your ${victim(move.shove.from)}.`
+    : move.shove ? `their ${name} pushed ${colorOf(pos.board[move.shove.from]) === side ? 'your' : 'their'} ${victim(move.shove.from)}.`
     : move.swap ? `their ${name} swapped places.`
     : move.power === 'giftring' ? `they gave you their ${name} on ${sqName(move.to)}.`
     : move.power === 'freeze' ? `they froze your ${victim(move.to)}.`
@@ -73,9 +70,9 @@ function compactPly(pos: Position, m: Move, continued: boolean, names: PieceName
     : m.pushes ? `pushes ${m.pushes.map(p => `${names.nameOf(typeOf(pos.board[p.from]))} ${sqName(p.from)} to ${sqName(p.to)}`).join(' and ')}`
     : m.from === m.to && !m.captures.length ? `${subject}${m.power ? `uses ${powerName(m.power)}` : 'stays'}`
     : m.swap ? `${subject}swaps with ${sqName(m.to)}`
-    : m.shove ? `${subject}shoves ${sqName(m.shove.from)} to ${sqName(m.shove.to)}`
+    : m.shove ? `${subject}pushes ${sqName(m.shove.from)} to ${sqName(m.shove.to)}`
     : m.from === m.to && m.captures.length ? `${subject}shoots ${m.captures.map(sqName).join(' and ')}`
-    : `${subject}${m.captures.length ? `takes ${m.captures.map(sqName).join(' and ')}${m.to !== m.captures.at(-1) ? `, to ${sqName(m.to)}` : ''}` : `to ${sqName(m.to)}`}${m.promo ? `, becomes ${names.nameOf(m.promo)}` : ''}`;
+    : `${subject}${m.captures.length ? `captures ${m.captures.map(sqName).join(' and ')}${m.to !== m.captures.at(-1) ? `, to ${sqName(m.to)}` : ''}` : `to ${sqName(m.to)}`}${m.promo ? `, becomes ${names.nameOf(m.promo)}` : ''}`;
   if (m.power && (m.from !== m.to || m.captures.length || m.drop || m.promo || m.pushes) && !['freeze', 'ward', 'sacrifice'].includes(m.power)) words += ` with ${powerName(m.power)}`;
   return words;
 }

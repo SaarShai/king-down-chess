@@ -15,9 +15,9 @@ export function arrivalPage(badges: readonly { badge: Badge; at: number }[], met
   let page: Page | undefined, at = 0, tick = still() ? Infinity : 0, landing: Landing | undefined; const phone = phoneHall(), set = phone ? PHONE : WINDOW, tall = DEEP + set.top, sheet = document.createElement('canvas'); sheet.width = WIDE; sheet.height = tall; const plate = sheet.getContext('2d')!;
   const next = () => { if (at + 1 >= badges.length) { page?.back(); return; } at++; tick = still() ? Infinity : 0; landing = undefined; void page?.swap(view()).then(land); };
   const view = (): View => {
-    const { badge, at: when } = badges[at], picture = `${FOLDER}${badge}.webp`, stands = tick >= lengthOf(badge);
+    const { badge, at: when } = badges[at], picture = `${FOLDER}${badge}.webp`, stands = tick >= lengthOf(badge), action = at + 1 < badges.length ? 'Next' : 'Back';
     return {
-      phone, scene: set.scene, pictures: [picture, CLEAN], keys: [{ id: 'on', at: set.key, text: at + 1 < badges.length ? 'Next' : 'Back', name: `${BADGES[badge]}, ${day(when)}`, press: next }],
+      phone, scene: set.scene, pictures: [picture, CLEAN], keys: [{ id: 'on', at: set.key, text: action, name: `${BADGES[badge]}, ${day(when)}. ${action}`, press: next }],
       words: [{ text: BADGES[badge], as: 'h1', word: { size: 32, x: set.x, y: set.name, tone: stands ? GOLD : NONE, edge: false } }, { text: day(when), word: { size: set.small, x: set.x, y: set.date, tone: stands ? ['#fff7e0', '#d5c2b8'] : NONE, edge: false } }] satisfies Line[],
       paint(pen, _pressed, image) {
         if (stands || tick >= lengthOf(badge)) { pen.drawImage(image(picture), AT[0] + set.left, AT[1] + set.top); return; }

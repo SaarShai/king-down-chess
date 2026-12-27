@@ -137,3 +137,26 @@ it('the clock for the whole match keeps its rule: zero is a loss, also with a mo
   const m = match('fast'); m.draft.stage(m.draft.at(sq('a2'), sq('a3'))[0]); m.wait(180_900); expect(m.at.timeOut).not.toHaveBeenCalled();
   m.wait(200); expect(m.at.timeOut).toHaveBeenCalledTimes(1); expect(m.game.history).toHaveLength(0);
 });
+
+it('a painted promotion uses the running turn clock, pauses behind other dialogs and promotes exactly once', () => {
+  const m = match('turn15', '7k/P7/8/8/8/8/8/K7 w - - 0 1');
+  let ruleOpen = false;
+  Object.assign(m.at, {
+    fault: null, boardReplay: { running: false }, enteredAt: now, shown: null, shell: { route: { place: 'game' } }, screen: { isConnected: true },
+    document: { hidden: false, querySelector: (selector: string) => ruleOpen || (m.at.promoting.length && selector === 'dialog[open]') },
+    gameHelp: { openPromotion() {}, showTime() {}, close() { m.at.promoting = []; } },
+  });
+  // Exercise the actual gate, including the DOM check which the other clock tests replace with a switch.
+  const gate = source.match(/const clockRuns = ([^;]+);/)![1];
+  m.at.clockRuns = new Function('page', `with (page) { return ${gate}; }`)(m.at);
+  m.choose(sq('a8'), m.draft.at(sq('a7'), sq('a8')));
+  m.wait(5_000);
+  expect(m.clock.leftAt(now)).toBe(10_000);
+  ruleOpen = true; m.frame(); m.wait(20_000);
+  expect(m.clock.leftAt(now)).toBe(10_000);
+  ruleOpen = false; m.frame(); m.wait(15_000);
+  expect(m.at.timeOut).not.toHaveBeenCalled();
+  expect(m.at.stage).toHaveBeenCalledTimes(1);
+  expect(m.game.history).toHaveLength(1);
+  expect(m.game.history[0].move.promo).toBe(Q);
+});

@@ -101,7 +101,10 @@ export class TurnLight {
     const dots = pen.getImageData(0, 0, W, H).data, on = Uint8Array.from({ length: W * H }, (_, i) => Number(dots[i * 4 + 3] > 0)), made = { dots, on, far: away(on) }; this.poses.set(key, made); return made;
   }
   draw(): void {
-    const { t, king } = this, { head, beard, back, eyes, level: glow, wake, sweep } = stand(Math.min(t, UP)), level = Math.min(glow, this.light), inks = LIGHTS[king].ink.map(hex), settled = t >= UP, turned = settled && !reducedMotion() ? Math.floor(t / 4) * 4 : t, key = `${settled ? 'up' : t.toFixed(2)}|${turned}`; if (key === this.drawn) return;
+    const { t, king } = this, { head, beard, back, eyes, level: glow, wake, sweep } = stand(Math.min(t, UP)), level = Math.min(glow, this.light), inks = LIGHTS[king].ink.map(hex), settled = t >= UP, turned = settled && !reducedMotion() ? Math.floor(t / 4) * 4 : t;
+    // The light can reverse inside one rounded pose tick.
+    const key = `${settled ? 'up' : t}|${turned}|${Math.round(level * 255)}`;
+    if (key === this.drawn) return;
     if (!settled || !this.drawn.startsWith('up')) {
       const { dots, on, far } = this.pose(head, beard, back, eyes), under = new ImageData(W, H), over = new ImageData(W, H), beam = king === 'frost' ? .94 * Math.exp(-(((t - 18) / 11) ** 2)) : 0;
       for (let i = 0; i < W * H; i++) {
@@ -139,5 +142,6 @@ export function turnLight(sword: HTMLCanvasElement, view: { king: string; army: 
   const name = view && LIGHTS[view.king] ? `${view.king}-${view.army}` : '', parts = name && get(`kings/${name}-parts`), hides = !parts || view!.pose === 'check' || sword.parentElement?.matches('[data-look-past], [data-state=result], [data-moment]');
   if (!parts || shown && (shown.name !== name || shown.canvas.parentElement !== sword.parentElement)) { shown?.canvas.remove(); shown = undefined; } if (hides) { if (shown) { shown.canvas.style.visibility = 'hidden'; shown.rest(); } return false; }
   const turn = turnOf(sword.parentElement!); shown ??= new TurnLight(name, view!.king, parts, turn); const { canvas } = shown; if (!canvas.isConnected) sword.before(canvas);
-  Object.assign(canvas.style, { position: 'absolute', zIndex: '2', left: sword.style.left, top: `${parseFloat(sword.style.top) + TOP}px`, width: `${W}px`, height: `${H}px`, pointerEvents: 'none', imageRendering: 'pixelated', visibility: '' }); shown.show(); return true;
+  const dot = parseFloat(sword.style.width) / sword.width;
+  Object.assign(canvas.style, { position: 'absolute', zIndex: '2', left: sword.style.left, top: `${parseFloat(sword.style.top) + TOP * dot}px`, width: `${W * dot}px`, height: `${H * dot}px`, pointerEvents: 'none', imageRendering: 'pixelated', visibility: '' }); shown.show(); return true;
 }

@@ -1,9 +1,10 @@
 import './ui/tokens.css';
 import './ui/components.css';
 import './platform.css';
+import './play/hall/messages.css';
 import { button } from './ui/kit.js';
 import { whenAtRest } from './at-rest';
-import { HOME_KEY, readyHall } from './play/hall/asked';
+import { HOME_KEY, hallAsked, readyHall } from './play/hall/asked';
 import { newVersionPictures } from './new-version';
 
 import { RETURN_NOTICE, OLD_LINK_TITLE } from '../content/launch';
@@ -30,6 +31,7 @@ function message(root: HTMLElement, title: string, text: string, action: string,
 }
 export async function startPlatform() {
   const root = document.querySelector<HTMLElement>('#app')!;
+  document.documentElement.toggleAttribute('data-hall-ui', hallAsked());
   const route = launchRoute(new URL(location.href));
   if (route !== 'home') {
     message(root, route === 'missing' ? 'Page not found' : OLD_LINK_TITLE,

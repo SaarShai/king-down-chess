@@ -15,7 +15,11 @@ export const HOOKS = [
 export const HOOKS_COMPLETE: [Exclude<PieceHook, (typeof HOOKS)[number]>] extends [never] ? true : false = true;
 
 export const powers = (api: Pick<Api, 'POWERS_LIST'>): string[] => api.POWERS_LIST.map(p => p.id);
-export const cards = (api: Pick<Api, 'CARDS_LIST'>): string[] => api.CARDS_LIST.map(c => c.id);
+// The frozen reports include the original lab cards. Study hands for the two later trials
+// have their own witnesses. Turning either on in a deal requires extending the matrix.
+export const matrixCards = (api: Pick<Api, 'CARDS_LIST'>) => api.CARDS_LIST.filter(c =>
+  c.released || (c.id !== 'GiftRing' && c.id !== 'CrashLanding'));
+export const cards = (api: Pick<Api, 'CARDS_LIST'>): string[] => matrixCards(api).map(c => c.id);
 
 export const itemId = (item: ItemRef): string => `${item.factor}:${item.id}`;
 

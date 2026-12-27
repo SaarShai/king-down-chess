@@ -195,6 +195,7 @@ suite('website API and jobs on PostgreSQL (runtime role, website sessions)', () 
 
  it('refuses a named invitation for any other signed-in account, and keeps it for the invited player', async () => {
   const [host, alice, bob] = [await player('named-host'), await player('named-alice'), await player('named-bob')];
+  await admin.query("insert into public.relations(user_id,other_id,kind) values($1,$2,'follow'),($2,$1,'follow')", [host.id, alice.id]);
   const { view, invite } = await host.api.create({ kind: 'friend', recipient_handle: alice.handle, options: CLASSIC_OPTIONS, colour: 'black' });
   const invite_id = view.invite_id!, stored = () => rows('select state,used_by,recipient_id from public.game_invites where game_id=$1', [view.game_id]);
   const seats = async () => (await rows('select user_id from public.game_players where game_id=$1 and user_id is not null', [view.game_id])).map(row => row.user_id);
@@ -552,13 +553,18 @@ suite('website API and jobs on PostgreSQL (runtime role, website sessions)', () 
   expect((await gus.api.setNotifications({ turn: { email: false } })).turn).toEqual({ email: false, push: false });
   expect((await gus.api.notifications()).reminder).toEqual({ email: true, push: false });
   const { view, invite } = await gus.api.create({ kind: 'friend', options: CLASSIC_OPTIONS });
-  await hal.api.redeem({ token: invite!.token });
+  const joined = await hal.api.redeem({ token: invite!.token });
+  await expect(gus.api.askFriend({ game_id: view.game_id })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  await gus.api.command(view.game_id, joined.revision, { type: 'resign' });
   // One player asks, the other finds the request on Home and on the friends page, and one Accept makes both friends.
   expect(await gus.api.askFriend({ game_id: view.game_id })).toEqual({ state: 'asked' });
-  const asks = { user_id: gus.id, handle: `gus2-${tag}`, icon: 'rook', source: 'lookup', state: 'asks' };
+  const request_id = (await hal.api.invitations()).friend_requests![0].request_id;
+  expect(request_id).toEqual(expect.any(String));
+  const asks = { request_id, user_id: gus.id, handle: `gus2-${tag}`, icon: 'rook', source: 'lookup', state: 'asks' };
   expect((await hal.api.invitations()).friend_requests).toEqual([asks]);
   expect(await hal.api.friends({ mine: true })).toEqual({ friends: [], requests: [asks], next_after: null });
-  expect(await hal.api.relate('decline', { user_id: gus.id })).toBeUndefined();
+  expect(await hal.api.relate('decline', { user_id: gus.id, request_id })).toBeUndefined();
+  await expect(hal.api.askFriend({ user_id: gus.id, request_id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
   expect((await hal.api.invitations()).friend_requests).toEqual([]);
   expect(await hal.api.askFriend({ user_id: gus.id })).toEqual({ state: 'friend' });
   expect((await gus.api.friends({ mine: true })).friends).toEqual([{ user_id: hal.id, handle: hal.handle, icon: null, source: 'recent', state: 'friend' }]);

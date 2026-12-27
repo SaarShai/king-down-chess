@@ -31,7 +31,7 @@ suite('ChatGPT and website tool limits on PostgreSQL', () => {
  });
 
  const LIMITS = [
-  ['kingdown_computer', 120, 60, 'Too many computer turns. Wait one minute, then try again.'],
+  ['kingdown_computer', 120, 60, 'Too many Bot turns. Wait one minute, then try again.'],
   ['kingdown_create', 60, 60, 'Too many new games. Wait one minute, then try again.'],
   ['kingdown_open', 60, 60, 'Too many new boards. Wait one minute, then try again.'],
   ['kingdown_report', 30, 3600, 'Too many reports. Wait one hour, then try again.'],

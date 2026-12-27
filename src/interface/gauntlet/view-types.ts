@@ -1,3 +1,4 @@
+import { captureWords } from '../../capture-words';
 /**
  * The Solo Gauntlet screens: shared view types and view helpers.
  * The six run types copy the frozen contract of `src/gauntlet/types.ts` word for word, so the run
@@ -54,11 +55,9 @@ export const TIER_LABELS = ['Outpost', 'Vanguard', 'Champion', 'Warden', 'Sovere
 
 // ---- Words ----
 /** The owner's words in a line from the run code: "Hop", "Sky", "Lift", "Earth", and "capture" (never "take"). */
-export const ownerWords = (text: string): string => text
+export const ownerWords = (text: string): string => captureWords(text
   .replace(/\bSky\s*Lift\b/g, 'Lift').replace(/\bDeathTouch\b/g, 'Death Touch').replace(/\bMud\b/g, 'Earth').replace(/\bVault\b/g, 'Hop').replace(/\bvault\b/g, 'hop')
-  .replace(/\bStratus\b/g, 'Sky').replace(/\bstratus\b/g, 'sky')
-  .replace(/\btak(e|es|en|ing)\b/g, (_m, end: string) => ({ e: 'capture', es: 'captures', en: 'captured', ing: 'capturing' })[end]!)
-  .replace(/\bTak(e|es|en|ing)\b/g, (_m, end: string) => ({ e: 'Capture', es: 'Captures', en: 'Captured', ing: 'Capturing' })[end]!);
+  .replace(/\bStratus\b/g, 'Sky').replace(/\bstratus\b/g, 'sky'));
 
 /** Joins parts as sentences, each with one full stop: "Ogre Wall. Ogres push forward. Earth King · March." */
 export const sentences = (...parts: string[]): string =>

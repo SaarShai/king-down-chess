@@ -43,12 +43,12 @@ export const choiceOf = ({ turn, match }: ClockPair): { speed?: SpeedPreset; who
 /** The panel line of a timed preset: the time, and what happens at zero. */
 export const speedSentence = (preset: Exclude<SpeedPreset, 'off'>): string => {
   const { initialMs, incrementMs, eachTurn } = SPEED_TIMES[preset];
-  return eachTurn ? `${initialMs / 1000} seconds for each turn. At 0, your turn ends. If you played nothing, you lose.`
-    : `${initialMs / 60_000} minutes for the match, plus ${incrementMs / 1000} seconds each turn. At 0, you lose.`;
+  return eachTurn ? `${initialMs / 1000} seconds for each turn. At zero, your move is played. No move? One second after zero, you lose.`
+    : `${initialMs / 60_000} minutes for the match, plus ${incrementMs / 1000} seconds after each turn except your first. One second after zero, you lose.`;
 };
 /** The short rule under the choices. Off has none, and its line keeps its room. */
 export const speedAtZero = (preset: SpeedPreset = 'off'): string =>
-  preset === 'off' ? '' : SPEED_TIMES[preset].eachTurn ? 'At 0 with nothing played, you lose.' : 'At 0, you lose.';
+  preset === 'off' ? '' : SPEED_TIMES[preset].eachTurn ? 'No move? You lose 1s after zero.' : 'You lose 1s after zero.';
 export const isSpeedPreset = (value: unknown): value is SpeedPreset => SPEED_PRESETS.includes(value as SpeedPreset);
 /** The stored shape of a running solo clock, written to `kingdown.save`. */
 export interface SoloClockState extends ClockTime { leftMs: number; started: boolean; /** The time of the match beside a quick turn. A version that does not know it plays on with the turn alone. */ whole?: SoloClockState }

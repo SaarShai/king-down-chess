@@ -5,7 +5,7 @@
 import { GameRules } from '../../game-rules';
 import { gameConfig, type GameMode } from '../../rules/game-config';
 import { G, K, LETTERS, N, S, colorOf, parseSq, sqName, typeOf, type CardName, type Move, type Position, type PowerName } from '../../rules/engine';
-import type { KingChoice } from '../../rules/rules';
+import type { KingChoice, PromotionSet } from '../../rules/rules';
 import { cardLender } from '../../render/effects/card-action';
 import { playLength } from './motion';
 import { matchOf, type MatchEvents } from './script-pieces';
@@ -17,7 +17,7 @@ import { matchOf, type MatchEvents } from './script-pieces';
  * `[ms, 'foe', lan, square?, by?]` is a move of the opponent. With a square, that figure (or the one on `by`) attacks it first and the shield holds,
  * or the opponent's own frozen figure on it cannot move: the engine must refuse it now and allow it without the shield.
  * `by` can name two figures ('b3 d4'): they try it one after the other. A clip whose FEN gives Black the turn starts with a move of the opponent.
- * `[ms, '=Q']` chooses the queen (or R, B, N) for a pawn on the last row, after the tap on that row.
+ * `[ms, '=Q']` chooses a queen if offered for a pawn on the last row, after the tap on that row.
  * `[ms, 'undo']` takes back a move that would lose the figure. `[ms, 'again']` puts the start back, for a second try in the same clip.
  */
 export type Beat = readonly [ms: number, spot: string, no?: 'no'] | readonly [ms: number, who: 'foe', lan: string, refused?: string, by?: string];
@@ -27,6 +27,7 @@ export interface Clip {
   crop: string;
   /** Ranks of the cut-out, when four are not enough. */
   ranks?: number;
+  promotionSet?: PromotionSet;
   mode?: GameMode; kings?: readonly [KingChoice | null, KingChoice | null]; hand?: readonly CardName[];
   /** The figure that the clip is about: its square at the start. */
   hero: string;
@@ -58,8 +59,6 @@ export interface Pick { at: number; until: number; types: number[]; side: 0 | 1 
 export interface Script extends MatchEvents { /** the choices of a new piece */ picks: Pick[]; clip: Clip; rules: GameRules; start: Position; plays: Play[]; marks: Mark[]; taps: Tap[]; /** a capture that the opponent could make now, until Undo */ dangers: { from: number; to: number; at: number; until: number }[]; /** check: who attacks the player's king, until a move ends it */ checks: { from: number; to: number; at: number; until: number }[]; /** an End turn that ends the game */ ends: { at: number; until: number; mate: boolean; king: number; by: number }[]; end: Position; tray: 'none' | 'power' | 'cards' | 'turn'; origin: number; ranks: number }
 
 export const FILES = 5, RANKS = 4;
-/** The letters of the pieces that a pawn can become. */
-export const PIECES: Record<number, string> = { 2: 'N', 3: 'B', 4: 'R', 5: 'Q' };
 /** The player has White. */
 export const ME = 0;
 const armKey = (m: Move) => m.via ?? m.power ?? null;
@@ -79,7 +78,8 @@ function attackers(rules: GameRules, pos: Position): { by: number[]; king: numbe
 
 export function rulesOf(clip: Clip): GameRules {
   const mode = clip.mode ?? 'pieces', kings = clip.kings ?? [null, null];
-  return new GameRules({ ...gameConfig('play').rules(mode, [...kings] as [KingChoice | null, KingChoice | null], [[...clip.hand ?? []], [...clip.hand ?? []]]) });
+  const rules = gameConfig('play').rules(mode, [...kings] as [KingChoice | null, KingChoice | null], [[...clip.hand ?? []], [...clip.hand ?? []]]);
+  return new GameRules(clip.promotionSet ? { ...rules, promotionSet: clip.promotionSet } : rules);
 }
 
 export function compile(clip: Clip): Script {
@@ -155,7 +155,7 @@ export function compile(clip: Clip): Script {
       continue;
     }
     if (spot[0] === '=' && options.length) { // the new piece of a pawn on the last row
-      const move = options.find(m => PIECES[m.promo!] === spot[1]) ?? wrong(at, `the game does not offer ${spot}`); picks.at(-1)!.until = at + 130; options = []; stage(at + 150, move); continue;
+      const move = options.find(m => LETTERS[m.promo!] === spot[1]) ?? wrong(at, `the game does not offer ${spot}`); picks.at(-1)!.until = at + 130; options = []; stage(at + 150, move); continue;
     }
     if (options.length) wrong(at, 'the game waits for the new piece');
     if (spot === 'undo') {

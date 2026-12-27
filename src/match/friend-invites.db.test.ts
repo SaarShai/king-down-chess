@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { applyMigration } from '../../tools/plugin-db/apply-migration.mjs';
 import { ownTestDatabase } from '../../tools/plugin-db/own-test-db';
 import { withRoleLock } from '../../tools/plugin-db/role-lock.mjs';
+import { finishedPair } from './finished-pair.fixture';
 import { GameService } from './service';
 import { PostgresMatchStore } from './store';
 import { AccountService } from '../online/accounts';
@@ -26,6 +27,7 @@ suite('friend invitation transactions', () => {
    await admin.query('insert into auth.users(id) values($1)', [user]);
    await admin.query('update public.profiles set handle=$2 where id=$1', [user, ['mira', 'rowan', 'alex'][i]]);
   }
+  await admin.query("insert into public.relations(user_id,other_id,kind) values($1,$2,'follow'),($2,$1,'follow')", [users[0], users[1]]);
  });
  afterAll(async () => { if (pools) await Promise.all([...pools, admin].map(pool => pool.end())); });
  const rows = async (sql: string, params: unknown[] = []) => (await admin.query(sql, params)).rows;
@@ -275,7 +277,8 @@ suite('friend invitation transactions', () => {
  });
  it('checks recipient settings, follows and blocks in the correct direction', async () => {
   const accounts = new AccountService(services[0].store);
-  await accounts.updateSettings(users[0], { challenge_from: 'nobody' });
+  await admin.query('delete from public.relations');
+  await finishedPair(admin, users[0], users[1]);
   const first = await send();
   await accounts.updateSettings(users[1], { challenge_from: 'follows' });
   await expect(join(first)).rejects.toMatchObject({ code: 'INVITE_UNAVAILABLE' });
@@ -289,8 +292,9 @@ suite('friend invitation transactions', () => {
    await expect(join(second)).rejects.toMatchObject({ code: 'INVITE_UNAVAILABLE' });
    expect((await services[0].invitations(users[1])).invitations).toHaveLength(0);
    await accounts.unrelate(users[who], { kind: 'block', user_id: users[1-who] });
-   // User 0 takes no requests, so only an answer to their own request makes friends again.
+   await accounts.updateSettings(users[0], { challenge_from: 'nobody' });
    await expect(accounts.relate(users[1], { kind: 'follow', user_id: users[0] })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+   await accounts.updateSettings(users[0], { challenge_from: 'signed-in' });
    for (const [from, to] of [[0, 1], [1, 0]]) await accounts.relate(users[from], { kind: 'follow', user_id: users[to] });
   }
   expect(await join(second)).toMatchObject({ status: 'setup' });
@@ -300,7 +304,7 @@ suite('friend invitation transactions', () => {
   await accounts.setHandle(users[1], { handle: 'new-rowan' });
   expect((await services[0].invitations(users[0])).invitations[0].player?.handle).toBe('new-rowan');
   await expect(services[0].friends(users[0], { handle: 'rowan' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
-  expect((await services[0].friends(users[0], { handle: 'new-rowan' })).friends[0]).toMatchObject({ user_id: users[1], source: 'lookup' });
+  expect((await services[0].friends(users[0], { handle: 'new-rowan' })).friends[0]).toMatchObject({ user_id: users[1], source: 'follow' });
   expect(await join(sent)).toMatchObject({ status: 'setup' });
  });
  it('ends received waiting games and removes invites at actual deletion', async () => {
@@ -322,8 +326,7 @@ suite('friend invitation transactions', () => {
  });
  it('returns distinct recent opponents before follows with a bounded cursor', async () => {
   await paired(2);
-  const accounts = new AccountService(services[0].store);
-  await accounts.relate(users[0], { kind: 'follow', user_id: users[1] }); await accounts.relate(users[0], { kind: 'follow', user_id: users[2] }); await accounts.relate(users[2], { kind: 'follow', user_id: users[0] });
+  await admin.query("insert into public.relations(user_id,other_id,kind) values($1,$2,'follow'),($2,$1,'follow')", [users[0], users[2]]);
   const first = await services[0].friends(users[0], { limit: 1 });
   expect(first.friends).toEqual([{ user_id: users[1], handle: 'rowan', icon: null, source: 'recent' }]);
   expect((await services[0].friends(users[0], { limit: 1, after: first.next_after })).friends).toEqual([{ user_id: users[2], handle: 'alex', icon: null, source: 'follow' }]);
@@ -359,6 +362,7 @@ suite('friend invitation transactions', () => {
  it('one player has at most ten open invitations by name, to all players together', async () => {
   const many = Array.from({ length: 11 }, () => randomUUID());
   for (const [i, id] of many.entries()) { users.push(id); await admin.query('insert into auth.users(id) values($1)', [id]); await admin.query('update public.profiles set handle=$2 where id=$1', [id, `many-${'abcdefghijk'[i]}`]); }
+  await finishedPair(admin, users[0], ...many);
   const invite = (id: string) => services[0].create(users[0], { kind: 'friend', options: DEFAULT_OPTIONS, recipient_id: id });
   const first = await invite(many[0]); for (const id of many.slice(1, 10)) await invite(id);
   await expect(invite(many[10])).rejects.toMatchObject({ code: 'OPEN_INVITE_LIMIT', details: { count: 10 }, message: INVITE_NOTICES.namedOpen(10) });
@@ -369,6 +373,7 @@ suite('friend invitation transactions', () => {
  it('stops a sender after three refusals of one player in a day, and leaves the other players free', async () => {
   for (let i = 0; i < 3; i++) await services[0].declineInvite(users[1], (await send()).invite_id!);
   await expect(send()).rejects.toMatchObject({ code: 'FRIEND_INVITE_LIMIT', message: INVITE_NOTICES.namedDay('rowan') });
+  await admin.query("insert into public.relations(user_id,other_id,kind) values($1,$2,'follow'),($2,$1,'follow')", [users[0], users[2]]);
   expect(await services[0].create(users[0], { kind: 'friend', options: DEFAULT_OPTIONS, recipient_id: users[2] })).toMatchObject({ status: 'waiting' });
   expect(await services[0].create(users[1], { kind: 'friend', options: DEFAULT_OPTIONS, recipient_id: users[0] })).toMatchObject({ status: 'waiting' }); // the other way
   await admin.query("update public.game_invites set created_at=created_at-interval '25 hours'");

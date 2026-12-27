@@ -7,8 +7,8 @@ import { hasCards, hasPowers } from '../saved';
 import { homeSeats, pickKing, seatKing, setFeatures } from '../setup-rules';
 import * as cuts from '../page/dots';
 import { covers, open, widthOf } from '../page/letters';
-import { choose } from './before';
-import { heldAt, stopAt } from './clock';
+import { choose, PHONE_KEYS } from './before';
+import { heldAt, stopAt, PHONE_CLOCK_KEY } from './clock';
 import { drawnHands, REACH } from './hands';
 import { evenLines, fileOf, PAIR, ROW, RULE_ROOM, ruleLines, ruleSize } from './kings';
 import { around, pictureName, PICTURES, pushed, spot } from './picture';
@@ -85,4 +85,12 @@ it('the row of round pictures has a painting for each name, and goes round by th
   // At rest the sizes are those of the paintings, so no dot is drawn anew.
   expect([0, 1, -1].map(s => spot(s).size)).toEqual([412, 240, 240]); expect(spot(-1).x + spot(1).x).toBe(2 * spot(0).x);
   expect([0, 1, 5].map(i => around(i, 0, 6))).toEqual([0, 1, -1]); expect([5, 0, 1].map(i => around(i, 5.5, 6))).toEqual([-.5, .5, 1.5]); expect(pushed(2, -342)).toBe(3);
+});
+
+it('leaves room for one finger on the short phone without sending Play to the clock', () => {
+  for (const [, top, w, h] of [...Object.values(PHONE_KEYS), PHONE_CLOCK_KEY]) {
+    expect(Math.min(w, h) * .54).toBeGreaterThanOrEqual(44);
+    expect(top + h).toBeLessThanOrEqual(1230);
+  }
+  expect(PHONE_KEYS.clock[1] + PHONE_KEYS.clock[3]).toBeLessThanOrEqual(PHONE_KEYS.play[1]);
 });

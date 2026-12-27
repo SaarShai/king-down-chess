@@ -166,13 +166,6 @@
   .play-game .play-own .play-card:is([data-not-now=true],[data-spent=true]) > img {
     filter: grayscale(.75) brightness(1.1); opacity: .55;
   }
-  .play-game .play-own .play-card .play-card-unavailable {
-    inset: 5px calc(var(--in) + 5px) auto auto; width: 18px; height: 23px; translate: 0 0; margin: 0;
-    background: url('./lock.webp') 50% / contain no-repeat; border: 0; border-radius: 0; box-shadow: none; filter: drop-shadow(0 2px 2px #0009);
-  }
-  .play-game .play-own .play-card .play-card-unavailable > * {
-    opacity: 0;
-  }
   /* The card owns the finger: an upward pull lifts it (card-lift.ts). */
   .play-game .play-own .play-card { touch-action: none; }
   .play-game .play-own .play-card[aria-pressed=true] {

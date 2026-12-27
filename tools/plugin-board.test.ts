@@ -429,7 +429,7 @@ it('names the power coin owner when both kings have the same power', async () =>
     expect.soft(await frame.locator('#power-b').getAttribute('aria-label')).toMatch(/^Opponent's Freeze, /);
     expect.soft((await frame.locator('#strip-them').innerText()).match(/\bBot\b/g)).toHaveLength(1);
     const names = await frame.locator('html').evaluate('(async () => { const { features } = await import("/src/account-game/features.ts"); return [...features({ fairy: true, arrangement: true, cards: true, kingPowers: true }).children].map(e => [e.getAttribute("role"), e.getAttribute("aria-label")]); })()');
-    expect.soft(names).toEqual(['Fairy pieces', 'Lineup order: Manual', 'Cards', 'King powers'].map(name => ['img', name]));
+    expect.soft(names).toEqual(['New pieces', 'Lineup order: Manual', 'Cards', 'King powers'].map(name => ['img', name]));
   } finally { await page.close(); }
 });
 
@@ -1004,7 +1004,7 @@ it('F-011: All rules shows the full rules of the selected piece and the other pi
     expect(await sheet.isVisible()).toBe(true);
     const cards = sheet.locator('.piece-card');
     expect(await cards.first().locator('h3').textContent()).toBe('Guard');
-    expect(await cards.first().locator('dd').allTextContents()).toEqual(['Steps to empty squares beside it.', 'Cannot capture.', 'Only a king can capture it.']);
+    expect(await cards.first().locator('dd').allTextContents()).toEqual(['Steps one square in any direction to an empty square.', 'Cannot capture.', 'Only a king can capture it.']);
     expect(await cards.first().locator('dt').allTextContents()).toEqual(['Moves', 'Captures', 'Special']);
     const names = await cards.locator('h3').allTextContents();
     expect(names).toContain('Knight'); expect(names).toContain('King'); expect(names.filter(name => name === 'Guard')).toHaveLength(1);

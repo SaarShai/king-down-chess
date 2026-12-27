@@ -87,10 +87,10 @@ describe('the list', () => {
     expect(invite).toHaveBeenCalledWith(ben); expect(model.view()).toMatchObject({ note: null, busy: null });
     invite.mockRejectedValueOnce(new OnlineError('FORBIDDEN', 403, 'You cannot invite this player now. Choose another friend.'));
     expect(await model.invite(ben)).toBe(false);
-    expect(model.view().note).toEqual({ user_id: 'id-ben', text: 'ben does not take invites now.', named: true });
+    expect(model.view().note).toEqual({ user_id: 'id-ben', text: 'No match here. Share an invite link.', named: false });
     // The account is gone since the page opened: the row is about this friend, not about a wrong name.
     invite.mockRejectedValueOnce(new OnlineError('NOT_FOUND', 404, 'Player not found. Check the handle.')); await model.invite(ben);
-    expect(model.view().note?.text).toBe('ben does not take invites now.');
+    expect(model.view().note?.text).toBe('No match here. Share an invite link.');
     invite.mockRejectedValueOnce(new ObsoleteAction());
     expect([await model.invite(ben), model.view().note]).toEqual([false, null]);
   });
@@ -124,24 +124,31 @@ describe('a search for a whole name', () => {
     await model.add(); expect(shown()).toBe('ben: You asked ben to be friends. They must accept first.');
     await search('ben'); expect(shown()).toBe('ben: You asked ben to be friends. They must accept first.');
     await ask('cyd', 'ana'); await search('cyd'); expect(shown()).toBe('cyd: accept');
-    await search('zed'); expect(shown()).toBe('No player has this full name. Check the spelling.');
-    await api('ana').relate('block', { handle: 'dee' }); await search('dee'); expect(shown()).toBe('dee: You blocked this player.');
+    await search('zed'); expect(shown()).toBe('No match here. Share an invite link.');
+    await api('ana').relate('block', { handle: 'dee' }); await search('dee'); expect(shown()).toBe('No match here. Share an invite link.');
   });
   it('says the same for a player who blocks me and for one who takes no invites', async () => {
     const answers: string[] = [];
     for (const close of [() => api('ben').relate('block', { handle: 'ana' }), async () => { await api('ben').unrelate('block', { handle: 'ana' }); book.setInvites('ben', false); }]) {
       await close(); await search('ben'); answers.push(shown());
     }
-    expect(answers).toEqual(['ben: You cannot add ben now.', 'ben: You cannot add ben now.']);
+    expect(answers).toEqual(['No match here. Share an invite link.', 'No match here. Share an invite link.']);
   });
   it('answers my own name, a friend and a name that cannot exist without a call', async () => {
     await befriend('ana', 'ben'); await model.load(); const before = server.calls.length;
-    await search('ANA'); expect(shown()).toBe('That is you.');
-    await search('no!'); expect(shown()).toBe('No player has this full name. Check the spelling.');
-    await search('be'); expect(shown()).toBe('No player has this full name. Check the spelling.');
+    await search('ANA'); expect(shown()).toBe('No match here. Share an invite link.');
+    await search('no!'); expect(shown()).toBe('No match here. Share an invite link.');
+    await search('be'); expect(shown()).toBe('No match here. Share an invite link.');
     await search(' '); expect(shown()).toBe('');
     await search('Ben'); expect([shown(), friends()]).toEqual(['ben is your friend already.', ['ben']]);
     expect(server.calls.length).toBe(before);
+  });
+  it('filters permitted names without putting the typed name in a request', async () => {
+    const friends = vi.fn(async () => ({ friends: [], requests: [], next_after: null }));
+    await arrive({ api: { ...api('ana'), friends } });
+    await search('unlisted');
+    expect(shown()).toBe('No match here. Share an invite link.');
+    for (const args of friends.mock.calls) expect(args).toEqual([{ mine: true }]);
   });
   it('takes a name with an @ and spaces around it', async () => {
     await befriend('ana', 'ben'); await model.load();
@@ -175,16 +182,16 @@ describe('a search for a whole name', () => {
   });
   it('shows a player who closed their door between the search and the press', async () => {
     await search('ben'); book.setInvites('ben', false); await model.add();
-    expect(shown()).toBe('ben: You cannot add ben now.');
+    expect(shown()).toBe('No match here. Share an invite link.');
     await search('cyd'); server.fail({ path: /relations/, kind: 'status', status: 404, code: 'NOT_FOUND' }); await model.add();
-    expect(shown()).toBe('cyd: You cannot add cyd now.');
+    expect(shown()).toBe('No match here. Share an invite link.');
   });
   it('knows whether a line says the name: a name can be a word of the line', async () => {
     const wants = fakeFriends(['ana', 'friends', 'first'], person); server = fakeServer({} as never, wants); model = open(); await model.load();
     const named = () => { const { answer } = model.view(); return answer.kind === 'player' && ('say' in answer ? answer.say.named : answer.fault?.named); };
     await search('friends'); down(); await model.add(); expect(named()).toBe(false); // "No answer yet. Try again."
     await model.add(); expect(named()).toBe(true);
-    await api('ana').relate('block', { handle: 'first' }); await search('first'); expect(named()).toBe(false);
+    await api('ana').relate('block', { handle: 'first' }); await search('first'); expect(shown()).toBe('No match here. Share an invite link.');
   });
 });
 
@@ -216,16 +223,25 @@ describe('a request', () => {
     // Another one comes after the first drawing: the one in view stays.
     await ask('cyd', 'ana'); await model.load(); expect(request()).toBe('ben');
   });
-  it('that ended before the yes is a request of my own, and the page says so', async () => {
+  it('never sends a new request when the sender withdrew before the yes', async () => {
     await ask('ben', 'ana'); await arrive(); await api('ben').unrelate('follow', { handle: 'ana' });
     await model.accept(model.view().request!.player);
-    expect([friends(), request(), model.view().news]).toEqual([[], undefined, 'You asked ben to be friends. They must accept first.']);
+    expect([friends(), request(), model.view().news]).toEqual([[], undefined, 'No match here. Share an invite link.']);
+    expect(await book.requests('ben')).toEqual([]);
+  });
+  it('keeps a refusal on another device when Accept came from an older name search', async () => {
+    await ask('ben', 'ana'); await arrive(); await search('ben');
+    const player = model.view().request!.player;
+    await api('ana').relate('decline', { user_id: player.user_id, request_id: player.request_id });
+    await model.add();
+    expect(friends()).toEqual([]);
+    expect((await book.page('ben', 'ana')).friends[0].state).toBe('asked');
   });
   it('leaves when the player refuses now or is gone', async () => {
     for (const [code, status] of [['NOT_FOUND', 404], ['FORBIDDEN', 403]] as const) {
       await ask('ben', 'ana'); await arrive();
       server.fail({ path: /relations/, kind: 'status', status, code }); await model.accept(model.view().request!.player);
-      expect([request(), model.view().news]).toEqual([undefined, 'You cannot add ben now.']);
+      expect([request(), model.view().news]).toEqual([undefined, 'No match here. Share an invite link.']);
     }
     await arrive(); server.fail({ path: /relations/, kind: 'status', status: 404, code: 'NOT_FOUND' }); await model.notNow(model.view().request!.player);
     expect([request(), model.view().news]).toEqual([undefined, '']);
@@ -246,7 +262,7 @@ describe('a request', () => {
   it('leaves the page with a player that I block', async () => {
     await ask('ben', 'ana'); await arrive(); const ben = model.view().request!.player;
     await search('ben'); model.blocked(ben);
-    expect([request(), shown()]).toEqual([undefined, 'ben: You blocked this player.']);
+    expect([request(), shown()]).toEqual([undefined, 'No match here. Share an invite link.']);
   });
   it('says nothing when the account changes under it', async () => {
     const gone = async () => { throw new ObsoleteAction(); };

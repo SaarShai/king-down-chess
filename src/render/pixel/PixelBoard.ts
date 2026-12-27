@@ -7,6 +7,7 @@ import { nextBeastChain, type BeastChain } from '../beast-chain';
 import { GameRules } from '../../game-rules';
 import { PLAIN_KINGS } from '../../rules/rules';
 import { boardStates } from '../effects/states';
+import { FrameSounds, prepareCue } from './frame-sound';
 import { scoreMove, type MovementScore } from './movement-score';
 import { boardSounds } from '../sounds';
 import { snd } from '../sfx';
@@ -354,7 +355,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   /** Show a player's movement for as long as it is this figure's own. */
   function live(a: Actor, player: CastPlayer, ms: number, own: number, more: (elapsed: number) => void = () => {}): Promise<boolean> {
     let last = 0; a.player = player; a.pose = player.pose();
-    return run(ms, own, (_t, elapsed) => { if (a.player !== player) return; player.update(elapsed - last); last = elapsed; if (player.stepped && !score?.owns) sounds.footfall(nameOf(a.code)); more(elapsed); a.pose = player.busy ? player.pose() : undefined; });
+    return run(ms, own, (_t, elapsed) => { if (a.player !== player) return; player.update(elapsed - last); last = elapsed; const count = player.contacts; if (count && !score?.owns && !frames.tread(nameOf(a.code), count)) sounds.footfall(nameOf(a.code)); more(elapsed); a.pose = player.busy ? player.pose() : undefined; });
   }
   /** What is left of a movement plays beside the move. */
   const settle = (a: Actor, player: CastPlayer, own: number) => { player.settle(); if (player.busy) void live(a, player, 1500, own); else a.pose = undefined; };
@@ -363,7 +364,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     const way = player.push('fall'); if (dirX && way) face(a, Math.sign(dirX) * way);
     a.falls = own; a.look = 'plain'; a.dx = a.dy = 0; void live(a, player, 1000, own, () => { if (!player.falling) a.hidden = true; });
   }
-  const runs = new RookRuns();
+  const runs = new RookRuns(), frames = new FrameSounds();
   /** Travel between two points in hops: one low hop for each square, or one high leap. */
   function travel(a: Actor, to: { x: number; y: number }, own: number, leap: boolean, fast = 1, act?: string, quiet?: Move): Promise<boolean> {
     const from = { x: a.x, y: a.y }, far = Math.max(Math.abs(to.x - from.x), Math.abs(to.y - from.y)); if (far < .01) return Promise.resolve(true);
@@ -371,11 +372,14 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     const hops = leap ? 1 : Math.max(1, Math.round(far)); a.front = leap;
     // A painted walk brings its own time and its own height.
     const player = far > .3 ? alive(a) : undefined, running = !!quiet && runs.choose(a.code, quiet, player);
+    if (running && !calm() && options.armourSounds !== false) frames.warmRun();
     const painted = act ? undefined : player?.paces(Math.max(1, Math.round(far)), running), ms = (painted ?? (leap ? 300 + 40 * far : 130 + 95 * far)) * fast * (gait.fast ?? 1), ground = !!painted || !leap || Math.round(far) <= 1, long = painted ? ms : Math.min(ms, 620); a.player = player; a.pose = undefined;
     if (score?.power?.startsWith('haste') || score?.power === 'mercy') score.stride?.(long);
     let last = 0; if (act && player?.act(act, long)) return run(long, own, (t, elapsed) => { player.update(elapsed - last); last = elapsed; const u = ease(t); a.x = from.x + (to.x - from.x) * u; a.y = from.y + (to.y - from.y) * u; a.pose = t < 1 ? player.pose() : undefined; a.lift = Math.round(12 * Math.sin(Math.PI * u)); if (t === 1) { a.lift = 0; a.front = false; } });
     const moving = run(calm() ? 160 : long, own, t => {
-      const along = player?.walk(t, ground ? Math.max(1, Math.round(far)) : 1, long, ground, false, Math.abs(to.x - from.x) < .1, running); if (player?.stepped && !score?.owns) sounds.footfall(nameOf(a.code));
+      const along = player?.walk(t, ground ? Math.max(1, Math.round(far)) : 1, long, ground, false, Math.abs(to.x - from.x) < .1, running);
+      const contacts = player?.contacts;
+      if (contacts && !score?.owns && !frames.tread(nameOf(a.code), contacts) && !(running && !calm() && options.armourSounds !== false && frames.footfall())) sounds.footfall(nameOf(a.code));
       if (along !== undefined) {
         a.x = from.x + (to.x - from.x) * along; a.y = from.y + (to.y - from.y) * along; a.lift = ground ? 0 : Math.round(24 * 4 * along * (1 - along)); a.crouch = undefined; a.pose = player!.pose();
         if (t === 1) { a.lift = 0; a.front = false; if (!running) settle(a, player!, own); } return;
@@ -604,10 +608,11 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     }
     if (!calm() && !symbols) {
       const powers = powersOf(own, cue), power = powers.nameOf(before, move);
-      if (move.power && !move.via && !score?.power) sounds.kingElement(move.power === 'giftring' ? 'Frost' : kingOf(before.turn));
+      if (move.power && move.power !== 'giftring' && move.power !== 'crashlanding' && !move.via && !score?.power) sounds.kingElement(kingOf(before.turn));
       if (power?.mirror) { await powers.mirror(move, before, own); if (own !== generation) return; }
       score?.cast(true, Math.hypot((move.from & 7) - (move.to & 7), (move.from >> 3) - (move.to >> 3)));
       if (move.power === 'crashlanding' && me) {
+        const heard = frames.crash(CRASH_HIT * rate());
         const pair = landingPair(before.board, move.to, before.turn);
         const from = cell(move.from), to = cell(move.to);
         const neighbours = (pair ?? []).map(at).filter((a): a is Actor => !!a);
@@ -667,7 +672,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
           me.x = square.x; me.y = square.y; me.front = pose.front;
           me.crouch = pose.crouch; me.lift = pose.lift;
           me.look = pose.flash ? 'white' : 'plain';
-          if (ms >= CRASH_HIT && !hit) { hit = true; cue.contact(); dust(me, own); }
+          if (ms >= CRASH_HIT && !hit) { hit = true; cue.contact(heard); dust(me, own); }
           for (const { a, distance } of nearby) a.lift = crashRecoil(ms, distance);
           const past = ms - CRASH_HIT, force = past < 0 ? 0 : past < 90 ? 2 : past < 220 ? 1 : 0;
           shake = { x: 0, y: Math.floor(ms / 35) % 2 ? force : -force };
@@ -677,6 +682,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
         return;
       }
       if (move.power === 'giftring' && me) {
+        frames.gift(280 * rate());
         me.code = after.board[move.from];
         const ring = after.marks?.[before.turn]?.ring ?? [];
         await Promise.all([move.from, ...ring].map(s => {
@@ -744,7 +750,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     lay(king); hooks?.onKingImpact?.(sq, true); dust(king, own); await run(260, own, () => {});
   }
   function interrupt(): void { if (busy) sounds.stop(); }
-  function finish(): void { score?.cancel(); score = undefined; releaseHold(); skipped = true; if (!busy) return; interrupt(); generation++; busy = false; paused = false; endRuns(); sync(); }
+  function finish(): void { frames.stop(); score?.cancel(); score = undefined; releaseHold(); skipped = true; if (!busy) return; interrupt(); generation++; busy = false; paused = false; endRuns(); sync(); }
   // A hidden page gives no frames: end the sounds and show the result.
   const hide = () => { if (document.hidden) { sounds.stop(); finish(); } };
   document.addEventListener('visibilitychange', hide);
@@ -770,9 +776,14 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
       }
       // A replay shows the end of a move that it has just played: a living figure may still end his fall there.
       const same = !busy && context === rules && actors.some(a => a.falls === generation) && JSON.stringify(next) === JSON.stringify(position);
-      pointer?.cancel(); interrupt(); releaseHold(); if (!same) { if (busy) score?.cancel(); score = undefined; generation++; endRuns(); } busy = false; effects.clear();
+      pointer?.cancel(); interrupt(); releaseHold(); if (!same) { frames.stop(); if (busy) score?.cancel(); score = undefined; generation++; endRuns(); } busy = false; effects.clear();
       if (fallen && (next.board[fallen.square] !== fallen.code || !mated(next, context))) fallen = null;
       if (beastChain && (next.ply < beastChain.ply || context !== rules || next.board[beastChain.at] !== beastChain.value)) beastChain = null;
+      if (!calm() && !symbols) {
+        if (options.armourSounds !== false) frames.warmWalk(P);
+        if (context.rules.hands.some(hand => hand.includes('GiftRing'))) frames.warmGift();
+        if (context.rules.hands.some(hand => hand.includes('CrashLanding'))) void prepareCue('crash-b');
+      }
       rules = context; position = structuredClone(next); selected = null; sync();
     },
     async play(action: BoardAction, after?: Position, onStand?: () => void): Promise<Playback> {
@@ -783,9 +794,10 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
         if ('kind' in action) {
           if (action.kind === 'check') snd.check(); else await kingFalls(action.square, own);
         } else {
-          score = !symbols ? scoreMove(rules, before, action, rate()) : undefined;
+          score = !symbols ? scoreMove(rules, before, action, rate(), frames) : undefined;
+          const walking = frames.beginWalk(before.board[action.from], action, !!cast && !symbols && !calm() && options.armourSounds !== false);
           lastSound = performance.now();
-          const next = structuredClone(after ?? rules.makeMove(before, action)), cue = sounds.move(before, action, rules, pace !== 'off' && !symbols, () => own === generation, options.armourSounds !== false, action.power === 'freeze' || action.power === 'giftring' || score?.owns);
+          const next = structuredClone(after ?? rules.makeMove(before, action)), cue = sounds.move(before, action, rules, pace !== 'off' && !symbols, () => own === generation, options.armourSounds !== false, walking || action.power === 'freeze' || action.power === 'giftring' || score?.owns);
           position = next; fallen = null; // a skip shows the result at once
           try { await act(action, before, next, own, cue); } finally { cue.finish(); }
           cue.contact(); if (own === generation) { score?.land(); onStand?.(); }
@@ -813,9 +825,12 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     setSymbols(next) { symbols = next; wake(); },
     highlight(next) { if (next.check != null) { marks = { ...marks, check: next.check }; wake(); } },
     mark(next) { marks = next; wake(); },
-    select(square) { selected = square; wake(); },
+    select(square) {
+      if (square != null && position && !symbols && !calm() && options.armourSounds !== false) frames.warmWalk(position.board[square]);
+      selected = square; wake();
+    },
     arrive() { /* the figures stand at once */ },
-    dispose() { disposed = true; generation++; endRuns(); releaseHold(); document.removeEventListener('visibilitychange', hide); sounds.stop(); clearInterval(breathTimer); cancelAnimationFrame(frame); cancelAnimationFrame(tickFrame); resize.disconnect(); window.removeEventListener('resize', fit); pointer?.dispose(); delete element.dataset.engine; element.replaceChildren(); },
+    dispose() { frames.stop(); disposed = true; generation++; endRuns(); releaseHold(); document.removeEventListener('visibilitychange', hide); sounds.stop(); clearInterval(breathTimer); cancelAnimationFrame(frame); cancelAnimationFrame(tickFrame); resize.disconnect(); window.removeEventListener('resize', fit); pointer?.dispose(); delete element.dataset.engine; element.replaceChildren(); },
     flip(black) { flipped = black; floor = null; sync(); },
     setCoordinates(shown) { coordinates = shown; floor = null; wake(); },
   };

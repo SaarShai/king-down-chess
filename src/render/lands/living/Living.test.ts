@@ -4,7 +4,8 @@ import { Living } from './Living';
 /** One element, as much of it as the place asks for. */
 class Part {
   style: Record<string, string> = {}; dataset: Record<string, string> = {}; marks = new Set<string>(); width = 718; height = 937; className = ''; ariaHidden = ''; previousElementSibling: unknown; parentElement = { querySelector: () => null }; removed = false;
-  after(next: Part) { next.previousElementSibling = this; } remove() { this.removed = true; } hasAttribute(name: string) { return this.marks.has(name); } toggleAttribute(name: string, on: boolean) { if (on) this.marks.add(name); else this.marks.delete(name); }
+  next?: Part;
+  after(next: Part) { this.next = next; next.previousElementSibling = this; } remove() { this.removed = true; } hasAttribute(name: string) { return this.marks.has(name); } toggleAttribute(name: string, on: boolean) { if (on) this.marks.add(name); else this.marks.delete(name); }
   transferControlToOffscreen() { return {}; }
 }
 class Painter { static all: Painter[] = []; ended = false; onmessage?: (event: object) => void; onerror?: unknown; constructor() { Painter.all.push(this); } postMessage() {} terminate() { this.ended = true; } }
@@ -15,10 +16,20 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 /** The place moves on the table. */
 async function moving() {
-  const bare = vi.fn(), place = new Living(new Part() as unknown as HTMLCanvasElement, bare); place.want('frost', false);
+  const bare = vi.fn(), still = new Part(), place = new Living(still as unknown as HTMLCanvasElement, bare); place.want('frost', false);
   await vi.advanceTimersByTimeAsync(1500); await vi.waitFor(() => expect(Painter.all).toHaveLength(1)); Painter.all[0].onmessage!({ data: { ready: true } }); expect(bare).toHaveBeenLastCalledWith(true);
-  return { place, bare };
+  return { place, bare, still };
 }
+
+it('keeps the moving layer over the same picture when the table changes size', async () => {
+  const { place, still } = await moving(), movingLayer = still.next;
+  Object.assign(still.style, { left: '0px', top: '-114px', width: '390px', height: '844px' });
+  place.want('frost', false);
+  expect(still.next).toBe(movingLayer);
+  expect(movingLayer?.style).toEqual(still.style);
+  expect(Painter.all).toHaveLength(1);
+  place.drop();
+});
 
 it('stops the painter and its beat when the match is over, after the change to the still picture', async () => {
   const { place, bare } = await moving(); place.want(undefined, false); place.want(undefined, false); // the match says it again and again

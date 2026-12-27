@@ -231,21 +231,16 @@ class PixelFigures implements PixelStage {
   make(o: AnimatedPaperPieceOptions) {
     const figure = new Figure(o, this);
     this.figures.add(figure);
-    this.cast?.add(figure); this.paintEarly(figure.castName);
+    this.cast?.add(figure);
     return figure;
   }
   /** The living figures come after the board can be played. Until then, and without them, the still figures play. */
-  /** The painted sheets of the figures on the board are asked for while the board opens. It does not wait for them. */
-  private readonly early = new Set<string>();
-  private paintEarly(name: string) {
-    if (!living || !paintedAsked() || this.scene.reducedMotion || this.early.has(name)) return;
-    this.early.add(name); void import('./PixelCast').then(({ paintEarly }) => { if (!this.gone) paintEarly(name); }).catch(() => {});
-  }
   private enliven() {
     if (!living || this.cast || this.gone) return;
-    void import('./PixelCast').then(({ PixelCast }) => {
+    void import('./PixelCast').then(({ PixelCast, paintEarly }) => {
       if (this.gone || this.cast) return;
       const { scene } = this;
+      if (!scene.reducedMotion) for (const name of new Set([...this.figures].map(figure => figure.castName))) paintEarly(name);
       this.cast = new PixelCast({ figures: this.figures, active: () => this.active() && !scene.paused, still: () => scene.reducedMotion, phone: () => scene.isPhone, hurried: () => !!this.hurried?.(), promotes: () => this.promotes?.() ?? '', breathe: () => this.stone.breathe(), tick: run => scene.registerTick(run), upload: t => scene.renderer.initTexture(t) });
       for (const figure of this.figures) this.cast.add(figure);
     }).catch(() => {});
@@ -393,7 +388,7 @@ class PixelFigures implements PixelStage {
     p.requestRender();
   }
   /** A sole of this figure comes down in a painted walk. The board plays the sound. */
-  tread?: (name: string) => void;
+  tread?: (name: string, running?: boolean, contacts?: number) => void;
   private readonly runs = new RookRuns();
   runRook(p: AnimatedPaperPiece, move: Move): boolean {
     return p instanceof Figure && !p.reducedMotion && !p.role?.film && this.runs.choose(p.pieceCode, move, p.player);
@@ -416,12 +411,12 @@ class PixelFigures implements PixelStage {
     if (p.struck === gait) return;
     // One square is a step on the ground, also for a figure that leaps. A longer leap keeps the arc of the game: it may pass over a friend.
     const ground = gait.hop <= .25 || gait.squares === 1, painted = p.player.paces(gait.goes, gait.running) !== undefined, along = p.player.walk(progress, painted ? gait.goes : gait.squares, gait.ms, ground, gait.stops, Math.abs(dx) < .1 * TILE_SIZE, gait.running);
-    if (p.player.stepped) this.tread?.(p.castName);
+    const contacts = p.player.contacts; if (contacts) this.tread?.(p.castName, gait.running, contacts);
     return along === undefined ? undefined : { along, arc: ground || painted ? 0 : 4 * along * (1 - along), same: !p.stirs(along) && progress < 1 };
   }
   /** A king's own sign on his square: his power leaves his hand, or he sees the check. */
   sign(p: AnimatedPaperPiece, kind: 'power' | 'stamp' | 'check') {
-    if (p instanceof Figure && !p.reducedMotion && !p.act && p.player?.act(kind === 'stamp' && !p.stamps ? 'power' : kind)) p.requestRender();
+    if (p instanceof Figure && !p.reducedMotion && !p.act && p.player?.act(kind === 'stamp' ? (fireAsked() ? p.player.firewall.clip : 'power') : kind)) p.requestRender();
     if (kind === 'check' && this.grief) { this.grief.king ??= p.root.position.clone(); this.grief.fall.warn(); }
     if (kind === 'check' && p instanceof Figure) this.cast?.meet?.row(p);
   }
@@ -825,7 +820,7 @@ class Figure extends AnimatedPaperPiece implements Fighter, CastFigure {
   get free() { return !this.swing && !this.fall && !this.act && !this.down && !this.settle && this.stepping === undefined && !this.lyingFaceDown && this.square >= 0 && !this.stage.held(this.square) && !this.U.uReady.value; }
   get way() { return this.foot.w < 0 ? -this.looks : this.looks; }
   shies() { if (!this.reducedMotion && this.free && this.player?.act('heat')) this.requestRender(); }
-  get stamps(): number | undefined { return fireAsked() && this.player?.has('stamp') ? this.player.sheet.marks.stamp?.plant?.[0] : undefined; }
+  get firewallContact(): number | undefined { return fireAsked() && !this.reducedMotion ? this.player?.firewall.contact : undefined; }
   /** Only his own attack has an effect in his sheet: no push, and no power that leaves his hand. */
   get burst() {
     const { player, art: sheet, swing } = this, army = this.currentBank!.army as 'white' | 'black';
@@ -995,7 +990,7 @@ class Figure extends AnimatedPaperPiece implements Fighter, CastFigure {
     const { player } = this;
     if (!player?.busy) return false;
     const falls = player.falling, ends = player.ending && !player.returns;
-    player.update(dt * 1000); if (player.stepped) this.stage.tread?.(this.castName);
+    player.update(dt * 1000); const contacts = player.contacts; if (contacts) this.stage.tread?.(this.castName, false, contacts);
     if (ends && !player.busy) { this.requestRender(); if (this.faced !== this.direction) this.turnTo(this.direction); }
     if (falls) {
       // The game hides a taken figure when its own time is over.

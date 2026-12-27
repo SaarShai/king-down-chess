@@ -8,14 +8,15 @@
 }
 :root[data-lands] .play-game[data-land] { background: var(--land-night); }
 /* The painting lies on whole pixels of the screen, behind the board and everything on the table. */
-.play-game > .kd-land { position: absolute; inset: 0 auto auto 0; z-index: -1; pointer-events: none; max-width: none; }
+.play-game > .kd-margin { image-rendering: pixelated; }
+.play-game > :is(.kd-land, .kd-margin) { position: absolute; inset: 0 auto auto 0; z-index: -1; pointer-events: none; max-width: none; }
 .play-game > .kd-land:not([data-drawn]) { visibility: hidden; }
 /* The living place (living/Living.ts) lies on the still one and comes softly. */
 .play-game > .kd-living { position: absolute; z-index: -1; pointer-events: none; max-width: none; image-rendering: pixelated; opacity: 0; transition: opacity .45s linear; &[data-on] { opacity: 1; transition-duration: .9s; } }
 /* White words before a bright sky. */
 .play-game[data-land=sky][data-layout=portrait] .play-opp { text-shadow: 0 1px 2px #06286e, 0 0 5px #06286e, 0 0 9px #06286eb0; }
 /* On a low, wide screen the words stand on the scenery itself. */
-.play-game[data-layout=wide]:not([data-form=wide]) .kd-land { mask-image: linear-gradient(90deg, #000 56%, #0005 66%, #0002); }
+.play-game[data-layout=wide]:not([data-form=wide], [data-fit=wide]) .kd-land { mask-image: linear-gradient(90deg, #000 56%, #0005 66%, #0002); }
 /* Paper: the same places as paintings. Its steps take the colour of the land as a whole. */
 .play-board-host:not([data-court=pixel]) > .kd-cliff { filter: var(--land-steps, none); }
 /* Pixel: the land's own drawing goes on under the board. The painted ledge with its two camp fires has no place there. */
@@ -67,7 +68,7 @@
 } }
 
 /* The King opposite stands before the pole. Two red ends of its cloth beside his shoulder would look like a fault. */
-.play-game[data-land]:not([data-form=wide]) .kd-standard { visibility: hidden; }
+.play-game[data-land]:is(:not([data-form=wide]), [data-fit=wide]) .kd-standard { visibility: hidden; }
 
 /* A painted board (painted.ts) reaches down to the edge of the window: his place, not the table, lies under your King and your buttons. */
 .play-game.play-game[data-board=painted]::after { background: none !important; border: 0 !important; box-shadow: none !important; }
@@ -75,16 +76,15 @@
 /* Dark until the place hangs there, and never longer than 2.5 seconds (with the bar --kd-dark, painted.ts): then the match shows as it is. A puzzle or a lesson has no King opposite and never waits, the first exercises have one; Symbols have no painting to wait for. In the dark a press goes nowhere (play/main.ts, noPressInTheDark). */
 :root[data-drawings]:not([data-gauntlet=on]) .play-game:not([data-board], [data-plain], [data-symbols], [data-seal]:not([data-foe]), [data-state=result]) { background: #140a12 !important; &::before, &::after, & > :not(.play-versus) { animation: kd-dark var(--kd-dark, 2.5s) step-end !important; } }
 /* A battle whose armies march in stays dark until they do: nobody sees them stand there first. */
-:root[data-drawings] .play-game[data-waits]:not([data-symbols]) { background: #140a12 !important; &::before, &::after, & > :not(.play-versus) { animation: kd-dark var(--kd-dark, 2.5s) step-end !important; } }
-/* A lesson and the Daily in the window of the sword have their own painted place, so they wait as a match does, also between two puzzles. */
-@media (width: 718px) and (height: 937px) { :root[data-drawings] .play-game[data-puzzle]:not([data-board], [data-plain], [data-symbols], [data-state=result]) { background: #140a12 !important; &::before, &::after, & > * { animation: kd-dark var(--kd-dark, 2.5s) step-end !important; } } }
-/* On a phone every puzzle waits so (task-phone.ts). */
-@media (width: 390px) and (height: 844px) { :root[data-drawings] .play-game[data-puzzle]:not([data-board], [data-plain], [data-symbols], [data-state=result]) { background: #140a12 !important; &::before, &::after, & > * { animation: kd-dark var(--kd-dark, 2.5s) step-end !important; } } }
+:root[data-drawings] .play-game[data-waits]:not([data-symbols], [data-plain]) { background: #140a12 !important; &::before, &::after, & > :not(.play-versus) { animation: kd-dark var(--kd-dark, 2.5s) step-end !important; } }
+/* A lesson and the Daily wait for the same painting, including between puzzles. */
+:root[data-drawings] .play-game[data-puzzle]:not([data-board], [data-plain], [data-symbols], [data-state=result]) { background: #140a12 !important; &::before, &::after, & > * { animation: kd-dark var(--kd-dark, 2.5s) step-end !important; } }
 /* The time in the dark counts from the moment that Home leaves, not while the match still loads behind it (main.ts hides it there). */
 :root[data-drawings] .play-game[style*="visibility: hidden"][style]:not([data-board]) { &::before, &::after, & > :not(.play-versus) { animation-play-state: paused !important; } }
 @keyframes kd-dark { from { opacity: 0; } }
 
 /* The board of a match goes to its place in the drawing (table.ts), and the things of the table give way. The places are those of layout.ts, which knows only its own board. */
+.play-game[data-fit] { --board: var(--drawn-b) !important; --board-x: var(--drawn-x) !important; }
 .play-game[data-table] { --board-y: var(--drawn-y) !important; }
 /* 718 x 937, the board 42 dots lower: your King stands beside your scroll, as he does with a hand of cards, and the name opposite stands beside the large King. */
 .play-game[data-table='lower-718x937'] {

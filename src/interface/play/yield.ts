@@ -10,7 +10,7 @@ export type MatchKind = 'bot' | 'person' | 'puzzle' | 'exercise' | 'gauntlet';
 
 /** He is this far behind on the board, in centipawns. */
 export const YIELD_BEHIND = 600;
-/** And his own search sees no way back to less than this. At 600 Focused still saved 8.7% of the matches he offered. */
+/** His search must also put the best continuation this far behind. */
 export const YIELD_SCORE = 800;
 /** For this many of his turns in a row. */
 export const YIELD_TURNS = 4;

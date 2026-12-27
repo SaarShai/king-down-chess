@@ -79,7 +79,7 @@ export function connectPreviously(button: HTMLButtonElement, c: Controls) {
           rules.promotionSet = deal.promotionSet;
         }
         if (army) game.newGame(army, rules); else game.load(game.context.fromFen(fen), rules);
-        complete = game.playLan(lans) === lans.length;
+        complete = game.playLan(lans, 'recorded') === lans.length;
         if (!complete) alert('Part of this game link could not be read; the game stops before that move.');
         finishLinkedTurn(game);
         turn = previouslyTurn(game.history, game.pos.turn, game.context);

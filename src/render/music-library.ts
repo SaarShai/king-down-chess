@@ -20,6 +20,17 @@ export class Library {
     this.request?.abort();
   }
 
+  /** Keep at most the two sets of four parts during a change of music. */
+  retain(score: Score, loopsOnly = false) {
+    const names = new Set(score.parts.map(p => p.file));
+    if (!loopsOnly && score.answers) names.add(score.answers.file);
+    for (const file of this.requested) if (!names.has(file)) this.requested.delete(file);
+    for (const [file, buffer] of this.buffers) if (!names.has(file)) {
+      this.buffers.delete(file);
+      this.bytes -= 4 * buffer.length * buffer.numberOfChannels;
+    }
+  }
+
   private async load(file: string, score: Score, batch: number, loop: boolean) {
     if (batch !== this.batch || this.buffers.has(file)) return;
     this.requested.add(file);

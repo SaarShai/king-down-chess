@@ -500,3 +500,33 @@ it('New game keeps the room of a power that is off, marks your present king in t
   expect(buttons.filter(button => button.classList.contains('kd-x'))).toHaveLength(1);
   expect(buttons.some(button => button.textContent === 'Done')).toBe(false);
 });
+
+it.each(['friend', 'link'])('uses the switched draft for a painted %s invitation', async kind => {
+  const chooser = await import('./hall/friend-choice');
+  vi.spyOn(await import('./hall/friend-page'), 'connectedPage').mockResolvedValue(chooser);
+  vi.spyOn(await import('../people/friends'), 'friendsOn').mockReturnValue(true);
+  vi.spyOn(await import('../motion/play'), 'pixel').mockReturnValue(true);
+  const opened = vi.spyOn(chooser, 'chooseFriend').mockResolvedValue({ leave() {}, element: document.createElement('section') });
+  vi.spyOn(await import('../people/screens/person'), 'sendPersonLink').mockImplementation(async (_sheet, host, rules) => { await host.createLink(rules); });
+  const invite = vi.fn(async () => {}), createLink = vi.fn(async () => 'https://kingdown.test/j');
+  try {
+    const { panel, data } = await makePanel({ people: async () => ({ friends: {}, me: () => ({ handle: 'ana' }), invite, createLink }) });
+    panel.open(document.createElement('button'));
+    await vi.waitFor(() => expect(opened).toHaveBeenCalledOnce());
+    const [, host, rules, actions] = opened.mock.calls[0];
+    expect(rules).toBe('both');
+    expect(actions.change('powers', false)).toBe('cards');
+    expect(actions.change('cards', false)).toBe('pieces');
+    const next = actions.change('powers', true);
+    expect(next).toBe('powers');
+    expect(invite).not.toHaveBeenCalled(); expect(createLink).not.toHaveBeenCalled();
+    if (kind === 'friend') {
+      await host.invite({ user_id: 'ben' }, next);
+      expect(invite).toHaveBeenCalledWith({ user_id: 'ben' }, 'powers', expect.any(Object), expect.any(Function));
+    } else {
+      actions.link();
+      await vi.waitFor(() => expect(createLink).toHaveBeenCalledWith('powers', expect.any(Object), expect.any(Function)));
+    }
+    expect(data.onInvite).toHaveBeenCalledWith(expect.objectContaining({ setup: 'powers' }));
+  } finally { vi.restoreAllMocks(); }
+});

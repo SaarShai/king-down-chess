@@ -1,6 +1,33 @@
 import { expect, it } from 'vitest';
-import { boardPlace } from './friend-games';
-import { terraceSize } from './friend-terrace';
+import { answerOnce, boardPlace } from './friend-games';
+import { navigation, terraceSize } from './friend-terrace';
+
+it('keeps a second tap from answering the next invite during the reply or just after a repaint', async () => {
+  const answers: string[] = [], page = { index: 0, until: 0 };
+  let release!: () => void;
+  const first = answerOnce(page, async () => { answers.push('first'); await new Promise<void>(resume => { release = resume; }); });
+  await answerOnce(page, () => { answers.push('duplicate'); });
+  release(); await first;
+  await answerOnce(page, () => { answers.push('second'); });
+  expect(answers).toEqual(['first']);
+  page.until = 0;
+  await answerOnce(page, () => { answers.push('second'); });
+  expect(answers).toEqual(['first', 'second']);
+});
+
+it('keeps Close and the two page arrows separate and at least 44 CSS pixels wide and tall', () => {
+  for (const [width, height] of [[568, 320], [320, 568], [600, 600], [718, 937], [1440, 900]]) {
+    const size = terraceSize(width, height);
+    let right = size.w;
+    for (const slot of [0, 1, 2] as const) {
+      const [x, y, w, h] = navigation(size, slot);
+      expect(Math.min(w, h) * size.zoom).toBeGreaterThanOrEqual(44);
+      expect(x + w).toBeLessThanOrEqual(right);
+      expect(y).toBeGreaterThanOrEqual(0);
+      right = x;
+    }
+  }
+});
 
 it('places the first board on each of the six painted grids', () => {
   for (const [w, h, x, y, xx, yy] of [

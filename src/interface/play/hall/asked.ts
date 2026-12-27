@@ -50,7 +50,7 @@ function measure(): void {
   for (const part of ['k', 'x', 'y', 'w', 'h'] as const) if (fit) root.style.setProperty(`--hall-${part}`, part === 'k' ? String(fit.k) : `${fit[part]}px`); else root.style.removeProperty(`--hall-${part}`);
 }
 /** It is measured at the first question, and again before anyone else hears of another size. */
-function fitNow(): HallFit | undefined { if (!heard) { heard = true; measure(); globalThis.addEventListener?.('resize', measure); } return fit; }
+export function fitNow(): HallFit | undefined { if (!heard) { heard = true; measure(); globalThis.addEventListener?.('resize', measure); } return fit; }
 /** From a place on the screen to the dot of the picture that is seen there. */
 export const dotX = (x: number): number => fit ? x / fit.k - fit.x : x;
 /** Calls `then` when other pages stand here: those of the window, those of the phone, or the plain ones. Another size of the same page needs no call. */
@@ -71,6 +71,9 @@ export const phoneHall = (): boolean => !lost && hallAsked() && (phoneFits() || 
 export const phoneFits = (): boolean => !!globalThis.matchMedia?.(PHONE_WINDOW).matches;
 /** The painted end of a match, and the cloth of its menu, stand in the window and on that phone (after/end.ts, after/end-phone.ts, after/cloth.ts). */
 export const endFits = (): boolean => hallFits() || phoneFits();
+// The review and Share pages follow the same zoom as the hall, including between phone heights.
+export const reviewFits = (): boolean => !!fitNow() || endFits();
+export const reviewPhone = (): boolean => !!fitNow()?.phone || phoneFits();
 /** Home is a painted place here. */
 export const homeStands = (): boolean => inHall() || phoneHall();
 /** Between two pages the hall stays dark: it lights up only when no other page comes (hall.css). */

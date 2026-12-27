@@ -103,10 +103,10 @@ it('Play now: the key is stored before the join; the guest plays with only the s
   await host.open(t.created.game_id, state => states.push(state));
   expect(host.guestGame).toBe(t.created.game_id);
   await t.alice.open(t.created.game_id);
-  t.alice.stage(t.alice.state().draft!.at(12, 28)[0]); expect(await t.alice.send()).toBe(true);
+  await t.alice.stage(t.alice.state().draft!.at(12, 28)[0]); expect(await t.alice.send()).toBe(true);
   await host.controller!.refresh();
   expect(host.controller!.state().phase).toBe('your-move');
-  host.controller!.stage(host.controller!.state().draft!.at(52, 36)[0]);
+  await host.controller!.stage(host.controller!.state().draft!.at(52, 36)[0]);
   expect(await host.controller!.send()).toBe(true);
   // The receipt key is the guest's local ID; it is gone after the answer.
   expect(t.storage.getItem(receiptKey(record.id))).toBeNull();
@@ -132,7 +132,7 @@ async function playedAsGuest() {
   const t = await setup(), host = t.onlineHost(t.options), id = t.created.game_id;
   await host.host.guest!.join({ token: t.link.token });
   await host.open(id, () => {}); await t.alice.open(id);
-  t.alice.stage(t.alice.state().draft!.at(12, 28)[0]); expect(await t.alice.send()).toBe(true);
+  await t.alice.stage(t.alice.state().draft!.at(12, 28)[0]); expect(await t.alice.send()).toBe(true);
   await host.controller!.refresh();
   return { t, host, id };
 }
@@ -149,7 +149,7 @@ it('a guest who closed the browser finds the match on Home, at the own turn and 
   // The row opens the match with the seat of this browser.
   await mine.host.open(id, () => {});
   expect(mine.host.guestGame).toBe(id);
-  mine.host.controller!.stage(mine.host.controller!.state().draft!.at(52, 36)[0]);
+  await mine.host.controller!.stage(mine.host.controller!.state().draft!.at(52, 36)[0]);
   expect(await mine.host.controller!.send()).toBe(true);
   mine.host.stopGame();
   const theirs = await comeBack(t);
@@ -157,7 +157,7 @@ it('a guest who closed the browser finds the match on Home, at the own turn and 
   // The friend moves while Home is open: the next look shows the turn, and an unchanged look draws nothing.
   await theirs.host.refresh(); theirs.changed.mockClear();
   await theirs.host.pollHome(); expect(theirs.changed).not.toHaveBeenCalled();
-  await t.alice.refresh(); t.alice.stage(t.alice.state().draft!.at(11, 27)[0]); expect(await t.alice.send()).toBe(true);
+  await t.alice.refresh(); await t.alice.stage(t.alice.state().draft!.at(11, 27)[0]); expect(await t.alice.send()).toBe(true);
   await theirs.host.pollHome();
   expect(theirs.changed).toHaveBeenCalledTimes(1); expect(theirs.rows()).toMatchObject([{ id, mine: true, status: 'Your turn' }]);
 });
@@ -218,11 +218,11 @@ it('a sign-in on Home keeps the guest\'s match there: it opens with the seat of 
   expect(t.calls.some(call => call.path === '/api/guest/claim')).toBe(false);
   await home.open(id, () => {});
   expect(home.guestGame).toBe(id);
-  home.controller!.stage(home.controller!.state().draft!.at(52, 36)[0]);
+  await home.controller!.stage(home.controller!.state().draft!.at(52, 36)[0]);
   expect(await home.controller!.send()).toBe(true);
   home.stopGame();
   expect(rows()).toMatchObject([{ id, mine: false, status: 'Their turn' }]);
-  await t.alice.refresh(); t.alice.stage(t.alice.state().draft!.at(11, 27)[0]); expect(await t.alice.send()).toBe(true);
+  await t.alice.refresh(); await t.alice.stage(t.alice.state().draft!.at(11, 27)[0]); expect(await t.alice.send()).toBe(true);
   changed.mockClear(); await home.pollHome();
   await vi.waitFor(() => expect(rows()).toMatchObject([{ id, mine: true, status: 'Your turn' }]));
   expect(changed).toHaveBeenCalled();
@@ -311,14 +311,16 @@ it('a short server fault (503) keeps the guest game and its key: no sign-in or l
   expect(JSON.parse(t.storage.getItem(SEAT_STORE)!)).toMatchObject({ key, games: [id] });
   await host.open(id, () => {});
   await t.alice.open(id);
-  t.alice.stage(t.alice.state().draft!.at(12, 28)[0]); expect(await t.alice.send()).toBe(true);
+  await t.alice.stage(t.alice.state().draft!.at(12, 28)[0]); expect(await t.alice.send()).toBe(true);
   await host.controller!.refresh();
+  // Stage while the worker can still answer. A failed preview must never create a local move.
+  expect(await host.controller!.stage(host.controller!.state().draft!.at(52, 36)[0])).toBe(true);
   // The poll and the send meet the fault: the page is down, not signed out, and the seat holds its game.
   t.control.fault = true;
   // Poll faults stay quiet until the third in a row, as for an account.
   for (let i = 0; i < 3; i++) await host.controller!.refresh();
   expect(host.controller!.state().connection).toBe('down');
-  host.controller!.stage(host.controller!.state().draft!.at(52, 36)[0]);
+  expect(host.controller!.state().draft!.actions).toEqual(['e7-e5']);
   expect(await host.controller!.send()).toBe(false);
   expect(host.controller!.state().connection).toBe('down');
   expect([host.guestSeat, host.guestGame, host.guestHolds(id), host.seatLost(id)]).toEqual([true, id, true, false]);

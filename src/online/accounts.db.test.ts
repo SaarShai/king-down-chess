@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { finishedPair } from '../match/finished-pair.fixture';
 import { GameService } from '../match/service';
 import { gameHistory } from '../match/results';
 import { PostgresMatchStore } from '../match/store';
@@ -116,6 +117,7 @@ async function friend(host: string, guest: string) {
 
  it('saves settings and applies them to views: last seen, presets, a block and quiet mode', async () => {
   const [a, b] = [await user('ada'), await user('ben')];
+  await finishedPair(admin, a, b);
   const set = await accounts.updateSettings(a, { icon: 'flame', online_visible_to: 'everyone' });
   expect(set).toMatchObject({ icon: 'flame', online_visible_to: 'everyone', challenge_from: 'signed-in', quiet_mode: false, accepting_games: true, on_leaderboards: true, deletion: null });
   for (const bad of [{ icon: 'selfie' }, {}, { handle: 'x' }, { quiet_mode: 'yes' }]) await expect(accounts.updateSettings(a, bad), JSON.stringify(bad)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
@@ -144,6 +146,7 @@ async function friend(host: string, guest: string) {
 
  it('follows and blocks: a block ends follows, refuses a follow and refuses invitations both ways', async () => {
   const [a, b] = [await user('fo'), await user('bo')];
+  await finishedPair(admin, a, b);
   await accounts.relate(a, { kind: 'follow', handle: (await handleOf(b))!.toUpperCase() });
   await accounts.relate(a, { kind: 'follow', user_id: b }); // twice is once
   await accounts.relate(b, { kind: 'follow', user_id: a });
@@ -158,7 +161,7 @@ async function friend(host: string, guest: string) {
   await accounts.unrelate(b, { kind: 'block', user_id: a });
   expect((await games.view(b, await friend(a, b))).status).toBe('playing');
   await expect(accounts.relate(a, { kind: 'follow', user_id: a })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
-  await expect(accounts.relate(a, { kind: 'follow', handle: `nobody-${tag}` })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  await expect(accounts.relate(a, { kind: 'follow', handle: `nobody-${tag}` })).rejects.toMatchObject({ code: 'FORBIDDEN' });
   await expect(accounts.relate(a, { kind: 'follow', handle: 'x', user_id: b })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   await expect(accounts.relate(a, { kind: 'mute', user_id: b })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
  }, 30000);

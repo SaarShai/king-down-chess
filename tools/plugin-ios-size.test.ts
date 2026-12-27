@@ -465,7 +465,7 @@ it('gives each Android control a 48 px tap area at 360 × 800', async () => {
   try {
     await check();
     await frame.getByRole('radio', { name: 'Bot', exact: true }).locator('..').click();
-    await frame.getByRole('checkbox', { name: 'Fairy pieces', exact: true }).check(); await frame.getByRole('checkbox', { name: 'Cards', exact: true }).check();
+    await frame.getByRole('checkbox', { name: 'New pieces', exact: true }).check(); await frame.getByRole('checkbox', { name: 'Cards', exact: true }).check();
     await check();
     await frame.getByRole('radio', { name: 'A friend', exact: true }).locator('..').click(); await frame.locator('#setup-start').click();
     await frame.locator('#friend-new').waitFor(); await check();
@@ -482,7 +482,7 @@ it('reflows New game and a waiting friend invite at 200% zoom (197 CSS px)', asy
   const { page, frame } = await hostPage(197, 426, 51, 59);
   try {
     for (const name of ['Bot', 'A friend', 'Bot']) await frame.getByRole('radio', { name, exact: true }).locator('..').click({ timeout: 3000 * STEP });
-    for (const name of ['Fairy pieces', 'Cards', 'King powers']) await frame.getByRole('checkbox', { name, exact: true }).check({ timeout: 3000 * STEP });
+    for (const name of ['New pieces', 'Cards', 'King powers']) await frame.getByRole('checkbox', { name, exact: true }).check({ timeout: 3000 * STEP });
     await frame.locator('#setup-level').fill('2', { timeout: 3000 * STEP });
     expect(await frame.locator('#setup-body').evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
     // The segments wrap two to a line; a tap 1 px inside each edge selects that segment, not the one below.
@@ -589,12 +589,12 @@ it('keeps a usable board, seat and move at 200% zoom (197 CSS px, insets 51/59)'
     if (!result.hit) console.log(`reachable ${id} miss: ${JSON.stringify(result)}`);
     return result.hit;
   };
-  for (const features of [['Fairy pieces'], ['Fairy pieces', 'Cards', 'King powers']]) {
+  for (const features of [['New pieces'], ['New pieces', 'Cards', 'King powers']]) {
     const { page, frame } = await hostPage(197, 426, 51, 59), all = features.includes('Cards');
     try {
       await frame.getByRole('radio', { name: 'Bot', exact: true }).locator('..').click();
       await frame.locator('#setup-sorting').getByRole('radio', {name:'Manual',exact:true}).locator('..').click();
-      for (const name of ['Fairy pieces', 'Cards', 'King powers']) await frame.getByRole('checkbox', { name, exact: true }).setChecked(features.includes(name));
+      for (const name of ['New pieces', 'Cards', 'King powers']) await frame.getByRole('checkbox', { name, exact: true }).setChecked(features.includes(name));
       await frame.locator('#setup-start').click(); await frame.locator('[data-screen="seat"]:not([hidden])').waitFor();
       await frame.locator('#board[aria-busy="false"]').waitFor();
       await waitForBoardPaint(frame);
@@ -661,7 +661,7 @@ it('keeps the board screen unscrolled without cards where the rows fit under 320
   try {
     await frame.getByRole('radio', { name: 'Bot', exact: true }).locator('..').click();
     await frame.locator('#setup-sorting').getByRole('radio', {name:'Manual',exact:true}).locator('..').click();
-      for (const name of ['Fairy pieces', 'Cards', 'King powers']) await frame.getByRole('checkbox', { name, exact: true }).setChecked(name === 'Fairy pieces');
+      for (const name of ['New pieces', 'Cards', 'King powers']) await frame.getByRole('checkbox', { name, exact: true }).setChecked(name === 'New pieces');
     await frame.locator('#setup-start').click(); await frame.locator('[data-screen="seat"]:not([hidden])').waitFor();
     await frame.locator('#seat-ready:not(:disabled):not([aria-disabled="true"])').waitFor();
     await clickButton(page, frame.locator('#seat-ready')); await frame.locator('[data-screen="board"]:not([hidden])').waitFor();
@@ -718,9 +718,9 @@ it.each([[426, 59], [800, 0]])('keeps Back clear and end actions reachable at 19
   try {
     await frame.getByRole('radio', { name: 'Bot', exact: true }).locator('..').click();
     await frame.locator('#setup-colour').fill('0');
-    await frame.getByRole('checkbox', { name: 'Fairy pieces', exact: true }).check();
+    await frame.getByRole('checkbox', { name: 'New pieces', exact: true }).check();
     await frame.locator('#setup-sorting').getByRole('radio', {name:'Random',exact:true}).locator('..').click();
-    for (const name of ['Fairy pieces', 'Cards', 'King powers']) await frame.getByRole('checkbox', { name, exact: true }).uncheck();
+    for (const name of ['New pieces', 'Cards', 'King powers']) await frame.getByRole('checkbox', { name, exact: true }).uncheck();
     await frame.locator('#setup-start').click(); await frame.locator('#board[aria-busy="false"]').waitFor();
     await frame.locator('#board-menu').click(); await frame.locator('#menu-resign').click(); await frame.locator('#board-sheet').getByRole('button', { name: 'Resign', exact: true }).click();
     await frame.locator('#over[open]').waitFor();

@@ -217,7 +217,18 @@ export class PixelCourt {
       const row = (k: number) => [m[k], m[8 + k], m[4 + k] * y + m[12 + k]], [X, Y, W] = [row(0), row(1), row(3)];
       return new THREE.Matrix3().set(...X.map((v, i) => (v + W[i]) * wide / 2) as [number, number, number], ...Y.map((v, i) => (v + W[i]) * tall / 2) as [number, number, number], ...W as [number, number, number]);
     };
-    const shift = new THREE.Matrix3().set(1, 0, left, 0, -1, foot, 0, 0, 1), here = plane(eye), home = plane(rest), way = home.clone().multiply(here.clone().invert());
+    // The ground is sampled in whole device pixels, the painting in original
+    // dots. Map each ground sample back to the reference camera, even at a
+    // fractional device scale. The same matrix positions ink and danger marks.
+    const shift = new THREE.Matrix3().set(1, 0, left, 0, -1, foot, 0, 0, 1);
+    if (now.fit) {
+      // The desktop renderer adds a landing on both sides of the host.
+      // Its samples span the entire canvas, including that margin.
+      const { board, dot, top, y, cols } = now.fit;
+      const span = board / dot * canvas.clientWidth / scene.size.width, scale = span * block / canvas.width;
+      shift.set(scale, 0, (cols - span) / 2, 0, -scale, Math.round((top - y + board) / dot), 0, 0, 1);
+    }
+    const here = plane(eye), home = plane(rest), way = home.clone().multiply(here.clone().invert());
     way.multiplyScalar(1 / way.elements[8]);
     const still = way.elements.every((v, i) => Math.abs(v - (i % 4 ? 0 : 1)) < (i > 5 && i < 8 ? .02 : 1e-4));
     if (still) way.identity();

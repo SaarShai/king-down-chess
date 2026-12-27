@@ -4,7 +4,7 @@ import { lessonText } from '../lesson-words';
  * It plays three times and rests: a tap stops it or plays it again. Reduced motion has three stills, one for each tap.
  * Pixel only: its figures are the figures of that board. A page without a clip, or without its pictures, keeps the small board.
  */
-import { newPromotionText } from '../../promotion-text';
+import { LINEUP_PROMOTION, newPromotionText } from '../../promotion-text';
 import { CLIPS } from './clips';
 import { WIPE, compile, type Clip } from './script';
 import { WIDTH, clipView, heightOf, picturesOf, stillsOf, type Art } from './draw';
@@ -14,7 +14,7 @@ import { yourTurn, type Board } from './your-turn';
 import { loadPixelArt } from '../../render/pixel/PixelBoardSheet';
 import './lesson.css';
 
-type Part = readonly [id: string, name?: string, /** the sentence below this clip, if the page's own sentence says something else */ line?: string];
+type Part = readonly [id: string, name?: string, /** the sentence below this clip, if the page's own sentence says something else */ line?: string, standardPromotion?: boolean];
 /** An entry of the Guide: `piece/A` Archer, `power/IceWall` Ice Wall, `card/Vault` Hop. */
 export interface Entry { id: string; name: string }
 /** Pages with two or three clips, each with a short name on its button. Any other page takes the clip with its own name, so a new clip needs no line here. */
@@ -32,7 +32,7 @@ export function clipsOf({ id, name }: Entry): readonly Part[] {
   const clip = CLIPS.find(c => (names.includes(key(c.id)) || names.includes(key(c.name))) && (section === 'piece' || c.mode === section + 's'));
   return clip ? [[clip.id]] : [];
 }
-/** The lines of "The match": a line opens its clip. The lines with a sign come first, and Paper has those alone; the others wait behind "More rules", where the clip of any new rule stands with its name. */
+/** The lines of "The match": a line opens its clip. The lines with a sign come first, and the others wait behind "More rules", where the clip of any new rule stands with its name. */
 function matchRule(id: string) {
   const { line, second } = lessonText('rule/' + id)!;
   return second ? line + ' ' + second : line;
@@ -41,24 +41,23 @@ const LINES: readonly (readonly [icon: string, clip: string, line: string])[] = 
   ['king', 'check', matchRule('check')],
   ['end', 'turn', matchRule('undo')],
   ['king', 'draw', matchRule('draw')],
-  ['three', 'repeat', 'Same position and rights 3 times? Draw.'],
+  ['three', 'repeat', matchRule('repetition')],
   ['fire', 'firewall', matchRule('firewall')],
   ['circle', 'shelter', matchRule('shelter')],
   ['', 'cards', matchRule('cards')],
   ['', 'free', matchRule('turn')],
   ['', 'rest', matchRule('rest')],
   ['', 'promotion', newPromotionText],
-  ['', 'crown', 'When the Bot gives up, you win.'],
-  ['', 'clock', 'Whole match clock adds time after each turn but your first.'],
-  ['', '', 'Nothing played? Lose 1 second after zero.'],
-  ...['chess', 'move', 'checkmate', 'lineup', 'castling', 'en-passant', 'guard', 'push', 'pawn-limit', 'power', 'dusk', 'nightking', 'finish', 'material']
+  ['', 'crown', matchRule('crown')],
+  ['', 'clock', matchRule('clock')],
+  ['', '', matchRule('time')],
+  ...['chess', 'move', 'checkmate', 'lineup', 'castling', 'en-passant', 'guard', 'archer', 'beast', 'maester', 'paladin', 'push', 'ogre', 'pawn-limit', 'power', 'dusk', 'nightking', 'finish', 'material']
     .map(id => ['', '', matchRule(id)] as const),
-  ['', '', 'Draw after 100 counted actions without a capture or pawn move.'],
-  ['', '', 'Free marks add zero. ' + lessonText('rule/fifty')!.second],
-  ['', '', 'One card per turn. Mirror uses the copied card’s cost.'],
+  ['', '', matchRule('fifty')],
+  ['', '', matchRule('card')],
 ];
 /** Every rule of a match, one line each. */
-export const matchLines = (): string[] => LINES.map(([, , line]) => line);
+export const matchLines = (promotion = newPromotionText): string[] => LINES.map(([, clip, line]) => clip === 'promotion' ? promotion : line);
 /** The clips of rules: they belong to no piece, power or card. */
 export function ruleClips(entries: readonly Entry[]): readonly Clip[] {
   const taken = new Set(entries.flatMap(e => clipsOf(e).map(([id]) => id)));
@@ -100,7 +99,12 @@ interface Player { box: HTMLElement; choose(i: number): void; /** The clip has a
 
 /** The player of one page: its box, and a way to choose a clip. `still` says if the reader wants no motion; `fail` runs when a picture does not load. With `phase`, the player acts on the board of each clip that has a turn. */
 function player(list: readonly Part[], still: () => boolean, fail: () => void, chosen = (_: Part) => {}, phase?: (now: Phase, clip: string) => void): Player {
-  const open = ([id]: Part) => { const clip = CLIPS.find(c => c.id === id)!, script = compile(clip); return { clip, script, high: heightOf(script) }; };
+  const open = ([id, , , standardPromotion]: Part) => {
+    const source = CLIPS.find(c => c.id === id)!;
+    const clip = standardPromotion ? { ...source, promotionSet: 'standard' as const } : source;
+    const script = compile(clip);
+    return { clip, script, high: heightOf(script) };
+  };
   const box = node('section', 'clip'), place = node('div', 'clip-place'), stage = press('', tap, 'clip-stage'), canvas = node('canvas'), marks = node('span', 'clip-steps');
   const sheet = document.createElement('canvas'), pen = canvas.getContext('2d')!;
   let now = 0, part = open(list[0]), view: ReturnType<typeof clipView> | undefined, at = 0, last = 0, drawn = -1, step = 0, scale = 1, running = 0, rest = false, seen = false, asked = false, art: Art | undefined, live: Board | undefined;
@@ -220,15 +224,21 @@ export function matchPage(entries: readonly Entry[], pixel: boolean, still: () =
   page.tabIndex = 0; page.setAttribute('aria-label', 'The match'); page.append(list);
   const more = node('details', 'clip-rules'), rest = node('ul', 'clip-lines'); more.append(node('summary', '', 'More rules'), rest); reveal(more, () => rest.children[2] ?? rest.lastElementChild);
   const row = (icon: string, inside: Node | string) => { const li = node('li'); li.dataset.icon = icon; li.append(inside); (icon ? list : rest).append(li); };
-  const plain = () => { more.remove(); list.replaceChildren(); for (const [icon, , line] of LINES) if (icon) row(icon, line); };
+  const lines = matchLines(promotion);
+  const plain = () => {
+    list.replaceChildren(); rest.replaceChildren();
+    LINES.forEach(([icon], i) => row(icon, lines[i]));
+    more.open = first === 'promotion';
+    page.append(more);
+  };
   if (!pixel) { plain(); return page; }
-  const rows = [...LINES.map(row => row[1] === 'promotion' ? [row[0], row[1], promotion] as const : row), ...others.map(c => ['', c.id, c.name] as const)], shown = rows.filter(([, id]) => CLIPS.some(c => c.id === id));
-  const { box, choose } = player(shown.map(([, id]) => [id]), still, () => { box.remove(); plain(); }), buttons: HTMLElement[] = [];
+  const rows = [...LINES.map(([icon, id], i) => [icon, id, lines[i]] as const), ...others.map(c => ['', c.id, c.name] as const)], shown = rows.filter(([, id]) => CLIPS.some(c => c.id === id));
+  const { box, choose } = player(shown.map(([, id]) => [id, undefined, undefined, id === 'promotion' && promotion !== LINEUP_PROMOTION]), still, () => { box.remove(); plain(); }), buttons: HTMLElement[] = [];
   const mark = (i: number) => buttons.forEach((b, n) => b.setAttribute('aria-pressed', String(n === i)));
   for (const line of rows) {
     const i = shown.indexOf(line); if (i < 0) { row(line[0], line[2]); continue; }
     const b = press(line[2], () => { mark(i); choose(i); if (getComputedStyle(box).position !== 'sticky') page.scrollTop = 0; });
     buttons.push(b); row(line[0], b);
   }
-  const at = Math.max(0, shown.findIndex(([, id]) => id === first)); mark(at); page.prepend(box); if (at) choose(at); if (rest.children.length) page.append(more); return page;
+  const at = Math.max(0, shown.findIndex(([, id]) => id === first)); mark(at); page.prepend(box); if (at) choose(at); if (rest.children.length) { more.open = first === 'promotion'; page.append(more); } return page;
 }

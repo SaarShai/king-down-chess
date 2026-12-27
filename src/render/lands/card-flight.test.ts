@@ -1,3 +1,4 @@
+import { DEAL_CARDS } from '../../content/cards';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -9,6 +10,7 @@ const here = (name: string) => fileURLToPath(new URL(`../../../public/ui/lands/$
 afterEach(() => { setCardWay(undefined); vi.unstubAllGlobals(); });
 
 it('has the small and the large picture of every card with a new painting', async () => {
+  expect([...LARGE].sort()).toEqual([...new Set([...DEAL_CARDS, 'GiftRing'].map(id => id.toLowerCase()))].sort());
   for (const id of LARGE) for (const [name, size] of [[`hand/${id}`, [168, 84]], [`cards/${id}`, [480, 240]]] as const) {
     expect(existsSync(here(name)), name).toBe(true); const { width, height } = await sharp(here(name)).metadata(); expect([width, height], name).toEqual(size);
   }

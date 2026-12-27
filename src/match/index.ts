@@ -6,7 +6,7 @@ import { DEFAULT_RULES, type CardName, type Rules } from '../rules/rules';
 import type { SkillName } from '../ai/skill';
 import type { Move, Position, Status } from '../rules/engine';
 /** `classic`: chess castling and en passant (`Rules.classicChess`). `hand`: a public mirror deal, the same cards for both sides. */
-export interface MatchSetup { backRank?: string; fen?: string; preset?: 'current' | '2017' | '2021'; kings?: string; classic?: boolean; hand?: CardName[] }
+export interface MatchSetup { promotion?: 'lineup'; backRank?: string; fen?: string; preset?: 'current' | '2017' | '2021'; kings?: string; classic?: boolean; hand?: CardName[] }
 export interface MoveCommand { id: string; expectedRevision: number; lan: string }
 export type PublicMatchRules = Omit<Rules, 'piles' | 'cardPool'>;
 /** `level`: the website's skill settings (`skillPlan`); `maxTimeMs` then shortens its time cap. Old engines keep their built-in strength. */

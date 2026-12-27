@@ -60,7 +60,7 @@ Install the audience hook and runtime-role blocks 1–2 once, through the privat
 ## Online games: 0005 to 0014
 
 Apply only missing files in order, after 0001–0004, through the approved privileged SQL Editor path.
-`npm run plugin:db:migrate` applies 0002–0038. Use it only for a disposable test database. Do not run its
+`npm run plugin:db:migrate` applies 0002–0039. Use it only for a disposable test database. Do not run its
 `tsx` entry against a live database. For the 0014 MVP, apply the third to the eleventh blocks of
 `plugin-deploy/runtime-role.sql` to the existing runtime role. The web section below adds block 12.
 The migrations are safe to run again.
@@ -128,7 +128,7 @@ in one short window:
 
 - `0014_plugin_tool_tries.sql`: one counter for each user and tool. Role block 11 grants the server access. Browser roles have no access.
 
-`npm run plugin:db:init-test` applies 0001–0038 twice to a disposable loopback database, and
+`npm run plugin:db:init-test` applies 0001–0039 twice to a disposable loopback database, and
 `src/match/service.db.test.ts`, `src/match/setup.db.test.ts`, `src/match/matchmaking.db.test.ts`,
 `src/match/results.db.test.ts`, `src/online/jobs.db.test.ts`, `src/online/accounts.db.test.ts` and
 `src/api/http.db.test.ts` check them.
@@ -141,7 +141,7 @@ in one short window:
 
 ## Web account access: 0016
 
-For a new database after 0001–0004, apply 0005–0038, then blocks 3–18 of `plugin-deploy/runtime-role.sql`.
+For a new database after 0001–0004, apply 0005–0039, then blocks 3–18 of `plugin-deploy/runtime-role.sql`.
 An existing database needs only the missing files and blocks, under the authority below.
 
 Apply only missing migrations in order through `0016_web_account_access.sql`, then block 12 of
@@ -333,3 +333,9 @@ where p.guest_id is not null group by g.status;
   Apply 0038 on staging before a deploy that depends on it.
   Apply 0038 on production before the release that carries it.
   The way back is the older server alone; keep 0038. [undo-0038-friends.sql](ops/undo-0038-friends.sql) is only for a database that must go back too: it forgets each "Not now" and each `withdrawn`.
+
+## Saved solo games on older apps
+
+- `0039_lineup_saves.sql` moves any existing lineup save into its own column. Old readers still select only `settings, lessons, saved_game`. The new sync client compares both game times and shows the newer one.
+  For the release with links only, apply 0039 directly after 0032 before deploying this client. Omit 0038. Keep both the Friends page and named contact disabled. Invitation links require an open account service. The isolated database test in `tools/plugin-db/links.db.test.ts` exercises the two save readers, the link and the contact gate without 0038.
+  If 0038 is already present on a test database, leave it in place. Keep both columns on rollback. Never copy a lineup game back to the older column.

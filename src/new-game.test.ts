@@ -8,7 +8,7 @@ import { turnEnded } from './turn';
 
 describe('New game setup', () => {
   it('uses the compatibility switch for two people and lineup promotion for a Bot on either side', () => {
-    expect(promotionForPlayers(['human', 'human'])).toBe('standard');
+    expect(promotionForPlayers(['human', 'human'])).toBe('lineup');
     expect(promotionForPlayers(['human', 'ai'])).toBe('lineup');
     expect(promotionForPlayers(['ai', 'human'])).toBe('lineup');
     expect(promotionForPlayers(rematchPlayers(['human', 'human']))).toBe('lineup');
@@ -117,8 +117,8 @@ describe('New game warn line', () => {
 });
 
 it('the sheet splits power rules into sentences without changing their conditions', () => {
-  expect(newGamePowerLine('Holy Light (always on)', 'enemy pawns cannot take your king; your pieces beside, in front of or behind it cannot be taken'))
-    .toBe('Holy Light (always on). Enemy pawns cannot take your king. Your pieces beside, in front of or behind it cannot be taken.');
+  expect(newGamePowerLine('Holy Light (always on)', 'enemy pawns cannot capture your king; your pieces beside, in front of or behind it cannot be captured'))
+    .toBe('Holy Light (always on). Enemy pawns cannot capture your king. Your pieces beside, in front of or behind it cannot be captured.');
   expect(newGamePowerLine('Freeze (1 use)', 'freeze an enemy piece (not the king); the frozen piece cannot move on its next turn; you can still move'))
     .toBe('Freeze (1 use). Freeze an enemy piece (not the king). The frozen piece cannot move on its next turn. You can still move.');
 });

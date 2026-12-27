@@ -151,6 +151,13 @@ grant select on public.user_data to authenticated;
 grant insert (user_id, settings, lessons, saved_game) on public.user_data to authenticated;
 grant update (user_id, settings, lessons, saved_game) on public.user_data to authenticated;
 
+-- 0039 may already be installed when these grants are refreshed.
+do $$ begin
+  if exists (select from pg_attribute where attrelid='public.user_data'::regclass and attname='lineup_game' and not attisdropped) then
+    grant insert (lineup_game), update (lineup_game) on public.user_data to authenticated;
+  end if;
+end $$;
+
 revoke all on function public.touch_updated_at() from public, anon, authenticated;
 revoke all on function public.keep_newer_sections() from public, anon, authenticated;
 revoke all on function public.profile_name(jsonb) from public, anon, authenticated;

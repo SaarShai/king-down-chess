@@ -58,7 +58,7 @@ function firstPicture(url: string, style: string | null = null, stored: Record<s
   const window: { kdArt?: Promise<void> } = {}, gone = vi.fn();
   let sky = (_name: string) => {}, first = '';
   runInNewContext(script, {
-    window, URLSearchParams, location: new URL(url, 'https://example.test'), localStorage: { getItem: (key: string) => key === 'kingdown.board-style' ? style : stored[key] ?? null }, matchMedia: () => ({ matches: true }),
+    window, innerWidth: 390, innerHeight: 844, devicePixelRatio: 3, navigator: { onLine: true }, URLSearchParams, location: new URL(url, 'https://example.test'), localStorage: { getItem: (key: string) => key === 'kingdown.board-style' ? style : stored[key] ?? null }, matchMedia: () => ({ matches: true }),
     Image: class { src = ''; constructor() { files.push(this as never); } }, setTimeout: vi.fn(), addEventListener: vi.fn(),
     PerformanceObserver: class { constructor(private seen: (list: object) => void) {} observe() { sky = name => this.seen({ getEntries: () => [{ name }] }); } },
     document: { documentElement: { setAttribute: (name: string, value: string) => { if (name === 'data-first') first = value; else root.add(name); } } },
@@ -71,7 +71,7 @@ it('shows the sharp painting only when its file is complete', async () => {
   const { files, root, gone } = firstPicture('/?board=paper');
   expect(files.map(file => file.src)).toEqual(['/interface/dusk-phone.webp']); expect(root.has('data-dusk')).toBe(false);
   files[0].onload({ type: 'load' }); await Promise.resolve();
-  expect(root).toEqual(new Set(['data-kings', 'data-dusk'])); expect(gone).toHaveBeenCalledOnce();
+  expect(root).toEqual(new Set(['data-kingdown-site', 'data-kings', 'data-dusk'])); expect(gone).toHaveBeenCalledOnce();
   // A failed file starts the page all the same, on the blurred copy.
   const lost = firstPicture('/?board=paper');
   lost.files[0].onerror({ type: 'error' }); await Promise.resolve();
@@ -86,14 +86,19 @@ it('shows the sharp painting only when its file is complete', async () => {
 it('waits for the drawn sky of the Pixel look, and never asks for the painting', async () => {
   for (const [url, style] of [['/', null], ['/', 'pixel'], ['/', 'paper'], ['/', 'classic'], ['/?board=pixel', 'paper']] as const) {
     const { files, root, gone, sky } = firstPicture(url, style);
-    expect(files.map(file => file.src)).toEqual(['']); expect(root).toEqual(new Set(['data-look', 'data-kings', 'data-dusk']));
+    expect(files.map(file => file.src)).toEqual(['']); expect(root).toEqual(new Set(['data-kingdown-site', 'data-hall-phone', 'data-hall-first', 'data-home-place', 'data-look', 'data-kings', 'data-dusk']));
     sky('https://example.test/assets/title-abc.webp'); await Promise.resolve(); expect(gone).not.toHaveBeenCalled();
     sky('https://example.test/assets/versus-tall-abc.webp'); await Promise.resolve(); expect(gone).toHaveBeenCalledOnce();
   }
   expect(firstPicture('/?board=paper').root.has('data-look')).toBe(false);
+  for (const url of ['/?look=before', 'capacitor://localhost/']) {
+    const { root } = firstPicture(url);
+    expect(root.has('data-hall-first')).toBe(false);
+    expect(root.has('data-kingdown-site')).toBe(url.startsWith('/'));
+  }
   const css = readFileSync('src/interface/pixel/opening.css', 'utf8').replace(/\/\*[\s\S]*?\*\/|@font-face \{[^}]*\}/g, '');
   // The rule for the size of the kings also asks for data-kings; no rule reaches another look.
-  expect([...new Set(css.match(/:root[^\s{]*/g))].filter(root => !/^:root\[data-look=pixel\](\[data-kings\])?$/.test(root))).toEqual([]);
+  expect([...new Set(css.match(/:root[^\s{]*/g))].filter(root => !/^:root\[data-look=pixel\](\[data-(?:kings|hall-first)\])?$/.test(root))).toEqual([]);
 });
 
 it('knows which Home comes, so that Play, the wood and the kings stand at their places from the first picture', () => {

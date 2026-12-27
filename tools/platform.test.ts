@@ -131,14 +131,14 @@ const shareTags: [RegExp, string | undefined][] = [
   [/<meta property="og:description" content="([^"]*)"/g, undefined],
   [/<meta property="og:type" content="([^"]*)"/g, 'website'],
   [/<meta property="og:url" content="([^"]*)"/g, 'https://kingdown.dev/'],
-  [/<meta property="og:image" content="([^"]*)"/g, 'https://kingdown.dev/ui/faces-pixel/home.jpg'],
+  [/<meta property="og:image" content="([^"]*)"/g, 'https://kingdown.dev/ui/friends/link-wide.png'],
   [/<meta property="og:image:width" content="([^"]*)"/g, '1200'],
   [/<meta property="og:image:height" content="([^"]*)"/g, '630'],
   [/<meta property="og:image:alt" content="([^"]*)"/g, undefined],
   [/<meta name="twitter:card" content="([^"]*)"/g, 'summary_large_image'],
   [/<meta name="twitter:title" content="([^"]*)"/g, 'King Down'],
   [/<meta name="twitter:description" content="([^"]*)"/g, undefined],
-  [/<meta name="twitter:image" content="([^"]*)"/g, 'https://kingdown.dev/ui/faces-pixel/home.jpg'],
+  [/<meta name="twitter:image" content="([^"]*)"/g, 'https://kingdown.dev/ui/friends/link-wide.png'],
   [/<link rel="canonical" href="([^"]*)"/g, 'https://kingdown.dev/'],
 ];
 it.each([['next.html'], ['index.html'], ['join page']])('gives one set of share tags in the head of %s', page => {
@@ -147,23 +147,29 @@ it.each([['next.html'], ['index.html'], ['join page']])('gives one set of share 
   for (const [pattern, value] of shareTags) {
     const found = Array.from(head.matchAll(pattern), match => match[1]);
     const join = page === 'join page';
-    expect(found, `${page}: ${pattern.source}`).toHaveLength(join && /og:image/.test(pattern.source) ? 2 : 1);
-    const wanted = join && /(og|twitter):title/.test(pattern.source) ? 'You are invited to a game of King Down'
-      : join && value?.endsWith('/home.jpg') ? 'https://kingdown.dev/ui/friends/link-wide.png' : value;
+    expect(found, `${page}: ${pattern.source}`).toHaveLength(/og:image/.test(pattern.source) ? 2 : 1);
+    const wanted = join && /(og|twitter):title/.test(pattern.source) ? 'You are invited to a game of King Down' : value;
     if (wanted) expect(found[0], `${page}: ${pattern.source}`).toBe(wanted);
     // A tag names no person, game or invite.
     expect(found[0], `${page}: ${pattern.source}`).not.toMatch(/#|\/g\/|\/j\b|join=/);
   }
-  expect(html.match(/property="og:|name="twitter:|rel="canonical"/g)!.length, page).toBe(shareTags.length - 1 + (page === 'join page' ? 9 : 0));
+  expect(html.match(/property="og:|name="twitter:|rel="canonical"/g)!.length, page).toBe(shareTags.length - 1 + 9);
 });
-it('offers a silent wide fall and a square GIF on the invitation alone', () => {
+it('offers a silent wide fall and a square GIF on the invitation', () => {
   for (const file of ['link-wide.png', 'link-film.gif', 'link-wide.mp4']) {
     expect(JOIN_PAGE).toContain(`https://kingdown.dev/ui/friends/${file}`);
     expect(readFileSync(`public/ui/friends/${file}`).length).toBeGreaterThan(0);
   }
   expect(JOIN_PAGE.slice(0, JOIN_PAGE.indexOf('<script>'))).not.toMatch(/#|join=/);
 });
-it('ships the share picture as a 1200 x 630 JPEG under 300 KB', () => {
+it.each(['next.html', 'index.html'])('offers the falling King and a square still on %s', page => {
+  const html = readFileSync(page, 'utf8');
+  expect(html).toContain('property="og:video" content="https://kingdown.dev/ui/friends/link-wide.mp4"');
+  expect(html).toContain('property="og:image" content="https://kingdown.dev/ui/faces-pixel/link-square.png"');
+  const square = readFileSync('public/ui/faces-pixel/link-square.png');
+  expect([square.readUInt32BE(16), square.readUInt32BE(20)]).toEqual([1080, 1080]);
+});
+it('keeps the legacy 1200 x 630 JPEG under 300 KB', () => {
   const jpeg = readFileSync('public/ui/faces-pixel/home.jpg');
   expect(jpeg.length).toBeLessThan(300_000);
   expect([jpeg[0], jpeg[1]]).toEqual([0xff, 0xd8]);

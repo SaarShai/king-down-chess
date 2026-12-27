@@ -17,6 +17,7 @@ export const closeGuidePanel = () => guide?.closeGuidePanel();
 
 /** The rule in the words of a match and of the Guide. A King also gets the castling line of his full rule. */
 export function plainRule(item: ReturnType<typeof learningEntry>) {
+  if (item.subject.kind === 'piece' && item.subject.type === P) return item.full.replace(/\b(king|queen|rook|bishop|knight)\b/g, name => name[0].toUpperCase() + name.slice(1));
   const king = item.subject.kind === 'piece' && item.subject.type === K;
   return king ? `${item.short} ${learningNotes.King[0]} ${/[^.]*castling[^.]*\.$/i.exec(item.full)?.[0].trim() ?? ''}`.trim() : `${item.short} ${item.limits}`;
 }

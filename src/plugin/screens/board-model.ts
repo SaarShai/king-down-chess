@@ -219,7 +219,7 @@ export function boardActions(view: View, elapsed = 0): { abort: boolean; claim: 
 /** Block and Report act on a human opponent only: not solo, not the computer, not a deleted account. */
 export const humanOpponent = (view: View) => view.kind !== 'solo' && !!view.opponent && !view.opponent.computer && !view.opponent.deleted;
 export const REPORT_REASONS: Record<ReportCategory, string> = {
-  computer_help: 'Gets help from a computer', rating_manipulation: 'Cheats to change ratings', leaving_or_stalling: 'Leaves or stalls games',
+  computer_help: 'Uses outside chess software', rating_manipulation: 'Cheats to change ratings', leaving_or_stalling: 'Leaves or stalls games',
   offensive_handle: 'Offensive handle', harassment: 'Harassment', child_safety_or_illegal: 'Child safety or illegal content', other: 'Other',
 };
 /** The kingdown_report arguments: a handle report for an offensive handle, else a player report. */

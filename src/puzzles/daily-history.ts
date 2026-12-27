@@ -109,7 +109,14 @@ export function dailyHistory(store: DailyStore | null = dailyStore()) {
     // A board spanning midnight must not replace a newer tab's active set.
     const active = mirror || other?.activeSetNumber === s.activeSetNumber;
     const saved = keep(s);
-    if (saved && active && captured) saveDailyPuzzles(saved, store);
+    if (!saved || !active || !captured) return;
+    // The old reader needs the date and streak for rollback. It can show a finished
+    // result, but applying an unfinished launch index would skip a different puzzle.
+    if (!saved.order || isComplete(saved)) saveDailyPuzzles(saved, store);
+    else if (other?.activeSetNumber !== s.activeSetNumber) {
+      const { completedSetNumber, completedOnDate, streak } = saved;
+      saveDailyPuzzles({ ...firstState(), activeSetNumber: s.activeSetNumber, completedSetNumber, completedOnDate, streak }, store);
+    }
   }
 
   return {

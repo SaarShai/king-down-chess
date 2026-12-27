@@ -123,11 +123,7 @@ describe('the Bot king offers his crown', () => {
   });
 });
 
-/**
- * Matches recorded on 23 December 2026: Friendly, with Black, against a two-ply club player, Focused and Friendly.
- * They are the first 30 matches of the club player and six in which the Bot fell six points behind and still won or
- * drew. The player always played on, so each match also shows what an offer would have given away.
- */
+/** Replay the fixed fixtures to check when a resignation is offered. */
 describe('the crown offer in recorded matches', () => {
   it('comes on the recorded turn, and gives away at most one match in twenty that he won or drew', () => {
     useBrowserNet();

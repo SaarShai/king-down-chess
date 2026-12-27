@@ -1,3 +1,4 @@
+import { drawWide, margins } from './wide';
 import { Wind } from '../living/wind';
 import { onePixel } from '../papercraft/PixelGrid';
 import { drawValley } from '../papercraft/PixelValley';
@@ -8,10 +9,14 @@ import { NO_SUN, rimOf, sunAsked, sunOf } from './sun';
 import { LIVES, type Life } from './lives';
 import { Living } from './living/Living';
 import { livingAt } from './living/pace';
+import { setSword } from './sword';
 import { seatGiant, standBefore } from './giant';
-import { settle, unsettle } from './table';
+import { canFit, placeFit, settle, unsettle } from './table';
+import { fitting, matchFit, beforeDeadline, finishPainting, PAINT_LIMIT, type MatchFit } from './fit';
+import { tablePictures } from './early';
 import { layDown, meet } from './meeting';
 import { dressSquares, homes, landSquare, ofLand, winSquares, halves } from './squares';
+import { inTime } from '../decoration';
 import { hasPainting, openPainting, wall, type Painting } from './painted';
 import { landAsked, landOf, ownLand, winAsked, type LandName } from './pick';
 import { PLACES, type Mood, type Picture, type Place } from './places';
@@ -170,6 +175,7 @@ class Land {
     this.watch.observe(doc.body, { subtree: true, attributeFilter: ['data-rival', 'data-foe', 'data-check', 'data-moment', 'data-state', 'data-court', 'data-calm', 'inert', 'data-form'] });
     this.sizes = new ResizeObserver(() => this.soon(this.canvas.hasAttribute('data-drawn') ? undefined : 0));
     this.sizes.observe(host);
+    if (fitting() && this.game) this.sizes.observe(this.game);
     doc.addEventListener('visibilitychange', this.wake);
     this.look();
   }
@@ -186,10 +192,10 @@ class Land {
     const { game } = this;
     if (!game || this.gone) return;
     const over = game.dataset.state === 'result', next = this.over && !over; this.over = over;
-    if (next) this.failed = undefined; // the pictures may come now
+    if (next) { this.failed = undefined; this.plain = undefined; } // the pictures may come now
     const name = this.asked === 'rival' ? ownLand(game) ?? landOf(game.dataset.rival ?? game.dataset.foe) ?? this.name : this.asked;
     if (name && name !== this.name && name !== this.failed) this.open(name, game);
-    if (!this.place) { if (this.playable && !this.failed) this.lost ||= window.setTimeout(() => this.sunset(), 4000); return; } // nobody says who sits opposite
+    if (!this.place) { if (this.playable && !this.failed) this.lost ||= window.setTimeout(() => this.sunset(), fitting() ? PAINT_LIMIT : 4000); return; } // nobody says who sits opposite
     if (game.dataset.land !== this.name) this.mark(game);
     if (this.painted) seatGiant(game, this.painted, this.origin);
     // The Kings meet in the land in which they will play. A trial with `?pixels=one`.
@@ -226,7 +232,7 @@ class Land {
   /** The place moves during the match. For the winner, who takes the board, the still picture stands there again. */
   private live(): void {
     const { painted, game } = this;
-    this.living.want(painted && !homes && livingAt(painted) && !game?.dataset.moment && game?.dataset.state !== 'result' ? painted.name : undefined, this.still);
+    this.living.want(painted && !painted.panorama && !homes && livingAt(painted) && !game?.dataset.moment && game?.dataset.state !== 'result' ? painted.name : undefined, this.still);
   }
 
   private put(u: number): void {
@@ -308,7 +314,7 @@ class Land {
     const { game, host } = this;
     if (!game || this.gone) return;
     delete host.ownerDocument.documentElement.dataset.lands; delete game.dataset.land; unsettle(game); if (this.pixel) game.dataset.plain = ''; seat(game, true);
-    this.canvas.remove(); this.canvas.removeAttribute('data-drawn'); this.rest(); this.living.drop();
+    this.margin?.remove(); this.canvas.remove(); this.canvas.removeAttribute('data-drawn'); this.rest(); this.living.drop();
     this.place = this.name = this.cells = this.alive = this.shown = undefined;
     if (owner === this) { wall.now = undefined; setLight(undefined); setSun(NO_SUN); dressSquares(undefined); if (edge.next) winSquares(undefined); edge.land = edge.next = owner = undefined; edge.ask?.(); }
     this.redraw();
@@ -343,8 +349,27 @@ class Land {
     clearTimeout(this.settle);
     this.settle = window.setTimeout(() => void this.draw(), wait);
   }
+  private plain?: HTMLElement;
+  private viewport?: { width: number; height: number };
+  /** Safari can give back the space its address bar occupied. Leave the board
+   * and its buttons in place and reveal the ground beyond the sword. */
+  private fit(box: DOMRect): MatchFit | undefined {
+    const { width, height } = box;
+    const fit = matchFit(width, height, devicePixelRatio);
+    if (fit?.cols !== 585) { this.viewport = undefined; return fit; }
+    if (width !== this.viewport?.width || height < this.viewport.height) this.viewport = { width, height };
+    return height === this.viewport.height ? fit : matchFit(width, this.viewport.height, devicePixelRatio);
+  }
   private tries = 0;
   private draws = 0;
+  // A fallback can resize the board. Do not start the same failed load again on that resize.
+  private unavailable?: string;
+  private async painting(name: LandName, cols: number, rows: number, grain: number, drop: number) {
+    const key = `${name}/${cols}x${rows}`;
+    if (this.unavailable === key) return;
+    try { return await inTime(openPainting(name, cols, rows, grain, drop)); }
+    catch { this.unavailable = key; return; }
+  }
 
   private async draw(): Promise<void> {
     const { game, place, host, name } = this;
@@ -356,7 +381,31 @@ class Land {
     // The table keeps clear of a notch. The scenery goes behind it, to the edge of the glass.
     seat(game); // another screen, or a page zoom
     const block = parseFloat(host.ownerDocument.documentElement.style.getPropertyValue('--art-pixel')) || 1, box = game.getBoundingClientRect();
-    const drop = this.pixel ? settle(game, name!, Math.ceil((box.right + box.x) / block), Math.ceil((box.bottom + box.y) / block), block) : undefined;
+    const responsive = this.pixel && fitting(), run = ++this.draws;
+    if (responsive) {
+      const fit = this.fit(box);
+      if (fit && this.plain !== game && canFit(game, fit)) {
+        const { cols, rows, dot } = fit, drop = cols === 718 ? 42 : 0;
+        const current = this.painted;
+        const same = current && current.name === name && current.cols === cols && !!current.panorama === !!fit.wide;
+        const art = same && game.dataset.board ? current : await beforeDeadline(game, Promise.all([
+          same ? current : openPainting(name!, cols, rows, dot, drop, fit.wide),
+          tablePictures(game, cols === 585),
+        ]).then(([painting]) => painting));
+        if (this.gone || name !== this.name || run !== this.draws || !host.isConnected || game !== this.game) return;
+        if (art) {
+          finishPainting(game);
+          art.dot = dot; art.fit = fit;
+          placeFit(game, fit);
+          this.show(art, box);
+          return;
+        }
+        this.plain = game;
+      }
+      finishPainting(game);
+      unsettle(game);
+    }
+    const drop = this.pixel && !responsive ? settle(game, name!, Math.ceil((box.right + box.x) / block), Math.ceil((box.bottom + box.y) / block), block) : undefined;
     const own = host.getBoundingClientRect(), side = size('--board') || own.width, width = box.right + box.x, height = box.bottom + box.y;
     const at = layOut({ width, height, phone, board: { x: box.x + (size('--board-x') || own.x - box.x), y: box.y + (size('--board-y') || own.y - box.y), side } }, art);
     // A pixel of the land is as large as a pixel of the figures.
@@ -365,15 +414,14 @@ class Land {
     const cols = Math.ceil(width / grain), drawnHere = this.pixel ? SCENES[name!] : undefined, tall = drawnHere ? height : at.tall, rows = Math.ceil(Math.min(tall, height) / grain);
     const laid = drawnHere ? layTiles({ cols, rows, board: { x: (box.x + size('--board-x')) / grain, y: (box.y + size('--board-y')) / grain, side: side / grain } }, drawnHere) : undefined;
     const shownArt = laid ? drawnHere![laid[0].tile as 'main' | 'wide'] : art, files = laid ? [...new Set(laid.map(l => l.tile))] : [art.file];
-    const run = ++this.draws; // a newer drawing makes this one worthless
     if (drop !== undefined) {
-      const art = await openPainting(name!, cols, rows, grain, drop).catch(() => undefined);
+      const art = await this.painting(name!, cols, rows, grain, drop);
       if (this.gone || name !== this.name || run !== this.draws || !host.isConnected) return;
       if (art) { this.show(art, box); return; }
       unsettle(game);
     }
     if (this.pixel) game.dataset.plain = ''; if (wall.now) { wall.now = undefined; this.redraw(); edge.ask?.(); } // a phone turned on its side: else the board keeps the painted squares of the old size under its figures
-    this.painted = undefined; this.living.drop(); if (game.dataset.board) { delete game.dataset.board; game.style.removeProperty('--bust-wall'); seatGiant(game, undefined, box); }
+    this.margin?.remove(); this.painted = undefined; this.living.drop(); if (game.dataset.board) { delete game.dataset.board; game.style.removeProperty('--bust-wall'); seatGiant(game, undefined, box); }
     let images: Map<string, HTMLImageElement>;
     try { images = new Map(await Promise.all(files.map(async file => { const image = await picture(laid ? `pixel/${name}-${file}` : file); await image.decode?.(); return [file, image] as const; }))); } catch { if (name === this.name && run === this.draws) { this.failed = name; this.sunset(); } return; } // the next match tries again
     if (this.gone || name !== this.name || run !== this.draws || !host.isConnected) return;
@@ -413,7 +461,7 @@ class Land {
   private async challenge(): Promise<void> {
     const { painted } = this, by = edge.next; if (!painted) return;
     painted.next = undefined; if (!by) { this.spread(0); return; }
-    const next = await openPainting(by as LandName, painted.cols, painted.rows, painted.dot, painted.drop).catch(() => undefined);
+    const next = await openPainting(by as LandName, painted.cols, painted.rows, painted.dot, painted.drop, !!painted.panorama).catch(() => undefined);
     if (this.gone || this.painted !== painted || edge.next !== by || !next) return;
     painted.next = next; edge.ready = by; this.spread(edge.front); edge.ask?.();
   }
@@ -421,24 +469,62 @@ class Land {
   private spreadTo = 0;
   /** What of the frame lies beside the board's own layer goes over to the winner with it. */
   private spread(u: number): void {
-    const { painted } = this, next = painted?.next, when = painted?.when; if (!painted || u === this.spreadTo || u && !(next && when)) return;
+    const { painted } = this, next = painted?.next, when = painted?.when;
+    if (!painted || u === this.spreadTo) return;
+    // With reduced motion the winner can arrive before the camera computes
+    // the travel times. The complete laptop frame needs no intermediate mask.
+    if (painted.panorama && next?.panorama && u >= 1) {
+      drawWide(this.base.getContext('2d')!, painted.view, next.panorama.edge);
+      this.spreadTo = u; this.all(); return;
+    }
+    if (u && !(next && when)) return;
     const { cols, rows } = painted, g = this.base.getContext('2d')!, over = g.createImageData(cols, rows), ink = new Uint32Array(over.data.buffer), own = new Uint32Array(painted.rim.data.buffer), his = next && new Uint32Array(next.rim.data.buffer);
     for (let i = 0; i < ink.length; i++) ink[i] = his && when![i] < u ? his[i] : own[i];
     this.film ??= document.createElement('canvas'); this.film.width = cols; this.film.height = rows; this.film.getContext('2d')!.putImageData(over, 0, 0);
-    g.drawImage(painted.view, 0, 0); g.drawImage(this.film, 0, 0); this.spreadTo = u; this.all();
+    if (painted.panorama) drawWide(g, painted.view, painted.panorama.edge,
+      next?.panorama && when && u ? { frame: this.film, next: next.panorama.edge, when, progress: u } : undefined);
+    else { g.drawImage(painted.view, 0, 0); g.drawImage(this.film, 0, 0); }
+    this.spreadTo = u; this.all();
+  }
+  private margin?: HTMLCanvasElement;
+  /** Only the scenery carries on beyond the original drawing. Mirror its
+   * outermost strips, leaving the board, letters and controls untouched. */
+  private extend(art: Painting, box: DOMRect): void {
+    const { fit, dot, cols, rows, view } = art;
+    if (!fit || view.width !== cols) { this.margin?.remove(); return; }
+    const left = Math.ceil((box.left + fit.x) / dot), top = Math.ceil((box.top + fit.y) / dot);
+    const w = Math.ceil(innerWidth / dot) + 1, h = Math.ceil(innerHeight / dot) + 1;
+    if (left <= 0 && top <= 0 && left + cols >= w - 1 && top + rows >= h - 1) { this.margin?.remove(); return; }
+    const margin = this.margin ??= document.createElement('canvas');
+    margin.width = w; margin.height = h; margin.className = 'kd-margin'; margin.ariaHidden = 'true';
+    Object.assign(margin.style, { left: `${fit.x - left * dot}px`, top: `${fit.y - top * dot}px`, width: `${w * dot}px`, height: `${h * dot}px` });
+    const g = margin.getContext('2d')!;
+    for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) {
+      const x = left + dx * cols, y = top + dy * rows;
+      if (x >= w || y >= h || x + cols <= 0 || y + rows <= 0) continue;
+      g.setTransform(dx ? -1 : 1, 0, 0, dy ? -1 : 1, x + (dx ? cols : 0), y + (dy ? rows : 0));
+      g.drawImage(view, 0, 0);
+    }
+    if (this.canvas.previousSibling !== margin) this.canvas.before(margin);
   }
   private film?: HTMLCanvasElement;
   /** The board of a painter: the place with its frame, dot for dot. The squares and the pieces stand before it on the board's own layer. */
   private painted?: Painting;
   private show(art: Painting, box: DOMRect): void {
     const { cols, rows, dot } = art;
+    this.extend(art, box);
     standBefore(art, this.game?.dataset.rival ?? this.game?.dataset.foe); this.painted = wall.now = art; this.cells = this.alive = undefined; this.motes = []; this.event = -1; this.shown = this.palette!.moods.get('calm')!;
-    this.view = { ...this.view, cols, rows };
-    for (const c of [this.canvas, this.base]) { c.width = cols; c.height = rows; }
-    Object.assign(this.canvas.style, { left: `${-box.x}px`, top: `${-box.y}px`, width: `${cols * dot}px`, height: `${rows * dot}px`, imageRendering: 'pixelated', maskImage: '' });
-    const g = this.base.getContext('2d')!; g.drawImage(art.view, 0, 0); g.drawImage(art.frame, 0, 0);
-    this.all(); this.canvas.dataset.drawn = ''; if (this.game) { delete this.game.dataset.plain; this.game.dataset.board = 'painted'; this.game.style.setProperty('--bust-wall', `${(art.edge + 5) * dot - box.y}px`, 'important'); }
-    this.origin = { x: box.x, y: box.y }; if (this.game) seatGiant(this.game, art, this.origin);
+    const { across, above } = art.panorama && art.fit ? margins(art.fit, box) : { across: 0, above: 0 };
+    const width = cols + across * 2, height = rows + above * 2;
+    this.view = { ...this.view, cols: width, rows: height };
+    for (const c of [this.canvas, this.base]) { c.width = width; c.height = height; }
+    const x = art.fit?.x ?? -box.x, y = art.fit?.y ?? -box.y;
+    Object.assign(this.canvas.style, { left: `${x - across * dot}px`, top: `${y - above * dot}px`, width: `${width * dot}px`, height: `${height * dot}px`, imageRendering: 'pixelated', maskImage: '' });
+    const g = this.base.getContext('2d')!;
+    if (art.panorama) drawWide(g, art.view, art.panorama.edge);
+    else { g.drawImage(art.view, 0, 0); g.drawImage(art.frame, 0, 0); }
+    this.all(); this.canvas.dataset.drawn = ''; if (this.game) { delete this.game.dataset.plain; this.game.dataset.board = 'painted'; this.game.style.setProperty('--bust-wall', `${(art.edge + 5) * dot + y}px`, 'important'); }
+    this.origin = { x: -x, y: -y }; if (this.game) seatGiant(this.game, art, this.origin);
     if (this.bloom < 1 && !this.unfolding) this.unfold();
     this.spreadTo = 0; if (edge.next) void this.challenge();
     this.redraw(); edge.ask?.(); this.live();
@@ -632,7 +718,13 @@ class Land {
     this.gone = true;
     this.watch.disconnect(); this.sizes.disconnect(); document.removeEventListener('visibilitychange', this.wake);
     for (const t of [this.timer, this.rare, this.settle, this.shift, this.lost]) clearTimeout(t);
-    this.living.drop(); this.canvas.remove();
+    // A replacement board may already own the same game element.
+    const game = this.game ?? this.table;
+    if (game && (owner === this || !owner || (owner.game ?? owner.table) !== game)) {
+      setSword(game);
+      seatGiant(game, undefined, { x: 0, y: 0 });
+    }
+    this.living.drop(); this.margin?.remove(); this.canvas.remove();
     if (owner === this) { wall.now = undefined; setLight(undefined); setSun(NO_SUN); dressSquares(undefined); if (edge.next) winSquares(undefined); edge.land = edge.next = owner = undefined; edge.ask?.(); } // the next board can already stand in its own land
   }
 }

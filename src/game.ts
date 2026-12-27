@@ -102,11 +102,17 @@ export class Game {
     return true;
   }
 
+  /** Old recordings may cross a newly recognised material draw, but no other end. */
+  canReplayMove(): boolean {
+    return this.status === 'playing' || (this.status === 'drawMaterial' && !this.context.wasMaterialDraw(this.pos)
+      && !(this.rules.threefold && (this.seen.get(this.key()) ?? 0) >= 3));
+  }
+
   /** Replay long-algebraic moves (autosave restore). Stops when the game ends or a move is not legal. */
-  playLan(lans: readonly string[]): number {
+  playLan(lans: readonly string[], source?: 'recorded'): number {
     let n = 0;
     for (const lan of lans) {
-      if (this.status !== 'playing') break;
+      if (source === 'recorded' ? !this.canReplayMove() : this.status !== 'playing') break;
       const m = this.legal.find(x => this.context.toLan(this.pos, x) === lan)
         ?? this.context.legacyStrikeForLan(this.pos, lan, this.legal);
       if (!m) break;

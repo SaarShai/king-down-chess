@@ -6,7 +6,7 @@ import { POOL_KINDS } from '../../match/setup';
 import { RELEASED_CARDS } from '../../content/cards';
 import { cardCost, POWER_NAME, usesAllowed } from '../../powers-ui';
 import type { CardName, KingChoice } from '../../rules/rules';
-import { nameSearch, sendPersonLink, type PersonHost } from '../people/screens/person';
+import { sendPersonLink, type PersonHost } from '../people/screens/person';
 import { connectedPage, friendDoor, paintFriend } from './hall/friend-page';
 import { friendsOn } from '../people/friends';
 import { friendText } from '../people/screens/copy';
@@ -44,10 +44,10 @@ const emblem = (power: PowerName) => {
 const seatEffect: Record<PowerName, string> = {
   Mercy: 'The King moves 1 or 2 squares. He captures only pawns and Guards.',
   Darkness: 'The King moves 1 or 2 squares. Pawns also move diagonally, but capture only ahead.',
-  March: 'Your pawns can always move 2 squares.', Leap: 'Your Rook, Bishop or Queen jumps over your pawns.',
+  March: 'Your pawns can move 2 empty squares ahead.', Leap: 'Your Rook, Bishop or Queen jumps over your pawns.',
   HolyLight: 'Your pieces on the King’s 4 sides cannot be captured.', DeathTouch: 'Your King captures without moving.',
   Freeze: 'An enemy piece misses its next turn.', IceWall: 'Your piece cannot be captured next turn.',
-  Strike: 'Move a piece like a Queen.', Haste: 'Move 1 piece twice.',
+  Strike: 'Move like a Queen. No captures.', Haste: 'Move once or twice. No captures.',
   Flight: 'Fly a piece to your half.', Sacrifice: 'Turn a pawn into a lost piece.',
 };
 
@@ -117,7 +117,7 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   if (botRandom && hasPowers(draft.setup)) draft = saved?.deal && dealtBot ? { ...draft, options: { ...draft.options, opponentKing: dealtBot } } : rollBotKing(draft);
   const pair = (next: NewGameDraft) => keepSeats(next, opponent === 'person', plain, botRandom);
   if (!saved?.deal) draft = pair(draft);
-  let resumeAction = d.resumeInviteAction && saved?.opponent === 'person' && saved.action ? saved.action === 'link' ? 'link' as const : friendsOn() ? 'friend' as const : saved.action === 'friend' ? undefined : saved.action : undefined;
+  let resumeAction = d.resumeInviteAction && saved?.opponent === 'person' && saved.action ? saved.action === 'link' ? 'link' as const : friendsOn() ? 'friend' as const : undefined : undefined;
   let choice: Choice | null = null, replacement = '', signingIn = false;
   let opener: HTMLElement | null = null, choiceSource = '', starting = false, busy = false, actionId = 0;
   let sheetEffect: Effect | undefined, sheetOffset = 0, closing = false;
@@ -136,10 +136,9 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   const friendFoot = el('div', 'setup-friend-foot'), status = el('p', 'panel-status');
   status.setAttribute('role', 'status');
   const send = keyed(button(panelText.inviteLink, { kind: 'main', onPress: () => void person('link') }), 'invite-link');
-  const byName = keyed(button(panelText.byName, { kind: 'quiet', onPress: () => void person('name') }), 'invite-name');
-  /** The friends page takes the place of the two buttons (docs/specs/friends/README.md). */
+  /** Without a list, offer only a link. Never make a name query. */
   const chooseFriend = keyed(button(friendText.choose, { kind: 'main', onPress: () => void person('friend') }), 'choose-friend');
-  if (friendsOn()) friendFoot.append(status, chooseFriend); else friendFoot.append(status, send, byName);
+  if (friendsOn()) friendFoot.append(status, chooseFriend); else friendFoot.append(status, send);
 
   const modes = choiceGroup(panelText.opponent, [{ value: 'computer', label: text.computer }, { value: 'person', label: 'Friend' }], opponent);
   modes.querySelector('legend')!.classList.add('kd-sr');
@@ -817,10 +816,11 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
   function cancelPerson() {
     actionId++; busy = signingIn = false; status.textContent = '';
   }
-  async function person(action: 'name' | 'link' | 'friend', automatic = false) {
+  async function person(action: 'link' | 'friend', automatic = false) {
     if (busy || choice || closing) return;
-    const submitted = draft, pending = memory(), own = ++actionId, current = () => dialog.open && own === actionId;
-    choiceSource = (action === 'friend' ? chooseFriend : action === 'name' ? byName : send).dataset.focus!;
+    let submitted = draft;
+    const pending = memory(), own = ++actionId, current = () => dialog.open && own === actionId;
+    choiceSource = (action === 'friend' ? chooseFriend : send).dataset.focus!;
     let createdId: string | undefined, delivered: CreatedInvite | undefined;
     const created = (id: string) => { if (current()) createdId = id; };
     const sheet: PeopleSheet = { element: dialog, get isOpen() { return current(); },
@@ -851,6 +851,14 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
           if (!current()) return;
           const page = await chooseFriend(table, { ...scoped, friends: scoped.friends }, submitted.setup, {
             close: () => close(), link: () => void person('link'), signIn: () => void person('friend'),
+            // Use the same seats as the setup switches. Keep this picker and its selected friend alive.
+            change(name, on) {
+              if (current() && !busy) {
+                ({ draft, plain, botRandom } = setFeatures(seats(), [name], on, custom).seats);
+                submitted = draft;
+              }
+              return submitted.setup;
+            },
             sent: message => { if (current()) { scoped.toast(message); sheet.close(); } },
           });
           if (!current()) { page.leave(); return; }
@@ -870,7 +878,6 @@ export function newGamePanel(d: PanelData, art: Art): { element: HTMLDialogEleme
           return;
         }
         if (action === 'friend' && scoped.friends) return friendPage(sheet, { ...scoped, friends: scoped.friends }, submitted.setup, closeChoice);
-        else if (action === 'name') nameSearch(sheet, scoped, submitted.setup, closeChoice);
         else void sendPersonLink(sheet, scoped, submitted.setup, closeChoice);
       };
       const named = () => {

@@ -90,7 +90,7 @@ it('explains the actual promotion reading for plain, March and Darkness pawns', 
   const pawn = { kind: 'piece', type: P } as const;
   for (const king of [null, { king: 'Mud', power: 'March' }, { king: 'Shadow', power: 'Darkness' }] as const) {
     const entry = learningEntry(pawn, new GameRules({ kings: [king, null], promotionSet: 'lineup:KNOBAANS:KNOBAANS' }));
-    expect(entry.full).toContain('On the last row a pawn becomes any piece from your lineup, except the king.');
+    expect(entry.full).toContain('On the last row, your pawn can become any lineup piece except the king.');
     expect(entry.full + entry.limits).not.toMatch(/queen, rook/i);
     expect(learningEntry(pawn, new GameRules({ kings: [king, null] })).full).toMatch(/queen, rook/i);
   }

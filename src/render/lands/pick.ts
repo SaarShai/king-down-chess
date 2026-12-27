@@ -1,3 +1,4 @@
+import { fitting, matchFit } from './fit';
 import { windowSize } from '../../interface/play/window-size';
 import { lookOf } from './look';
 import './lands.css';
@@ -26,7 +27,7 @@ export const landOf = (rival: string | undefined): LandName | undefined => LAND_
 /** The Daily is at home by the frozen lake and a lesson in the land of the Shadow King, whoever sits opposite, on the screens that were drawn for them (daily.ts, task-phone.ts). */
 export const ownLand = (game: HTMLElement): LandName | undefined => {
   const { puzzle } = game.dataset; if (!puzzle || !swordAsked()) return undefined;
-  const size = windowSize().join('x'); if (size !== '390x844' && size !== '718x937') return undefined;
+  if (fitting() ? !matchFit(...windowSize(), devicePixelRatio) : !['390x844', '718x937'].includes(windowSize().join('x'))) return undefined;
   return puzzle === 'daily' ? 'frost' : 'shadow';
 };
 

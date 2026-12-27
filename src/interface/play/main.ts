@@ -1,3 +1,4 @@
+import { lessonWords } from '../lesson-words';
 import { promotionText } from '../../promotion-text';
 import { matchPromotions } from '../../rules/readings';
 import { isLineup } from '../../rules/rules';
@@ -28,7 +29,6 @@ import { mark as tableMark } from './insignia';
 import { kingPortrait } from './king-portrait';
 import { openRecording, recording } from './match-replay';
 import { liftCard } from './card-lift';
-import { drawPile, folds, openPile } from './pile';
 import { matchScroll, said, type ScrollTurn } from './scroll';
 import { readTask, taskPaper, type Task } from './task';
 import { moveWords } from './move-words';
@@ -48,6 +48,7 @@ import { pointRule, type PointRule } from './point-rule';
 import { bindNameSquares, namesControl, pieceLabels } from './piece-names';
 import { heldBy, showGuides, turnGuides, type Guides } from './turn-guides';
 import { missInStone, poolNow, refuseInStone } from '../../render/lands/stone';
+import { fitting, startPainting } from '../../render/lands/fit';
 import { swordAsked } from '../../render/lands/bar-asked';
 import { flyCard, setShortCardSound } from '../../render/lands/card-way';
 import { markWarning, turnWarning, warnsHere, type Warning } from './warn';
@@ -69,7 +70,7 @@ import { quietCount, repeatLine } from './quiet-count';
 import { guidePage, closeGuidePanel, warmGuide } from './guide-host';
 import { guideOver, guidePlace } from './field-guide/spot';
 import type { Spot } from './field-guide/hall-guide';
-import { homeStands, inHall } from './hall/asked';
+import { homeStands, inHall, theLineup } from './hall/asked';
 import { rooms } from './hall/rooms';
 import type { Layers } from './page/frame';
 import { BOARD } from './page/held';
@@ -85,7 +86,7 @@ import type { SkillName } from '../../ai/skill';
 import { legalBotMove, type BossPolicy } from '../../ai/bot-policy';
 import { gameBotOptions, playsOwnStyle } from './tempers-on';
 import type * as AfterPages from './after';
-import { endFits, hallAsked, hallFits, night, phoneFits } from './hall/asked';
+import { endFits, hallAsked, hallFits, night, reviewFits, reviewPhone } from './hall/asked';
 import { keepMatch, keptMatches, statues } from './shelf/matches';
 import { landStands, ownRecord, pastHost, pastMatch, shownOf, withOwnBadges, type Shown } from './shelf/open';
 import type { PastMatch } from './shelf/matches';
@@ -113,7 +114,9 @@ import { cardPicture } from './card-picture';
 import { powerMark } from './power-mark';
 import { DraftTurn, isDirect, armKey } from './turn';
 import { taskLine, whereLine } from './spoken';
-import { Arrangement, ARRANGE_KEY, fairStart } from './arrange';
+import { Arrangement, ARRANGE_KEY } from './arrange';
+import { openLineups } from './lineup-editor';
+import { readLineups, startingLineup, LINEUPS_KEY } from './kept-lineups';
 import { lineupChoice, type LineupChoice } from './lineup-choice';
 import { askStrip } from './ask-strip';
 import type { Kind as Shuffled } from './lineup-way';
@@ -141,7 +144,7 @@ import { movesPlayed } from './move-count';
 import { countGame, countOffer, loadProgress, matchNews, metPowers, newArmyIsNews, newsTold, notePlayed, noteSecondTry, noteSetup, offeredLevel, powersMet, resultOffer, secondTry, type News } from './progress';
 import { SEAL_COUNT, sealsEarned } from './seals';
 import { openingAtPlay, storageBlocked } from './first/visit';
-import { boardOverride, changeDraft, createDraft, customSetupEnabled, firstArmy, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, PANEL_KEY, readPanel, readOptions, quickDraft, rulesOn, shownBoardStyle, startOf, whatIfEnabled, type Choices, type NewGameDraft } from './new-game';
+import { boardOverride, canChooseLineup, changeDraft, createDraft, customSetupEnabled, firstArmy, hasWebGL2, mvpOptions, mvpPanel, OPTIONS_KEY, PANEL_KEY, readPanel, readOptions, quickDraft, rulesOn, shownBoardStyle, startOf, whatIfEnabled, type Choices, type NewGameDraft } from './new-game';
 import { newsLine, nextStep, rivalNews } from './rival/draft';
 import { botArt, crownArt, pieceArt, pixelArt, setPixelArt } from './piece-art';
 import { boardPicker } from './board-style';
@@ -191,7 +194,6 @@ import { peopleSheet, type PeopleSheet } from '../people/screens/sheet';
 import { emailStep, nameSheet, rememberedEmail, signInSheet } from '../people/screens/sign-in';
 import { arenaAudio } from './arena-audio';
 import { prepareSharedAudioContext, unlockSharedAudioContext } from '../../render/audio-context';
-import { paintedAsked } from '../../render/pixel/cast/painted';
 import { boardCodeIn, boardCodeSettled, orLater } from './board-first';
 
 
@@ -204,7 +206,12 @@ interface Resource { subject: LearnSubject; hint?: string; side: Color; key: Pow
 // The game type and options of the next game (owner playtest section 2). 'kingdown.setup' held 'cards' for powers and cards before the four types.
 let setup: Setup = storedGameType();
 const readKept = () => mvpOptions(readOptions((() => { try { return JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? 'null'); } catch { return null; } })()));
-let options = readKept(), resources: Resource[] = [], shown: Resource | null = null;
+// Apply a pinned lineup only when preparing a fresh Bot match. Never replace a live preview.
+function openingOptions(current: ReturnType<typeof readKept>) {
+  const start = canChooseLineup(current) && startingLineup();
+  return start ? { ...current, lineup: start } : current;
+}
+let options = openingOptions(readKept()), resources: Resource[] = [], shown: Resource | null = null;
 /** The kings that the crowns choose (crowns/road.ts) never replace the two that the ordinary game keeps. A king that you pick counts in both. */
 let own = ownKing(options.king); options = { ...options, king: own };
 function keepOptions() {
@@ -314,13 +321,6 @@ function warmFigures(of: Game) {
     const image = new Image(); image.crossOrigin = 'anonymous'; image.fetchPriority = 'high'; image.src = src;
     firstFigures.set(src, image);
   }
-}
-/** The painted movements (a trial, painted.ts) of the figures of a match, as soon as the board's code and sheet are in, on Home or after a press.
- *  The board waits for none of it, and the first capture can have them. */
-function warmPainted(...games: (Game | undefined)[]) {
-  if (boardStyle !== 'pixel' || pieceView === 'symbols' || !paintedAsked() || reducedMotion()) return;
-  const names = new Set(games.flatMap(of => of ? [...of.pos.board] : []).filter(Boolean).map(code => nameOf(code).toLowerCase()));
-  void import('../../render/papercraft/PixelCast').then(({ paintEarly }) => names.forEach(paintEarly)).catch(() => {});
 }
 /** Ask the offline worker to keep the files of the shown style: Pixel installs with the page, an older worker asks for
  *  them, and Paper and Painted ask for their painted art. The offline worker keeps the files of its own build: after a release an open page knows only the old names. */
@@ -489,8 +489,7 @@ document.addEventListener('pointerdown', () => {
 let replySteps: ReplayStep[] = [];
 const boardReplay = replayController();
 let gameHelp: ReturnType<typeof createGameHelp> | undefined;
-// You opened the pile of your cards in this turn (pile.ts).
-let pileOpened = false, pileWaited = false;
+
 // boardNotice: the refusal that the board already says near the finger; the tray does not say it again.
 let boardNotice = '';
 let last = '', notice = '', resultCause = '', choice: Move[] = [], choiceSquare = -1;
@@ -644,11 +643,10 @@ function moveCrowns(row: Position['board']) {
   }
 }
 function newRow(match: NewGameDraft, kind: Shuffled) {
-  const from = game.backRank, hands = JSON.stringify(game.rules.hands);
-  ({ options } = match); playedOptions = options; keepOptions(); next = createDraft(accepted());
-  // The dealer gave other cards, because with this row White would win at once: the hand has to be laid again.
-  if (JSON.stringify(match.game.rules.hands) !== hands) { void start(undefined, undefined, match, { quick: true }); return; }
-  game = startOf(match); fairStart(game, cpu()); draft = new DraftTurn(game); beginBot(game, false, easeOfMatch(game, cpu(), gameLevel)); engine.cancel(); engine.prepare(game);
+  if (secondTry(game.history)) return;
+  const from = game.backRank;
+  ({ options } = match); playedOptions = options; keepOptions(); next = freshMatch();
+  game = startOf(match); draft = new DraftTurn(game); beginBot(game, false, easeOfMatch(game, cpu(), gameLevel)); engine.cancel(); engine.prepare(game);
   if (coach) { stopCoach(); coach = createCoachHost(game, player, engine); }
   clock?.refill(performance.now());
   selected = inspected = null; notice = ''; lastActions = []; save(true); pulse('tick');
@@ -656,12 +654,14 @@ function newRow(match: NewGameDraft, kind: Shuffled) {
   announce([lineup?.name, [...game.backRank].map(letter => pieces[LETTERS.indexOf(letter)].name).join(', ')].filter(Boolean).join('. '));
 }
 /** Before the first move the second press on your first row changes the places of the two pieces. A legal move goes first, and a press on the held piece puts it down: no other press on that row had a meaning. */
-const canSwap = (from: number, to?: number): boolean => lineupOpen() && screen.dataset.sword !== undefined && from >> 3 === player * 7 && (to === undefined || to >> 3 === player * 7 && game.pos.board[from] !== game.pos.board[to]);
+const canSwap = (from: number, to?: number): boolean => lineupOpen() && !!lineup?.element.hasAttribute('data-open') && from >> 3 === player * 7 && (to === undefined || to >> 3 === player * 7 && game.pos.board[from] !== game.pos.board[to]);
 function swapInRow(from: number, to: number): boolean {
   if (!canSwap(from, to)) return false;
-  const error = lineup!.swap(from, to); if (!error) return true;
-  // The piece goes down, the scroll says the rule for a moment, and then the lineup stands there again.
-  selected = inspected = null; refuse(error, to); noMoveTimer = setTimeout(() => { if (notice === error) { notice = boardNotice = ''; update(); } }, reducedMotion() ? REDUCED_MESSAGE_MS : 2000); return true;
+  if (lineup!.swap(from, to)) {
+    clearTimeout(noMoveTimer);
+    selected = inspected = null; notice = boardNotice = ''; update();
+  }
+  return true;
 }
 function refuse(message: string, square?: number, reason?: Refusal | null) {
   clearTimeout(noMoveTimer);
@@ -679,6 +679,10 @@ function refuse(message: string, square?: number, reason?: Refusal | null) {
 }
 /** The choices that the person accepted: the stored setup and side choice, and the level of the saved game. */
 const accepted = () => beforeTry ?? { setup, level, sideChoice, options };
+function freshMatch() {
+  const choices = accepted();
+  return createDraft({ ...choices, options: openingOptions(choices.options ?? options) });
+}
 const gamesList = { expanded: false };
 const homePreviews = new Map<string, string>();
 const art: Art = {
@@ -818,7 +822,7 @@ const homeSettingsButton = () => root.querySelector<HTMLButtonElement>('.play-ho
 function accountSignIn(source: HTMLButtonElement, plainly = false, email = false) {
   shell.settled(() => {
     if (!source.isConnected || shell.route.place !== 'play' || document.querySelector('dialog[open]')) return;
-    if (!plainly && inHall() && !rememberedEmail(sessionStorage)) { void hallRooms.signIn(source); return; }
+    if (!plainly && homeStands() && !rememberedEmail(sessionStorage)) { void hallRooms.signIn(source); return; }
     const sheet = peopleSheet(source, () => {
       void shell.closeLayer().then(() => {
         if (shell.route.place !== 'play') return;
@@ -1084,7 +1088,7 @@ function receiveOnline(state: PeopleState) {
   // A draw offer is a new revision with no move: the piece that the player has chosen stays chosen.
   const mine = !thinking && previousRevision >= 0 && draft ? { selected, inspected, at: toFen(draft.position) } : undefined;
   game = state.game; draft = state.draft ?? new DraftTurn(game); player = state.view.seat;
-  thinking = !state.draft || state.phase === 'sending' || state.phase === 'checking';
+  thinking = !state.draft || !!state.previewing || state.phase === 'sending' || state.phase === 'checking';
   const wasEnded = ended; ended = state.phase === 'over'; liveGame = false;
   if (ended && !wasEnded) closeStaleDialogs();
   if ((changed || ended) && document.querySelector('[data-help-sheet="promotion"]')) gameHelp?.close();
@@ -1183,7 +1187,13 @@ async function onlineRecovery(state: PeopleState) {
     if (!document.querySelector('dialog[open]')) signInAgain(host.host, () => { void host.signIn().then(() => { if (onlineActive && shell.route.place === 'online') return host.controller ? host.controller.signedIn() : openOnline(shell.route.entry!); }); }, menuButton);
     return;
   }
-  const noBoard = !boardCode && boardMisses > 1, kind = state.phase === 'gone' ? 'gone' : state.phase === 'account' ? 'account' : state.phase === 'failed' || state.connection === 'down' || noBoard ? 'down' : null;
+  if (state.phase === 'failed') {
+    const panel = el('section', 'online-recovery');
+    const title = el('h2', '', 'Update King Down to open this match.'); title.tabIndex = -1;
+    panel.append(title, button(text.home, { kind: 'main', onPress: () => shell.go({ place: 'play' }) }));
+    root.replaceChildren(panel); title.focus({ preventScroll: true }); return;
+  }
+  const noBoard = !boardCode && boardMisses > 1, kind = state.phase === 'gone' ? 'gone' : state.phase === 'account' ? 'account' : state.connection === 'down' || noBoard ? 'down' : null;
   if (screen?.isConnected) { screen.inert = !!kind; screen.setAttribute('aria-hidden', String(!!kind)); }
   if (kind) {
     const panel = recoveryPanel(kind, { toPlay: () => shell.go({ place: 'play' }), switchAccount: () => { void host.signOut().then(() => personFlow()); }, retry: () => { if (noBoard) { freshBoard(panel); return; } void (host.controller?.state().view ? host.controller.refresh() : openOnline(shell.route.entry!)); } }, host.host.me()?.handle ?? '');
@@ -1245,7 +1255,15 @@ function onlineActions(state: PeopleState): HTMLElement {
 }
 /** Home stays until the board has its first picture: nothing dark stands between them. A board that never comes holds Home no longer than this. */
 const boardPainted = (own: number) => new Promise<void>(done => {
-  const from = performance.now(), look = () => { if (own !== generation || screen.matches(BOARD) || performance.now() - from > 8000) done(); else requestAnimationFrame(look); }; look();
+  const from = performance.now();
+  const look = () => {
+    if (own !== generation || screen.matches(BOARD)) return done();
+    if (performance.now() - from < 2500) { requestAnimationFrame(look); return; }
+    // Even the scenery module can stall. Let the ready grid accept a press in the light.
+    screen.dataset.plain = '';
+    done();
+  };
+  look();
 });
 function leaveHome() {
   homeView?.dispose();
@@ -1301,10 +1319,13 @@ function puzzleTask(): Task {
   const own = gauntletRun?.task?.();
   if (own) return own;
   const picture = gauntletBoss?.portrait;
-  if (ended) return { goal: game.status === 'checkmate' ? 'Checkmate' : 'Solved', line: puzzleCheer, picture };
+  if (ended) return { goal: game.status === 'checkmate' ? lessonWords.solved : 'Solved', line: puzzleCheer, picture };
   const task = readTask(gauntletPrompt!), reply = scrollTurns()[0];
   // A card puzzle needs the place of the words for the rule of its card, so the paper says your side.
-  const more = puzzleCardRule || puzzleRetry ? '' : reply && !reply.own ? `${rivalName()}: ${reply.words}.` : task.line, thin = screen.hasAttribute('data-thin'), count = paperCount();
+  const response = reply && !reply.own
+    ? game.inCheck && task.goal === 'Checkmate in 1' ? lessonWords.reply : `${rivalName()}: ${reply.words}.`
+    : task.line;
+  const more = puzzleCardRule || puzzleRetry ? '' : response, thin = screen.hasAttribute('data-thin'), count = paperCount();
   return { goal: task.goal, picture, line: count || !thin && more || youPlay(), more: thin ? more : '', replay: !count && !!reply && !reply.own && !thin || undefined };
 }
 /** A Beast captures in a puzzle: his count stands on the paper below the goal, so no note lies over the goal. A paper of one line has no room for it. */
@@ -1382,7 +1403,7 @@ function home(newArmy = false) {
   pauseLocalGame(); afterPages?.firstLight.out();
   // A refresh of Home (the account, a saved run) does not end a puzzle that still waits for its board code.
   if (gauntletActive && document.body.dataset.page !== 'home') leaveGauntlet();
-  if (shell.route.place !== 'play') { if (newArmy) next = createDraft(accepted()); shell.go({ place: 'play' }); return; }
+  if (shell.route.place !== 'play') { if (newArmy) next = freshMatch(); shell.go({ place: 'play' }); return; }
   const enteringHome = document.body.dataset.page !== 'home';
   const active = document.activeElement as HTMLElement | null;
   let focused: string | undefined;
@@ -1408,7 +1429,8 @@ function home(newArmy = false) {
   const resume = memory ? { game, draft, level: ownLevel(), player } : saved.resume ? { ...saved.resume, level: levelOf(saved.save!.skill) } : null;
   if (resume && enteringHome) level = resume.level; // the level of the next game starts at the saved game's level; it is written only when a new game starts. A refresh keeps the level that the player has just chosen
   keepKings(metKings(saved, powersMet()));
-  next = firstArmy(newArmy ? createDraft(accepted()) : changeDraft(next, accepted()), taughtNext(saved, resume));
+  if (enteringHome || newArmy) options = openingOptions(options);
+  next = firstArmy(newArmy ? freshMatch() : changeDraft(next, accepted()), taughtNext(saved, resume));
   const copy = saved.kind === 'kept' ? keepCopy(saved.raw) : null;
   const status = memory ? `${text.cannotSave} Keep this tab open.`
     : saved.kind === 'blocked' || copy === 'failed' ? text.cannotSave : copy === 'full' ? text.keptFull : copy === 'copied' || copy === 'already' ? text.kept : '';
@@ -1422,8 +1444,8 @@ function home(newArmy = false) {
     people: people?.views.filter(view => view.status !== 'aborted' || !!view.history?.actions?.length).map(personGame) ?? [],
     invites: people ? [...people.incomingInvites.map(invite => homeInvite(invite)), ...request ? [homeRequest(request)] : [], ...people.inviteUpdates.map(invite => homeInvite(invite))] : [],
     onPersonGame: id => shell.go({ place: 'online', entry: id }),
-    onAcceptInvite: id => { const invite = people?.incomingInvites.find(row => row.invite_id === id); onlineNote = ''; if (invite) void people!.acceptInvite(invite).catch(error => { if (error instanceof ObsoleteAction) return; onlineNote = 'Could not accept the invite. Try again.'; announce(onlineNote); void people?.refresh(); home(); }); },
-    onDeclineInvite: id => { const invite = people?.incomingInvites.find(row => row.invite_id === id); onlineNote = ''; if (invite) void people!.declineInvite(invite).catch(error => { if (error instanceof ObsoleteAction) return; onlineNote = 'Could not decline the invite. Try again.'; announce(onlineNote); void people?.refresh(); home(); }); },
+    onAcceptInvite: id => { const invite = people?.incomingInvites.find(row => row.invite_id === id); onlineNote = ''; if (invite) return people!.acceptInvite(invite).catch(error => { if (error instanceof ObsoleteAction) return; onlineNote = 'Could not accept the invite. Try again.'; announce(onlineNote); void people?.refresh(); home(); }); },
+    onDeclineInvite: id => { const invite = people?.incomingInvites.find(row => row.invite_id === id); onlineNote = ''; if (invite) return people!.declineInvite(invite).catch(error => { if (error instanceof ObsoleteAction) return; onlineNote = 'Could not decline the invite. Try again.'; announce(onlineNote); void people?.refresh(); home(); }); },
     onAnswerFriend: (id, yes) => {
       const player = people?.friendRequests.find(row => row.user_id === id); onlineNote = ''; // the last fault does not stand beside a new answer
       if (player) void people!.answerFriend(player, yes).catch(error => { if (error instanceof ObsoleteAction) return; onlineNote = friendProblem(error, player.handle, friendText.cannot); announce(onlineNote); void people?.refresh(); home(); });
@@ -1527,7 +1549,7 @@ function lit(run: () => void) { const light = afterPages?.firstLight; if (light?
 /** The first light falls on the king of the player, as soon as the place hangs round the board (`data-board`, render/lands). */
 function letLight(own: number) {
   if (own !== generation) return;
-  if (screen.dataset.board === undefined && screen.isConnected && afterPages?.firstLight.struck()) { requestAnimationFrame(() => letLight(own)); return; }
+  if (fault || !screen.isConnected || !screen.dataset.board) { afterPages?.firstLight.out(); return; }
   const box = cells[findKing(game.pos.board, player)]?.getBoundingClientRect(); if (!box) { afterPages?.firstLight.out(); return; }
   afterPages?.firstLight.land({ king: { x: box.left + box.width / 2, y: box.bottom - 10 }, squares: cells.map(cell => cell.getBoundingClientRect()), rival: game.rules.kings[cpu()]?.king ?? PLAIN_KINGS[cpu()] });
 }
@@ -1782,6 +1804,9 @@ interface StartOptions {
   /** The two kings of New game still stand on the screen: the match opens between them, with no Versus card. */
   met?: Meeting;
 }
+let readyMatch: typeof import('../../render/lands/early').prepareTable | undefined;
+if (fitting()) void import('../../render/lands/early').then(art => { readyMatch = art.prepareTable; }, () => {});
+
 /** A new game shows Versus. Continue opens the saved board at rest, and a reload opens the result card at rest (`finished`). */
 async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; player: Color; playedMs?: number; arrangement?: Arrangement; clock?: SoloClockState; crown?: typeof crown; finished?: { resigned: Color | null; at: number; /** A match from the shelf: it stands on its board with no result card. */ past?: true } }, from?: HTMLButtonElement, freshDraft?: NewGameDraft | TryPieceDraft, { quick, replaceRoute, keepBoard, arrival, met }: StartOptions = {}) {
   // Only the next step of an exercise may pass a start that still runs. It never comes from a button on Home.
@@ -1793,7 +1818,6 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   const acceptedSave = readSave(), identity = acceptedSave.unreadable ? acceptedSave.raw : gameJSON(acceptedSave.save);
   boardAsked = true;
   if (!boardCode && progressiveArt) warmFigures(resumed?.game ?? freshDraft?.game ?? game);
-  if (boardCode) warmPainted(resumed?.game ?? freshDraft?.game ?? game);
   if (!boardCode && !progressiveArt) {
     // Start the first frame's images beside the board code, in the scene's image modes.
     const position = resumed?.draft.position ?? freshDraft?.game.pos ?? game.pos, rules = resumed?.game.context.rules ?? freshDraft?.game.context.rules ?? game.context.rules;
@@ -1871,14 +1895,14 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     beforeTry = null;
     game = startOf(freshDraft as NewGameDraft); draft = new DraftTurn(game); gameLevel = BATTLE_LEVEL; player = freshDraft.player;
     keepKings(fight.kings);
-    next = createDraft(accepted());
+    next = freshMatch();
   } else if (freshDraft) {
     beforeTry = 'spotlight' in freshDraft ? accepted() : null;
     ({ setup, level, sideChoice, options, player } = freshDraft);
     game = 'spotlight' in freshDraft ? tryGame(freshDraft) : startOf(freshDraft); draft = new DraftTurn(game); gameLevel = level;
     if (!('spotlight' in freshDraft)) { store(SIDE_KEY, sideChoice); store(LEVEL_KEY, level); keepOptions(); if (setup !== storedGameType() && !(quick && setup === 'powers' && firstMatch())) store(GAME_KEY, setup); noteSetup(setup); } // the first whole army stores it with the player's first turn; a choice in New game is stored now
     notePlayed(setup);
-    next = createDraft(accepted());
+    next = freshMatch();
   } else {
     const previous = game;
     player = cpu();
@@ -1901,9 +1925,10 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     onlineGameNotice = undefined;
     arrangement = resumed ? memory ? arrangement : resumed.arrangement : !freshDraft?.moves && playedOptions.arrangement === 'manual' ? new Arrangement(toFen(game.pos).split(' ')[0].split('/')[player ? 0 : 7].toUpperCase(), player) : undefined;
   }
-  if (!resumed && !freshDraft?.moves && !arrangement && !onlineActive && !gauntletActive && !fight && !trySpotlight && fairStart(game, cpu())) draft = new DraftTurn(game);
   const chooses = !finished && !fight && !onlineActive && !gauntletActive && !trySpotlight && !arrangement && !game.history.length && !!game.backRank && game.pos.turn === player;
-  lineup = chooses ? lineupChoice({ setup, level, sideChoice, options, player, back: game.backRank, rules: game.rules, game }, newRow) : undefined;
+  lineup = chooses ? lineupChoice({ setup, level, sideChoice, options, player, shuffled: freshDraft?.shuffled, back: game.backRank, rules: game.rules, game }, newRow, {
+    show: (dialog, source) => showGameDialog(dialog, undefined, source), close: closeGameDialog,
+  }) : undefined;
   if (lineup && !shuffleRow) void import('./lineup-shuffle').then(code => { shuffleRow = code.shuffle; }, () => { /* The row changes without its way. */ });
   if (!onlineActive && !memory) playedMs = resumed?.playedMs ?? 0;
   if (!memory) {
@@ -2163,6 +2188,11 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     root.replaceChildren(opening, screen);
   } else if (fromHome) { root.querySelectorAll('.play-game').forEach(node => node.remove()); screen.style.visibility = 'hidden'; root.append(screen); }
   else root.replaceChildren(screen);
+  if (boardStyle === 'pixel' && fitting()) {
+    const table = screen, rival = (game.rules.kings[cpu()]?.king ?? PLAIN_KINGS[cpu()]).toLowerCase();
+    startPainting(table);
+    readyMatch?.(table, rival);
+  }
   const onArtError = () => { if (host === boardHost && document.body.dataset.page === 'game') artFailed(generation); };
   const mounted = boardStyle, view = keep ?? boardCode!.mountBoard(host, square => { if (!pieceHeld(square) && (!onlyMovers || draft.options(square).length)) tap(square); }, {
     liveInput: true, quiet: true, plainMarks: true, daylight: true, initialBoardArt: skinUrl, progressiveArt, prepareDrag: preparePieceDrag,
@@ -2252,16 +2282,29 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     try {
       if (!versus || progressiveArt) { if (from) setButtonState(from, { busy: true }); await loaded.catch(() => {}); }
       if (own !== generation) return;
+      let plain = false;
       if (homeScreen && swordAsked() && !versus && !met && !inLight) {
         await boardPainted(own); if (own !== generation) return;
-        // The first picture of the board takes longest: the screen draws it behind Home.
-        homeScreen.style.zIndex = '9'; screen.style.visibility = ''; await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))); if (own !== generation) return;
+        // Only a painting needs two frames behind Home. On a slow renderer
+        // those frames can keep the playable fallback covered for seconds.
+        plain = mounted === 'pixel' && fitting() && (screen.hasAttribute('data-plain') || !document.documentElement.hasAttribute('data-drawings'));
+        if (!plain) {
+          homeScreen.style.zIndex = '9'; screen.style.visibility = '';
+          await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+          if (own !== generation) return;
+        }
       }
       if (homeWaits) leaveHome();
       screen.style.visibility = ''; cells[cursor].focus({ preventScroll: true });
       if (card) focusResult();
-      if (quick && homeScreen?.dataset.table === 'cover') openGate(homeScreen, screen, calm() ? 0 : time(340));
-      else if (homeScreen) { if (!versus && !met) await screenChange(homeScreen, screen, false, from); homeScreen.remove(); }
+      if (plain && homeScreen) { window.scrollTo(0, 0); homeScreen.remove(); }
+      else if (quick && homeScreen?.dataset.table === 'cover') openGate(homeScreen, screen, calm() ? 0 : time(340));
+      else if (homeScreen) {
+        // Home covered the first exercise through its first two frames. A fade to black here hides the ready grid.
+        const firstExercise = homeWaits && screen.dataset.puzzle === 'learn' && homeScreen.hasAttribute('data-hall');
+        if (!versus && !met && !firstExercise) await screenChange(homeScreen, screen, false, from);
+        homeScreen.remove();
+      }
     } finally { if (starting === own) starting = 0; }
   } else if (!versus && !opening) cells[cursor].focus({ preventScroll: true });
   if (own !== generation) return;
@@ -2272,7 +2315,10 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     cells[cursor].focus({ preventScroll: true });
   }
   if (versus) await versus;
-  if (inLight && own === generation) { if (fault) afterPages!.firstLight.out(); else letLight(own); }
+  if (inLight && own === generation) {
+    if (!fault) await boardPainted(own);
+    letLight(own);
+  }
   void met?.open();
   const press = arrives && own === generation && !fault ? await armiesArrive(own, arrival) : void delete screen.dataset.waits;
   if (own === generation && !onlineActive && !ended) enteredAt = boardNow();
@@ -2497,7 +2543,7 @@ function causeLine(full: string, plain: string) {
 }
 function fitResult() {
   const card = detail?.querySelector<HTMLElement>('.play-result'), row = card?.querySelector('.play-result-actions');
-  if (!card || !row) return;
+  if (!card || !row || card.dataset.onlineEnd !== undefined && screen.dataset.sword !== undefined) return;
   // Trim decoration before match details. Keep the cause and all actions in view.
   // The controls stay inside the gilt frame: above the bottom padding of the card.
   card.dataset.fit = '';
@@ -2575,7 +2621,7 @@ const preparePieceDrag: PreparePieceDrag = from => {
   const first = waitingMove(from), source = first ? first.from : draft.chain ? draft.previewMove!.from : from, code = draft.position.board[from];
   if (!code || colorOf(code) !== player || draft.chain && draft.captures.at(-1) !== from) return;
   // Before the first move a piece of your first row can also be carried onto another one: they change places, as with two taps.
-  const reach = first ? new DraftTurn(game) : draft, row = canSwap(from) ? cells.map((_, square) => square).filter(square => canSwap(from, square)) : [], targets = [...reach.targets(source), ...row].filter(square => square !== from);
+  const reach = first ? draft.restart() : draft, row = canSwap(from) ? cells.map((_, square) => square).filter(square => canSwap(from, square)) : [], targets = [...reach.targets(source), ...row].filter(square => square !== from);
   if (!targets.length && !first) return; // the only move can still be carried home
   let prior: { selected: number | null; inspected: number | null; focus: typeof markFocus } | undefined;
   let ghost: HTMLImageElement | undefined, preview: ReturnType<typeof dragPreview> | undefined;
@@ -2755,11 +2801,15 @@ function bite(source: number, square: number) {
   const from = before.board[source] ? source : draft.captures.at(-2)!;
   afterStage(before, { from, to: square, captures: [square] });
 }
-function stage(move: Move) {
+async function stage(move: Move) {
   if (gauntletPrompt) screen.querySelector('.play-toast')?.remove();
   // A choice button stages as a board tap does: it ends a Replay or an animation first (review finding, decision 127).
   coach?.interact(); skipBoard();
-  const card = armedResource(), before = draft.position; draft.stage(move);
+  const card = armedResource(), before = draft.position;
+  if (onlineActive && onlineState?.engine === 'server') {
+    const controller = people?.controller;
+    if (!controller || !await controller.stage(move) || !onlineActive || controller !== people?.controller || draft !== controller.state().draft) return;
+  } else draft.stage(move);
   const way = card?.card != null ? cardWay(move, player, card.control.dataset.carried !== undefined) : undefined;
   // A played card travels to its square; the card in the hand shows it as spent.
   // Paper's board opens the painting itself for some cards; in Pixel every card goes from the hand to its square.
@@ -3062,7 +3112,6 @@ async function finish() {
     // The player can reorder the army after a reload. Keep the deal's reading, then bind the final file order.
     const ranks = isLineup(game.rules.promotionSet) ? matchPromotions({ fen: toFen(start) }, 'lineup') : {};
     game.load(start, { ...game.rules, ...ranks }); arrangement = undefined;
-    fairStart(game, cpu());
     draft = new DraftTurn(game); selected = inspected = null;
     if (save(true)) store(ARRANGE_KEY, 'null');
     board?.setPosition(game.pos, game.context); layout(); update();
@@ -3202,9 +3251,10 @@ function takeCrown(at: number) {
 }
 /** The king of the losing side lies on the board: a checkmate, or a crown that the Bot gave up. */
 function fallen() { return game.status === 'checkmate' || resigned === cpu(); }
-/** The clock runs only while the board takes the player's input: no playback, no Bot Brain turn, no dialog, no open cards of the rival, no hidden page. */
+/** Choosing a promotion is part of the move on both boards. Any other open dialog pauses the clock. */
 const clockRuns = () => !!clock && !ended && !thinking && !arrangement && !fault && !saveBlocked() && !playingAction && !boardReplay.running && enteredAt !== undefined
-  && !document.hidden && !document.querySelector('dialog[open]') && !(shown && shown === rivalGroup) && !(shown && hisHand.includes(shown)) && game.pos.turn === player && shell.route.place === 'game' && !!screen?.isConnected;
+  && !document.hidden && (!document.querySelector('dialog[open]') || promoting.length > 0 && !document.querySelector('dialog[open]:not([data-help-sheet="promotion"])'))
+  && !(shown && shown === rivalGroup) && !(shown && hisHand.includes(shown)) && game.pos.turn === player && shell.route.place === 'game' && !!screen?.isConnected;
 /** The time in a game against a person: yours beside the turn message, theirs in the top strip. It paints again when its words change. */
 function paintOnlineClock(state: PeopleState) {
   clearTimeout(turnClockTick);
@@ -3679,7 +3729,7 @@ function update() {
   const net = onlineActive ? people?.controller?.state() ?? onlineState : undefined;
   if (onlineActive && onlineState) {
     const state = people?.controller?.state() ?? onlineState;
-    thinking = !state.draft || state.phase === 'sending' || state.phase === 'checking'; ended = state.phase === 'over';
+    thinking = !state.draft || !!state.previewing || state.phase === 'sending' || state.phase === 'checking'; ended = state.phase === 'over';
     const oppName = state.opponent?.deleted ? 'Deleted player' : state.opponent?.handle ?? 'A player';
     const opp = screen.querySelector<HTMLElement>('.play-opp'), who = opp?.querySelector<HTMLElement>('.play-opponent-group > strong');
     const nameChanged = !!who && (who.firstChild?.textContent ?? '') !== oppName;
@@ -3821,7 +3871,6 @@ function update() {
   const handHidden = matchMedia('(forced-colors: none)').matches && screen.matches(':is([data-tray=seal], [data-tray=wait]):not([data-reading=result], [data-log], [data-state=choice], [data-online], [data-seal=hop], [data-form=compact][data-layout=wide])');
   const handRow = screen.querySelector<HTMLElement>('.play-own > .play-hand');
   if (handRow && handRow.inert !== handHidden) handRow.inert = handHidden;
-  foldHand(handRow);
   // Undo and End turn hide as the tray turns (tray.css); a keyboard on them moves to the board, not to the page.
   // It moves as the Bot starts to think: arrows on the button that says Waiting did nothing.
   const turnFocus = document.activeElement instanceof HTMLElement && document.activeElement.closest('.play-turn .play-turn-buttons > *');
@@ -3836,13 +3885,6 @@ function update() {
   // Before End turn: can the piece that you have just moved be captured? Only against the Bot: a friend gets no help that the other player lacks.
   markWarning(boardBox, danger);
   drawMarks();
-}
-/** Your cards are a pile while a piece is chosen, a move waits or the rival plays. The next turn starts with a pile again. */
-function foldHand(hand: HTMLElement | null) {
-  if (thinking && !pileWaited) pileOpened = false;
-  pileWaited = thinking;
-  drawPile(screen, hand, folds({ table: screen.hasAttribute('data-log') && !!scroll && !gauntletPrompt && !arrangement, opened: pileOpened, picked: selected != null, staged: draft.length > 0 || !!draft.chain, thinking, armed: !!draft.armed, choice: choice.length > 0, ended }),
-    resources.filter(res => res.side === player && res.card != null).map(res => ({ control: res.control, spent: res.control.dataset.spent === 'true', ready: !!res.key && res.control.dataset.notNow !== 'true' })));
 }
 /** End the commit seal: its marks and the brass plate go, and the plate shows its true state on the next frame. */
 function endSeal() {
@@ -4044,6 +4086,13 @@ function renderReader(actions?: HTMLElement, looking?: number) {
       if (summary) shareFor.set(block, pictureButton(summary, state.view.seat, game.rules.kings, announce, body, refit));
     }
     finishActions(actions);
+    block.dataset.onlineEnd = '';
+    const more = button('More', { onPress: () => {
+      const open = more.ariaExpanded !== 'true';
+      more.ariaExpanded = String(open);
+      setButtonState(more, { label: open ? 'Back' : 'More' });
+    } });
+    more.classList.add('result-more'); more.ariaExpanded = 'false'; actions.append(more);
     block.append(body, actions); detail.append(block); void document.fonts.ready.then(fitResult); return;
   }
   if (reading === 'result') {
@@ -4072,9 +4121,9 @@ function renderReader(actions?: HTMLElement, looking?: number) {
       card.dataset.crown = prize.king.toLowerCase();
       card.toggleAttribute('data-ghost-crown', prize.ghost);
       title.after(el('p', 'play-result-facts play-result-crown', crownWords(prize)));
-      const badge = el('img', 'play-crown');
-      badge.src = `/ui/lands/sword/ends/${prize.ghost ? 'ghost' : 'prize'}-${card.dataset.crown}.webp`;
-      badge.alt = ''; body.prepend(badge);
+      const crownPicture = el('img', 'play-crown');
+      crownPicture.src = `/ui/lands/sword/ends/${prize.ghost ? 'ghost' : 'prize'}-${card.dataset.crown}.webp`;
+      crownPicture.alt = ''; body.prepend(crownPicture);
     }
     card.toggleAttribute('data-why', !!why);
     const easier = lost && !fight && normalBotMatch() ? easeWordsOf(game, cpu(), gameLevel) : '';
@@ -4119,7 +4168,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
         offers[0].classList.add('play-result-try'); offers[0].dataset.sign = 'play';
       }
     }
-    if (fight) offers[0]?.classList.add('play-result-try'); // it has a sign, as each button of that row
+    if (fight) offers[0]?.classList.add('play-result-try', 'play-result-full');
     actions.append(...gauntletActive ? [] : [rematch, ...offers], button('Home', { onPress: () => home() }));
     if (game.history.length) actions.append(reviewLastMove(joinSentences(result.title, result.cause)));
     const summary = summaryOfGame(game, player, { resigned, timedOut: timedOutGame, level: gameLevel, king: game.rules.kings[player] });
@@ -4171,7 +4220,7 @@ function renderReader(actions?: HTMLElement, looking?: number) {
   if (trySpotlight && !onlineActive && !game.history.length && draft.length && !choice.length && !thinking && !ended && signatureDone(trySpotlight, draft.position)) {
     // The 2-second hook lands: one cheer, then End turn plays on, or one tap to a full game or to the next piece.
     const next = trySpotlight.next, status = el('section', 'online-status try-cheer'), actions = el('section', 'online-actions');
-    const full: HTMLButtonElement = button('Play a full match', { kind: 'main', onPress: () => startOver(full, () => lit(() => { void start(undefined, full, firstArmy(createDraft(accepted()), taughtArmy(readStored()))); })) });
+    const full: HTMLButtonElement = button('Play a full match', { kind: 'main', onPress: () => startOver(full, () => lit(() => { void start(undefined, full, firstArmy(freshMatch(), taughtArmy(readStored()))); })) });
     const another = button('Try another piece', { onPress: () => { void start(undefined, another, createTryPieceDraft(next, { options })); } });
     actions.append(full, another);
     status.append(el('p', 'try-cheer-line', trySpotlight.cheer), actions); detail.append(status);
@@ -4728,7 +4777,7 @@ function makeScroll() {
       const { position, action } = recording(game).frame(step);
       gameHelp?.close(); pointNote?.clear(); pulse('tick');
       board!.select(null); board!.setPosition(position, game.context);
-      board!.mark(mergeMarks(stateMarks(game.context, position), resultMarks(position, action ? [action] : [])));
+      board!.mark(mergeMarks(stateMarks(game.context, position, true), resultMarks(position, action ? [action] : [])));
       holes(action?.move);
       nameSquares(position); cells.forEach(cell => cell.removeAttribute('aria-description'));
       const turn = scrollTurns().find(turn => turn.step === step);
@@ -4738,22 +4787,22 @@ function makeScroll() {
     over: () => ended,
     replay: () => replySteps.length && !thinking && lookReady() && !draft.length ? replayReply : undefined,
     changed: () => { gameHelp?.close(); shown = null; notice = ''; selected = inspected = null; update(); },
-    page: () => !!afterPages && endFits() && !gauntletActive && (openLook('match', document.activeElement as HTMLElement | null ?? undefined), true),
+    page: () => openLook('match', document.activeElement as HTMLElement | null ?? undefined),
     shut: () => { if (gameDialog?.matches('.after-look-match')) closeGameDialog(); },
   });
 }
 /** Look back with the one slider, where the sword is. `false`: the match has no such page, and the older one opens. */
 function openLook(kind: 'match' | 'after' | 'past', source?: HTMLElement, turn?: CostlyTurn, past?: Shown): boolean {
-  if (!afterPages || !endFits() || !board || gameDialog || gauntletActive || kind === 'match' && !lookReady()) return false;
+  if (!afterPages || !reviewFits() || !board || gameDialog || gauntletActive || kind === 'match' && !lookReady()) return false;
   const { lookPage, lookTurns, lookMarks, lookAct } = afterPages;
   const view = board, record = game, turns = lookTurns(game), length = game.history.length; if (!turns.length) return false;
   const lived = kind === 'match' ? selected : null, live = () => board === view && game === record && game.history.length === length;
   const page = lookPage({
-    game: screen, kind, phone: phoneFits(), turns, from: past ? turns.at(-5)?.step ?? 0 : turn?.stop, past, words: lookWords, cost: turn && { step: turn.stop, line: turn.line }, friend: onlineActive ? rivalName() : undefined,
+    game: screen, kind, phone: reviewPhone(), turns, from: past ? turns.at(-5)?.step ?? 0 : turn?.stop, past, words: lookWords, cost: turn && { step: turn.stop, line: turn.line }, friend: onlineActive ? rivalName() : undefined,
     show: step => {
       const { position, action } = recording(game).frame(step), last = step === length; view.select(null); view.setPosition(last && kind === 'match' ? draft.position : position, game.context);
       if (last && kind !== 'match' && game.status === 'checkmate') view.crown?.(findKing(game.pos.board, game.pos.turn), 'fall', true);
-      view.mark(mergeMarks(stateMarks(game.context, position), resultMarks(position, action ? [action] : []))); if (kind !== 'after') pulse('tick'); return lookMarks(game, step, !!turn && step >= turn.stop && turns.find(({ step }) => step >= turn.stop)?.step === step);
+      view.mark(mergeMarks(stateMarks(game.context, position, true), resultMarks(position, action ? [action] : []))); if (kind !== 'after') pulse('tick'); return lookMarks(game, step, !!turn && step >= turn.stop && turns.find(({ step }) => step >= turn.stop)?.step === step);
     },
     say: step => { const act = lookAct(game, step); return act ? gameWords(sentence(act.pos, act.move, act.pos.turn !== player, cards(act.pos.turn))) : lookWords.start; },
     play: normalBotMatch() ? step => {
@@ -4767,7 +4816,7 @@ function openLook(kind: 'match' | 'after' | 'past', source?: HTMLElement, turn?:
   });
   let quick = false;
   /** A phone that turns, or another window, has no place for this page: it would stay open below the screen and hold every press. A match from the shelf goes back, as the pages do. */
-  const phone = phoneFits(), turned = () => { if (gameDialog !== page.page) return; if (past) { if (!endFits()) closeGameDialog(); } else if (phone && !phoneFits()) { quick = true; closeGameDialog(); } }; addEventListener('resize', turned);
+  const phone = reviewPhone(), turned = () => { if (gameDialog !== page.page) return; if (!reviewFits() || phone !== reviewPhone()) { quick = !past; closeGameDialog(); } }; addEventListener('resize', turned);
   page.page.addEventListener('close', () => {
     page.close(quick); removeEventListener('resize', turned); if (!live() && kind !== 'match' || past || !board) return;
     board.skip(); board.setPosition(kind === 'match' ? draft.position : game.pos, game.context); drawMarks(); if (kind === 'match') { selected = lived; update(); }
@@ -4792,21 +4841,24 @@ function showAnswer(record: Game, turns: readonly number[]): boolean {
 function clipFirst(card: HTMLElement): void {
   card.addEventListener('click', event => { const press = (event.target as Element).closest<HTMLElement>('.crown-print'); if (press && !press.dataset.picture && openEnding(press)) { event.preventDefault(); event.stopImmediatePropagation(); } }, true);
 }
-/** The clip (shelf/clip-page.ts) plays the last two turns on the board of this match, which stays there. `daily`: a solved Daily shows this record from its start instead, and goes back to it (shelf/temptation.ts). */
+/** The clip (shelf/clip-page.ts) plays the last two turns on the board of this match, which stays there. `daily`: a solved Daily shows the starting board without any moves. */
 function openEnding(source: HTMLElement, daily?: Game, instead = () => { source.dataset.picture = ''; source.click(); delete source.dataset.picture; }): boolean {
-  if (!swordAsked() || !endFits() || !board || gameDialog || gauntletActive && !daily || !screen.dataset.land || !fallen() && resigned !== player && game.status !== 'checkmate' && !daily) return false;
-  const view = board, here = game, count = game.history.length, record = daily ?? game, { length, frame, ending: late } = recording(record), ending = daily ? 0 : late, mated = record.status === 'checkmate', king = findKing(record.pos.board, record.pos.turn), won = daily ? true : mated ? game.pos.turn !== player : resigned === cpu(), checks = daily ? filmMarks(record.context, record.pos).gold : []; if (length === ending) return false;
-  const boxes = (from: number): Box[] => { const squares = new Set<number>(mated || checks.length ? [king, ...checks] : []); for (const { move } of record.history.slice(from)) if (!move.pass) for (const square of [move.from, move.to, ...move.captures]) squares.add(square); return [...squares].map(square => cells[square].getBoundingClientRect()); };
-  const show = (step: number) => { const { position } = frame(step); view.select(null); view.setPosition(position, record.context); view.mark(stateMarks(record.context, position)); filmInStone(filmMarks(record.context, position, step === length && mated)); };
+  if (!swordAsked() || !reviewFits() || !board || gameDialog || gauntletActive && !daily || !screen.dataset.land || !fallen() && resigned !== player && game.status !== 'checkmate' && !daily) return false;
+  const view = board, here = game, count = game.history.length, record = daily ?? game, { length, frame, ending: late } = recording(record), ending = daily ? 0 : late, mated = record.status === 'checkmate', king = findKing(record.pos.board, record.pos.turn), won = daily ? true : mated ? game.pos.turn !== player : resigned === cpu();
+  if (daily ? length !== 0 : length === ending) return false;
+  const boxes = (from: number): Box[] => { const squares = new Set<number>(mated ? [king] : []); for (const { move } of record.history.slice(from)) if (!move.pass) for (const square of [move.from, move.to, ...move.captures]) squares.add(square); return [...squares].map(square => cells[square].getBoundingClientRect()); };
+  const show = (step: number) => {
+    const { position } = frame(step), marks = filmMarks(record.context, position, !!daily);
+    view.select(null); view.setPosition(position, record.context); view.mark(marks.board); filmInStone(marks);
+  };
   const live = () => board === view && game === here && game.history.length === count; let open = true;
-  void Promise.all([import('./shelf/clip-page'), import('./shelf/temptation')]).then(([{ clipPage }, { walkBack }]) => {
+  void import('./shelf/clip-page').then(({ clipPage }) => {
     if (!open || gameDialog || !live()) return;
     const clean = (position: Position) => { filmInStone({ gold: [], guard: [] }); view.mark(stateMarks(record.context, position)); }, shows = () => live() && gameDialog === page.page;
-    /** The wrong move and its reply go back, the last one first. */
-    const back = async (here: () => boolean) => { const mine = () => here() && shows(); await new Promise(done => setTimeout(done, 700)); for (let step = length; step && mine(); step--) { const { action, position } = frame(step), way = action && walkBack(action.before, action.move, position); if (!action || action.move.pass) continue; clean(action.before); if (way) await view.play(way, action.before); if (mine()) view.setPosition(action.before, record.context); } if (mine()) show(0); };
+    const puzzle = daily ? cells.map(cell => cell.getBoundingClientRect()) : undefined;
     const page = clipPage({
-      game: screen, squares: boxes(ending), last: boxes(recordingLast(length)), floor: Math.max(...cells.map(cell => cell.getBoundingClientRect().bottom)), begin: () => { view.skip(); show(ending); }, won, mate: mated && won && !daily, round: !!daily, phone: phoneFits(), name: 'king-down',
-      steps: [...Array.from({ length: length - ending }, (_, i) => async (here: () => boolean) => { const { action, position } = frame(ending + i + 1); if (action && !action.move.pass) { clean(action.before); await view.play(action.move, position); } if (here() && shows()) show(ending + i + 1); }), ...daily ? [back] : []],
+      game: screen, squares: puzzle ?? boxes(ending), last: puzzle ?? boxes(recordingLast(length)), floor: Math.max(...cells.map(cell => cell.getBoundingClientRect().bottom)), begin: () => { view.skip(); show(ending); }, won, mate: mated && won && !daily, round: !!daily, phone: reviewPhone(), name: 'king-down',
+      steps: Array.from({ length: length - ending }, (_, i) => async (here: () => boolean) => { const { action, position } = frame(ending + i + 1); if (action && !action.move.pass) { clean(action.before); await view.play(action.move, position); } if (here() && shows()) show(ending + i + 1); }),
       fall: !daily && king >= 0 && (mated || resigned != null) ? () => { view.crown?.(mated || won ? king : findKing(game.pos.board, player), mated || won ? 'fall' : 'yield'); } : undefined, taken: ever => { const boards = [record.pos.board, ...(ever ? Array.from({ length: length - ending }, (_, i) => frame(ending + i).position.board) : [])]; return cells.filter((_, square) => boards.some(board => board[square])).map(cell => cell.getBoundingClientRect()); },
       close: closeGameDialog, failed: () => { closeGameDialog(); instead(); },
     });
@@ -4820,12 +4872,12 @@ function openEnding(source: HTMLElement, daily?: Game, instead = () => { source.
 /** A match from the shelf (shelf/open.ts) stands on its board, and the slider goes through its moves. It counts for nothing, and the saved match stays where it is. The way out goes back to the shelf. */
 async function openPast(match: PastMatch, cover?: Cover) {
   const resumed = boardCode && !inMemory() && pastMatch(match), kept = { setup, level }; if (!resumed) { cover?.close(); return; }
-  clearResult(); await start(resumed, undefined, undefined, { quick: true }); if (game === resumed.game && endFits()) await landStands(screen); const own = generation, back = (over?: Cover) => { ({ setup, level } = kept); home(); void hallRooms.backToShelf(homeSettingsButton() ?? null, over); };
+  clearResult(); await start(resumed, undefined, undefined, { quick: true }); if (game === resumed.game && reviewFits()) await landStands(screen); const own = generation, back = (over?: Cover) => { ({ setup, level } = kept); home(); void hallRooms.backToShelf(homeSettingsButton() ?? null, over); };
   const shown = shownOf(match), left = (over?: Cover) => { if (own === generation && game === resumed.game) shell.settled(() => back(over)); else over?.close(); };
   if (game !== resumed.game || !openLook('past', undefined, undefined, { ...shown, dark: cover?.dark, left }) && !lookPlain(shown, left)) { cover?.close(); if (game === resumed.game) back(); return; }
   cover?.close();
 }
-/** The match with the sword is drawn for one window and one phone. In every other window the older sheet goes through the moves of a match from the shelf. */
+/** When the slider would be too small, the older sheet goes through the moves of a match from the shelf. */
 function lookPlain({ name, day, result }: Omit<Shown, 'left'>, left: () => void): boolean {
   const view = board, past = game; if (!view || gameDialog || !past.history.length) return false;
   // The sheet stands on the place of the result, which stays empty: this match has its result on the shelf.
@@ -5007,7 +5059,6 @@ function showCost(control: HTMLElement, cost: 'free' | 'turn' | 'copy') {
 /** The four shared cards as painted cards. The Ribbon setting hides the paintings. */
 function addCards(parent: HTMLElement) {
   const r = game.context.rules, hand = el('div', 'play-hand'); hand.setAttribute('role', 'group'); hand.setAttribute('aria-label', text.yourCards); parent.append(hand);
-  openPile(screen, hand, () => { pileOpened = true; cue('lift'); update(); });
   r.hands[player].forEach((card, k) => {
     const key = card === 'MirrorB' ? 'mirrorb' : (Object.keys(TAG_POWER) as PowerTag[]).find(tag => TAG_POWER[tag] === card) ?? null;
     const res: Resource = { subject: { kind: 'card', id: card }, side: player, key, name: cardName(card), short: cardLine(card), card: k, control: button(cardName(card), { onPress: () => pressResource(res) }) };
@@ -5018,9 +5069,6 @@ function addCards(parent: HTMLElement) {
     // The hand crop is not in the offline install. The small face is.
     picture.addEventListener('error', () => { picture.style.visibility = ''; decorativeImage(picture, face); }, { once: true });
     res.control.prepend(picture); res.control.append(el('small', 'play-card-state'));
-    const unavailable = el('i', 'play-card-unavailable');
-    unavailable.setAttribute('aria-hidden', 'true');
-    unavailable.append(tableMark('lock')); res.control.append(unavailable);
     // Keep words intact when a two-word card name wraps at the top edge.
     const words = res.name.split(' '), label = res.control.querySelector('[data-button-label]')!;
     label.replaceChildren(...words.flatMap((word, i) => [...(i ? [' '] : []), el('span', '', word)]));
@@ -5393,6 +5441,24 @@ function puzzleWin() {
   cue('impact'); pulse('heavy'); shake(boardBox, { amplitude: 2.5, ms: 240 });
   later(260, () => { if (!ended || board !== view) return; cue('victory'); pulse('success'); burst('sparks', at(cells[king]), { count: 12, ms: 700 }); });
 }
+function lineupChanged(start: ReturnType<typeof startingLineup>, different: boolean) {
+  if (different && canChooseLineup(options)) {
+    // The last choice belongs to the player, even when another tab picks a default.
+    options = { ...options, lineup: start ?? readKept().lineup };
+    next = changeDraft(next, { options });
+    if (document.body.dataset.page === 'home') home();
+  }
+  if (homeView?.element.isConnected) theLineup()?.refreshLineup(homeView.element);
+  if (lineup?.element.isConnected) lineup.refresh();
+}
+
+window.addEventListener('storage', event => {
+  if (event.key !== LINEUPS_KEY && event.key !== null) return;
+  const start = startingLineup();
+  lineupChanged(start, event.key === null || readLineups(event.oldValue).start !== start?.order);
+  hallRooms.refresh();
+});
+
 /** Account settings and the game menu share the same save writer. */
 function settings(): Settings {
   const write = () => {
@@ -5401,7 +5467,10 @@ function settings(): Settings {
     // A puzzle plays at its own level: the player's level stays.
     else writer.settings({ ...prefs(), skill: readSave().save?.skill ?? SKILLS[gauntletKeep?.level ?? level] }, () => snapshot(new DraftTurn(next.game), null, 0));
   };
+  const localLineup = !onlineActive && !gauntletActive && swordAsked();
   return {
+    lineup: !localLineup ? undefined : shell.route.place === 'game' ? lineup?.candidate : openLineups({ draft: next, friend: false }, false)?.candidate,
+    lineupChanged: localLineup ? lineupChanged : undefined,
     pieceView, coords, sound, vibration, thinkPause,
     music: arena.music, setMusic: arena.setMusic,
     crowd: arena.crowd, setCrowd: arena.setCrowd,
@@ -5609,10 +5678,29 @@ function clothRows() {
   };
 }
 /** The painted Guide over this match: the whole book, or the page of one piece, power or card. The plain Guide has the pages that are not painted. */
-function openPaintedBook(source?: HTMLElement, subject?: LearnSubject): void {
-  const match = screen, plain = (spot: Spot) => shell.settled(() => { if (screen === match && match.isConnected) openGameGuide(source, undefined, undefined, undefined, spot); });
+/** A saved match can change both a rule and the example that demonstrates it. */
+function matchGuideRule(id: string, side: Color) {
+  const { kings, classicChess } = game.rules;
+  const power = kings[side]?.power;
+  const colour = side ? 'Black' : 'White';
+  if (id === 'piece/P' && power === 'Darkness') return `Darkness lets ${colour} pawns move straight or diagonally forward. They capture only straight ahead.`;
+  if (id === 'piece/P' && power === 'March') return `March lets ${colour} pawns move 2 squares forward from any row. Both squares must be empty.`;
+  if (id === 'piece/K' && power === 'DeathTouch') return `The ${colour} King moves 1 square or captures in place. He reaches nearby pieces or 2 squares ahead or back over an empty square.`;
+  if (id === 'piece/K' && power === 'Mercy') return `The ${colour} King moves 1 or 2 squares, also over friendly pieces. He captures only a pawn or a Guard next to him.${kings[side ^ 1]?.power === 'Mercy' ? '' : ' The other King can give him check.'}`;
+  if (id === 'piece/K' && power === 'Darkness') return `The ${colour} King can move 1 square, or 2 if both are empty. He must land on a safe square.`;
+  if (id === 'piece/K' && classicChess) return 'Moves 1 safe square. Castling is allowed in this match.';
+  if (id === 'piece/P' && classicChess && !kings.some(k => k?.power === 'Darkness')) return 'Moves forward. Captures diagonally forward. En passant is allowed in this match.';
+  if (id === 'piece/S' && (!game.rules.beastChains || game.rules.beastChainMax !== 3)) return learningEntry({ kind: 'piece', type: S }, game.context).short;
+  if (id === 'card/March' && kings[player]?.power === 'March') return 'Your King already gives your pawns March. This card adds no moves.';
+  return undefined;
+}
+function openPaintedBook(source?: HTMLElement, subject?: LearnSubject, heldSquare?: number, heldSide?: Color): void {
+  const square = heldSquare ?? inspected ?? selected;
+  const code = source && square != null ? draft.position.board[square] : 0;
+  const side = heldSide ?? (code ? colorOf(code) : shown?.side ?? player);
+  const match = screen, plain = (spot: Spot) => shell.settled(() => { if (screen === match && match.isConnected) openGameGuide(source, undefined, heldSquare, side, spot); });
   const first = !subject ? {} : subject.kind === 'piece' ? { section: 'New pieces', entry: 'piece/' + LETTERS[subject.type] } : { section: subject.kind === 'power' ? 'The six Kings' : 'Live cards', entry: `${subject.kind}/${subject.id}` };
-  void guideOver(match, { from: source ?? menuButton, first, back: gauntletPrompt ? 'Puzzle' : 'Game', layers: hallLayers, custom: customSetupEnabled, plain });
+  void guideOver(match, { rules: game.rules, special: id => !!matchGuideRule(id, side), from: source ?? menuButton, first, back: gauntletPrompt ? 'Puzzle' : 'Game', layers: hallLayers, custom: customSetupEnabled, plain });
 }
 /** One question before a match that goes on is left. A match without a move is left at once. */
 function leaveMatch(go: () => void) {
@@ -5805,7 +5893,7 @@ function guideSubject(source?: HTMLElement, requested?: LearnSubject, heldSquare
 function openGameGuide(source?: HTMLElement, requested?: LearnSubject, heldSquare?: number, heldSide?: Color, spot?: Spot) {
   if (document.querySelector('dialog[open]')) return;
   if (scroll?.looking) scroll.close(false); // the match comes back first, as it does before Menu
-  if (!spot && homeStands()) { openPaintedBook(source, guideSubject(source, requested, heldSquare)); return; }
+  if (!spot && homeStands()) { openPaintedBook(source, guideSubject(source, requested, heldSquare), heldSquare, heldSide); return; }
   const dialog = el('dialog', 'kd-dialog guide-dialog');
   placeGuide(dialog, boardBox);
   dialog.setAttribute('aria-label', text.guide);
@@ -5844,20 +5932,7 @@ function openGameGuide(source?: HTMLElement, requested?: LearnSubject, heldSquar
       if (id === 'piece/K' && (power === 'DeathTouch' || power === 'Mercy')) return 'power/' + power;
       return undefined;
     },
-    rule(id: string) {
-      const power = kings[side]?.power;
-      const colour = side ? 'Black' : 'White';
-      if (id === 'piece/P' && power === 'Darkness') return `Darkness lets ${colour} pawns move straight or diagonally forward. They capture only straight ahead.`;
-      if (id === 'piece/P' && power === 'March') return `March lets ${colour} pawns move 2 squares forward from any row. Both squares must be empty.`;
-      if (id === 'piece/K' && power === 'DeathTouch') return `The ${colour} King moves 1 square, or captures without moving: next to him, or 2 ahead or back if the square between is empty.`;
-      if (id === 'piece/K' && power === 'Mercy') return `The ${colour} King moves 1 or 2 squares, also over friendly pieces. He captures only a pawn or a Guard next to him.${kings[side ^ 1]?.power === 'Mercy' ? '' : ' The other King can give him check.'}`;
-      if (id === 'piece/K' && power === 'Darkness') return `The ${colour} King can move 1 square, or 2 if both are empty. He must land on a safe square.`;
-      if (id === 'piece/K' && classicChess) return 'Moves 1 safe square. Castling is allowed in this match.';
-      if (id === 'piece/P' && classicChess && !powers.includes('power/Darkness')) return 'Moves forward. Captures diagonally forward. En passant is allowed in this match.';
-      if (id === 'piece/S' && (!game.rules.beastChains || game.rules.beastChainMax !== 3)) return learningEntry({ kind: 'piece', type: S }, game.context).short;
-      if (id === 'card/March' && kings[player]?.power === 'March') return 'Your King already gives your pawns March. This card adds no moves.';
-      return undefined;
-    },
+    rule: (id: string) => matchGuideRule(id, side),
   };
   let stopIndex: (() => void) | undefined;
   function show(section?: string, entry?: string, focused = false, king = false) {
@@ -5887,7 +5962,8 @@ function openGameGuide(source?: HTMLElement, requested?: LearnSubject, heldSquar
     else { firstCard = 'card/' + topic.id; show('Live cards', firstCard, true); }
   };
   let firstCard: string | undefined;
-  if (subject) read(subject, !requested && !!king && !shown && !armedResource());
+  if (spot?.section) show(spot.section, spot.entry);
+  else if (subject) read(subject, !requested && !!king && !shown && !armedResource());
   else if (source && canShowNames() && !scroll?.open && !shown) {
     pointNote?.clear();
     names?.show();
@@ -6246,8 +6322,6 @@ function warmAfterHome() {
   void code.catch(() => {}).finally(boardCodeSettled);
   // The Pixel sheet comes as soon as the code is in, also after a press: a board that waits for it shows stand-ins.
   code.then(() => { warmPixelSheet(); return boardAsked ? firstBoard : undefined; }).then(() => warmFigures(next.game), () => {});
-  // The painted movements wait for the board's own sheet only: after a press they would else come later than the first capture.
-  if (paintedAsked()) void code.then(warmPixelSheet).then(() => warmPainted(readStored().resume?.game, next.game), () => {});
   // A stranger's account code waits for the board code, and after a press for the first board: the first minute's line
   // belongs to the board (board-first.ts). A stored session, a guest's seat, a sign-in on its way back or blocked storage loads it at once.
   let returning = true;

@@ -13,7 +13,7 @@ export interface RoomsOf {
   layers: Layers; settings(): Settings; account(): Account;
   /** The service of the sign-in. Undefined: the player is signed in already. */
   host(): Promise<Pick<SignInHost, 'start' | 'ways'> | undefined>;
-  /** The email code has the sheet of today, and so has a door whose picture does not come. */
+  /** The email form keeps native inputs. The same sheet works without the door picture. */
   plainSignIn(email: boolean): void; signedIn(): void; left(): void;
   player(): Omit<Player, 'past' | 'numbers' | 'sheet'>; past: PastHost; /** The account in the sheet of today. */ plainAccount(): void;
 }
@@ -83,7 +83,7 @@ export function rooms(own: RoomsOf) {
     },
     /** From the hall it is a page of its own, and from Settings one step further: Back goes to Settings. */
     async signIn(source: HTMLElement): Promise<void> {
-      if (busy) return; if (phoneHall()) { after(() => own.plainSignIn(false)); return; } busy = true; const from = page; source.setAttribute('aria-busy', 'true');
+      if (busy) return; busy = true; const from = page; source.setAttribute('aria-busy', 'true');
       try {
         const made = await door(); if (!made) { own.signedIn(); return; } if (from && from !== page) return;
         if (from) { made.open(from); from.go(made.first()); return; }

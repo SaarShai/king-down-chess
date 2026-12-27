@@ -321,7 +321,7 @@ it('owner decision 2026-11-29: a default Cards game deals only fair-band cards (
   const pieces = createDraft(choices({ setup: 'pieces', options: stale }), seeded(3));
   const on = changeDraft(pieces, { setup: 'cards', options: { ...stale, cardPool: FAIR_BAND_CARDS } }, seeded(4));
   for (const card of on.rules.hands![0]) expect(FAIR_BAND_CARDS).toContain(card);
-}, 60_000); // Each of the 120 hands now includes a first-turn check.
+});
 
 it('owner decision 2026-11-29: ?custom=1 keeps every released card selectable and dealable', () => {
   let pool: readonly CardName[] = FAIR_BAND_CARDS;

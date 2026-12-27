@@ -36,7 +36,7 @@ async function newGame(frame: FrameLocator, toggles: [string, boolean][], start 
   for (const [name, on] of toggles) { if (name === 'First rank sorting') { if (await frame.locator('#setup-sorting').isVisible()) await frame.locator('#setup-sorting').getByRole('radio', {name: on ? 'Manual' : 'Random', exact:true}).locator('..').click(); continue; } const box = frame.getByRole('checkbox', { name, exact: true }); if (await box.count()) await box.setChecked(on); }
   if (start) await frame.locator('#setup-start').click();
 }
-const only = (on: string[]) => ['Fairy pieces', 'First rank sorting', 'Classic chess', 'King powers', 'Cards'].map(name => [name, on.includes(name)] as [string, boolean]);
+const only = (on: string[]) => ['New pieces', 'First rank sorting', 'Classic chess', 'King powers', 'Cards'].map(name => [name, on.includes(name)] as [string, boolean]);
 it.each([false, true])('adopts confirmed copy, Ready and draw events without reopen motion (reduced %s)', async reduced => {
   const { page, frame } = await open(reduced);
   try {
@@ -539,7 +539,7 @@ it.each([false, true])('pulses the checked side once (reduced motion %s)', async
 it.each([false, true])('opens the board after both Ready (reduced motion %s)', async reduced => {
   const { page, frame } = await open(reduced);
   try {
-    await newGame(frame, only(['Fairy pieces', 'First rank sorting'])); await frame.locator('[data-screen="seat"]:not([hidden])').waitFor();
+    await newGame(frame, only(['New pieces', 'First rank sorting'])); await frame.locator('[data-screen="seat"]:not([hidden])').waitFor();
     await frame.locator('#board[aria-busy="false"]').waitFor(); await frame.locator('#seat-ready:not(:disabled)').waitFor();
     const motion = await recordMotion(page, frame, ['#game-table .portrait', '#board canvas', '#board', '#game-table *']);
     await frame.locator('#seat-ready').click(); await frame.locator('[data-screen="board"]:not([hidden])').waitFor();

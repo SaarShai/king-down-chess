@@ -151,10 +151,10 @@ export interface InvitationPage { invitations: InvitationRow[]; next_before: str
 /** What another player is to me. `closed`: they take no invites, or they block me; a page cannot tell which. */
 export type FriendState = 'friend' | 'asked' | 'asks' | 'open' | 'closed' | 'blocked';
 /** `state` comes only with `mine` (GET /api/friends?mine=1) and in `friend_requests`. */
-export interface Friend { user_id: string; handle: string; icon: Icon | null; source: 'recent' | 'follow' | 'lookup'; state?: FriendState }
+export interface Friend { user_id: string; handle: string; icon: Icon | null; source: 'recent' | 'follow' | 'lookup'; state?: FriendState; request_id?: string }
 /** The answer to a whole name. A `closed` player (a block by them, or no invites) has no ID and no figure. */
 export type FoundPlayer = Friend | Omit<Friend, 'user_id'> & { user_id: null; icon: null; state: 'closed' };
-export interface FriendsPage { friends: FoundPlayer[]; next_after: string | null; requests?: Friend[] }
+export interface FriendsPage { friends: FoundPlayer[]; next_after: string | null; requests?: Friend[]; opponents?: Friend[] }
 export interface LimitDetails { count: number; handle?: string | null }
 export interface Invite { token: string; code: string; expires_at: string; invite_id: string; recipient_id?: string | null }
 export const inviteSchema = z.strictObject({ recipient_id: z.uuid().optional(), recipient_handle: z.string().min(1).max(40).optional(), open_link: z.literal(true).optional(), rotate: z.boolean().optional() }).refine(v => [v.recipient_id, v.recipient_handle, v.open_link].filter(x => x !== undefined).length <= 1);

@@ -7,6 +7,17 @@ import { RULES_2017 } from '../rules/rules';
 import { Game } from '../game';
 import { DARK_ROOK_CASES, DARK_ROOK_SAVE } from '../render/papercraft/pick-fixtures.mjs';
 
+it('replays the legal tail of an older Archer ending without reviving play or accepting a bad step', () => {
+  const save = { back: '', fen: '7k/8/8/2p5/8/2A5/8/4K3 w - - 0 1', moves: ['Ac3*c5', 'Kh8-h7', 'Ac3-c4'] };
+  for (const moves of [save.moves, [...save.moves, 'Kh7-h2']]) {
+    const game = savedGame({ ...save, moves });
+    expect(game.history.map(h => h.lan)).toEqual(save.moves);
+    expect(game.status).toBe('drawMaterial');
+    expect(game.playLan(['Kh7-h6'])).toBe(0);
+  }
+  expect(savedGame({ ...save, fen: '7k/8/8/8/8/8/8/KN6 w - - 0 1', moves: ['Nb1-c3'] }).history).toHaveLength(0);
+});
+
 const controls = { skill: 'club', coords: true, sound: false, queen: true, pace: 'fast', threats: false, labels: false } as const;
 
 describe("the save's settings fields", () => {

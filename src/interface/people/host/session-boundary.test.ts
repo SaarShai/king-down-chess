@@ -30,9 +30,9 @@ it.each(['token','retry'])('stops Ready while its command waits for %s', async s
     if(stage==='retry')server.fail({kind:'network',path:/commands$/});
     const pending=old.ready();
     if(stage==='token')await blocked.promise;
-    else await vi.waitFor(()=>expect(server.calls.filter(c=>c.path.endsWith('/commands'))).toHaveLength(1));
+    else await vi.waitFor(()=>expect(server.calls.filter(c=>c.path.split('?')[0].endsWith('/commands'))).toHaveLength(1));
     const before=server.calls.length;host.stopGame(); release.resolve();const result=await pending;
-    const commands=server.calls.slice(before).filter(c=>c.path.endsWith('/commands'));
+    const commands=server.calls.slice(before).filter(c=>c.path.split('?')[0].endsWith('/commands'));
     const ready=(await service.view('bob',game.game_id)).ready;
     console.log(JSON.stringify({case:'stop-at-'+stage,result,commands,ready}));
     expect({commands,ready}).toEqual({commands:[],ready:[false,false]});

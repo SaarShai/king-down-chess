@@ -56,7 +56,7 @@ export function accepted(_api: Api, _sc: CausalScenario, _pair: string, v: Causa
 export const HOOK_DEMO: Readonly<Partial<Record<HcHook, { fen: string; lan: string; rules?: Partial<Rules> }>>> = {
   promotes: { fen: '7k/1P6/8/8/8/8/8/4K3 w - - 0 1', lan: 'b7-b8=Q' },
   firstDoubleStep: { fen: '7k/8/8/8/8/8/1P6/4K3 w - - 0 1', lan: 'b2-b4' },
-  shot: { fen: '7k/8/8/1p6/8/1A6/8/4K3 w - - 0 1', lan: 'Ab3*b5' },
+  shot: { fen: '7k/7p/8/1p6/8/1A6/8/4K3 w - - 0 1', lan: 'Ab3*b5' }, // the h7 pawn keeps the game open: a lone archer draws
   jumpsFriends: { fen: '7k/8/8/8/8/8/1P6/1L2K3 w - - 0 1', lan: 'Lb1-b3' },
   selfRemove: { fen: '7k/8/8/1n6/8/8/8/1L2K3 w - - 0 1', lan: 'Lb1xb5' },
   swap: { fen: '7k/8/8/8/8/2N5/1M6/4K3 w - - 0 1', lan: 'Mb2<>c3' },
@@ -105,7 +105,7 @@ export function carrier(api: Api, hook: HcHook, card: string): CausalScenario | 
  * and a3 squares stay empty. The hook's move starts on a1.
  */
 const CREATE_ROW: Readonly<Partial<Record<HcHook, { piece: string; others: [string, number, number][]; rules?: Partial<Rules> }>>> = {
-  shot: { piece: 'A', others: [['n', 2, 0]] },
+  shot: { piece: 'A', others: [['n', 2, 0], ['p', 6, 5]] }, // the pawn keeps the game open: a lone archer draws
   jumpsFriends: { piece: 'L', others: [['N', 1, 0]] },
   selfRemove: { piece: 'L', others: [['n', 3, 0]] },
   swap: { piece: 'M', others: [['N', 1, 0]] },
@@ -747,7 +747,7 @@ export const SETUPS: readonly SetupRef[] = [
   {pair: "hook:shot|card:MirrorB",via: "carrier"},
   {pair: "hook:shot|card:Morph",via: "search",seed: 94,k: 0},
   {pair: "hook:shot|card:MorphB",via: "search",seed: 94,k: 0},
-  {pair: "hook:shot|card:Rage",via: "witness"},
+  {pair: "hook:shot|card:Rage",via: "carrier"},
   {pair: "hook:shot|card:RageB",via: "witness"},
   {pair: "hook:shot|card:Sacrifice",via: "create"},
   {pair: "hook:shot|card:Salvation",via: "create"},

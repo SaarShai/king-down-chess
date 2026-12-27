@@ -91,18 +91,20 @@ it('many friends scroll inside their box, and half a row shows that there is mor
 it('a search shows one player with one gold button, and the words after the press take its place', async () => {
   const page = await open('friends');
   try {
-    expect(await answer(page)).toBe('Type the full player name.');
+    expect(await answer(page)).toBe('Filter friends and past opponents.');
     await page.locator('.friend-search input').fill('@Eli-Stone'); await page.keyboard.press('Enter');
     await poll(() => answer(page)).toBe('eli-stoneAdd friend'); expect(await gold(page)).toEqual(['Add friend']);
     await page.locator('[data-focus=add]').press('Enter');
     await poll(() => answer(page)).toBe('You asked eli-stone to be friends. They must accept first.'); expect(await spoken(page)).toBe('You asked eli-stone to be friends. They must accept first.');
     // The button is gone: the keyboard stays at the answer. The field is free, so all friends are there again.
     expect([await focused(page), await page.locator('.friend-search input').inputValue(), (await rows(page)).length]).toEqual(['answer', '', 3]);
-    await search(page, 'zed'); await poll(() => answer(page)).toBe('No player has this full name. Check the spelling.');
-    expect(await page.locator('.friend-box').textContent()).toBe('None of your friends has this name.'); expect(await page.getByRole('button', { name: 'Edit' }).count()).toBe(0);
+    await search(page, 'zed'); await poll(() => answer(page)).toBe('No match here. Share an invite link.');
+    expect(await page.locator('.friend-box').textContent()).toBe('');
+    expect(await gold(page)).toEqual(['Get invite link']);
+    expect((await calls(page)).filter(call => call.startsWith('friends:'))).toEqual([]); expect(await page.getByRole('button', { name: 'Edit' }).count()).toBe(0);
     await search(page, 'dana-r'); await poll(() => answer(page)).toBe('dana-r is your friend already.');
     // An empty field: the hint is spoken, and the field has the focus.
-    await search(page, ''); expect([await answer(page), await spoken(page), await focused(page)]).toEqual(['Type the full player name.', 'Type the full player name.', 'name']);
+    await search(page, ''); expect([await answer(page), await spoken(page), await focused(page)]).toEqual(['Filter friends and past opponents.', 'Filter friends and past opponents.', 'name']);
   } finally { await page.close(); }
 });
 
@@ -233,20 +235,80 @@ it('fits the request and the direct link at 320 wide, selects an accepted player
       const host = { me: () => ({ handle: 'alice' }), friends: {
         api: { friends: async () => ({ friends: [], requests: [bob] }), askFriend: async () => ({ state: 'friend' }) },
         requests: () => [bob], changed() {},
-      }, invite: async (player: typeof bob) => { document.title += player.user_id; } };
-      await chooseFriend(document.querySelector('main'), host, 'plain', { sent() {}, link: () => { document.title += 'link'; } });
+      }, invite: async (player: typeof bob, rules: string) => { document.title += player.user_id + rules; } };
+      await chooseFriend(document.querySelector('main'), host, 'pieces', { sent() {}, link: () => { document.title += 'link'; },
+        change: (feature: string, on: boolean) => on ? feature : 'pieces' });
     });
     const key = (id: string) => page.locator(`[data-key="${id}"]`);
-    for (const id of ['accept', 'later', 'safety', 'link', 'main']) {
+    for (const id of ['powers', 'cards', 'accept', 'later', 'safety', 'link', 'main']) {
       const box = await key(id).boundingBox();
       expect(box!.y + box!.height).toBeLessThanOrEqual(568);
       expect(box!.height).toBeGreaterThanOrEqual(44);
     }
     await key('link').tap();
+    await page.getByRole('switch', { name: 'Powers' }).tap();
+    expect(await key('powers').getAttribute('aria-checked')).toBe('true');
+    expect(await key('cards').getAttribute('aria-checked')).toBe('false');
     await key('accept').tap();
     await page.getByRole('button', { name: 'Send invite to bob' }).waitFor();
     expect(await page.title()).toBe('link');
     await key('main').tap();
-    expect(await page.title()).toBe('linkb');
+    expect(await page.title()).toBe('linkbpowers');
+  } finally { await page.close(); }
+});
+
+it.each([0, 9])('selects the exact name at position %i among prefix matches and sends to its ID', async index => {
+  const page = await browser.newPage({ viewport: { width: 718, height: 937 } });
+  try {
+    await page.route('**/friend-test', route => route.fulfill({ contentType: 'text/html', body: '<main></main>' }));
+    await page.goto(origin + '/friend-test');
+    await page.addScriptTag({ type: 'module', content: "import { chooseFriend } from '/src/interface/play/hall/friend-choice.ts'; window.chooseFriend = chooseFriend;" });
+    await page.waitForFunction(() => 'chooseFriend' in window);
+    await page.evaluate(async position => {
+      const { chooseFriend } = window as unknown as { chooseFriend(...args: unknown[]): Promise<void> };
+      const names = ['alexander', ...Array.from({ length: 17 }, (_, i) => 'alex-' + i)];
+      names.splice(position, 0, 'alex');
+      const friends = names.map(handle => ({ handle, user_id: 'id-' + handle, icon: 'pawn', state: 'friend' }));
+      const host = { me: () => ({ handle: 'alice' }), friends: {
+        api: { friends: async () => ({ friends, requests: [] }) }, requests: () => [], changed() {},
+      }, invite: async (player: { user_id: string }) => { document.title = player.user_id; } };
+      await chooseFriend(document.querySelector('main'), host, 'pieces', { sent() {} });
+    }, index);
+    const field = page.getByLabel('Player name');
+    await field.fill(' @Alex ');
+    await field.press('Enter');
+    await page.getByRole('button', { name: 'Send invite to alex', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await page.getByRole('button', { name: 'Send invite to alex', exact: true }).click();
+    expect(await page.title()).toBe('id-alex');
+    await field.fill('unknown-name'); await field.press('Enter');
+    await page.getByRole('button', { name: 'Get invite link', exact: true }).waitFor();
+    expect(await page.locator('.friend-terrace [role=status]').textContent()).toBe('No match here. Share an invite link.');
+    expect(await page.getByRole('button', { name: /Send invite to|Add friend/ }).count()).toBe(0);
+  } finally { await page.close(); }
+});
+
+it('reaches the 51st invitation in both directions on a short landscape screen', async () => {
+  const page = await browser.newPage({ viewport: { width: 568, height: 320 }, isMobile: true, hasTouch: true });
+  try {
+    await page.route('**/friend-test', route => route.fulfill({ contentType: 'text/html', body: '<meta name="viewport" content="width=device-width"><main></main>' }));
+    await page.goto(origin + '/friend-test');
+    await page.addScriptTag({ type: 'module', content: `
+      import { gamesPage } from '/src/interface/play/hall/friend-games.ts';
+      const invites = Array.from({ length: 51 }, (_, i) => ({ kind: 'incoming', name: 'ben-' + i, id: String(i), line: 'Powers' }));
+      gamesPage(document.querySelector('main'), { invites, onInvitePlayer() {}, onDeclineInvite(id) { document.title = id; } }, {}, [], () => {}, { index: 0 });
+    ` });
+    await page.getByRole('button', { name: 'Previous page' }).tap();
+    await page.getByRole('button', { name: /Accept ben-50/ }).waitFor();
+    for (const button of await page.getByRole('button').all()) {
+      const box = (await button.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      expect(box.y + box.height).toBeLessThanOrEqual(320.5);
+    }
+    await page.getByRole('button', { name: 'Next page' }).tap();
+    await page.getByRole('button', { name: /Accept ben-0/ }).waitFor();
+    await page.getByRole('button', { name: 'Previous page' }).tap();
+    await page.getByRole('button', { name: 'Decline', exact: true }).tap();
+    expect(await page.title()).toBe('50');
   } finally { await page.close(); }
 });

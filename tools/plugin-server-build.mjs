@@ -136,7 +136,7 @@ export function museConsent(html, { chatgpt = false } = {}) {
   const page = /(<h2>Let ChatGPT use your King Down account\?<\/h2>)(<dl>[\s\S]*?<\/dl>)(<p>ChatGPT can:<\/p><ul>[\s\S]*?<\/ul>)/;
   if (!page.test(html)) throw new Error('consent.html has no ChatGPT access list to replace');
   const heading = '<h2>Let Muse use your King Down account?</h2>', list = `<p>Muse can:</p><ul>
-<li>start, play and end games against the computer</li>
+<li>start, play and end games against the Bot</li>
 <li>list your unfinished games and show whose turn it is</li>
 <li>show a game and explain its pieces, king powers and cards</li>
 </ul><p>Muse cannot play games against a person.</p>`;

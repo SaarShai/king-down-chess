@@ -1,3 +1,4 @@
+import { drawOnlineWays, type OnlineWay } from './online-end';
 import { setDial } from './dial';
 import './after.css';
 import { fit, isReady, ready, widthOf, write } from '../page/letters';
@@ -8,7 +9,7 @@ import { reducedMotion } from '../fx';
 import { resultText } from '../texts';
 
 
-export interface End { title: string; lines: readonly string[]; hangs: string; /** The time of the winner, when you lost on time. */ time?: string; links: readonly { id: string; text: string; sign: 'end-home' | 'end-rewind' | 'end-share' }[]; next: string }
+export interface End { online?: OnlineWay[]; title: string; lines: readonly string[]; hangs: string; /** The time of the winner, when you lost on time. */ time?: string; links: readonly { id: string; text: string; sign?: 'end-home' | 'end-rewind' | 'end-share' }[]; next: string }
 export type Outcome = 'win' | 'loss' | 'draw';
 export const LANDS = ['flame', 'frost', 'mud', 'shadow', 'spirit', 'stratus'] as const;
 const LATE = resultText('', true, 0, 0, true).cause;
@@ -24,7 +25,8 @@ export function crestOf({ hangs, lines }: Pick<End, 'hangs' | 'lines'>, outcome:
   const name = hangs.replace(/^ends\//, ''); return name ? { name, at: [82, 2], mid: outcome === 'loss' ? 438 : 415 } : { at: [0, 0], mid: 359 };
 }
 /** What the decree says. A match that ended without a mate on the board needs no second line about the winner: how it ended says it. */
-export function wordsOf({ title, lines }: Pick<End, 'title' | 'lines'>, outcome: Outcome): { title: string; said?: string; why?: string } {
+export function wordsOf({ title, lines, online }: Pick<End, 'title' | 'lines' | 'online'>, outcome: Outcome): { title: string; said?: string; why?: string } {
+  if (online) return { title, said: lines[0], why: lines[1] };
   if (outcome === 'loss' && lines.length === 3) return { title, said: lines[2], why: plain(lines[1]) };
   const last = plain(lines.at(-1)); if (outcome === 'win' ? lines.length > 1 : outcome === 'loss' && ![LATE, resultText('', true, 0).cause].some(start => last.startsWith(start))) return { title, said: lines[0], why: lines[1] };
   const [, first, rest] = /^(.+?\.) (.+)$/.exec(last) ?? []; return { title, said: first ?? last, why: rest };
@@ -69,10 +71,10 @@ export function drawBottom(pen: CanvasRenderingContext2D, land: string, outcome:
   const parts = partsOf(land, outcome === 'draw' ? 'win' : outcome); lowTies(pen, parts.ties, tiesOf(parts.ties, get), get); if (bare) swordOf(pen, parts.sword, low, get); else { const image = get('sword-covered'); if (image) pen.drawImage(image, 110, 832); }
 }
 /** Draws the page. `down` is how far the decree still has to fall, `pressed` the way under a finger. */
-export function drawEnd(pen: CanvasRenderingContext2D, end: End, game: HTMLElement, { pressed, down, get, again, phone }: { pressed: string; down: number; get: Get; again: () => void; phone?: boolean }): void {
+export function drawEnd(pen: CanvasRenderingContext2D, end: End, game: HTMLElement, { pressed, down, get, again, phone, sky }: { pressed: string; down: number; get: Get; again: () => void; phone?: boolean; sky?: { top: number; height: number } }): void {
   const outcome = (game.querySelector<HTMLElement>('.play-result')?.dataset.outcome ?? 'win') as Outcome, lost = outcome === 'loss', land = game.dataset.land ?? 'flame', parts = partsOf(land, outcome), ties = tiesOf(parts.ties, get);
   if (game !== ended) { ended = game; endInStone(game); setTimeout(() => edge.ask?.(), 60); } if (outcome !== 'win') cool(game, COOL[outcome]);
-  if (phone) { drawEndPhone(pen, end, outcome, game.dataset.land, { pressed, down: down * 2, get, again }); return; }
+  if (phone) { drawEndPhone(pen, end, outcome, game.dataset.land, { pressed, down: down * 2, get, again, sky }); return; }
   const show = (name: string, x: number, y: number) => { const image = get(name); if (image) pen.drawImage(image, x, y); }, letters = isReady(); if (!letters) void ready().then(again, () => {});
   const crest = crestOf(end, outcome), { title, said, why } = wordsOf(end, outcome), room = crest.name ? 2 * Math.min(crest.mid - (outcome === 'draw' ? 272 : 215), 637 - crest.mid) : 540;
   pen.save(); pen.translate(0, down); show(parts.decree, 24, lost ? 8 : 9); if (crest.name) show(`ends/${crest.name}`, ...crest.at); if (crest.name === 'lose-time') setDial(pen, crest.at, end.time ?? '');
@@ -88,9 +90,12 @@ export function drawEnd(pen: CanvasRenderingContext2D, end: End, game: HTMLEleme
   topTies(pen, ties);
   pen.restore(); lowTies(pen, parts.ties, ties, get);
   show(parts.paper, lost ? 113 : 114, lost ? 742 : 743);
+  if (letters && end.online) drawOnlineWays(pen, end.online, false);
   const form = waysOf(end.links), ways = WAYS[form];
   for (const { id, text: word, sign } of end.links) {
-    const n = ['to-home', 'to-past', 'to-share'].indexOf(id), [at, from] = ways.at[n], dip = pressed === id ? 2 : 0; show(sign, at, { 'end-home': 778, 'end-rewind': 780, 'end-share': 777 }[sign] + dip);
+    const n = ['to-home', 'to-past', 'to-share'].indexOf(id), [at, label] = ways.at[n], dip = pressed === id ? 2 : 0;
+    const from = sign ? label : at;
+    if (sign) show(sign, at, { 'end-home': 778, 'end-rewind': 780, 'end-share': 777 }[sign] + dip);
     if (letters) write(pen, word, { face: 'strong', size: fit(word, form === 'long' ? 18 : 20, ways.ends[n] - from, 1, 'strong').size, tone: 'ink', x: from, y: 785 + dip, anchor: 0 });
   }
   if (end.links.length > 1) for (const x of ways.rules) { pen.fillStyle = '#b78760'; pen.fillRect(x, 775, 1, 23); if (!lost) pen.fillRect(x - 1, 785, 3, 1); }

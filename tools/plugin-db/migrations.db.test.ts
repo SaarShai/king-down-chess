@@ -51,6 +51,19 @@ suite('migrations run again on a database in use', () => {
     await client.query("select set_config('request.jwt.claim.sub',$1,true)", [users[1]]);
     await client.query('set local role authenticated');
     expect((await client.query('select id from public.profiles')).rows).toEqual([{ id: users[1] }]);
+    // A November pull and its upsert receipt both ask for these three columns explicitly.
+    const old = { at: 1, v: { rules: { promotionSet: 'standard' } } };
+    const lineup = { at: 3, v: { rules: { promotionSet: 'lineup:ALOGKMSR:RSMGKOLA' } } };
+    await client.query(`insert into public.user_data(user_id,saved_game,lineup_game) values($1,$2,$3)
+     on conflict(user_id) do update set saved_game=excluded.saved_game,lineup_game=excluded.lineup_game`, [users[1], old, lineup]);
+    await client.query('update public.user_data set lineup_game=$1', [{ ...lineup, at: 2 }]);
+    const visible = await client.query('select settings,lessons,saved_game from public.user_data');
+    expect(visible.rows[0].saved_game).toEqual(old);
+    expect(visible.rows[0]).not.toHaveProperty('lineup_game');
+    expect((await client.query('select lineup_game from public.user_data')).rows).toEqual([{ lineup_game: lineup }]);
+    await client.query('savepoint legacy_upload');
+    await expect(client.query('update public.user_data set saved_game=$1', [lineup])).rejects.toMatchObject({ constraint: 'saved_game_legacy' });
+    await client.query('rollback to savepoint legacy_upload');
     await client.query('reset role');
     await client.query('select public.delete_my_account()');
     await client.query('commit');

@@ -77,7 +77,7 @@ export const GADGETS: Readonly<Record<string, { quiet?: Gadget; capture?: Gadget
     capture: { board: { b7: 'P', a8: 'n' }, act: 'b7xa8=Q', actor: 'b7', victim: 'a8' },
   },
   firstDoubleStep: { quiet: { board: { b2: 'P' }, act: 'b2-b4', actor: 'b2' } },
-  shot: { capture: { board: { d4: 'A', d6: 'n' }, act: 'Ad4*d6', actor: 'd4', victim: 'd6' } },
+  shot: { capture: { board: { d4: 'A', d6: 'n', h7: 'p' }, act: 'Ad4*d6', actor: 'd4', victim: 'd6' } },
   jumpsFriends: {
     quiet: { board: { d2: 'L', d3: 'P', d6: 'n' }, act: 'Ld2-d4', actor: 'd2' },
     capture: { board: { d2: 'L', d3: 'P', d6: 'n' }, act: 'Ld2xd6', actor: 'd2', victim: 'd6' },
@@ -97,7 +97,7 @@ export const GADGETS: Readonly<Record<string, { quiet?: Gadget; capture?: Gadget
 
 /** Hook gadgets with the moving piece on c8, for a piece that a promotion on c8 makes (kings on h1 and h5). */
 export const RANK8: Readonly<Record<string, Gadget>> = {
-  shot: { board: { c8: 'A', a8: 'n' }, act: 'Ac8*a8', actor: 'c8', victim: 'a8' },
+  shot: { board: { c8: 'A', a8: 'n', h7: 'p' }, act: 'Ac8*a8', actor: 'c8', victim: 'a8' },
   jumpsFriends: { board: { c8: 'L', d8: 'N' }, act: 'Lc8-e8', actor: 'c8' },
   selfRemove: { board: { c8: 'L', e6: 'n' }, act: 'Lc8xe6', actor: 'c8', victim: 'e6' },
   swap: { board: { c8: 'M', d8: 'N' }, act: 'Mc8<>d8', actor: 'c8' },

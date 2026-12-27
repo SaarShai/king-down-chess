@@ -6,7 +6,7 @@ import { pieces } from '../../interface/play/texts';
 import { barAsked, swordAsked } from './bar-asked';
 import { LOOMING } from './giant';
 import { PHONE, PHONE_HAND, SHORT, TALL, WIDE } from './sword-phone';
-import { evenRows, halves, HAND_PLACES, moveOf, PAINTED, PARTS, PLACES, sayOn, THREE, type Box } from './sword';
+import { endOf, evenRows, halves, HAND_PLACES, moveOf, PAINTED, PARTS, PLACES, sayOn, THREE, type Box } from './sword';
 import { open, widthOf } from '../../interface/play/page/letters';
 import * as dots from '../../interface/play/page/dots';
 
@@ -101,4 +101,29 @@ it('sets what the match says in the middle of the scroll, and a long rule on a t
     // The torn edge of the paper takes its last 21 dots: the lowest letters end above it.
     if (clock && said.rows.length > 2) { const { at, size } = said.rows.at(-1)!; expect(719 + THREE - 21).toBeGreaterThanOrEqual(785 + 18 + 8 + at + size * .35); }
   }
+});
+
+it('keeps Try again and gives the share space to Full match after a short battle loss', () => {
+  const button = (ariaLabel: string) => ({ ariaLabel, querySelector: () => null });
+  const controls = new Map([
+    ['.result-next .kd-button[data-kind=main]', button('Try again')], ['.play-result-home', button('Home')],
+    ['.play-result-review', button('Look back')], ['.crown-print', button('Share')], ['.play-result-full', button('Full match')],
+  ]);
+  const card = { dataset: { outcome: 'loss' }, querySelector: (name: string) => controls.get(name) };
+  const game = { dataset: { reading: 'result' }, querySelector: () => card } as unknown as HTMLElement;
+  const end = () => endOf(game, '', '')!;
+  expect(end().next).toBe('Try again');
+  expect(end().links.map(link => link.text)).toEqual(['Home', 'Look back', 'Full match']);
+  controls.delete('.play-result-full');
+  expect(end().links.map(link => link.text)).toEqual(['Home', 'Look back', 'Share']);
+});
+
+it('a late Land close only releases its own sword and king including pending warmup', () => {
+  const close = readFileSync(new URL('./Land.ts', import.meta.url), 'utf8').split('  close(): void {').at(-1)!;
+  expect(close).toContain('owner === this');
+  expect(close).toContain('setSword(game)');
+  expect(close).toContain('seatGiant(game, undefined');
+  const source = readFileSync(new URL('./sword.ts', import.meta.url), 'utf8');
+  expect(source).toContain('!sword.belongsTo(game)) return');
+  expect(source).toContain('clearTimeout(this.warm)');
 });

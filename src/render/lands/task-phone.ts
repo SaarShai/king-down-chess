@@ -27,7 +27,7 @@ export function taskRows({ goal, line, told }: Pick<DailyView, 'goal' | 'line' |
   const n = body.lines.length, step = n > 2 ? 22 : tall ? 26 : 29, first = n > 2 ? tall ? 1042 : 1037 : n > 1 ? tall ? 1048 : 1042 : tall ? 1058 : 1052;
   return [...rows, ...body.lines.map((text, i) => ({ text, y: first + step * i, size: body.size, goal: false }))];
 }
-export function drawTask(pen: CanvasRenderingContext2D, view: DailyView, hand: Hand & { menu: boolean }): void {
+export function drawTask(pen: CanvasRenderingContext2D, view: DailyView, hand: Hand & { menu: boolean }, offset = 0): void {
   const { get, again, pressed } = hand, show = (name: string, x: number, y: number) => { const image = get(name); if (image) pen.drawImage(image, x, y); }, cut = isReady(); if (!cut) void ready().then(again, () => {});
   const say = (text: string, x: number, y: number, size: number, tone: Tone, room = ROOM, anchor: 0 | .5 = .5) => { if (cut && text) write(pen, text, { face: 'bold', size: even(text, size, room, 1, 12).size, tone, x, y, anchor }); };
   for (const x of [50, 514]) chain(pen, get('chain'), x, 816, 974);
@@ -39,7 +39,7 @@ export function drawTask(pen: CanvasRenderingContext2D, view: DailyView, hand: H
   if (view.ask) drawAsk(pen, view.ask, TASK_PLACES.words, pressed);
   if (cut && !view.asks) for (const row of taskRows(view)) writeNamed(pen, row.text, { face: 'bold', size: row.size, tone: row.goal ? 'ink' : view.wrong ? '#862c1d' : '#613020', x: MIDDLE, y: row.y + (pressed === 'again' && !row.goal ? 1 : 0) });
   pen.save(); pen.translate(-68, 281); drawSteps(pen, view.steps, hand, lesson === undefined ? undefined : LESSON, 28); pen.restore();
-  if (view.foePower) { const y = 124 + (pressed === 'foe' ? 2 : 0); say(view.foe, 30, 92, 24, 'silver', 300, 0); say(view.foePower, 52, y, 20, view.foeLive ? 'gold' : 'cold', 160, 0); stone(pen, 38, y, 6, view.foeLive); }
+  if (view.foePower) { const y = 124 + offset + (pressed === 'foe' ? 2 : 0); say(view.foe, 30, 92 + offset, 24, 'silver', 300, 0); say(view.foePower, 52, y, 20, view.foeLive ? 'gold' : 'cold', 160, 0); stone(pen, 38, y, 6, view.foeLive); }
   if (view.power) { const x = lesson === undefined ? 69 : 128, y = 924 + (pressed === 'power' ? 2 : 0); shade(pen, x, 914, 66, 38, [13, 16, 38], .7); say(view.power, x, y, 20, view.live ? 'gold' : 'cold', 126); stone(pen, x, y - 22, 6, view.live); }
 }
 /** The pictures of the page, asked for when it begins to stand. */

@@ -9,8 +9,7 @@ export function oval(pen: Pen, tone: string, x: number, y: number, rx: number, r
   pen.fillStyle = tone; for (let j = -ry; j <= ry; j++) { const half = Math.round(rx * Math.sqrt(1 - j * j / ((ry + .5) * (ry + .5)))); pen.fillRect(x - half, y + j, 2 * half + 1, 1); }
 }
 export function diamond(pen: Pen, tone: string, x: number, y: number, r = 4): void { for (let n = -r; n <= r; n++) fill(pen, tone, x - r + Math.abs(n), y + n, 2 * (r - Math.abs(n)) + 1, 1); }
-/** A sign of the way on or back, three dots thick, with its shadow below. */
-export function chevron(pen: Pen, x: number, y: number, way: 1 | -1, r: number, tone: string, under = '#0d101e', thick = 3): void { for (const [by, own] of [[2, under], [0, tone]] as const) for (let n = -r; n <= r; n++) fill(pen, own, x + way * (Math.floor(r / 2) - Math.abs(n)) - 1, y + n + by, thick, 2); }
+export { chevron } from '../page/chevron';
 const line = (pen: Pen, tone: string, [x0, y0]: Dot, [x1, y1]: Dot) => { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1); pen.fillStyle = tone; for (let i = 0; i <= n; i++) pen.fillRect(Math.round(x0 + (x1 - x0) * i / n), Math.round(y0 + (y1 - y0) * i / n), 1, 1); };
 export function shape(pen: Pen, tone: string, edge: string, dots: readonly Dot[]): void {
   const ys = dots.map(([, y]) => y); pen.fillStyle = tone;

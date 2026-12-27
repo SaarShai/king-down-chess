@@ -39,7 +39,9 @@ export class KingTurn {
     const level = 1 - rival;
     const spin = this.away ? 0 : Math.max(0, elapsed - this.duration) / TICK;
     const tick = Math.round(DOWN + (OPEN - DOWN) * level + spin);
-    return { rival, level, tick, moving };
+    // A gesture can settle after the light has crossed. Keep its start on
+    // this same clock, including when the other portrait observed the turn first.
+    return { rival, level, tick, moving, elapsed, duration: this.duration, shortened: this.duration < CROSS };
   }
 }
 

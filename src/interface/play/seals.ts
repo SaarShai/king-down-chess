@@ -1,4 +1,4 @@
-import { beastLesson, lessonLine } from '../lesson-words';
+import { beastLesson, lessonLine, lessonWords } from '../lesson-words';
 import { Game } from '../../game';
 import { A, S, colorOf, parseSq, typeOf } from '../../rules/engine';
 import { NOT_THIS_MOVE } from './wrong-move';
@@ -13,7 +13,7 @@ const seals = [
   { goal: 'Trap the King', fen: '2s5/KPk5/1N6/2N5/1P6/8/8/8 b - - 0 1', start: 'c8',
     turns: ['Sc8-b8', 'Ka7-a6', 'Sb8xb7xb6'], reward: 'You stopped at 2 captures. That’s checkmate.' },
 ] as const;
-export const trapPrompt = ['You play Black here.', 'Checkmate in 2 turns.'] as const;
+export const trapPrompt = [lessonWords.daily, 'Checkmate in 2 turns.'] as const;
 export const SEAL_COUNT = seals.length;
 // This exact position and winning line are shared with the second puzzle in Learn.
 export const beastSeal = seals[1];

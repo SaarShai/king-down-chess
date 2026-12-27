@@ -250,7 +250,7 @@ export function replayTranscript(data: TranscriptData): Game {
   data.moves.forEach((token, i) => {
     const ply = i + 1;
     if (typeof token !== 'string' || !PLY.test(token)) throw new TranscriptError('move', `ply ${ply}: "${String(token).slice(0, 40)}" is not a move`, { ply });
-    if (game.status !== 'playing') throw new TranscriptError('illegal', `ply ${ply}: ${token} comes after the end of the game (${game.status})`, { ply });
+    if (!game.canReplayMove()) throw new TranscriptError('illegal', `ply ${ply}: ${token} comes after the end of the game (${game.status})`, { ply });
     wrap('illegal', `ply ${ply}: the position cannot be played`, () => {
       const legal = game.legal;
       const move = legal[tokens(game.context, game.pos, legal).indexOf(token)] ?? legacyCastle(game, token);
@@ -258,9 +258,11 @@ export function replayTranscript(data: TranscriptData): Game {
       game.play(move);
     }, { ply });
   });
-  if (resigned !== null && game.status !== 'playing') throw new TranscriptError('result', `a side resigned after the end of the game (${game.status})`);
+  if (resigned !== null && !game.canReplayMove()) throw new TranscriptError('result', `a side resigned after the end of the game (${game.status})`);
   const result = resultOf(game.status, game.pos.turn, resigned);
-  if (data.result !== undefined && data.result !== result) throw new TranscriptError('result', `the result is ${data.result}, but the moves give ${result}`);
+  // Older text can say "in progress" at a newly recognised draw. Do not forgive a false winner.
+  const wasOpen = data.result === '*' && resigned === null && game.status === 'drawMaterial' && game.canReplayMove();
+  if (data.result !== undefined && data.result !== result && !wasOpen) throw new TranscriptError('result', `the result is ${data.result}, but the moves give ${result}`);
   return game;
 }
 
@@ -270,7 +272,7 @@ export function replayTranscript(data: TranscriptData): Game {
 function dataOfGame(game: Game, tags: Record<string, string>, resigned: Color | null): TranscriptData {
   const start = game.history[0]?.pos ?? game.pos, startFen = toFen(start);
   const backRank = game.backRank && toFen(game.context.startPosition(game.backRank)) === startFen ? game.backRank : '';
-  if (resigned !== null && game.status !== 'playing') throw new TranscriptError('result', 'a finished game has no resignation');
+  if (resigned !== null && !game.canReplayMove()) throw new TranscriptError('result', 'a finished game has no resignation');
   return {
     tags: { ...tags }, rules: transcriptRules(game.rules), startFen, backRank,
     moves: game.history.map(h => tokenOf(game.context, h.pos, h.move)),
@@ -286,7 +288,9 @@ function toData(input: TranscriptInput): { data: TranscriptData; game: Game } {
   }
   if (!input || typeof input !== 'object') throw new TranscriptError('input', 'not a game or transcript data');
   const data = { ...(input as TranscriptData), resigned: (input as TranscriptData).resigned ?? null };
-  return { data, game: replayTranscript(data) };
+  const game = replayTranscript(data);
+  data.result = resultOf(game.status, game.pos.turn, data.resigned);
+  return { data, game };
 }
 
 const quote = (v: string): string => `"${v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
@@ -543,7 +547,7 @@ export function encodeReplayCode(input: TranscriptInput): string {
   if (set.extras.length) w.text(set.extras.join(' '));
   w.varint(data.moves.length);
   data.moves.forEach((token, i) => {
-    if (game.status !== 'playing') throw new TranscriptError('illegal', `ply ${i + 1}: ${token} comes after the end of the game`, { ply: i + 1 });
+    if (!game.canReplayMove()) throw new TranscriptError('illegal', `ply ${i + 1}: ${token} comes after the end of the game`, { ply: i + 1 });
     const { names, moves } = sortedTokens(game);
     let at = names.indexOf(token);
     if (at < 0) { const old = legacyCastle(game, token); if (old) at = moves.indexOf(old); }
@@ -597,7 +601,7 @@ export function decodeReplayCode(code: string): TranscriptData {
   const plies = r.varint(MAX_PLIES);
   if (plies > r.left) throw new TranscriptError('code', 'the code ends too soon');
   for (let i = 0; i < plies; i++) {
-    if (game.status !== 'playing') throw new TranscriptError('code', `ply ${i + 1} comes after the end of the game`, { ply: i + 1 });
+    if (!game.canReplayMove()) throw new TranscriptError('code', `ply ${i + 1} comes after the end of the game`, { ply: i + 1 });
     wrap('code', `ply ${i + 1}: the position cannot be played`, () => {
       const { names, moves } = sortedTokens(game), at = r.index(names.length);
       if (at >= names.length) throw new TranscriptError('code', `ply ${i + 1} names no legal move`, { ply: i + 1 });
@@ -614,7 +618,7 @@ export function decodeReplayCode(code: string): TranscriptData {
       sum !== (fnv(body, toFen(checkPos)) & 0xffffff)) {
     throw new TranscriptError('checksum', 'the code check fails: the code is damaged, or it comes from another version of the game');
   }
-  if (resigned !== null && game.status !== 'playing') throw new TranscriptError('code', 'a side resigned after the end of the game');
+  if (resigned !== null && !game.canReplayMove()) throw new TranscriptError('code', 'a side resigned after the end of the game');
   data.result = resultOf(game.status, game.pos.turn, resigned);
   return data;
 }

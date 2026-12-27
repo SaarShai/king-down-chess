@@ -3,6 +3,7 @@
  * now" (S11), in the design project's `runs/account/account-spec.md`. The host gives the sign-in service
  * and the server; the sheet changes no data itself. After sign-in the task goes on by itself (`done`).
  */
+import { webWays, browserHint, socialBrowser } from '../../../account/web-ways';
 import { apiOrigin } from '../../../platform';
 import { button, setButtonState } from '../../ui/kit.js';
 import { text } from '../../play/texts';
@@ -77,42 +78,45 @@ export function signInSheet(sheet: PeopleSheet, host: SignInHost, purpose: Purpo
   const small = node('p', 'people-small', signInText.private), legal = node('p', 'people-small people-legal');
   const privacy = node('a', '', signInText.privacy), terms = node('a', '', signInText.terms);
   privacy.href = apiOrigin + '/privacy.html'; terms.href = apiOrigin + '/terms.html'; privacy.target = terms.target = '_blank';
-  legal.append(privacy, ' · ', terms);
+  const hall = document.documentElement.hasAttribute('data-hall-ui');
+  if (hall) legal.append(privacy, terms); else legal.append(privacy, ' · ', terms);
   if (note) say(status, signInText[note]);
   const loading = node('p');
   loading.setAttribute('role', 'status');
   const wayButton = (way: Way) => {
-    const control: HTMLButtonElement = button(signInText.way(way), { onPress: () => {
+    const label = hall ? signInText.wayName(way) : signInText.way(way);
+    const control: HTMLButtonElement = button(label, { onPress: () => {
       if (way === 'email') { emailStep(sheet, host, purpose, done); return; }
       setButtonState(control, { busy: true, label: signInText.opening(way) }); say(status);
       host.start(way).then(result => {
         if (!sheet.isOpen) return;
         if (result === 'redirecting') {
           // Back can restore this sheet from the browser cache after a cancelled sign-in.
-          window.addEventListener('pageshow', () => setButtonState(control, { label: signInText.way(way) }), { once: true });
+          window.addEventListener('pageshow', () => setButtonState(control, { label }), { once: true });
           return;
         }
         done();
       }, (error: unknown) => {
         if (!sheet.isOpen) return;
-        setButtonState(control, { label: signInText.way(way) });
+        setButtonState(control, { label });
         const code = (error as { code?: unknown })?.code;
         say(status, code === 'CANCELED' ? '' : code === 'user_banned' ? signInText.suspended : signInText.noReach);
       });
     } });
-    if (way === 'apple') control.classList.add('apple-sign-in');
+    if (hall) control.ariaLabel = signInText.way(way);
+    else if (way === 'apple') control.classList.add('apple-sign-in');
     return control;
   };
   // The hidden reserve has a copy of each way that the host can offer, in the same layer cell as the ways. The cell takes
   // the height of the taller layer, so the answer and a shorter answer move no control below the ways.
   const bound = host.possibleWays?.() ?? [], possible = WAYS.filter(way => bound.includes(way)), reserve = node('div', 'people-ways-reserve'), area = node('div', 'people-layers');
   reserve.inert = true; reserve.setAttribute('aria-hidden', 'true'); reserve.append(...possible.map(wayButton)); area.append(reserve, list);
-  const frame = () => sheet.show({ title: titleOf(purpose), body: [node('p', '', purpose.kind === 'again' ? signInText.againLine : signInText.line), status, area, plain(signInText.notNow, () => sheet.close()), small, legal] });
+  const frame = () => sheet.show({ title: titleOf(purpose), body: [...hall && purpose.kind !== 'again' ? [] : [node('p', '', purpose.kind === 'again' ? signInText.againLine : socialBrowser() && possible.includes('email') ? browserHint : signInText.line)], status, area, plain(signInText.notNow, () => sheet.close()), small, legal] });
   if (possible.length) { list.append(loading); frame(); } else sheet.show({ title: titleOf(purpose), body: [loading] });
   say(loading, signInText.loading);
   const readWays = async () => {
     const reported = await host.ways();
-    const ways = WAYS.filter(way => reported.includes(way));
+    const ways = webWays(WAYS.filter(way => reported.includes(way)));
     if (!ways.length) throw new Error('No sign-in way is on.');
     return ways;
   };

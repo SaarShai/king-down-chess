@@ -164,9 +164,11 @@ export const INVARIANTS: readonly Invariant[] = [
     const want = stillMove(m) ? n(p.before) : n(p.before) - m.captures.length - (m.selfRemove ? 1 : 0) + (m.drop ? 1 : 0) + (m.drop2 !== undefined ? 1 : 0);
     return n(p.after) === want ? null : `count ${n(p.after)}, want ${want}`;
   }),
-  inv('cons.enemy-captures', 'conservation', 'L3', 'fast', "The opponent's piece count falls by exactly the number of captures", (api, p) => {
+  inv('cons.enemy-captures', 'conservation', 'L3', 'fast', "The opponent loses captured pieces and gains any piece given by Gift Ring", (api, p) => {
     const o = other(p.before.turn), lost = countSide(api, p.before.board, o) - countSide(api, p.after.board, o);
-    return lost === (stillMove(p.move) ? 0 : p.move.captures.length) ? null : `opponent lost ${lost}, captures ${p.move.captures.length}`;
+    const gifts = p.move.power === 'giftring' ? 1 : 0;
+    const captures = stillMove(p.move) ? 0 : p.move.captures.length;
+    return lost === captures - gifts ? null : `opponent lost ${lost}, captures ${captures}, gifts ${gifts}`;
   }),
   inv('cons.captures-enemy', 'conservation', 'L3', 'fast', 'Each captured square holds an enemy piece that is not a king', (api, p) => {
     for (const s of p.move.captures) {

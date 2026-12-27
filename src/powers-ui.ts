@@ -26,7 +26,6 @@ export const cardCost = (card: CardName, r: Rules = DEFAULT_RULES): string =>
  */
 /** Keep the display wording consistent for the current rules and older matches. */
 export const webWords = (words: string): string => words
-  .replace(/\btaken\b/g, 'captured').replace(/\btake(s?)\b/g, 'capture$1')
   .replace(' (the second move is optional)', ' (second move optional)')
   .replace('on the next turn', 'next turn')
   .replace('freeze an enemy piece (not the king); the frozen piece cannot move on its next turn', 'freeze an enemy for 1 turn. No king. It still checks')
@@ -50,7 +49,7 @@ export function powerText(power: PowerName, r: Rules = DEFAULT_RULES, web = fals
       : `as your move, protect one of your pieces (not the king): it cannot be captured on the next ${r.markTurns > 1 ? `${r.markTurns} turns` : 'turn'}`;
     case 'Strike': {
       const who = r.strikePawns ? 'any of your pieces except the king' : 'any of your pieces except a pawn or the king';
-      if (r.strikeMode === 'capture') return `${who} takes an enemy a queen\u2019s move away without moving`;
+      if (r.strikeMode === 'capture') return `${who} captures an enemy a queen\u2019s move away without moving`;
       return `move ${who} as if it were a queen${r.strikeCaptures ? '' : ', to an empty square'}${r.strikePawns ? '; a pawn cannot end on the first or last rank' : ''}`;
     }
     case 'Haste': return `move one piece twice in one turn (the second move is optional)${!r.hasteCaptures ? '; neither move captures' : r.hasteSecond === 'quiet' ? '; the second move cannot capture' : ''}`
@@ -60,8 +59,8 @@ export function powerText(power: PowerName, r: Rules = DEFAULT_RULES, web = fals
     case 'Sacrifice': return `turn one of your pawns into a piece you lost (not a pawn or guard)${r.sacrificeBehind ? ', while you have fewer pieces than your opponent' : ''}`;
     case 'March': return r.marchUses === 0 ? 'your pawns may step 2 empty squares ahead from any row' : 'a pawn may step 2 empty squares ahead from any row';
     case 'Leap': return 'a rook, bishop or queen jumps friendly pawns';
-    case 'HolyLight': return `enemy pawns${r.holyLightKnights ? ' and knights' : ''} cannot take your king${r.holyLightAura ? ' or the pieces next to it' : ''}${r.holyLightTakesPawns ? '' : ', and it cannot take pawns'}${r.holyLightShelter ? `; your pieces ${r.holyLightShelterOrtho ? 'beside, in front of or behind it' : 'next to it'} cannot be taken` : ''}`;
-    case 'Mercy': return `your king steps 1\u20132 squares${r.mercyNoJump ? '' : ' and jumps your pieces'}${r.mercyCaptures ? ' (it takes only next to itself)' : r.mercyTakesPawns ? ', but takes only a pawn or guard next to it' : ', but takes only a guard next to it'}${r.mercyAura ? `; your pieces ${r.mercyAuraOrtho ? 'beside, in front of or behind it' : 'next to it'} cannot be taken${r.mercyAuraPawns ? ' by pawns' : r.mercyAuraPawnsTake ? ' except by pawns' : ''}` : ''}`;
+    case 'HolyLight': return `enemy pawns${r.holyLightKnights ? ' and knights' : ''} cannot capture your king${r.holyLightAura ? ' or the pieces next to it' : ''}${r.holyLightTakesPawns ? '' : ', and it cannot capture pawns'}${r.holyLightShelter ? `; your pieces ${r.holyLightShelterOrtho ? 'beside, in front of or behind it' : 'next to it'} cannot be captured` : ''}`;
+    case 'Mercy': return `your king steps 1\u20132 squares${r.mercyNoJump ? '' : ' and jumps your pieces'}${r.mercyCaptures ? ' (it captures only next to itself)' : r.mercyTakesPawns ? ', but captures only a pawn or guard next to it' : ', but captures only a guard next to it'}${r.mercyAura ? `; your pieces ${r.mercyAuraOrtho ? 'beside, in front of or behind it' : 'next to it'} cannot be captured${r.mercyAuraPawns ? ' by pawns' : r.mercyAuraPawnsTake ? ' except by pawns' : ''}` : ''}`;
     case 'DeathTouch': {
       // The balance-lab trims narrow only the two-square touch: its lines, and pawns (`Pieces`).
       const lines = r.deathTouchReachForwardBack ? (r.deathTouchReachNoBack ? 'straight forward' : 'straight forward or back')
@@ -69,20 +68,20 @@ export function powerText(power: PowerName, r: Rules = DEFAULT_RULES, web = fals
         : r.deathTouchReachNoBack ? 'in a straight line but not backward' : 'in a straight line';
       const reach = r.deathTouchReach ? `an enemy next to it, or ${r.deathTouchReachPieces ? 'a piece (not a pawn) ' : ''}two squares away ${lines} over an empty square,` : 'an adjacent enemy';
       return r.deathTouchMoves
-        ? `your king takes ${reach} without moving, or by moving onto it`
-        : `your king takes ${reach} without moving \u2014 it can only take this way`;
+        ? `your king captures ${reach} without moving, or by moving onto it`
+        : `your king captures ${reach} without moving \u2014 it can only capture this way`;
     }
-    case 'Darkness': return (r.darknessTakeAhead ? 'your pawns may also take straight ahead'
+    case 'Darkness': return (r.darknessTakeAhead ? 'your pawns may also capture straight ahead'
       : r.darknessStepDiag ? 'your pawns may also step diagonally forward'
       : r.darknessKeep
-      ? 'your pawns may also step diagonally and take straight ahead'
-      : r.darknessMoves ? 'your pawns may also step diagonally, and take only straight ahead'
-      : 'your pawns step diagonally and take straight ahead, with no double step')
-      + (r.darknessShelter ? `; your pieces diagonally next to your king cannot be taken${r.darknessShelterPawnsTake ? ' except by pawns' : ''}`
-        : r.darknessAuraPawns ? '; enemy pawns cannot take your pieces next to your king' : '')
-      + (r.darknessPawnArmor ? '; enemy pawns cannot take your pawns' : '')
+      ? 'your pawns may also step diagonally and capture straight ahead'
+      : r.darknessMoves ? 'your pawns may also step diagonally, and capture only straight ahead'
+      : 'your pawns step diagonally and capture straight ahead, with no double step')
+      + (r.darknessShelter ? `; your pieces diagonally next to your king cannot be captured${r.darknessShelterPawnsTake ? ' except by pawns' : ''}`
+        : r.darknessAuraPawns ? '; enemy pawns cannot capture your pieces next to your king' : '')
+      + (r.darknessPawnArmor ? '; enemy pawns cannot capture your pawns' : '')
       + (!r.darknessKingStep2 ? ''
-        : r.darknessKingStepTakes ? '; your king may also move two squares in a straight line over an empty square, and may take there'
+        : r.darknessKingStepTakes ? '; your king may also move two squares in a straight line over an empty square, and may capture there'
         : r.darknessKingStepSafe ? '; your king may also step two empty squares in any direction, over a square that no enemy attacks'
         : '; your king may also step two empty squares in any direction');
   }
@@ -105,8 +104,8 @@ export function cardText(card: CardName, r: Rules = DEFAULT_RULES): string {
     case 'Curse': return 'move an enemy 1 square to open ground. No king. No pawn on row 1 or 8';
     case 'SkyLift': return 'swap two friendly pieces of different types. No pawns or kings';
     case 'Salvation': return 'return a lost piece (not a pawn or guard) to an empty square of your first row';
-    case 'Rage': return 'one of your pieces moves twice this turn and may take on either move (the second move is optional)';
-    case 'RageB': return 'one of your pieces moves twice this turn; its second move, if it makes one, must take';
+    case 'Rage': return 'one of your pieces moves twice this turn and may capture on either move (the second move is optional)';
+    case 'RageB': return 'one of your pieces moves twice this turn; its second move, if it makes one, must capture';
     case 'Mirror': return 'play the card your opponent played last, as if it were in your hand';
     case 'MirrorB': return 'play another card from your hand; it stays in your hand';
     case 'Firewall': return then('block captures and Curse next turn. Pushes and checkmate still work');

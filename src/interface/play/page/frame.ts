@@ -37,6 +37,8 @@ export interface View {
   words?: readonly Line[]; keys: readonly Key[];
   /** Draws what changes on the scene, below the words: pressed stones, a portrait, a flame. `pressed` is the key under the finger. */
   paint?(pen: CanvasRenderingContext2D, pressed: string, picture: (src: string) => HTMLImageElement): void;
+  /** Group related keys after placing them and before restoring keyboard focus. */
+  lay?(ground: HTMLElement): void;
   /** Controls that are no simple key (a slider): they bring their own places. */
   parts?: readonly HTMLElement[];
 }
@@ -99,7 +101,7 @@ export async function openPage(first: View, { name, from, under = document.query
       button.addEventListener('pointerdown', () => { if (button.ariaDisabled !== 'true') down(key.id); }); for (const type of ['pointerup', 'pointercancel', 'pointerleave']) button.addEventListener(type, () => down(''));
       return button;
     });
-    ground.replaceChildren(...lines, ...keys, ...view.parts ?? []); pressed = '';
+    ground.replaceChildren(...lines, ...keys, ...view.parts ?? []); view.lay?.(ground); pressed = '';
     if (element.open) (keys.find(key => held && key.dataset.key === held) ?? lines.find(line => line.tagName === 'H1') ?? element).focus({ preventScroll: true });
   };
   /** From the canvas as it is to the view that counts now. The buttons change at once, and a touch ends the way. */
@@ -126,10 +128,18 @@ export async function openPage(first: View, { name, from, under = document.query
   };
   /** The hall may have made its keys new while the page stood: the one on the same stone. */
   const opener = () => from?.isConnected ? from : from?.dataset.stone ? document.querySelector<HTMLElement>(`[data-stone="${from.dataset.stone}"]`) : null;
+  // A late picture for an earlier choice must not replace a newer choice on the same step.
+  let swapId = 0;
   const page: Page = {
     element, draw() { if (!way && !gone) draw(); },
     go(view, kind = 'light') { const to = at + 1; steps.length = to; steps.push({ view, way: kind }); if (layers) layers.view(() => { void land(to); }); else void land(to); },
-    async swap(view, kind = 'cut', back = false) { const step = at; try { await bring(view); } catch { return; } if (gone || step !== at) return; steps[at] = { ...steps[at], view }; await change(kind, back); },
+    async swap(view, kind = 'cut', back = false) {
+      const step = at, id = ++swapId;
+      try { await bring(view); } catch { return; }
+      if (gone || step !== at || id !== swapId) return;
+      steps[at] = { ...steps[at], view };
+      await change(kind, back);
+    },
     back() { if (gone) return; if (!at) leave(); else if (!layers?.back()) void land(at - 1); },
     close: leave,
   };

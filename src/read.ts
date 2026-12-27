@@ -3,7 +3,8 @@ import type { GameRules } from './game-rules';
 import { A, B, C, G, K, L, M, N, LETTERS, O, P, Q, R, S, T, V, colorOf, file, findKing, rank, sqName, type ArcherShots, type Color, type Move, typeOf, type PieceType, type Position, type PowerName, type Rules } from './rules/engine';
 import { needsArming, offered, POWER_NAME, POWER_TAG } from './powers-ui';
 import { POOL } from './rules/setup';
-import { describe } from './workshop/text';
+import wording from './interface/lesson-words.json';
+import { describe } from './workshop/display-words';
 
 type ReadRules = Pick<GameRules, 'rules' | 'legalMoves' | 'pseudoMoves' | 'nameOf' | 'theName' | 'playedDesign' | 'markKind' | 'inCheck'>;
 
@@ -38,7 +39,7 @@ export function reachOf(context: ReadRules, pos: Position, sq: number): Reach {
   return reach;
 }
 
-/** Player-facing columns for one piece under the owned rules (and `POOL`). */
+/** Player-facing columns for one piece under the current match rules. */
 type GuideRow = { moves: string; captures: string; special: string };
 
 const ARCHER_SHOT_TEXT: Record<ArcherShots, string> = {
@@ -75,15 +76,15 @@ const paladinLeaves = (mode: Rules['paladinKamikaze']) => mode === 'always' ? 'L
   : mode === 'never' ? 'Stays on the board after every capture.'
   : 'Leaves the board after it captures anything but a pawn, also with a card or a power.';
 
-/** One guide for both the dialog table and the hover card — reads owned rules and POOL. */
+/** One guide for both the dialog table and the hover card — reads the match rules. */
 export function pieceGuide(context: ReadRules, t: PieceType, side?: Color): GuideRow {
   const r = context.rules, power = side == null ? undefined : r.kings[side]?.power;
   switch (t) {
     case P:
       return {
-        moves: power === 'Darkness' && r.darknessMoves ? 'Steps ahead or diagonally. 2 ahead from start row.'
+        moves: power === 'Darkness' && r.darknessMoves ? 'Steps ahead or diagonally forward. Can move 2 empty squares ahead from its start row.'
           : power === 'March' && !r.marchUses ? 'Steps 1 or 2 clear squares ahead from any row.'
-          : 'Moves 1 square ahead. Moves 2 from its start row.',
+          : 'Moves 1 square ahead, or 2 from its start row if both are empty.',
         captures: power === 'Darkness' && r.darknessMoves ? 'Captures only straight ahead.' : 'Captures 1 square diagonally forward.',
         special: promotionText(r.promotionSet),
       };
@@ -104,17 +105,17 @@ export function pieceGuide(context: ReadRules, t: PieceType, side?: Color): Guid
       if (power === 'Mercy') return {
         moves: r.mercyNoJump ? 'Steps 1 or 2 clear squares.' : 'Steps 1–2 past friendly pieces.',
         captures: r.mercyCaptures ? 'Captures 1 square away.' : r.mercyTakesPawns ? 'Captures only pawns and Guards.' : 'Captures only Guards.',
-        special: 'Only a king can capture a guard.',
+        special: wording['rule/guard-capture'].line,
       };
       if (power === 'Darkness' && r.darknessKingStep2 && !r.darknessKingStepTakes) return {
         moves: 'Steps 1 or 2 empty squares.',
         captures: 'Captures 1 square away.',
-        special: 'Only a king can capture a guard.',
+        special: wording['rule/guard-capture'].line,
       };
       return {
         moves: 'Moves 1 square in any direction.',
         captures: 'Captures by moving onto the enemy.',
-        special: 'Only a king can capture a guard.',
+        special: wording['rule/guard-capture'].line,
       };
     case A: {
       const step = r.archerMove === 'ortho' ? 'Moves 1 square orthogonally.'
@@ -123,29 +124,21 @@ export function pieceGuide(context: ReadRules, t: PieceType, side?: Color): Guid
       return {
         moves: step,
         captures: ARCHER_SHOT_TEXT[r.archerShots],
-        special: 'Its step never captures. ' + (r.archerChecks ? 'Gives check the same way it shoots.' : 'Cannot capture a king or give check.'),
+        special: 'Its step never captures. ' + (r.archerChecks ? 'Gives check the same way it shoots.' : 'Never gives check.'),
       };
     }
     case L: {
       const die = paladinLeaves(r.paladinKamikaze);
-      const check = r.paladinChecks
-        ? 'Can capture a king (gives check).'
-        : 'Cannot capture a king (never gives check).';
-      const promo = r.promotionSet === 'anyNonKing' || r.promotionSet === 'anyNonKingNoGuard';
-      const draw = POOL.includes('L')
-        ? 'It is in the random draw.'
-        : promo
-          ? 'Not in the random draw. Custom setup, FEN, and promotion can still use it.'
-          : 'Not in the random draw. Custom setup and FEN can still place it. A pawn does not promote to it.';
+      const check = r.paladinChecks ? 'Can give check.' : 'Never gives check.';
       return {
         moves: 'Moves like a queen. Jumps friendly pieces.',
         captures: 'Captures by moving onto the enemy.',
-        special: `${check} ${die} ${draw}`,
+        special: `${check} ${die}`,
       };
     }
     case G:
       return {
-        moves: 'Steps to empty squares beside it.',
+        moves: 'Steps one square in any direction to an empty square.',
         captures: 'Cannot capture.',
         special: 'Only a king can capture it.',
       };
@@ -153,17 +146,17 @@ export function pieceGuide(context: ReadRules, t: PieceType, side?: Color): Guid
       const long = r.maesterLongSwap
         ? ' It can swap with your king at any distance if both are on your first row.'
         : '';
-      const any = r.maesterSwapAny ? ' Swaps with any friendly piece anywhere.' : '';
+      const any = r.maesterSwapAny ? ' Can also swap with any other friendly piece anywhere.' : '';
       return {
         moves: 'Moves 1 square in any direction.',
         captures: 'Captures an adjacent enemy.',
-        special: `Swap with a friendly neighbour. A swap never puts a pawn on rank 1 or 8.${long}${any}`,
+        special: `Swap with your piece next to it. Keep pawns off the first and last rows.${long}${any}`,
       };
     }
     case S: {
       const step = r.beastMove === 'forward' ? 'Moves 1 square straight ahead, empty only.'
         : r.beastMove === 'diagFwdBack' ? 'Steps on four diagonals, empty squares only.'
-        : 'Steps to empty squares beside it.';
+        : 'Steps one square in any direction to an empty square.';
       let take: string;
       if (r.beastCapture === 'diagForward') take = 'Captures on either forward diagonal.';
       else if (r.beastCapture === 'diagonal') take = 'Captures on any of the four diagonals.';
@@ -174,7 +167,7 @@ export function pieceGuide(context: ReadRules, t: PieceType, side?: Color): Guid
         moves: step,
         captures: take,
         special: !r.beastChains || r.beastChainMax === 1 ? 'One capture per move.'
-          : `${beastSummary(r)} Select each enemy from the new square. A chain cannot continue onto a king. Stop when your king is safe.`,
+          : `${beastSummary(r)} Select each enemy from the new square. A chain cannot continue onto a king. You can stop early if your king is safe.`,
       };
     }
     case O: {
@@ -183,8 +176,8 @@ export function pieceGuide(context: ReadRules, t: PieceType, side?: Color): Guid
         : 'The Ogre stays in place.';
       return {
         moves: 'Moves 1 square in any direction.',
-        captures: 'Captures an enemy beside it, except a Guard.',
-        special: `It can push a neighbour 1 square away. ${shove} It can push a Guard, but not a king. A push captures nothing and never puts a pawn on rank 1 or 8.`,
+        captures: 'Captures an enemy one square away, except a Guard.',
+        special: `It can push a piece next to it one square into an empty square. ${shove} It can push a Guard, but not a king. A push cannot put a pawn on the first or last row.`,
       };
     }
     case C:

@@ -161,7 +161,7 @@ describe('a painted sheet on its way', () => {
   });
   const falls = (art?: CastArt) => art?.sheet.clips.fall.frames.length, [fell, falls_] = [all.find(a => a.name === 'pawn')!.today, all.find(a => a.name === 'pawn')!.art].map(falls);
   it('is asked for while the match opens, before and beside all others, and one time', async () => {
-    const { asked, load, early } = await fresh('?painted=1', body); const first = ['painted/rook', 'meet/rook', 'meet/props', 'film/rook', 'film/rook-scoop', 'painted/queen', 'meet/queen', 'film/queen-rose', 'painted/pawn', 'meet/pawn', 'film/pawn', 'film/queen-rise']; for (const name of ['rook', 'queen', 'pawn', 'queen']) early(name); expect(asked).toEqual(first);
+    const { asked, load, early } = await fresh('?painted=1', body); const first = ['painted/rook', 'meet/rook', 'meet/props', 'film/rook', 'film/rook-scoop', 'painted/queen', 'meet/queen', 'film/queen-rose', 'painted/pawn', 'meet/pawn', 'film/pawn']; for (const name of ['rook', 'queen', 'pawn', 'queen']) early(name); expect(asked).toEqual(first);
     const king = load('king-frost'), queen = load('queen'); expect(steps(await queen)).toBe(new_); expect(falls(await load('pawn'))).toBe(falls_); await king; early('queen'); await load('meet/queen'); expect(asked).toEqual([...first, 'king-frost']);
   });
   it('is not asked for early without the switch', async () => { const { asked, early } = await fresh('', body); early('queen'); expect(asked).toEqual([]); });

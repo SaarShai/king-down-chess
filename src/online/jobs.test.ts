@@ -35,7 +35,7 @@ function db(answer: (text: string, values: any[]) => unknown) {
 }
 /** A game service on the fake pool; `command` stands for the game command (the daily job's copy of the service is the same fake). */
 function service(pool: object, command = vi.fn(async (_actor: string, _game: string, _input: unknown) => {})) {
- const games = { store: { pool }, command, withStore: vi.fn((_store: PostgresMatchStore) => games) };
+ const games = { store: { pool, contactOpen: async () => true }, command, withStore: vi.fn((_store: PostgresMatchStore) => games) };
  return games as unknown as GameService;
 }
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));

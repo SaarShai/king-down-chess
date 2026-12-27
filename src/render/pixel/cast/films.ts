@@ -9,6 +9,8 @@ type Line = readonly (readonly number[])[];
 /** What a clip of a film knows besides its drawings (movement.json of the painters, and FILMS in tools/film-sheets.mjs). */
 export interface FilmMarks {
   contact?: number; /** he stands on the square */ there?: number; medal?: number;
+  /** Point of release in the drawing, from the foot in image coordinates. These poses look left. */
+  muzzle?: readonly [number, number];
   /** A shot: when it leaves the bow, and when it hits. The hit is the contact of the film. */ release?: number; hit?: number;
   /** In this time he comes beside the one he hits, when he does not stand there. */ leap?: readonly [number, number];
   /** One capture goes over into the next one of the same move. */ leave?: number; enter?: number;
@@ -115,7 +117,7 @@ export class Film {
     const { side, round: past, low } = this.take, { by } = this, { marks: m } = by, t = this.cut && at >= this.cut[0] ? at + this.cut[1] - this.cut[0] : Math.min(at, by.end - .02), D = dx * side;
     // Some films bring him over any distance. The others show him beside the one he hits: the way there is the board's, in a time in which he is in the air anyway.
     const comes = !!m.leap && (!m.course || Math.abs(up) > 20), far = comes && (Math.abs(D - 76) > 20 || Math.abs(up) > 20), spot = by.place(t, comes ? 76 : D, comes ? 0 : up, comes ? 76 : square), { cell, wide } = spot;
-    let { x, y, floorX, floorY } = spot, face = side, near = 1, baseX = 0, baseY = 0; const travel = Math.sign(dx) || side;
+    let { x, y, floorX, floorY } = spot, face = m.muzzle ? (Math.abs(dx) < 1 ? 1 : -side) : side, near = 1, baseX = 0, baseY = 0; const travel = Math.sign(dx) || side;
     if (comes) {
       const [a, b] = m.leap!, u = clamp(((far ? t : by.startOf(spot.i)) - a) / (b - a)); near = far ? smooth(u) : u;
       baseX = round((D - 76) * near); baseY = round(up * near); x += baseX; floorX += baseX; y += baseY; floorY += baseY;
@@ -146,6 +148,11 @@ export class Film {
     const { frames } = now.sheet.clips[now.clip], [cell, x, y] = frames[now.index(ms)], flat = Math.abs(dx) / (Math.hypot(dx, up) || 1), left = side < 0, way = ms / now.end;
     if (now === spark) return { of: 'taken', cell, x: -round(x * flat) * side, y, left: !left, way }; // on his side to the Archer, as painted
     const first = frames[0][1], last = frames.at(-1)![1];
+    if (this.by.marks.muzzle) {
+      const [mx, my] = this.by.marks.muzzle, ox = Math.abs(dx) < 1 ? mx : -mx * side, oy = -my;
+      const to = [dx - round(HIT * flat) * side - ox, up + TIP[1] - oy] as const;
+      return { of: 'winner', cell, x: ox, y: oy, left, to, way: (x - first) / (last - first) };
+    }
     if (Math.abs(up) > 20) { const to = [dx - (TIP[0] + HIT * flat) * side, up] as const, long = Math.hypot(...to), out = first - TIP[0]; return { of: 'winner', cell, x: TIP[0] * side, y: TIP[1], left, to, way: (out + (x - first) * (long - out) / (last - first)) / long }; }
     return { of: 'winner', cell, x: round(first + (x - first) * (Math.abs(dx) - HIT - first) / (last - first)) * side, y, left, way };
   }
@@ -175,7 +182,7 @@ export function* turned(blocks: Iterable<readonly [x: number, y: number, w: numb
 
 /** The films that a figure can need in a match. They come with him, before his first move. */
 export const FILMS_OF: Readonly<Record<string, readonly string[]>> = {
-  rook: ['rook', 'rook-scoop'], queen: ['queen-rose'], knight: ['knight'], archer: ['archer'], bishop: ['bishop'], pawn: ['pawn', 'queen-rise'], paladin: ['paladin', 'paladin-2', 'paladin-2-rook', 'paladin-rise'], maester: ['maester'], beast: ['beast', 'beast-2', 'beast-3'],
+  rook: ['rook', 'rook-scoop'], queen: ['queen-rose'], knight: ['knight'], archer: ['archer', 'archer-up', 'archer-down', 'archer-corner-up', 'archer-corner-down'], bishop: ['bishop'], pawn: ['pawn'], paladin: ['paladin', 'paladin-2', 'paladin-2-rook', 'paladin-rise'], maester: ['maester'], beast: ['beast', 'beast-2', 'beast-3'],
 };
 /** The film in which a Pawn becomes this figure. They come when a Pawn has half of his way behind him (PixelCast.ts), the one of the Queen with him. */
 export const RISES: Readonly<Record<string, string>> = { queen: 'queen-rise', ...Object.fromEntries(['rook', 'bishop', 'knight', 'paladin', 'guard', 'archer', 'maester', 'ogre', 'beast'].map(name => [name, `${name}-promote`])) };
@@ -186,6 +193,7 @@ const TEETH: Readonly<Record<string, string>> = { pawn: 'beast', maester: 'beast
 /** Which film shows a capture. `dx` and `dy`: squares to the right and up the screen. `turn`: which capture of a move this is, from 0. `second`: it is the turn
  * of his second way. Undefined: he strikes in the way that he has without a film (the spin of the Queen). */
 export function filmFor(by: string, taken: string, dx: number, dy: number, turn: number, second: boolean, done: readonly string[] = []): string | undefined {
+  if (by === 'archer' && dy) return 'archer-' + (dx ? 'corner-' : '') + (dy > 0 ? 'up' : 'down');
   const beside = taken === 'pawn' && !dy && Math.abs(dx) === 1;
   if (by === 'queen') return beside && second ? 'queen-rose' : undefined;
   if (by === 'rook') return beside && second ? 'rook-scoop' : 'rook';

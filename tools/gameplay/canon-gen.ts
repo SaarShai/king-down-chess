@@ -8,7 +8,7 @@ import { CANON, gameConfig } from '../../src/rules/game-config';
 import { CARDS_LIST, KINGS_LIST, PIECES, POWERS_LIST } from '../../src/rules/registry';
 import { ALL_CARDS, BUILT, DEFAULT_RULES, KINGS, POWERS_BALANCED, type CardName, type Rules } from '../../src/rules/rules';
 import { POOL } from '../../src/rules/setup';
-import { HOOKS } from '../rules-matrix/factors';
+import { HOOKS, matrixCards } from '../rules-matrix/factors';
 import { HOOK_FIXTURES, mirrorFixture } from '../rules-matrix/fixtures-hooks';
 import { ITEM_STEPS, LAYERS, STATUS_STEPS, itemLayers, statusLayers, verifyAnchors } from '../rules-matrix/layers';
 import { TREE_CONTRACT_FILE, canonicalJson, contractText, modeContract } from '../rules-matrix/mode-contract';
@@ -36,7 +36,7 @@ function observations() {
   check('catalog/released-deal', CANON.releasedDeal, DEAL_CARDS);
   check('catalog/default-deal', CANON.fairBand, DEFAULT_DEAL);
   check('matrix/mode-contract', readOptional(TREE_CONTRACT_FILE) === contractText(), true);
-  const expectedItems = [...HOOKS.map(id => `hook:${id}`), ...BUILT.map(id => `power:${id}`), ...ALL_CARDS.map(id => `card:${id}`)];
+  const expectedItems = [...HOOKS.map(id => `hook:${id}`), ...BUILT.map(id => `power:${id}`), ...matrixCards({ CARDS_LIST }).map(({ id }) => `card:${id}`)];
   check('matrix/item-coverage', [...Object.keys(ITEM_STEPS)].sort(), expectedItems.sort());
   const anchors = verifyAnchors(file => readFileSync(join(ROOT, file), 'utf8'));
   check('matrix/anchors', anchors.map(({ step, count }) => ({ id: step.id, count })), []);

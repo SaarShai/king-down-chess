@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CANON, hasCards, hasPowers } from '../../src/rules/game-config';
 import { DEFAULT_RULES, POWERS_BALANCED, POWERS_OCTOBER, kingLabel, setRules, type CardName, type Rules } from '../../src/rules/rules';
-import { ONLINE_PROMOTION, readingOf } from '../../src/rules/readings';
+import { readingOf } from '../../src/rules/readings';
 import { previewRules, rulesFor as playRulesFor } from '../../src/interface/play/new-game';
 import { gameRules } from '../../src/balance/lab2/contexts';
 import { createMatch, type MatchSetup } from '../../src/match/index';
@@ -191,7 +191,7 @@ describe('the contract equals the product', () => {
     // worker.ts:63, launch.ts:27 and saved.ts:40 today: each must hold its text once (pinned() checks it). These are
     // text-presence pins; the match build test below executes the worker's final rules.
     it('the worker and launch paths call the composition that this test runs (text pins)', () => {
-      pinned('src/match/worker.ts', /(setRules\(structuredClone\(\{ \.\.\.MATCH\.baseRules\(kings, s\.hand, s\.preset, \{ classic: s\.classic \}\), \.\.\.matchPromotions\(start, ONLINE_PROMOTION\) \}\)\))/);
+      pinned('src/match/worker.ts', /(setRules\(structuredClone\(\{ \.\.\.MATCH\.baseRules\(kings, s\.hand, s\.preset, \{ classic: s\.classic \}\), \.\.\.matchPromotions\(start, s\.promotion \?\? 'standard'\) \}\)\))/);
       pinned('src/plugin/screens/setup.ts', /^export const kingRules = (powersRules\(\));$/);
       expect(powersRules()).toEqual({ ...DEFAULT_RULES, ...POWERS_BALANCED });
       pinned('src/online/launch.ts', /(gameConfig\('match'\)\.baseRules\(kings, setup\.hand, setup\.preset, \{ classic: setup\.classic, defaults: true \}\))/);
@@ -218,8 +218,8 @@ describe('the contract equals the product', () => {
       const got = (await match.snapshot()).rules as unknown as Record<string, unknown>;
       // A slot that the mode fixes ignores the caller's value, so the probe kings and hand serve every mode.
       const want = resolveRules(contractRules(mode, structuredClone(PROBE_KINGS), [[...PROBE_HAND], [...PROBE_HAND]])) as unknown as Record<string, unknown>;
-      // Matches between two people keep the four chess choices until every page knows a lineup (ONLINE_PROMOTION).
-      if (ONLINE_PROMOTION !== 'standard' && (!setup.preset || setup.preset === 'current')) want.promotionSet = 'lineup:RNBQKBNR:RNBQKBNR';
+      // The worker receives the negotiated rule. An absent declaration always keeps the four choices.
+      if (setup.promotion === 'lineup' && (!setup.preset || setup.preset === 'current')) want.promotionSet = 'lineup:RNBQKBNR:RNBQKBNR';
       return differingKeys(withoutPiles(got), withoutPiles(want));
     } finally { await match.close(); }
   }

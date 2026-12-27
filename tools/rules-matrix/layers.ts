@@ -110,11 +110,11 @@ export const STEPS: readonly Step[] = [
   step('M22', 'L4', 'apply', 'Store the reserve', 'if (lost) next.lost = lost;'),
   step('M23', 'L4', 'apply', 'waiting falls on a guard drop with no power', 'if (m.drop && !m.power && waiting) {'),
   step('M24', 'L4', 'apply', 'Castle rights', 'if (pos.castle) { const r = rightsAfter(pos.castle, m); if (r) next.castle = r; }'),
-  step('M25', 'L4', 'apply', 'En passant, kept over a held still move', 'if (RULES.classicChess) { const e = !still ? epAfter(board, m, c)'),
+  step('M25', 'L4', 'apply', 'En passant, rechecked after Gift Ring and kept over other held still moves', "if (RULES.classicChess) { const e = m.power === 'giftring' ? epAfterGift(board, pos.ep ?? -1)"),
   step('M25.dark', 'L1', 'apply', 'Darkness on either side switches en passant off for both', "if (powerOf(c) === 'Darkness' || powerOf((c ^ 1) as Color) === 'Darkness') return -1;"),
   step('S.no-move', 'L4', 'status', 'No legal move: checkmate in check, else stalemate', "if (legal ? legal().length === 0 : !hasLegalMove(pos)) return inCheck(pos) ? 'checkmate' : 'stalemate';"),
   step('S.fifty', 'L4', 'status', 'The fifty-move draw', "if (RULES.fiftyMove && pos.halfmove >= 100) return 'draw50';"),
-  step('S.material', 'L4', 'status', 'The material draw', "if (materialDraw(pos.board, pos.used, pos.lost, pos.waiting, pos.drawn, pos.last)) return 'drawMaterial';"),
+  step('S.material', 'L4', 'status', 'The material draw', "if (materialDraw(pos.board, pos.used, pos.lost, pos.waiting, pos.drawn, pos.last, !!pos.marks)) return 'drawMaterial';"),
 ];
 
 /** The steps whose anchor does not occur exactly once in its file. `read` gives a file's text (relative to the checkout). */

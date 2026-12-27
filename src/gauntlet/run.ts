@@ -200,7 +200,7 @@ export function restoreBattleGame(state: GauntletRunState): RestoredBattle | nul
   if (state.status !== 'playing' || !state.activeStartFen) return null;
   let game: Game;
   try { game = battleGameAt(state, state.battleIndex, state.activeStartFen); } catch { return null; }
-  const replayed = game.playLan(state.activeMoves);
+  const replayed = game.playLan(state.activeMoves, 'recorded');
   const complete = replayed === state.activeMoves.length;
   const lans = complete && game.status === 'playing' ? new Set(game.legal.map(m => game.context.toLan(game.pos, m))) : new Set<string>();
   const staged = state.activeStaged.every(s => lans.has(s)) ? [...state.activeStaged] : [];

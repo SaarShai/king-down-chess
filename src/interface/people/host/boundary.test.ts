@@ -32,12 +32,12 @@ it.each(['none', 'signout', 'bob', 'stop'])('Ready held by cache safety then %s'
     vi.stubGlobal('caches', { keys: async () => { blocked.release(); await release.promise; return []; }, delete: async () => true });
     const old = host.controller!, pending = old.ready();
     await blocked.promise;
-    expect(server.calls.filter(c => c.path.endsWith('/commands'))).toHaveLength(0);
+    expect(server.calls.filter(c => c.path.split('?')[0].endsWith('/commands'))).toHaveLength(0);
     expect(saved.getItem('kingdown.account-command.alice')).not.toBeNull();
     if (replacement === 'stop') host.stopGame();
     else if (replacement !== 'none') { actor = replacement === 'bob' ? 'bob' : null; changed(actor ? { user: { id: actor }, access_token: actor } : null); }
     release.release(); const result = await pending;
-    const commands = server.calls.filter(c => c.path.endsWith('/commands'));
+    const commands = server.calls.filter(c => c.path.split('?')[0].endsWith('/commands'));
     const after = await service.view('alice', first.game_id);
     console.log(JSON.stringify({ replacement, result, commands, ready: after.ready, homeCalls: home.mock.calls.length }));
     expect(commands).toHaveLength(replacement === 'none' ? 1 : 0);

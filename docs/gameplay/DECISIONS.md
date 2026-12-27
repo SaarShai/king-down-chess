@@ -5,52 +5,62 @@
 **Try** permits a test, not a rule change. **Ship** adopts the stated rule, method or content choice.
 Neither is a release receipt. A merge does not tell us which build a player has.
 
+## KD-2026-12-27-SAVE-LINEUPS
+
+**27 December 2026 · Saar (reported by the lead) · Ship.** “we should add an option for players to 'save' a lineup that they selected for a game (in the settings menu, also as a unobtrusive and intuitive button in the screen where the player sorts the lineup before the game).”
+
+This extends the single remembered Bot choice with four lineups on this device. Pressing the name opens the list, where players can load a lineup or use the pen to rename it. **Replaces:** the previous one-lineup selection. It changes no rule for the draw, swaps, promotion, rematches or play with another person.
+
+[Branch and behaviour tests](https://github.com/SaarShai/king-down-chess/blob/thousand/tonight-a/src/interface/play/kept-lineups.test.ts).
+
+## KD-2026-12-27-LUCKY-START
+
+**27 December 2026 · Saar (reported by the lead) · Ship.** “Leave it, as a lucky surprise.” **Replaces:** the KD-2026-12-26-FIRST-TURN trial. Keep the original deal and both players’ chosen orders even if White can win on the first turn. This also applies to a restored preview, a manual lineup and a rematch. [Behaviour](https://github.com/SaarShai/king-down-chess/blob/thousand/tonight-a/src/interface/play/new-game.test.ts) on `thousand/tonight-a`.
+
+## KD-2026-12-27-DAILY-OPENING
+
+**27 December 2026 · Saar (reported by the lead) · Ship.** “Only the puzzle, unsolved.” **Replaces:** the wrong move and its reply in a solved Daily clip. The player shares the opening position of the third puzzle. The issued calendar and the score picture stay the same. [Behaviour](https://github.com/SaarShai/king-down-chess/blob/thousand/tonight-a/src/interface/play/shelf/reel.test.ts) on `thousand/tonight-a`.
+
+## KD-2026-12-27-DEAD-DRAW
+
+**27 December 2026 · Saar (reported by the lead) · Ship.** “Yes” to King and Archer against a lone King ending in a draw at once. **Replaces:** Playing on to a later draw limit for that ending. The material rule still requires that neither side can ever checkmate.
+
+The ordinary Archer checks at distance two and covers none of the adjacent escape squares. A lone King cannot cover them all. A player can still mate a Mercy king, use Death Touch with the Archer or freeze an enemy Archer in its own king’s way. Keep promotion, additional pieces and available returns that can enable mate. A stored game can replay legal moves recorded beyond this new draw. [Engine checks on thousand/tonight-a](https://github.com/SaarShai/king-down-chess/blob/thousand/tonight-a/src/rules/rules.test.ts).
+
 ## KD-2026-12-27-LOSS-REVIEW
 
-**27 December 2026 · Saar (reported by the lead) · Try.** “Include it in launch” covered the way out of a lost match. On [thousand/tonight-a](https://github.com/SaarShai/king-down-chess/tree/thousand/tonight-a), KD-2026-12-26-WAY-OUT now feeds the existing result review if KD-2026-12-25-COSTLY-TURN finds no single turn. Keep one action. The player can retry before the whole turn. The live prompt remains parked.
+**27 December 2026 · Saar (reported by the lead) · Try.** “Include it in launch” covered the way out of a lost match. On [the joined branch](https://github.com/SaarShai/king-down-chess/blob/thousand/tonight-a/src/interface/play/main.ts), KD-2026-12-26-WAY-OUT now feeds the existing result review if KD-2026-12-25-COSTLY-TURN finds no single turn. Keep one action. The player can retry before the whole turn. The live prompt remains parked.
 
-**Replaces:** a review limited to a single mistake. [Test](https://github.com/SaarShai/king-down-chess/blob/thousand/tonight-a/src/interface/play/way-out.test.ts).
+**Replaces:** The disconnected trial in KD-2026-12-26-WAY-OUT.
 
 ## KD-2026-12-27-PROMOTION-READERS
 
-**27 December 2026 · Saar (reported by the lead) · Ship for solo play, Try for two people.** “in all games, promotion is to any piece from the lineup (excluding king), whether they are new pieces or original chess pieces.” This updates KD-2026-12-26-LINEUP-PROMOTION. In a new Bot match use the final starting rows, including after the first-turn repair. For two people the lead requires the compatibility switch to stay off until older pages and the iPhone app can read the rule. Continue existing games under their recorded rule.
+**27 December 2026 · Saar (reported by the lead) · Ship for solo play and two compatible readers.** “in all games, promotion is to any piece from the lineup (excluding king), whether they are new pieces or original chess pieces.” **Replaces:** KD-2026-12-26-LINEUP-PROMOTION for new games. In a new Bot match use the final starting rows. For two people enable this rule only for two readers that understand it. An older reader needs the four classic choices. Continue existing games under their recorded rule.
 
-[Branch and behaviour tests](https://github.com/SaarShai/king-down-chess/blob/thousand/tonight-a/src/interface/play/arrange.test.ts).
-
-**Replaces:** the general promotion switch in new solo games.
+[Branch and behaviour tests](https://github.com/SaarShai/king-down-chess/blob/thousand/tonight-a/src/interface/play/arrange.test.ts). [Both readers](https://github.com/SaarShai/king-down-chess/blob/thousand/tonight-a/src/match/readers.test.ts).
 
 ## KD-2026-12-27-FIRST-MATCH
 
-**27 December 2026 · Saar (reported by the lead) · Ship.** The second small battle is out. “players might want to start a fresh match and i don't want to prevent them from using card at first.” Replaces KD-2026-12-26-SECOND-BATTLE and the first-visit setup restriction. Play leads through two exercises and one short battle. New match opens full setup immediately. Older saved battles with powers can still resume.
+**27 December 2026 · Saar (reported by the lead) · Ship.** The second small battle is out. “players might want to start a fresh match and i don't want to prevent them from using card at first.” **Replaces:** KD-2026-12-26-SECOND-BATTLE and the first-visit setup restriction. Play leads through two exercises and one short battle. New match opens full setup immediately. Older saved battles with powers can still resume.
 
 [Branch and behaviour tests](https://github.com/SaarShai/king-down-chess/blob/thousand/tonight-a/src/interface/play/first/visit.test.ts).
 
-**Replaces:** the second teaching battle for new players.
-
 ## KD-2026-12-27-BOT-RESIGNS
 
-**27 December 2026 · Saar (reported by the lead) · Ship.** “there should not be a "play on" option. players must accept.” Replaces the choice in KD-2026-12-23-MATCH-END. Keep the existing resignation thresholds. Record the win directly, including on resuming an unanswered offer. A past refusal stays in the saved history.
+**27 December 2026 · Saar (reported by the lead) · Ship.** “there should not be a "play on" option. players must accept.” **Replaces:** The choice in KD-2026-12-23-MATCH-END. Keep the existing resignation thresholds. Record the win directly, including on resuming an unanswered offer. A past refusal stays in the saved history.
 
 [Branch and behaviour tests](https://github.com/SaarShai/king-down-chess/blob/thousand/tonight-a/src/interface/play/crown-wiring.test.ts).
 
-**Replaces:** the choice to refuse a resignation.
-
 ## KD-2026-12-27-ORDINARY-DRAW
 
-**27 December 2026 · Saar (reported by the lead) · Ship.** The morning answer withdrew “a quick match always has a Queen”. Replaces KD-2026-12-26-QUICK-MATCH-QUEEN. Use the normal pool on Home, in New game, on Shuffle and after a first-turn redraw. Keep valid saved previews and arrangements without a Queen. The named teaching lineup and chosen lineups keep their pieces.
+**27 December 2026 · Saar (reported by the lead) · Ship.** The morning answer withdrew “a quick match always has a Queen”. **Replaces:** KD-2026-12-26-QUICK-MATCH-QUEEN. Use the normal pool on Home, in New game, on Shuffle and after a first-turn redraw. Keep valid saved previews and arrangements without a Queen. The named teaching lineup and chosen lineups keep their pieces.
 
 [Branch and behaviour tests](https://github.com/SaarShai/king-down-chess/blob/thousand/tonight-a/src/interface/play/new-game.test.ts).
-
-**Replaces:** the forced Queen trial.
-
 ## KD-2026-12-27-NEW-CARDS
 
-**27 December 2026 · Saar, reported · Try.** “Include it in launch” refers to Gift Ring and Crash Landing. Both stay out of the deal until the balance trials pass and Saar reviews play. The earlier Gift Ring branch adds the card to deals. This branch replaces that part only. The short list has eleven cards. The custom list has twenty-one. Trial hands can name either card. The new lineup draw does not require a Queen. Count both groups.
+**27 December 2026 · Saar, reported · Try.** “Include it in launch” refers to Gift Ring and Crash Landing. Both stay out of the deal until the balance trials pass and Saar reviews play. **Replaces:** The addition to deals in KD-2026-12-26-GIFT-RING. The short list has eleven cards. The custom list has twenty-one. Trial hands can name either card. The new lineup draw does not require a Queen. Count both groups.
 
 [Rule tests on thousand/tonight-a](https://github.com/SaarShai/king-down-chess/blob/thousand/tonight-a/src/rules/crash-landing.test.ts).
-
-**Replaces:** the proposal to add the cards to ordinary deals.
-
 ## KD-2026-12-27-POWER-TRIALS
 
 **27 December 2026 · Saar, reported · Try.** “find out what changes we might do for freeze and sacrifice to nerf them (are kings allowed to use them more than once?!), and to increase the impact of march and mercy.”
@@ -131,6 +141,8 @@ In [thousand/tonight-a](https://github.com/SaarShai/king-down-chess/tree/thousan
 
 A new match uses the types from each side’s own starting lineup, once each in file order, excluding the king and pawns. Neither losses nor the pieces still on the board change that choice. If the clock expires, choose the Queen when offered, otherwise the most valuable available type by the Bot’s piece values. Friendly sees every promotion even on a capture. Morph still offers Knight or Bishop. A promoted Guard starts fresh and follows the usual Guard exclusion from Salvation.
 
+**27 December 2026 · Saar, reported · Try online.** “in all games, promotion is to any piece from the lineup (excluding king), whether they are new pieces or original chess pieces.” This includes friends. [Reader checks](https://github.com/SaarShai/king-down-chess/tree/thousand/tonight-a) replace the proposed one-release delay with a check on both seats. Online activation stays on hold until a phone version can read the new rule. The live choices stay the same.
+
 Saved matches, replays, shared games and existing Gauntlet runs keep their reading. A position without a lineup keeps the four chess choices. The [implementation on thousand/tonight-a](https://github.com/SaarShai/king-down-chess/tree/thousand/tonight-a) leaves activation to BUILD through `TODAYS_PROMOTION`.
 
 **Replaces:** only the promotion clause of [KD-2026-09-17-REACH](#kd-2026-09-17-reach) for new lineup matches. The Archer and Beast decisions stand.
@@ -156,20 +168,6 @@ The card swaps two friendly pieces of different types. Neither can be a pawn or 
 
 **Replaces:** ordinary Fierce play with a clear lead. [Behaviour](https://github.com/SaarShai/king-down-chess/blob/thousand/tonight-a/src/interface/play/bot-finish.test.ts).
 
-## KD-2026-12-26-FIRST-TURN
-
-**26 December 2026 · Gameplay lead, reported · Try.** The launch brief asks for a new deal when White can give checkmate before Black plays. No direct wording from Saar was recorded.
-
-Control can let a Knight next to a Paladin give checkmate on the first turn. The dealer looks for an immediate checkmate after a move or a card and a move. Against the Bot a fresh lineup still brings a Queen. A kept lineup gets fresh cards. Online this check runs before either seat chooses a king or rearranges the pieces. A custom pool can force the same hand, so the dealer retries at most 20 times. Saved positions play on unchanged.
-
-**26 December, follow-up on [thousand/tonight-a](https://github.com/SaarShai/king-down-chess/tree/thousand/tonight-a).** A saved New Game preview is still a new deal. Refresh an outdated preview that lacks the required Queen or gives White immediate checkmate. When Ready has cleared the lineup code, check new cards against both original rows. A rematch keeps the kings actually played. Try cards keeps the lineup and uses Darkness while New Game remembers its own choice. Retry keeps the moves and scores nothing, including a retry from the very first turn. An unrelated kept game counts again. Retry and Rematch use the clock of the game just played. These repairs keep the earlier rules.
-
-The dealer checks the first turn before play.
-
-**27 December, the launch version.** Saar on the first-move checkmate: "let's resolve this". The check now also runs when both arranged lineups meet. New cards are dealt, and both lineups stay. When the chosen cards leave no way out, Black's lineup is drawn again. Against the Bot the real start is checked once more: after Ready, in a rematch and for a kept lineup the Bot's pieces get another order, and the player keeps his lineup and cards.
-
-**Replaces:** accepting the first card deal unconditionally. See [rematch coverage](https://github.com/SaarShai/king-down-chess/blob/thousand/tonight-a/src/match/first-turn.test.ts).
-
 ## KD-2026-12-26-QUICK-MATCH-QUEEN
 
 **26 December 2026 · Saar, reported · Try.** “Yes, after the kinder Bot”. The trial requires a Queen in a quick Bot match. KD-2026-12-27-ORDINARY-DRAW withdraws this requirement.
@@ -194,9 +192,7 @@ The dealer checks the first turn before play.
 
 Add the card at the end of the default and full decks on [thousand/tonight-a](https://github.com/SaarShai/king-down-chess/tree/thousand/tonight-a). It changes the chosen piece’s side in place. Freeze it and the recipient’s neighbouring pieces, including diagonals, except kings. The giver still has an ordinary move. Friendly remembers captures the gift prepares.
 
-This trial replaces only the sizes of new decks, previously eleven and twenty-one. It leaves saved decks, hands and running matches alone. [Behaviour tests](https://github.com/SaarShai/king-down-chess/blob/thousand/tonight-a/src/rules/gift-ring.test.ts).
-
-**Replaces:** the earlier trial deck size.
+**Replaces:** Only the sizes of new decks, previously eleven and twenty-one. It leaves saved decks, hands and running matches alone. [Behaviour tests](https://github.com/SaarShai/king-down-chess/blob/thousand/tonight-a/src/rules/gift-ring.test.ts).
 
 ## KD-2026-12-26-PIXEL-ONLY
 
@@ -259,9 +255,7 @@ The save on the device keeps its number of hearts, because the version before re
 
 Before checkmate, look only when the player starts two turns in a row at least six points behind, rounded to whole pawns. Let the player continue if a legal action can close that gap below six points or the search still sees a chance. After a confirmed loss the material test is unnecessary. Work back to the last turn where the coach gave another move at least 40% and the played turn less. This is a search estimate. Give one specific reason or stay silent. Count a free mark and its move as one turn. Offer at most once, never against a person.
 
-**Replaces** nothing. This [helper and its tests](https://github.com/SaarShai/king-down-chess/blob/thousand/tonight-a/src/interface/play/way-out.test.ts) leave the page, the rules and [the existing loss review](#kd-2026-12-25-costly-turn) unchanged.
-
-**Replaces:** nothing in the live game.
+**Replaces:** Nothing. This [helper and its tests](https://github.com/SaarShai/king-down-chess/blob/thousand/tonight-a/src/interface/play/way-out.test.ts) leave the page, the rules and [the existing loss review](#kd-2026-12-25-costly-turn) unchanged.
 
 ## KD-2026-12-25-COSTLY-TURN
 

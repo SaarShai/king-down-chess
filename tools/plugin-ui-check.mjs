@@ -653,7 +653,7 @@ try {
     await frame.locator('#setup-options summary').click();
     await chooseKind('Bot');
     assert.equal(await frame.locator('#setup-start').count(), 1, 'Setup has the game controls and its fixed Start footer');
-    assert(await frame.getByRole('checkbox', { name: 'Fairy pieces', exact: true }).isChecked());
+    assert(await frame.getByRole('checkbox', { name: 'New pieces', exact: true }).isChecked());
     assert(await frame.locator('#setup-sorting').getByRole('radio', { name: 'Manual', exact: true }).isChecked());
     assert(!await frame.getByRole('checkbox', { name: 'Cards', exact: true }).isChecked());
     assert(!await frame.getByRole('checkbox', { name: 'King powers', exact: true }).isChecked());
@@ -661,12 +661,12 @@ try {
     assert.equal(await frame.locator('#setup-level').inputValue(), '2');
     await chooseKind('A friend'); assert(!await frame.locator('#setup-level').isVisible());
     await chooseKind('Bot');
-    await frame.getByRole('checkbox', { name: 'Fairy pieces', exact: true }).uncheck();
+    await frame.getByRole('checkbox', { name: 'New pieces', exact: true }).uncheck();
     assert(!await frame.locator('#setup-sorting').isVisible()); assert(!await frame.locator('#fairy-body').isVisible());
     await frame.getByRole('checkbox', { name: 'Classic chess', exact: true }).check();
-    await frame.getByRole('checkbox', { name: 'Fairy pieces', exact: true }).check();
+    await frame.getByRole('checkbox', { name: 'New pieces', exact: true }).check();
     assert(await frame.locator('#setup-sorting').getByRole('radio', { name: 'Manual', exact: true }).isChecked()); assert(!await frame.locator('#classic-row').isVisible());
-    await frame.getByRole('checkbox', { name: 'Fairy pieces', exact: true }).uncheck(); assert(await frame.getByRole('checkbox', { name: 'Classic chess', exact: true }).isChecked());
+    await frame.getByRole('checkbox', { name: 'New pieces', exact: true }).uncheck(); assert(await frame.getByRole('checkbox', { name: 'Classic chess', exact: true }).isChecked());
     await setupMount({ ...baseSetup, colour: 'random', options: { ...DEFAULT_OPTIONS, arrangement: false, kingPowers: true } });
     await frame.locator('#kingPowers-heading').click(); await frame.locator('#setup-king').click(); await frame.locator('#setup-done').click();
     await page.evaluate(() => { window.holdNext = 'kingdown_settings'; });
@@ -866,7 +866,7 @@ try {
       const last = { ...baseSetup, options, colour: ['white','black'][mix % 2], level: levels[mix++ % 3] };
       // Abort keeps the last game's king. Give each toggle case the same starting draft.
       await setupMount(baseSetup); await chooseKind('Bot');
-      await frame.getByRole('checkbox', { name: 'Fairy pieces', exact: true }).setChecked(fairy);
+      await frame.getByRole('checkbox', { name: 'New pieces', exact: true }).setChecked(fairy);
       if (fairy) await frame.locator('#setup-sorting').getByRole('radio', {name: secondary ? 'Manual' : 'Random', exact:true}).locator('..').click();
       else await frame.getByRole('checkbox', {name:'Classic chess',exact:true}).setChecked(secondary);
       await frame.getByRole('checkbox', { name: 'Cards', exact: true }).setChecked(cards);
@@ -1406,7 +1406,7 @@ try {
     await frame.locator('#friend-link span').waitFor();
     const code = await linkCode(frame); assert(code.length === 6, 'The invite link holds the six-character code');
     if (friend.invite) assert.equal(code, friend.invite.code, 'Create shows its returned code');
-    const fullInvite = `Join my King Down game: ${await frame.locator('#friend-link').textContent()} Rules: Fairy pieces.`;
+    const fullInvite = `Join my King Down game: ${await frame.locator('#friend-link').textContent()} Rules: New pieces.`;
     assert.deepEqual(await frame.locator('#friend-actions button').allTextContents(), ['Share', 'Copy']);
     assert(await frame.locator('#friend-share').evaluate(button => button.classList.contains('primary')), 'Share is the main action');
     assert((await frame.locator('#friend-expiry').innerText()).startsWith('Ends '), 'The Ends line stays');
@@ -1751,7 +1751,7 @@ try {
     const lobbyRow = frame.locator('#lobby-list .game-row').filter({ hasText: longName });
     assert.equal(await lobbyRow.locator('.row-title').innerText(), longName);
     assert(await lobbyRow.locator('.row-title').evaluate(el => { const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.x+r.width/2, r.y+r.height/2); return el.contains(hit) || hit?.closest('button')?.classList.contains('menu-row'); }), 'The name stays visible beside Accept');
-    assert.equal(await lobbyRow.locator('.feats [title="Fairy pieces"]').count(), 1);
+    assert.equal(await lobbyRow.locator('.feats [title="New pieces"]').count(), 1);
     await lookAt('lobby', 'lobby');
     assert(await lobbyRow.locator('.row-title').evaluate(el => getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth), 'The long handle has an ellipsis on the phone');
     await remount('lobby'); await frame.locator('#lobby-list .game-row').filter({ hasText: longName }).waitFor();

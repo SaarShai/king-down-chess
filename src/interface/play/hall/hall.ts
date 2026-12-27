@@ -73,14 +73,20 @@ export function place(button: HTMLElement, key: Key, text = ''): void {
 
 /** The picture moves as in its approved film (breath.ts), under the stones and their words. The film goes by the time of day: it never starts again when Home comes back. */
 function breathe(home: HTMLElement, name: Breathing): void {
-  const [painting, air] = lined ? ['lineup', 'air-lineup'] : ['hall', 'air'], of = name + painting, old = home.querySelector<HTMLElement>(':scope > .hall-breath'); if (reducedMotion() || old?.dataset.of === of) return; old?.remove();
+  const [painting, air] = lined ? ['lineup', 'air-lineup'] : ['hall', 'air'], of = name + painting, old = home.querySelector<HTMLElement>(':scope > .hall-breath'); if (old?.dataset.of === of && !reducedMotion()) return; old?.remove();
+  if (reducedMotion()) return;
   const canvas = document.createElement('canvas'), pen = canvas.getContext?.('2d', { willReadFrequently: true }); if (!pen) return;
   const [picture, map] = [painting, air].map(file => { const image = new Image(); image.src = `${here().folder}${file}.webp`; return image; }); canvas.className = 'hall-breath'; canvas.ariaHidden = 'true'; canvas.dataset.of = of; canvas.width = WIDE; canvas.height = TALL; home.prepend(canvas);
   const dots = (image: HTMLImageElement) => { pen.clearRect(0, 0, WIDE, TALL); pen.drawImage(image, 0, 0); return pen.getImageData(0, 0, WIDE, TALL).data; };
   void Promise.all([picture.decode(), map.decode()]).then(() => {
+    if (!canvas.isConnected || reducedMotion()) { canvas.remove(); return; }
     const still = new Uint32Array(dots(picture).buffer), move = breath(name, still, dots(map)), sheet = pen.createImageData(WIDE, TALL), out = new Uint32Array(sheet.data.buffer);
     const draw = () => { move(out, Math.floor(Date.now() / FRAME_MS) % ROUND); pen.putImageData(sheet, 0, 0); };
-    draw(); const timer = setInterval(() => { if (!canvas.isConnected) clearInterval(timer); else if (!document.hidden && canvas.checkVisibility?.() !== false) draw(); }, FRAME_MS);
+    draw();
+    const timer = setInterval(() => {
+      if (!canvas.isConnected || reducedMotion()) { clearInterval(timer); canvas.remove(); }
+      else if (!document.hidden && canvas.checkVisibility?.() !== false) draw();
+    }, FRAME_MS);
   }).catch(() => canvas.remove());
 }
 

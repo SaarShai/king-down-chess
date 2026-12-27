@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DAILY_PUZZLES_KEY, firstState, isComplete, isDailyPuzzleState, loadDailyPuzzles, recordMiss, recordSolve, saveDailyPuzzles, type DailyPuzzleState } from './daily';
+import { DAILY_PUZZLES_KEY, firstState, isComplete, isDailyPuzzleState, loadDailyPuzzles, recordMiss, recordSolve, saveDailyPuzzles, setPuzzles, type DailyPuzzleState } from './daily';
 import { dailyHistory } from './daily-history';
 import { dailySetKey } from './daily-storage';
 
@@ -14,6 +14,35 @@ function memory() {
 }
 
 describe('the Daily history on this device', () => {
+  it('keeps the original trio and streak for a started set when the launch order changes', () => {
+    const store = memory(), date = on(28);
+    const old = recordSolve({ ...firstState(), activeSetNumber: 28, completedSetNumber: 27, completedOnDate: '2026-12-26', streak: 27 }, date);
+    saveDailyPuzzles(old, store);
+    const history = dailyHistory(store), resumed = history.open(date);
+    expect(setPuzzles(resumed)[0].id).toBe('last-witness');
+    expect(resumed.puzzleIndex).toBe(1);
+    history.save(recordMiss(resumed));
+    saveDailyPuzzles(recordSolve(old, date), store);
+    const later = dailyHistory(store).earlier(28);
+    expect(later.results).toEqual(['clean', 'retry']);
+    expect(setPuzzles(later)).toEqual(setPuzzles(resumed));
+    expect(recordSolve(later, date).streak).toBe(28);
+  });
+
+  it('does not merge a later v1 seal into the new trio or send that trio to an old reader', () => {
+    const store = memory(), date = on(28), history = dailyHistory(store);
+    const fresh = history.open(date);
+    history.save(fresh);
+    expect(loadDailyPuzzles(store)).toEqual({ ...firstState(), activeSetNumber: 28 });
+    saveDailyPuzzles(recordSolve({ ...firstState(), activeSetNumber: 28 }, date), store);
+    const reopened = dailyHistory(store).open(date);
+    expect(setPuzzles(reopened)[0].id).toBe('the-back-pew');
+    expect(reopened.results).toEqual([]);
+    history.save(recordMiss(reopened));
+    expect(loadDailyPuzzles(store)?.results).toEqual(['clean']);
+    expect(dailyHistory(store).open(date).missed).toBe(true);
+  });
+
   it.each([0, 1, 2, 3])('imports exactly %i solved puzzles from v1 before opening a new date', count => {
     const store = memory();
     let old: DailyPuzzleState = {
@@ -237,7 +266,7 @@ const before = {
     if (!saved) return firstState();
     if (!isComplete(saved) || before.day(now) <= saved.completedOnDate!) return saved;
     const { completedSetNumber, completedOnDate, streak } = saved;
-    return { ...firstState(saved.activeSetNumber + 1), completedSetNumber, completedOnDate, streak };
+    return { ...firstState(), activeSetNumber: saved.activeSetNumber + 1, completedSetNumber, completedOnDate, streak };
   },
   solve(s: DailyPuzzleState, now: Date): DailyPuzzleState {
     if (isComplete(s)) return s;
@@ -295,10 +324,13 @@ describe('an undo to the version before dated sets, and the next release', () =>
     expect(ticks(store, 29)).toEqual([28, 29]);
   });
 
-  it('keeps a set that began here and ended on the older version', () => {
+  it('starts the older trio at seal one on rollback and keeps the result when it ends there', () => {
     const store = memory();
     visit(store, 28, 1);
-    expect(visitBefore(store, 29, 2)).toMatchObject({ activeSetNumber: 28, completedOnDate: '2026-12-28', streak: 1 });
+    expect(visitBefore(store, 29, 2)).toMatchObject({ activeSetNumber: 28, puzzleIndex: 2, completedOnDate: null });
+    expect(dailyHistory(store).read(28)?.results).toEqual(['clean']);
+    expect(visitBefore(store, 29, 1)).toMatchObject({ activeSetNumber: 28, completedOnDate: '2026-12-28', streak: 1 });
+    expect(setPuzzles(dailyHistory(store).read(28)!)[0].id).toBe('last-witness');
     expect(ticks(store, 29)).toEqual([28]);
     expect(dailyHistory(store).read(28)?.results).toEqual(['clean', 'clean', 'clean']);
     expect(visit(store, 30).streak).toBe(2);

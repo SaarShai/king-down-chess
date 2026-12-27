@@ -1,3 +1,4 @@
+import type { MatchFit } from './fit';
 import type { LandName } from './pick';
 import { barAsked, setBar } from './bar';
 import { swordAsked } from './bar-asked';
@@ -18,6 +19,24 @@ const ownStrip = (game: HTMLElement, size: string, hand: boolean) => {
   return document.documentElement.dataset.gauntlet === 'on';
 };
 
+export function canFit(game: HTMLElement, fit: MatchFit): boolean {
+  const hand = parseFloat(game.style.getPropertyValue('--t-hand-h')) > 0;
+  return !ownStrip(game, `${fit.cols}x${fit.rows}`, hand);
+}
+
+/** Publish the fit only when every layer can stand. The inline layout written
+ * by main.ts stays intact, so dropping the painting restores the whole table. */
+export function placeFit(game: HTMLElement, fit: MatchFit): void {
+  const hand = parseFloat(game.style.getPropertyValue('--t-hand-h')) > 0;
+  const { x, y, dot } = fit.lower;
+  setBar(game, `${fit.cols}x${fit.rows}${hand ? '-hand' : ''}`, dot, { x: -x, y: -y }, fit);
+  game.style.setProperty('--drawn-b', `${fit.board}px`);
+  game.style.setProperty('--drawn-x', `${fit.x + (fit.cols * fit.dot - fit.board) / 2}px`);
+  game.style.setProperty('--drawn-y', `${fit.top}px`);
+  game.dataset.table = 'bar';
+  game.dataset.fit = fit.wide ? 'wide' : fit.cols === 585 ? 'phone' : 'window';
+}
+
 /** Sets the table for a painted board and tells how many dots lower than in the first drawing its board stands. Without an answer the board has no place in a drawing here. */
 export function settle(game: HTMLElement, name: LandName, cols: number, rows: number, dot: number): number | undefined {
   const size = `${cols}x${rows}`, top = hasPainting(name, cols, rows) ? TOPS[size] : undefined, box = game.getBoundingClientRect();
@@ -37,4 +56,4 @@ export function settle(game: HTMLElement, name: LandName, cols: number, rows: nu
   return drop;
 }
 /** Takes the table of the drawing away again: the match has its own. */
-export function unsettle(game: HTMLElement): void { delete game.dataset.table; setBar(game, undefined, 1, { x: 0, y: 0 }); }
+export function unsettle(game: HTMLElement): void { delete game.dataset.table; delete game.dataset.fit; setBar(game, undefined, 1, { x: 0, y: 0 }); }

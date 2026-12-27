@@ -369,6 +369,7 @@ suite('guest seats under attack over the website API (runtime role)', () => {
   expect(fresh.body.token).not.toBe(rotated.token);
   await refuse('rotated', { token: rotated.token }, 404, 'INVITE_UNAVAILABLE');
   const friend = await account('friend');
+  await admin.query("insert into public.relations(user_id,other_id,kind) values($1,$2,'follow'),($2,$1,'follow')", [host, friend]);
   const named = await call('POST /api/games', { user: host, body: { kind: 'friend', options: CLASSIC, command_id: randomUUID(), recipient_id: friend } });
   expect(named.status).toBe(201);
   await refuse('named', { token: named.body.invite.token }, 404, 'INVITE_UNAVAILABLE');

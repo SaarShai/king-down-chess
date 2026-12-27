@@ -5,6 +5,9 @@ import { GameRules } from '../game-rules';
 import { toFen } from '../rules/setup';
 import { applyLan, committedPreview, draftChoices, draftTurn, previewSteps, sendActions } from '../plugin/screens/board-model';
 import { needsServerPreview } from '../account-game/engine-identity';
+import { peopleController } from '../interface/people/controller';
+import { memoryStorage } from '../interface/people/fake-server';
+import { turnActions } from '../interface/people/replica';
 import { LocalMatch, createMatch } from './index';
 import { GameService } from './service';
 import type { View } from './protocol';
@@ -27,7 +30,7 @@ it('previews an archived Haste prefix when the page calculator deliberately diff
     vi.spyOn(GameRules.prototype, 'makeMove').mockImplementation(() => { throw new Error('Divergent page calculator must not enforce this draft'); });
     expect(snapshot.legal).toContain('Ra1-a4!H');
     expect(applyLan(pos, 'Ra1-a4!H', snapshot.rules, snapshot.legal)).toBeUndefined();
-    expect(draftChoices({ seat: 0, legal: snapshot.legal, rules: snapshot.rules } as View, pos, [], page)).toEqual([]);
+    expect(draftChoices({ status: 'playing', seat: 0, legal: snapshot.legal, rules: snapshot.rules } as View, pos, [], page)).toEqual([]);
     const before = structuredClone(game);
     const preview = service.previewDraft.bind(service);
     const prefix = await preview(actor, gameId, { expected_revision: 7, engine_fingerprint: engine, actions: ['Ra1-a4!H'] });
@@ -35,8 +38,21 @@ it('previews an archived Haste prefix when the page calculator deliberately diff
     expect(prefix.positions).toHaveLength(2);
     expect(prefix.positions[1]).toMatchObject({ fen: '7k/p7/8/8/R7/8/8/6K1 w - - 1 1 u1.0/ha4', status: 'playing', turn: 0, in_check: false });
     expect(prefix.positions[1].moves.map(move => move.lan)).toEqual(expect.arrayContaining(['Ra4-e4', '--']));
+    const view = { game_id: gameId, status: 'playing', revision: 7, engine_fingerprint: engine, fen: snapshot.fen, seat: 0, legal: snapshot.legal, rules: snapshot.rules } as View;
+    // The full page must recover even the first set of move objects from the archived worker.
+    const draft = vi.fn((id: string, input: unknown) => preview(actor, id, input));
+    const controller = peopleController({ userId: actor, storage: memoryStorage(), pageEngine: 'other', server: {
+      game: async () => ({ ...view, kind: 'solo', status: 'playing', turn: 0, action: 'ready', last_commands: [] }),
+      seen: vi.fn(), command: vi.fn(), preview: vi.fn(), join: vi.fn(), draft,
+    } });
+    await controller.open(gameId);
+    expect(draft.mock.calls[0][1]).toMatchObject({ actions: [] });
+    const haste = controller.state().draft!.serverStep!.moves.find(choice => choice.lan === 'Ra1-a4!H')!;
+    expect(await controller.stage(haste.move)).toBe(true);
+    expect(controller.state().draft!.serverStep!.moves).toEqual(prefix.positions[1].moves);
+    expect(turnActions(controller.state().draft!)).toEqual(['Ra1-a4!H', '--']);
+    controller.stop();
     vi.spyOn(GameRules.prototype, 'status').mockImplementation(() => { throw new Error('Page status differs'); });
-    const view = { game_id: gameId, revision: 7, engine_fingerprint: engine, fen: snapshot.fen, seat: 0, legal: snapshot.legal, rules: snapshot.rules } as View;
     const steps = previewSteps(view, prefix, page)!;
     expect(steps).toHaveLength(1);
     expect(draftChoices(view, steps[0].pos, steps, page, prefix.positions[1]).map(choice => choice.lan)).toEqual(expect.arrayContaining(['Ra4-e4', '--']));

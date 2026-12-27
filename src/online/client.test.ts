@@ -106,7 +106,7 @@ describe('online client', () => {
  it('uses only GET for full and since reads', async () => {
   const fetch = vi.fn<typeof globalThis.fetch>(async () => json(200, view(2, [1, 2]))), api = onlineClient({ token: async () => 'jwt', fetch });
   await api.game(gameId); await api.game(gameId, 0);
-  expect(fetch.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([[`/api/games/${gameId}`, 'GET'], [`/api/games/${gameId}?since=0`, 'GET']]);
+  expect(fetch.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([[`/api/games/${gameId}?reads=1`, 'GET'], [`/api/games/${gameId}?since=0`, 'GET']]);
  });
 });
 
@@ -115,7 +115,7 @@ it('passes each read signal to the protected fetch', async () => {
   const api = onlineClient({ token: async () => 'jwt', fetch });
   await api.games(signal); await api.game(gameId, undefined, signal); await api.game(gameId, 2, signal);
   expect(fetch.mock.calls.map(([path, init]) => [path, init!.signal instanceof AbortSignal, init!.signal!.aborted, init!.cache])).toEqual([
-    ['/api/me/games', true, false, 'no-store'], [`/api/games/${gameId}`, true, false, 'no-store'], [`/api/games/${gameId}?since=2`, true, false, 'no-store'],
+    ['/api/me/games', true, false, 'no-store'], [`/api/games/${gameId}?reads=1`, true, false, 'no-store'], [`/api/games/${gameId}?since=2`, true, false, 'no-store'],
   ]);
   controller.abort();
   expect(fetch.mock.calls.every(([, init]) => init!.signal!.aborted)).toBe(true);
@@ -207,4 +207,22 @@ it('calls named invitation, friend lookup and invitation inbox endpoints on /api
   [`/api/games/${gameId}/invite`, 'POST', JSON.stringify({ recipient_handle: 'dana' })],
   [`/api/games/${gameId}/invite`, 'POST', null],
  ]);
+});
+
+it('declares the lineup reader on each way into a match without extending old request bodies', async () => {
+  const paths: string[] = [];
+  const api = onlineClient({ token: async () => 'test', fetch: async (url, init) => {
+    paths.push(String(url));
+    expect(JSON.parse(String(init?.body))).not.toHaveProperty('reads');
+    return json(200, {});
+  } });
+  await api.create({ kind: 'friend' });
+  await api.redeem({ code: 'code' });
+  await api.guestJoin('link');
+  await api.find({});
+  await api.accept(gameId);
+  await api.command(gameId, 2, { type: 'rematch', choice: 'offer' });
+  await api.command(gameId, 3, { type: 'choose', choice: { king: null, order: 'RNBQKBNR' }, ready: true });
+  expect(paths).toHaveLength(7);
+  for (const path of paths) expect(path).toMatch(/\?reads=1$/);
 });

@@ -13,7 +13,8 @@ const fail = (code: string, status: number, message: string) => { throw Object.a
 export function fakeFriends(actors: readonly string[], person: (actor: string) => Promise<Person>) {
   /** "from>to kind" with its place in time. */
   const rows = new Map<string, number>(), noInvites = new Set<string>();
-  let clock = 0;
+  let clock = 0, serial = 0;
+  const requests = new Map<string, string>();
   const has = (from: string, to: string, kind: string) => rows.has(`${from}>${to} ${kind}`);
   const drop = (from: string, to: string, kind: string) => rows.delete(`${from}>${to} ${kind}`);
   const add = (from: string, to: string, kind: string, at = ++clock) => { rows.set(`${from}>${to} ${kind}`, at); };
@@ -25,7 +26,9 @@ export function fakeFriends(actors: readonly string[], person: (actor: string) =
     : friends(me, other) ? 'friend' : asks(other, me) ? 'asks' : noInvites.has(other) ? 'closed' : has(me, other, 'follow') ? 'asked' : 'open';
   async function row(me: string, other: string): Promise<Friend> {
     const { user_id, handle, icon } = await person(other);
-    return { user_id, handle: handle!, icon, source: 'lookup', state: state(me, other) };
+    const relation = state(me, other);
+    return { user_id, handle: handle!, icon, source: 'lookup', state: relation,
+      ...(relation === 'asks' && { request_id: requests.get(`${other}>${me}`) }) };
   }
   async function found(me: string, other: string): Promise<FoundPlayer> {
     const one = await row(me, other);
@@ -39,21 +42,35 @@ export function fakeFriends(actors: readonly string[], person: (actor: string) =
   return {
     requests: (me: string) => list(me, 'asks'),
     async page(me: string, handle?: string): Promise<FriendsPage> {
-      if (handle === undefined) return { friends: await list(me, 'friend'), requests: await list(me, 'asks'), next_after: null };
+      if (handle === undefined) {
+        // The fixture's roster represents past opponents, never a global player directory.
+        const eligible = actors.filter(other => other !== me && !has(other, me, 'decline') && ['asked', 'open'].includes(state(me, other)));
+        const opponents = await Promise.all(eligible.map(other => row(me, other)));
+        return { friends: await list(me, 'friend'), requests: await list(me, 'asks'), opponents, next_after: null };
+      }
       const other = await who({ handle });
       if (other === me) fail('NOT_FOUND', 404, 'Player not found');
       return { friends: [await found(me, other)], next_after: null };
     },
-    async relate(me: string, { kind, ...target }: { kind: string; handle?: string; user_id?: string }) {
+    async relate(me: string, { kind, request_id, ...target }: { kind: string; request_id?: string; handle?: string; user_id?: string }) {
       const other = await who(target);
       if (kind === 'block') {
         if (friends(me, other)) { drop(me, other, 'follow'); drop(other, me, 'follow'); }
         withdraw(me, other); withdraw(other, me); add(me, other, 'block'); return;
       }
+      if (request_id !== undefined) {
+        if (requests.get(`${other}>${me}`) !== request_id || friends(me, other) && requests.get(`${me}>${other}`) !== request_id)
+          fail('NOT_FOUND', 404, 'This friend request is no longer available.');
+        if (kind === 'decline') drop(me, other, 'follow');
+        if (kind === 'accept' && !friends(me, other) && !asks(other, me)) fail('NOT_FOUND', 404, 'This friend request is no longer available.');
+      }
       if (kind === 'decline') { if (!friends(me, other)) add(me, other, 'decline'); return; }
       const theirs = has(other, me, 'follow');
       if (has(me, other, 'block') || has(other, me, 'block') || !theirs && noInvites.has(other)) fail('FORBIDDEN', 403, 'You cannot invite this player now. Choose another friend.');
-      if (!has(me, other, 'follow')) add(me, other, 'follow', theirs ? undefined : rows.get(`${me}>${other} withdrawn`));
+      if (!has(me, other, 'follow')) {
+        requests.set(`${me}>${other}`, request_id ?? String(++serial));
+        add(me, other, 'follow', theirs ? undefined : rows.get(`${me}>${other} withdrawn`));
+      }
       for (const kind of ['decline', 'withdrawn']) { drop(me, other, kind); if (theirs) drop(other, me, kind); }
       return { state: theirs ? 'friend' : 'asked' };
     },

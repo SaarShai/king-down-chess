@@ -92,7 +92,7 @@ it('copies the full invite without Share and selects it when both copy paths ref
   const page = await open(), frame = page.frameLocator('iframe');
   try {
     await start(page, 'friend'); await frame.locator('#friend-new').click(); await frame.locator('#friend-copy').waitFor();
-    const text = `Join my King Down game: ${await linkText(frame)} Rules: Fairy pieces.`;
+    const text = `Join my King Down game: ${await linkText(frame)} Rules: New pieces.`;
     await frame.locator('html').evaluate(() => {
       (window as any).inviteShareCalls = 0;
       Object.defineProperty(navigator, 'share', { configurable: true, value: async () => { (window as any).inviteShareCalls++; } });
@@ -132,7 +132,7 @@ it('shares the known code from Your games without a new code or a resume', async
     const before = await calls();
     await row.getByRole('button', { name: 'Share the invite link', exact: true }).click();
     expect(await row.getByRole('status').textContent()).toBe('Shared');
-    expect(await frame.locator('html').evaluate(() => (window as any).sharedInvite)).toBe(`Join my King Down game: ${link} Rules: Fairy pieces.`);
+    expect(await frame.locator('html').evaluate(() => (window as any).sharedInvite)).toBe(`Join my King Down game: ${link} Rules: New pieces.`);
     expect(await calls()).toBe(before);
     expect(await frame.locator('button button').count()).toBe(0);
     await row.locator('[data-game-id]').click();
@@ -210,7 +210,7 @@ it('lists another player with features and accepts the open seat', async () => {
     const created = await buddy(page, 'kingdown_create', { kind: 'random', options, colour: 'white' });
     await hall(page); await chooseKind(frame, 'Random'); await frame.locator('#play-open').click();
     await frame.locator('#lobby-list .accept').first().waitFor();
-    expect(await frame.locator('#lobby-list .feats [title="Fairy pieces"]').count()).toBe(1);
+    expect(await frame.locator('#lobby-list .feats [title="New pieces"]').count()).toBe(1);
     await frame.locator('#lobby-list .accept').first().click();
     await frame.locator('[data-screen="board"]:not([hidden])').waitFor();
     expect(await page.evaluate(() => (window as any).harnessView.game_id)).toBe(created._meta.view.game_id);

@@ -158,7 +158,7 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
   });
   onDrama('matchEnd', ({ how, result }) => {
     seen(() => {
-      score.end();
+      score.end(how === 'solved' ? undefined : result);
       if (audible()) audience?.end(result, how === 'checkmate' || how === 'crown');
       voices?.end();
       horn = false;

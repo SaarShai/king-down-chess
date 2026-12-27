@@ -9,6 +9,8 @@ export type SealResult = 'clean' | 'retry';
 
 export interface DailyPuzzleState {
   version: 1;
+  /** Only reordered sets need a marker. Unmarked saves use the original Season 1 order. */
+  order?: 'launch';
   /** The set in play or, after its end, the completed set (from 1). */
   activeSetNumber: number;
   /** The puzzle in play: 0, 1 or 2. It stays 2 when the set is complete. */
@@ -35,6 +37,7 @@ const isCount = (v: unknown, min: number): v is number => typeof v === 'number' 
 export function isDailyPuzzleState(v: unknown): v is DailyPuzzleState {
   if (!v || typeof v !== 'object') return false;
   const s = v as Record<string, unknown>;
+  if (s.order !== undefined && s.order !== 'launch') return false;
   if (s.version !== 1 || !isCount(s.activeSetNumber, 1) || ![0, 1, 2].includes(s.puzzleIndex as number)) return false;
   if (!Array.isArray(s.results) || s.results.length > PUZZLES_PER_SET || !s.results.every(r => r === 'clean' || r === 'retry')) return false;
   if (typeof s.missed !== 'boolean' || !isCount(s.streak, 0)) return false;
@@ -67,6 +70,8 @@ export function saveDailyPuzzles(s: DailyPuzzleState, store: DailyStore | null =
  */
 export function further(a: DailyPuzzleState | null, b: DailyPuzzleState | null): DailyPuzzleState | null {
   if (!a || !b) return a ?? b;
+  // Never splice results from different trios. A completed day keeps its own puzzles.
+  if (a.order !== b.order) return isComplete(b) && !isComplete(a) ? b : a;
   if (a.results.length > b.results.length) return a;
   if (isComplete(a)) {
     return a.streak && b.streak > a.streak && b.completedOnDate === a.completedOnDate ? { ...a, streak: b.streak } : a;

@@ -42,7 +42,7 @@ export function predictedStatus(api: Api, pos: Position, legal: readonly Move[])
   if (k < 0) return 'checkmate';
   if (legal.length === 0) return attackOracle(api, pos.board, k, other(pos.turn)) ? 'checkmate' : 'stalemate';
   if (api.RULES.fiftyMove && pos.halfmove >= 100) return 'draw50';
-  if (api.materialDraw(pos.board, pos.used, pos.lost, pos.waiting, pos.drawn, pos.last)) return 'drawMaterial';
+  if (api.materialDraw(pos.board, pos.used, pos.lost, pos.waiting, pos.drawn, pos.last, !!pos.marks)) return 'drawMaterial';
   return 'playing';
 }
 

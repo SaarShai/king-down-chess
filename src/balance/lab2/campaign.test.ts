@@ -112,6 +112,10 @@ it.each(['T1-02', 'T1-03'] as const)('checks the December %s plan without making
   const original = { ...current, defaults: { ...current.defaults, rules } };
   const before = canonical(original);
   checkOriginalPlan(original);
+  for (const hand of original.defaults.powerHoldSides) {
+    expect(hand).not.toHaveProperty('GiftRing');
+    expect(hand).not.toHaveProperty('CrashLanding');
+  }
   expect(canonical(original)).toBe(before);
   expect(() => checkOriginalPlan(current)).toThrow(/Rules/);
   expect(() => checkOriginalPlan({ ...original, status: 'registered' })).toThrow(/staged/);

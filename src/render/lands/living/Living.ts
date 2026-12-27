@@ -43,7 +43,7 @@ export class Living {
       if (on && !this.calm && !still.parentElement?.querySelector('.play-versus') && ++this.beats > 2) void this.open(this.wanted!);
       return;
     }
-    if (canvas.previousElementSibling !== still) this.lay(canvas); // a rematch has a new table
+    this.lay(canvas);
     const moves = on && this.shown && mayMove({ calm: this.calm, hidden: document.hidden, dialog: !!document.querySelector('dialog[open],[aria-modal="true"]') });
     const step = moves ? every(this.land!, this.pace.level) : 0;
     if (step !== this.step) { this.ask({ every: this.step = step }); canvas.dataset.every = `${step}`; }
@@ -70,8 +70,10 @@ export class Living {
     } catch { if (canvas === this.canvas) { this.pace.level = 2; this.drop(); } }
   }
   private lay(canvas: HTMLCanvasElement): void {
-    for (const side of ['left', 'top', 'width', 'height'] as const) canvas.style[side] = this.still.style[side];
-    this.still.after(canvas);
+    for (const side of ['left', 'top', 'width', 'height'] as const) {
+      if (canvas.style[side] !== this.still.style[side]) canvas.style[side] = this.still.style[side];
+    }
+    if (canvas.previousElementSibling !== this.still) this.still.after(canvas);
   }
   /** The two pictures are the same at the start, so the change is only seen where something moves. */
   private fade(on: boolean): void {

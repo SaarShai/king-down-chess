@@ -33,6 +33,26 @@ beforeAll(async () => {
   await warmMovements();
   expect(fetchPack).not.toHaveBeenCalled();
   setSound(true);
+  vi.stubGlobal('navigator', { connection: { effectiveType: '3g' } });
+  await warmMovements();
+  expect(fetchPack).not.toHaveBeenCalled();
+  vi.stubGlobal('navigator', {});
+
+  let signal: AbortSignal | undefined, release!: () => void;
+  const slow = new Promise<void>(resolve => { release = resolve; });
+  vi.stubGlobal('fetch', async (_url: string, options: RequestInit) => {
+    signal = options.signal!;
+    return { ok: true, arrayBuffer: async () => { await slow; return bytes(); } };
+  });
+  const decode = vi.spyOn(Context.prototype, 'decodeAudioData');
+  const pending = warmMovements();
+  await Promise.resolve(); setSound(false);
+  expect(signal?.aborted).toBe(true);
+  release(); await pending;
+  expect(decode).not.toHaveBeenCalled(); decode.mockRestore();
+
+  setSound(true);
+  vi.stubGlobal('fetch', fetchPack);
   await Promise.all([warmMovements(), warmMovements()]);
   expect(fetchPack).toHaveBeenCalledTimes(1);
 });
@@ -51,7 +71,7 @@ it('contains exactly the six families, all three takes and no placeholder impact
     log.length = 0;
     const sound = movementTrack(key)!;
     for (let t = 0; t < track.end + 6; t += 5) sound.frame(t, .55);
-    expect(log.map(e => e.cue).sort(), key).toEqual(track.events.map(e => e[1]).sort());
+    expect(log.map(e => e.cue).sort(), key).toEqual(track.events.map(e => e[1]).filter(cue => cue !== 'card-show').sort());
     for (const e of log) expect(e.mark - e.offset, e.cue).toBeCloseTo(Math.max(0, e.left), 4);
   }
 });
@@ -65,7 +85,7 @@ it('uses the hit for motion off, never repeats a take and gives the card flight 
   const flight = movementTrack('card-march', cue => cue.startsWith('card-'))!;
   flight.frame(1100, 1);
   flight.frame(1100, 1);
-  expect(log.slice(15).map(e => e.cue).sort()).toEqual(['card-fly', 'card-lift', 'card-peel', 'card-show']);
+  expect(log.slice(15).map(e => e.cue).sort()).toEqual(['card-fly', 'card-lift', 'card-peel']);
 });
 
 it('replaces a film victim with the actual fall, even when the player rushes through the blow', () => {
@@ -110,7 +130,7 @@ it('fits the three sand steps to the two strides and pause of March and lands on
   expect(log.slice(4).map(e => e.cue)).toEqual(['step-pawn']);
 });
 
-it('holds a short impact on the last wind-up frame and gives a still card one cue', () => {
+it('holds a short impact on the last wind-up frame and leaves the card arrival silent', () => {
   const score = new MovementScore('knight', undefined, true, 1);
   score.swing('pawn', 961, 0);
   score.tick(960.5);
@@ -118,7 +138,7 @@ it('holds a short impact on the last wind-up frame and gives a still card one cu
   score.strike();
   expect(log.at(-1)?.cue).toBe('blow-knight');
   new MovementScore('pawn', undefined, false, 1, true).result(0);
-  expect(log.at(-1)?.cue).toBe('card-show');
+  expect(log.at(-1)?.cue).toBe('blow-knight');
 });
 
 it('matches the compact card poses and cancels an interrupted reveal', () => {
@@ -128,7 +148,7 @@ it('matches the compact card poses and cancels an interrupted reveal', () => {
   peel();
   const show = shortCardSound(true)!;
   show();
-  expect(log.map(e => e.cue)).toEqual(['card-lift', 'card-peel', 'card-lift', 'card-show']);
+  expect(log.map(e => e.cue)).toEqual(['card-lift', 'card-peel', 'card-lift']);
   const interrupted = shortCardSound(true)!;
   setSound(false);
   setSound(true);

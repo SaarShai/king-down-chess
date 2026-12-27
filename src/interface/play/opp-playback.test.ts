@@ -65,6 +65,7 @@ function boardFor(previous: PeopleState, { mount = false, reduce = '', inApp = f
     boardStyle: 'classic', boardHost: { dataset: {} }, arena: { revealed: noop, boardReady: noop, target: noop, tap: () => false, skipped: noop }, decreeOf,
     receiveOnline(_state: PeopleState) {}, undoOrReplay() {}, tap(_square: number) {},
     saveBlocked: () => false, gauntletActive: false, gauntletPrompt: null, gauntletRun: null, gauntletSkill: null, gauntletBoss: null,
+    arrival: undefined, leaveArrival: () => {}, friendsOn: () => false,
     onlineActive: true, onlineState: previous, shownRevision: mount ? -1 : previous.view!.revision,
     onlineReconnecting: false, draft: previous.draft, thinking: !previous.draft, generation: 1, reading: 'normal', ended: previous.phase === 'over',
     mountingOnline: false, inApp, pieceView: reduce === 'symbols' ? 'symbols' : 'figures', motion: 'normal', fault: null, selected: null, inspected: null,

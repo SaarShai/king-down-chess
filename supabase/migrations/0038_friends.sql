@@ -13,6 +13,12 @@ do $$ declare c record; begin
 end $$;
 alter table public.relations add constraint relations_kind_check check (kind in ('follow','block','decline','withdrawn')) not valid;
 
+-- A reply names exactly one request. Renewing a withdrawn request keeps its original time but gets a fresh ID.
+alter table public.relations add column if not exists request_id uuid default gen_random_uuid();
+
+-- Compare only. Keep the handle as long as its private refusal so that refusing alone does not change a visible name.
+alter table public.relations add column if not exists handle_at_refusal text;
+
 -- One counter for each player and purpose: requests, whole names looked up, and names that nobody has in a block or a report.
 -- Keep them out of plugin_tool_tries: 0022 restores its own fixed tool list each time that it runs.
 create table if not exists public.friend_tries (

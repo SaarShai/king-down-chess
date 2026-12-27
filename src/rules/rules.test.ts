@@ -6,7 +6,7 @@ import {
 import { parseLan } from '../sim/tune';
 import { positionKey } from './position-key';
 import { CLASSIC_CHESS, POOL, fromFen, randomBackRank, startPosition, toFen, toLan } from './setup';
-import { DEFAULT_RULES, POWERS_BALANCED, RULES, RULES_2017, RULES_2021, Rules, parseKing, parseKings, parseRule, ruleDiff, setRules } from './rules';
+import { DEFAULT_RULES, KINGS, POWERS_BALANCED, RULES, RULES_2017, RULES_2021, Rules, parseKing, parseKings, parseRule, ruleDiff, setRules } from './rules';
 import { Game } from '../game';
 import { resetSearchState, search, searchLegal } from '../ai/search';
 
@@ -258,12 +258,12 @@ describe('isAttacked agrees with generated captures on random boards', () => {
 
 describe('draws', () => {
   const insuf = (fen: string) => insufficientMaterial(fromFen(fen).board);
-  it('counts only material that can mate; guards and paladins never can', () => {
+  it('counts only material that can mate; guards, paladins and a lone archer never can', () => {
     expect(insuf('7k/8/8/8/8/8/8/K7 w - - 0 1')).toBe(true); // K vs K
     expect(insuf('7k/8/8/8/8/8/8/KN6 w - - 0 1')).toBe(true); // K+N vs K
     expect(insuf('7k/8/8/8/8/8/8/KGL5 w - - 0 1')).toBe(true); // K+G+L vs K
     expect(insuf('7k/8/8/8/8/8/8/KM6 w - - 0 1')).toBe(false);
-    expect(insuf('7k/8/8/8/8/8/8/KA6 w - - 0 1')).toBe(false);
+    expect(insuf('7k/8/8/8/8/8/8/KA6 w - - 0 1')).toBe(true); // K+A vs K
     expect(insuf('7k/8/8/8/8/P7/8/K7 w - - 0 1')).toBe(false);
     expect(insuf('7k/8/8/8/8/8/8/KNN5 w - - 0 1')).toBe(false);
     expect(insuf('7k/8/8/8/8/8/8/KS6 w - - 0 1')).toBe(false);
@@ -290,6 +290,12 @@ describe('draws', () => {
     ['6nk/8/8/8/8/8/8/KN6 w', 'playing'],
     ['6nk/8/8/8/8/8/8/KB6 w', 'playing'],
     ['6nk/8/8/8/8/8/8/KV6 w', 'playing'],
+    ['7k/8/8/8/8/8/8/KA6 w', 'drawMaterial'],
+    ['7k/8/8/8/8/8/8/KAA5 w', 'playing'],
+    ['7k/8/8/8/8/8/8/KAN5 w', 'playing'],
+    ['6ak/8/8/8/8/8/8/KA6 w', 'playing'],
+    ['6nk/8/8/8/8/8/8/KA6 w', 'playing'],
+    ['6bk/8/8/8/8/8/8/KA6 w', 'playing'],
   ])('sets the material result for %s to %s', (fen, result) => {
     const game = new Game(CLASSIC_CHESS);
     game.load(game.context.fromFen(fen));
@@ -308,6 +314,10 @@ describe('draws', () => {
     ['6lk/8/8/8/8/8/8/KB6 w', 'playing'], // K+B vs K+L
     ['6gk/8/8/8/8/8/8/KN6 w', 'playing'], // K+N vs K+G
     ['6gk/8/8/8/8/8/8/KB6 w', 'playing'], // K+B vs K+G
+    ['7k/8/8/8/8/8/8/KA6 w', 'drawMaterial'], // K+A vs K
+    ['6gk/8/8/8/8/8/8/KA6 w', 'playing'], // K+A vs K+G
+    ['6lk/8/8/8/8/8/8/KA6 w', 'playing'], // K+A vs K+L
+    ['7k/8/8/8/8/8/8/KAG5 w', 'playing'], // K+A+G vs K: an Ice Wall on the guard can make a mate
   ].flatMap(([fen, result]) => [[fen, result], [swapColours(fen), result]]))('counts guards and paladins for %s as %s', (fen, result) => {
     const game = new Game(CLASSIC_CHESS);
     game.load(game.context.fromFen(fen));
@@ -316,12 +326,91 @@ describe('draws', () => {
   it.each([
     ['none,spirit:mercy', 'k7/2K5/8/8/8/8/8/8 w', 'Kc7-b7'],
     ['shadow:deathtouch,none', 'k7/2B5/8/K7/8/8/8/8 w', 'Ka5-a6'],
+    ['shadow:deathtouch,none', 'k7/8/1A6/K7/8/8/8/8 w', 'Ka5-a6'],
     ['stratus:flight,none', '8/8/8/8/2B5/8/2K5/kB6 w', 'Bb1~b2'],
   ])('lets %s play a mate that needs a king power', (kings, fen, mate) => {
     const game = new Game(CLASSIC_CHESS, { ...POWERS_BALANCED, kings: parseKings(kings) });
     game.load(game.context.fromFen(fen));
     expect(game.status).toBe('playing');
     expect(game.playLan([mate])).toBe(1);
+    expect(game.status).toBe('checkmate');
+  });
+  // The proof behind the archer's draw: every board of king and archer against a king, both sides to move.
+  it('finds no board on which a lone archer has given mate', () => {
+    const pos = fromFen('8/8/8/3k4/8/8/8/4K3 w - - 0 60'), board = pos.board, squares = [...board.keys()];
+    board.fill(0);
+    let boards = 0, mates = 0;
+    for (const king of squares) for (const lone of squares) for (const archer of squares) {
+      if (king === lone || king === archer || lone === archer || Math.max(Math.abs((king & 7) - (lone & 7)), Math.abs((king >> 3) - (lone >> 3))) < 2) continue;
+      board[king] = piece(K, WHITE); board[lone] = piece(K, BLACK); board[archer] = piece(A, WHITE);
+      boards++;
+      const black = { ...pos, turn: BLACK } as Position;
+      if (inCheck(black) && !legalMoves(black).length) mates++;
+      board[king] = board[lone] = board[archer] = 0;
+    }
+    expect({ boards, mates }).toEqual({ boards: 223_944, mates: 0 });
+  });
+  it('plays on when the archer shoots at two squares that touch, because there he can give mate', () => {
+    const game = new Game(CLASSIC_CHESS, { archerShots: 'ring2' });
+    game.load(game.context.fromFen('8/8/8/8/8/8/2A5/k1K5 b - - 0 1'));
+    expect(game.status).toBe('checkmate');
+    game.load(game.context.fromFen('7k/8/8/8/8/8/2A5/2K5 w - - 0 1'));
+    expect(game.status).toBe('playing');
+  });
+  it('checks bare kings and a lone archer against every pair of public powers', () => {
+    const choices = [null, ...(Object.keys(KINGS) as (keyof typeof KINGS)[]).flatMap(king => KINGS[king].map(power => ({ king, power })))];
+    for (const white of choices) for (const black of choices) {
+      const game = new Game(CLASSIC_CHESS, { ...POWERS_BALANCED, kings: [white, black] });
+      game.load(game.context.fromFen('7k/8/8/8/8/8/8/KA6 w - - 0 1'));
+      const mercyMate = (white?.power === 'Mercy') !== (black?.power === 'Mercy');
+      const open = mercyMate || white?.power === 'DeathTouch';
+      expect([white?.power, black?.power, game.status]).toEqual([white?.power, black?.power, open ? 'playing' : 'drawMaterial']);
+      game.load(game.context.fromFen('7k/8/8/8/8/8/8/K7 w - - 0 1'));
+      expect([white?.power, black?.power, game.status]).toEqual([white?.power, black?.power, mercyMate ? 'playing' : 'drawMaterial']);
+    }
+    expect(choices).toHaveLength(13);
+  });
+  it('draws after a last capture or promotion to Archer, unless a return can still change the ending', () => {
+    const hand = ['Strike', 'Salvation', 'MirrorB', 'Sacrifice'] as const;
+    const game = new Game('AGKBBNNL', { ...POWERS_BALANCED, hands: [[...hand], [...hand]], promotionSet: 'lineup:AGKBBNNL:AGKBBNNL' });
+    game.load(game.context.fromFen('7k/8/8/2p5/8/2A5/8/4K3 w - - 0 1'));
+    expect(game.playLan(['Ac3*c5', 'Kh8-h7'])).toBe(1);
+    expect(game.status).toBe('drawMaterial');
+    game.undo();
+    expect(game.status).toBe('playing');
+    game.load(game.context.fromFen('7k/P7/8/8/8/8/8/K7 w - - 0 1'));
+    expect(game.status).toBe('playing');
+    expect(game.playLan(['a7-a8=A'])).toBe(1);
+    expect(game.status).toBe('drawMaterial');
+    game.undo();
+    expect(game.playLan(['a7-a8=N'])).toBe(1);
+    game.load(game.context.fromFen('7k/8/8/8/8/8/8/K7 w - - 0 1 lA'));
+    expect(game.status).toBe('drawMaterial');
+    game.load(game.context.fromFen('7k/8/8/8/8/8/8/K7 w - - 0 1 lAA'));
+    expect(game.status).toBe('playing'); // Mirror and Salvation can return both
+    for (const row of ['KA6', 'K7']) {
+      game.load(game.context.fromFen('7k/8/8/8/8/8/8/' + row + ' w - - 0 1 lQ'));
+      expect(game.status).toBe('playing');
+      expect(game.playLan(['Q@c1!R'])).toBe(1);
+    }
+  });
+  it('checks what can still mate after the only available return to bare kings', () => {
+    const game = new Game(CLASSIC_CHESS, { ...POWERS_BALANCED, hands: [['Salvation'], []], guardReserve: 'rank12', guardCaptures: 'none' });
+    const bare = '7k/8/8/8/8/8/8/K7 w - - 0 1 ';
+    for (const reserve of ['lN', 'lB', 'lA']) {
+      game.load(game.context.fromFen(bare + reserve));
+      expect(game.status, reserve).toBe('drawMaterial');
+    }
+    game.load(game.context.fromFen(bare + 'lA/g0.1'));
+    expect(game.status).toBe('playing');
+    expect(game.playLan(['A@c1!R'])).toBe(1);
+    expect(game.status).toBe('playing');
+  });
+  it('keeps a Death Touch mate available through Freeze, including the held move', () => {
+    const game = new Game(CLASSIC_CHESS, { ...POWERS_BALANCED, kings: parseKings('none,shadow:deathtouch'), hands: [[], ['Freeze']] });
+    game.load(game.context.fromFen('8/8/8/8/k7/8/8/KA6 b - - 0 1'));
+    expect(game.status).toBe('playing');
+    expect(game.playLan(['!F:b1', 'Ka4-a3'])).toBe(2);
     expect(game.status).toBe('checkmate');
   });
   // A minor with a guard or a paladin plays on: a mark can stop a king that takes or escapes.
@@ -349,6 +438,8 @@ describe('draws', () => {
   it.each([
     ['k7/2K5/B7/8/8/8/8/8 b - - 0 1 g0.1', ['G@a7', 'Ba6-b7']],
     ['8/8/8/8/8/b7/2k5/K7 w - - 0 1 g1.0', ['G@a2', 'Ba3-b2']],
+    ['k7/2K5/8/3A4/8/8/8/8 b - - 0 1 g0.1', ['G@a7', 'Ad5-c6']],
+    ['8/8/8/8/3a4/8/2k5/K7 w - - 0 1 g1.0', ['G@a2', 'Ad4-c3']],
   ])('lets a waiting Guard block for mate from %s', (fen, lan) => {
     const game = new Game(CLASSIC_CHESS, { guardReserve: 'rank12', guardCaptures: 'none' });
     game.load(game.context.fromFen(fen));

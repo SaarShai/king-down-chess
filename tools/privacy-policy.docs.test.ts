@@ -9,7 +9,7 @@ import { describe, expect, test } from 'vitest';
 import { DECLINE_DAYS, REQUEST_DAYS } from '../src/match/store';
 
 const pages: { file: string; counters: string; deletion: string; friends?: string }[] = [
- { file: 'public/privacy.html', counters: 'how many new games, new boards, computer turns and reports you asked for on the website or in the ChatGPT app', deletion: 'badges, alerts and games against the computer' },
+ { file: 'public/privacy.html', counters: 'how many new games, new boards, Bot turns and reports you asked for on the website or in the ChatGPT app', deletion: 'badges, alerts and games against the Bot' },
  { file: 'tools/solo-launch/privacy.html', counters: 'how many new games, new boards, Bot turns, draft previews and reports you asked for on the website or through a connector', deletion: 'old progress data, alerts and games against the Bot',
   friends: 'Where kingdown.dev offers friends, two players who both agreed follow each other, so friends get each other\'s time. If you have no friends, Friends only shows your time to nobody.' },
 ];
@@ -108,7 +108,7 @@ test('the website policy names Meta as a recipient of the Muse connector, and Mu
  const policy = readFileSync('public/privacy.html', 'utf8');
  const paragraph = policy.match(/<p id="muse-connector">([\s\S]*?)<\/p>/)?.[1];
  expect(paragraph).toBeDefined();
- for (const words of ['If you connect King Down to Muse, the AI agent of Meta', 'approve the link (OAuth through Supabase)', 'start and play games against the computer in Muse',
+ for (const words of ['If you connect King Down to Muse, the AI agent of Meta', 'approve the link (OAuth through Supabase)', 'start and play games against the Bot in Muse',
   'King Down sends Muse the result of each action: the board as text, the moves, the game status and links to your games on kingdown.dev', 'These results hold no handle, picture or email address',
   'King Down uses the words of a move only to find that move, and does not store them', 'Muse sends King Down only the tool calls, not your Muse conversation',
   'Meta and Wanderland London Ltd are independent controllers of this data under Meta\'s Data Protection Requirements', 'Meta can use your requests, the tool calls and their results under its own terms and privacy policy',

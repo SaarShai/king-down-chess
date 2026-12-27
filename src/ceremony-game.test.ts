@@ -36,7 +36,7 @@ import { PRESETS, designCode, fromPreset } from './workshop/model';
 
 it('names each review act in words', () => {
   const pos = fromFen('7k/8/8/8/8/p7/8/R5MK w - - 0 1');
-  expect(ceremonyMoveLabel(pos, { from: 0, to: 16, captures: [16] }, nameOf)).toBe('Rook takes pawn');
+  expect(ceremonyMoveLabel(pos, { from: 0, to: 16, captures: [16] }, nameOf)).toBe('Rook captures pawn');
   expect(ceremonyMoveLabel(pos, { from: 6, to: 7, captures: [], swap: true }, nameOf)).toBe('Maester swaps');
   const shot = fromFen('7k/8/4A3/8/4n3/8/8/7K w - - 0 1');
   expect(ceremonyMoveLabel(shot, { from: 44, to: 44, captures: [28] }, nameOf)).toBe('Archer shoots knight');
@@ -60,7 +60,7 @@ it('keeps owned designed names in review labels without changing ambient rules',
     setRules(rules('Ambient Ward'));
     const ambient = structuredClone(RULES), name = (type: Parameters<typeof context.nameOf>[0]) => context.nameOf(type);
     expect(ceremonyMoveLabel(pos, { from: 8, to: 16, captures: [] }, name)).toBe('Owned Ward moves');
-    expect(ceremonyMoveLabel(victim, { from: 0, to: 8, captures: [8] }, name)).toBe('Rook takes Owned Ward');
+    expect(ceremonyMoveLabel(victim, { from: 0, to: 8, captures: [8] }, name)).toBe('Rook captures Owned Ward');
     expect(ceremonyMoveLabel(pos, { from: 48, to: 56, captures: [], promo: T }, name)).toBe('Pawn becomes Owned Ward');
     expect(ceremonyMoveLabel(pos, { from: 48, to: 48, captures: [], promo: T, power: 'sacrifice' }, name)).toBe('Sacrifice restores Owned Ward');
     expect(ceremonyMoveLabel(pos, { from: 8, to: 16, captures: [] }, nameOf)).toBe('Ambient Ward moves');

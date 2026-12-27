@@ -84,7 +84,7 @@ function replayCount(raw: string, value: unknown): number {
     let same = 0;
     while (same < game.history.length && game.history[same].lan === s.moves[same]) same++;
     while (game.history.length > same) game.undo();
-    game.playLan(s.moves.slice(same));
+    game.playLan(s.moves.slice(same), 'recorded');
   } else game = savedGame(s);
   replayed = { raw, start, game };
   return game.history.length;
@@ -121,7 +121,7 @@ export function savedGame(value: unknown): Game {
   const s = checkedSave(value);
   const game = new Game(s.back || undefined, recordedRules(s.rules));
   if (!s.back) game.load(game.context.fromFen(s.fen));
-  game.playLan(s.moves);
+  game.playLan(s.moves, 'recorded');
   if (s.retry === true) markRetry(game.history);
   return game;
 }

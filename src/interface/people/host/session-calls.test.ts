@@ -35,7 +35,7 @@ async function setup(makeHost = onlineHost, named = true) {
   const blocked = latch(), release = latch(), signingOut = latch(), finishSignOut = latch();
   let actor: string | null = 'alice', token = 'alice', event = (_session: unknown) => {};
   let hold: 'token' | 'reply' | undefined, skip = 0, holdSignOut = false, signOutFails = false, noLink = false, lost = false;
-  const requests: { path: string; method: string; as: string | null; signal: AbortSignal }[] = [];
+  const requests: { path: string; search: string; method: string; as: string | null; signal: AbortSignal }[] = [];
   const view = { game_id: 'game-a', seat: 0, status: 'waiting', options: onlineOptions('powers') };
   const invite = { invite_id: 'invite-a', game_id: 'game-b', direction: 'incoming', state: 'open' } as never;
   const wait = async (stage: typeof hold) => { if (hold === stage && !skip--) { hold = undefined; blocked.release(); await release.promise; } };
@@ -52,8 +52,8 @@ async function setup(makeHost = onlineHost, named = true) {
       },
     }) as never,
     fetch: async (input, init) => {
-      const path = String(input), as = new Headers(init?.headers).get('Authorization'), name = actor;
-      requests.push({ path, method: init!.method!, as, signal: init!.signal! });
+      const { pathname: path, search } = new URL(String(input), 'https://kingdown.test'), as = new Headers(init?.headers).get('Authorization'), name = actor;
+      requests.push({ path, search, method: init!.method!, as, signal: init!.signal! });
       await wait('reply');
       if (lost) { lost = false; throw new TypeError('Failed to fetch'); }
       if (path.includes('/settings')) return Response.json({ me: { handle: named ? name : null, icon: null }, settings: {} });
@@ -64,7 +64,7 @@ async function setup(makeHost = onlineHost, named = true) {
       if (path === '/api/games') return Response.json({ view, ...(!noLink && { invite: { token: 'link-a' } }) });
       if (path.startsWith('/api/games/') && init!.method === 'GET') return Response.json({ ...view, game_id: path.split('/').at(-1) });
       if (path.endsWith('/redeem')) return Response.json(view);
-      if (path.endsWith('/decline')) return Response.json(invite);
+      if (path.endsWith('/decline')) return Response.json({ ...view, invite_id: 'invite-a', state: 'declined' });
       return Response.json({ token: 'link-a' });
     },
   });
@@ -225,7 +225,7 @@ it.each(['open link', 'named invitation'] as const)('Alice presses Join and the 
       actor = 'bob'; event({ user: { id: 'bob' }, access_token: 'bob' }); await host.signIn();
       release.release(); await pressed;
       expect((await service.view('carol', game.game_id)).opponent?.handle ?? null).not.toBe('bob');
-      expect(server.calls.filter(call => call.path.endsWith('/redeem'))).toEqual([]);
+      expect(server.calls.filter(call => call.path.split('?')[0].endsWith('/redeem'))).toEqual([]);
       expect((await service.view('carol', game.game_id)).status).toBe('waiting');
       expect(await pressed).toBeInstanceOf(ObsoleteAction); expect(open).not.toHaveBeenCalled();
       // Alice comes back and takes the same seat.
@@ -241,8 +241,9 @@ it.each(['open link', 'named invitation'] as const)('Alice presses Join and the 
 it.each([...presses, ...reads])('control: %s still works for the same session', async call => {
   const h = await setup(onlineHost, hasName(call)); await h.calls[call](); await settle();
   const own = h.requests.filter(request => call === 'declineInvite' || call === 'acceptInvite' ? request.method === 'POST' : true);
-  expect(own).toHaveLength(call === 'refresh' || call === 'refresh a game' ? 3 : call === 'link after create' || call === 'find' || call.startsWith('replaceLink') ? 2 : 1);
+  expect(own).toHaveLength(call === 'refresh' || call === 'refresh a game' ? 3 : call === 'link after create' || call.startsWith('replaceLink') ? 2 : 1);
   expect(h.requests.every(request => request.as === 'Bearer alice' && !request.signal.aborted)).toBe(true);
+  if (call === 'find' || call === 'find a name') expect(own[0].path + own[0].search).toBe('/api/friends?limit=50');
   if (call === 'declineInvite') expect(h.toast).toHaveBeenCalledExactlyOnceWith('Invite declined.');
   if (call === 'join' || call === 'acceptInvite') expect(h.open).toHaveBeenCalledExactlyOnceWith('game-a', undefined);
   if (presses.indexOf(call as never) < 6 && presses.includes(call as never)) expect(h.pageActs().kings).toEqual(['kingdown.people-king.alice.game-a.0']);

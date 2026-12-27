@@ -24,6 +24,7 @@ const soft: any = new Proxy(function () {}, {
 const el = (tag: string, name = '', words = '') => ({ tag, name, words, children: [] as any[], focus() {}, append(...parts: any[]) { this.children.push(...parts); }, querySelector() { return this.children.find(child => child.tag === 'h1'); } });
 function page(own: object = {}) {
   const at: any = {
+    arrival: undefined, leaveArrival: () => {}, friendsOn: () => false,
     onlineActive: true, onlineState: undefined, onlineReconnecting: false, mountingOnline: false, rushing: undefined, shownRevision: -1, board: undefined, arrangement: undefined, arrangementGame: '', people: undefined,
     el, button: (words: string) => el('button', '', words), text: { home: 'Home' }, takeOnlineNotice: () => '', onlineActions: () => el('section'), setupWaits,
     root: { page: undefined as any, replaceChildren(shown: any) { this.page = shown; }, querySelector: () => null }, ...own,

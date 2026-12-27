@@ -134,8 +134,15 @@ describe('a clip cannot teach a false move', () => {
   it('has a letter in its font for each letter that it draws', () => {
     for (const clip of CLIPS) for (const line of clip.say ?? []) expect([...line].filter(letter => !FONT[letter]), `${clip.id}: ${line}`).toEqual([]);
   });
+  it('offers lineup pieces without requiring a queen and keeps the older four choices', () => {
+    const row = byId('promotion');
+    expect(compile(row).picks[0].types.map(type => LETTERS[type]).join('')).toBe('RBAG');
+    expect(compile({ ...row, promotionSet: 'standard' }).picks[0].types.map(type => LETTERS[type]).join('')).toBe('QRBN');
+  });
   it('has the words of the match', () => {
     const words = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8'), drawn = words('./draw-pieces.ts');
+    expect(drawn).not.toContain('Play on');
+    expect(drawn).not.toContain('Win now');
     for (const [word, path] of [['You win', '../play/texts.ts'], ['Time ran out', '../play/texts.ts']]) { expect(words(path).toLowerCase()).toContain(word.toLowerCase()); expect(drawn).toContain(word); }
   });
   it('draws the line from the friend that lends the move', () => {

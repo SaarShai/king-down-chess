@@ -146,3 +146,9 @@ it('no window opens in the hall: its light goes, and comes back on the way home'
   expect(door).toMatch(/function dusk\([^{]+\{\n\s+if \(!open\) for \(const flying of document\.querySelectorAll\('\.motion-plate, \.shell-dialog-ghost'\)\) \{ settle\(flying\); flying\.remove\(\); \}/); // neither the panel of a closed Menu nor its gold edge crosses it
   expect(door.indexOf('return dusk(')).toBeLessThan(door.indexOf("const box = button?.getBoundingClientRect(), view = { width: innerWidth, height: innerHeight };\n  if (still()"));
 });
+
+it('checks Reduce Motion after decoding and on each tick of the moving Home', () => {
+  const breath = read('src/interface/play/hall/hall.ts').split('function breathe(')[1].split('const DUST')[0];
+  expect(breath).toMatch(/map.decode\(\)\]\).then[^]+?reducedMotion\(\)\) \{ canvas.remove\(\); return; \}[^]+?dots\(picture\)/);
+  expect(breath).toContain('if (!canvas.isConnected || reducedMotion()) { clearInterval(timer); canvas.remove(); }');
+});

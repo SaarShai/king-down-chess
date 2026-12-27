@@ -4,6 +4,8 @@ import { beforeAll, expect, it } from 'vitest';
 import * as dots from '../../interface/play/page/dots';
 import { open, widthOf } from '../../interface/play/page/letters';
 import { readTask } from '../../interface/play/task';
+import { lessonLine, lessonWords } from '../../interface/lesson-words';
+import { SealRound } from '../../interface/play/seals';
 import { pieces } from '../../interface/play/texts';
 import { CAMPAIGN } from '../../puzzles/campaign';
 import { setPuzzles } from '../../puzzles/daily';
@@ -17,7 +19,19 @@ it('cuts no word off on the tall scroll of a phone', () => {
     expect(widthOf(text, size, 'bold'), text).toBeLessThanOrEqual(412); expect(y, text).toBeGreaterThanOrEqual(985); expect(y, text).toBeLessThanOrEqual(1092);
     if (i) expect(y - rows[i - 1].y, text).toBeGreaterThanOrEqual(size - 1);
   });
-  for (const { cheer } of CAMPAIGN) fits('Checkmate', cheer);
+  for (const { puzzle, goal, cheer } of CAMPAIGN) {
+    fits(lessonWords.solved, cheer);
+    // The tall scroll appears on both sides of the 375 px copy breakpoint.
+    for (const narrow of [true, false]) {
+      const task = readTask(lessonLine(puzzle.id, goal, narrow));
+      fits(task.goal, 'You play White here.|' + task.line);
+    }
+  }
+  for (const index of [0, 1, 2]) {
+    const round = new SealRound(index);
+    fits(round.seal.goal, round.instruction);
+  }
+  fits('Checkmate in 1', lessonWords.reply);
   for (const { short } of Object.values(pieces)) fits('Checkmate in 2', '', short);
   DAILY_SETS.forEach((_, n) => setPuzzles(n + 1).forEach(puzzle => { fits(readTask(puzzle.prompt).goal, 'You play Black here.'); fits('Checkmate', puzzle.explanation); }));
 });

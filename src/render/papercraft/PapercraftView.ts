@@ -29,6 +29,7 @@ import type { Pace } from '../PaintedView';
 import type { Board, BoardAction, Playback } from '../../interface/board-api';
 import type { DaylightSceneHooks } from '../painted/scene.mjs';
 import { nextBeastChain, type BeastChain } from '../beast-chain';
+import { FrameSounds, prepareCue } from '../pixel/frame-sound';
 import { scoreMove, type MovementScore } from '../pixel/movement-score';
 import { boardSounds, type ContactOptions } from '../sounds';
 import { isSoundEnabled, onSoundChange, snd } from '../sfx';
@@ -353,7 +354,8 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   const breathing = () => !busy && !disposed && motionOn();
   let pixels = options.figures?.(scene, cache, breathing);
   /** What the figures ask the page: the sound of a sole, and whether the player has time to look. */
-  const connect = () => { if (pixels) { pixels.tread = name => { if (!score?.owns && options.armourSounds !== false && !page.hidden) cues.footfall(name); }; pixels.hurried = () => !!options.sceneHooks?.hurried?.(); pixels.promotes = () => rules.rules.promotionSet; } };
+  const frames = new FrameSounds();
+  const connect = () => { if (pixels) { pixels.tread = (name, running, contacts) => { if (!score?.owns && options.armourSounds !== false && !page.hidden && !frames.tread(name, contacts) && !(running && frames.footfall())) cues.footfall(name); }; pixels.hurried = () => !!options.sceneHooks?.hurried?.(); pixels.promotes = () => rules.rules.promotionSet; } };
   connect();
   scene.pixels = pixels; marks.signs = !!pixels;
   element.dataset.figures = pixels ? 'pixel' : 'paper';
@@ -376,7 +378,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     offScore();
     offScore = scene.registerTick(dt => score?.tick(dt * 1000, scene.tempo) ?? false);
   }
-  const stopCues = () => { cues.stop(); foley.stopClatter(); };
+  const stopCues = () => { frames.stop(); cues.stop(); foley.stopClatter(); };
   const syncFoley = () => { foley.setEnabled(foleyOn()); foley.setReducedMotion(reduced); };
   const offSound = onSoundChange(syncFoley);
 
@@ -1062,6 +1064,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     ms = Math.min(TIMING.walkMax, Math.max(opts?.overrideMs != null ? 0 : TIMING.walkMin, ms)) * (stepPace ?? factor());
     // A painted walk brings its own time: he stands on the square when the painter says so, and settles after it. A power or a card keeps its clock.
     const running = !!(opts?.quiet && motionOn() && stepPace == null && pixels?.runRook(card.piece, opts.quiet));
+    if (running && options.armourSounds !== false) frames.warmRun();
     const own = opts?.overrideMs == null && stepPace == null && !opts?.lift ? pixels?.paces(card.piece, from, to, running) : undefined; if (own) ms = own * factor();
     if (!motionOn()) ms = 0;
     await turnToward(card, facing, bank, fromFacing);
@@ -1181,7 +1184,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     const showPower = () => {
       burstShown = true;
       if (!kingPower) return;
-      if (!movement?.power) cues.kingElement(design);
+      if (action.power === 'giftring' && motionOn()) frames.gift(280 * factor());
+      else if (action.power === 'crashlanding' && motionOn()) frames.crash(1010 * factor());
+      else if (!movement?.power) cues.kingElement(design);
       const king = pixels && [...cards.values()].find(c => typeOf(c.piece.pieceCode) === K && colorOf(c.piece.pieceCode) === before.turn);
       if (king && fx()) pixels!.sign(king.piece, tag === 'Firewall' ? 'stamp' : 'power');
     };
@@ -1742,6 +1747,11 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (context !== rules) yielded = null;
       if (fallen && (next.board[fallen.square] !== fallen.code || !mated(next, context))) fallen = null;
       position = structuredClone(next); rules = context;
+      if (motionOn() && !symbols) {
+        if (pixels && options.armourSounds !== false) frames.warmWalk(P);
+        if (context.rules.hands.some(hand => hand.includes('GiftRing'))) frames.warmGift();
+        if (context.rules.hands.some(hand => hand.includes('CrashLanding'))) void prepareCue('crash-b');
+      }
       stills.retry();
       decrees.position(context, next); pixels?.powers.position(context);
       movableCache = { pos: null, squares: new Set() };
@@ -1775,8 +1785,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           if (action.kind === 'check') { lit = { check: action.square }; drawMarks(true); snd.check(); }
           else await layKing(action.square, motionOn() && !reduced, own, action.still);
         } else {
-          score = pixels && !symbols && !page.hidden && !contextLost ? scoreMove(rules, before, action, factor()) : undefined;
-          const silent = action.power === 'freeze' || score?.owns;
+          score = pixels && !symbols && !page.hidden && !contextLost ? scoreMove(rules, before, action, factor(), frames) : undefined;
+          const walking = frames.beginWalk(before.board[action.from], action, !!pixels && motionOn() && !placed && options.armourSounds !== false);
+          const silent = walking || action.power === 'freeze' || action.power === 'giftring' || score?.owns;
           const chain = nextBeastChain(beastChain, before, action);
           beastChain = chain.chain;
           // With no travel, keep the element with the result. A stationary cast
@@ -1864,6 +1875,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       const isArrangementRing = square != null && !!plain?.rings.some(r => r.square === square && r.role === 'target' && !r.shape);
       const immovableTap = isNew && targets.length === 0 && captures.length === 0 && cards.has(square!) && !isArrangementRing && (!position || !movableSquares().has(square!));
       if (isNew && cards.has(square!)) foley.select();
+      if (isNew && position && pixels && motionOn() && options.armourSounds !== false) frames.warmWalk(position.board[square!]);
       // The painted collapses its captures would play load now (a Paladin that may give itself up: its own too).
       if (!pixels && isNew && motionOn()) {
         const keys = new Set(captures.map(sq => cards.get(sq)).map(c => c && collapseOf(c)));

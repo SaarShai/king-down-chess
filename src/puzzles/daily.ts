@@ -6,7 +6,7 @@
 import { dailyNumber, dateOfSet, dayKey } from './daily-calendar';
 import { DAILY_SETS } from './daily-sets';
 import { isComplete, type DailyPuzzleState, type SealResult } from './daily-save';
-import { seasonPuzzle } from './season-1';
+import { SEASON_1_SETS, seasonPuzzle } from './season-1';
 import type { TacticPuzzle } from './types';
 
 export { DAILY_PUZZLES_KEY, PUZZLES_PER_SET, isComplete, isDailyPuzzleState, loadDailyPuzzles, saveDailyPuzzles,
@@ -17,7 +17,9 @@ export const SEAL_NUMERALS = ['I', 'II', 'III'] as const;
 
 export { dayKey } from './daily-calendar';
 
+const setIndex = (n: number) => (Math.max(1, n) - 1) % DAILY_SETS.length;
 export const firstState = (activeSetNumber = 1): DailyPuzzleState => ({
+  ...(DAILY_SETS[setIndex(activeSetNumber)] !== SEASON_1_SETS[setIndex(activeSetNumber)] && { order: 'launch' as const }),
   version: 1, activeSetNumber, puzzleIndex: 0, results: [], missed: false, heartsLeft: 2,
   completedSetNumber: null, completedOnDate: null, streak: 0,
 });
@@ -52,8 +54,9 @@ export function recordSolve(s: DailyPuzzleState, now: Date, earlier = false): Da
 }
 
 /** The three puzzles of set `n`. After the last set of the table, the table starts again. */
-export function setPuzzles(n: number): [TacticPuzzle, TacticPuzzle, TacticPuzzle] {
-  const ids = DAILY_SETS[(Math.max(1, n) - 1) % DAILY_SETS.length];
+export function setPuzzles(set: number | DailyPuzzleState): [TacticPuzzle, TacticPuzzle, TacticPuzzle] {
+  const ids = typeof set === 'number' ? DAILY_SETS[setIndex(set)]
+    : (set.order ? DAILY_SETS : SEASON_1_SETS)[setIndex(set.activeSetNumber)];
   return ids.map(id => {
     const p = seasonPuzzle(id);
     if (!p) throw new Error(`no puzzle ${id}`);

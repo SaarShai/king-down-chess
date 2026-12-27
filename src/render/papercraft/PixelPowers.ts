@@ -26,8 +26,8 @@ export interface Body extends PaperPieceHandle {
   stepping?: number;
   /** It is captured, and falls. */
   readonly taken?: boolean;
-  /** A King with the stamp of the approved film (tools/cast-stamp.mjs): his sole is on the stone after so many ms, and the fire comes out of it. */
-  readonly stamps?: number;
+  /** Milliseconds to the King's stamp or power gesture, before the fire spreads. */
+  readonly firewallContact?: number;
   /** Where it looks on the screen: 1 right, -1 left. */
   readonly way?: number;
   /** A Paladin turns his face from the heat before his hammer. */
@@ -269,7 +269,7 @@ export class PixelPowers implements PixelMagic {
       const body = drawn(scene.getPiece(sq));
       if (!body) continue;
       const p = body.root.position, far = centre ? Math.max(Math.abs(p.x - centre.x), Math.abs(p.z - centre.z)) / TILE_SIZE : 0;
-      const wait = kind === 'firewall' ? 90 + 45 * far + (king && fireAsked() ? drawn(king)?.stamps ?? 0 : 0) : kind === 'ward' ? 200 : 250;
+      const wait = kind === 'firewall' ? 90 + 45 * far + (king && fireAsked() ? drawn(king)?.firewallContact ?? 0 : 0) : kind === 'ward' ? 200 : 250;
       this.covers = this.covers.filter(c => c.body !== body || c.kind !== kind);
       const foe = kind === 'firewall' && fireAsked() ? [sq - 1, sq + 1].filter(at => at >> 3 === sq >> 3 && before.board[at] && colorOf(before.board[at]) !== owner && typeOf(before.board[at]) === L).map(at => drawn(scene.getPiece(at))).find(b => b && b.way === Math.sign(p.x - b.root.position.x)) : undefined;
       this.covers.push({ kind, owner, sq, body, born: -wait, sure: false, foe });

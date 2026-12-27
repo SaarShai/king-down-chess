@@ -200,6 +200,13 @@ export class CastPlayer {
   /** A calm loop (standing or chosen) that a slow beat moves on. */
   get idling(): boolean { return !!this.loop && !this.move; }
   has(name: string): boolean { return this.reels.has(name); }
+  /** Keep the fire in time with the King's own drawing. Where there is no painted stamp,
+   * his existing stationary power has its own contact frame. Never borrow another King's pose. */
+  get firewall(): { clip: 'stamp' | 'power'; contact?: number } {
+    const plant = this.sheet.marks.stamp?.plant?.[0];
+    return this.has('stamp') && plant !== undefined ? { clip: 'stamp', contact: plant }
+      : { clip: 'power', contact: this.has('power') ? this.sheet.marks.power?.sign : undefined };
+  }
 
   /** A walk on the game's clock. Returns how far along he is (0 to 1), or undefined: this figure walks as before. `up`: straight up or down the board. */
   walk(u: number, squares: number, ms: number, ground: boolean, stops: boolean, up = false, running = false): number | undefined {
@@ -234,10 +241,11 @@ export class CastPlayer {
     this.move = u < 1 || stops ? { kind: 'walk', reel, t, rate: 0, end: Infinity, ground: true, rise, sway } : { kind: 'tail', reel, t, rate: clamp(arrive / ms, 1, 1.82), end: reel.ms, ground: true, aside: !up };
     return on;
   }
-  private trod = false;
-  private tread(reel: Reel, from: number, to: number): void { if (reel.marks.plant?.some(ms => ms > from && ms <= to)) this.trod = true; }
-  /** A sole came down since the last question. */
-  get stepped(): boolean { const { trod } = this; this.trod = false; return trod; }
+  private trod = 0;
+  private tread(reel: Reel, from: number, to: number): void { for (const ms of reel.marks.plant ?? []) if (ms > from && ms <= to) this.trod++; }
+  /** The guard can plant two feet in one display frame. Count both. */
+  get contacts(): number { const { trod } = this; this.trod = 0; return trod; }
+  get stepped(): boolean { return this.contacts > 0; }
   /** A blow: `lead` to the contact, `follow` from there to the square. `stationary`: he stays on his own square. `push`: he pushes, and takes nothing.
    * `stay`: he waits so long after the contact before he goes to the square, so that the one he hit is seen.
    * `round`: a painted leap goes round the other one, and he turns in the air (`CastPose.round`).

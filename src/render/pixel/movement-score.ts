@@ -1,4 +1,6 @@
 import type { GameRules } from '../../game-rules';
+import { PLAIN_KINGS } from '../../rules/rules';
+import type { FrameSounds } from './frame-sound';
 import { NAMES, typeOf, type Move, type Position } from '../../rules/engine';
 import type { Meeting } from '../papercraft/PixelMeet';
 import { tellEffect } from '../sfx';
@@ -24,7 +26,8 @@ const victimCue = (cue: string, ms: number, name: string) =>
 type Player = (dt: number, pace: number) => boolean;
 /** One score per board move. dt is the same elapsed time as the scene, including a rush or a pause. */
 export class MovementScore {
-  get owns() { return this.attack || !!this.power; }
+  private captured = false;
+  get owns() { return this.captured || this.attack || !!this.power; }
   private players = new Set<Player>();
   private tracks = new Set<NonNullable<ReturnType<typeof movementTrack>>>();
   private track(name: string, filter?: EventFilter) {
@@ -35,6 +38,7 @@ export class MovementScore {
   /** Undo stops the sounds that have already begun their lead-in. Other moves keep their own tails. */
   cancel() {
     for (const track of this.tracks) track.cancel();
+    this.king?.frames.stop();
     this.tracks.clear();
     this.players.clear();
     this.contact = undefined; this.arrival = undefined; this.stride = undefined;
@@ -44,7 +48,7 @@ export class MovementScore {
   private effect?: ReturnType<typeof movementTrack>;
   /** The renderer gives the actual stride after the turn toward the destination. */
   stride?: (ms: number) => void;
-  constructor(readonly by: string, readonly power: string | undefined, readonly attack: boolean, readonly pace: number, private card = false) {}
+  constructor(readonly by: string, readonly power: string | undefined, readonly attack: boolean, readonly pace: number, _card = false, private king?: { frames: FrameSounds; name: string }) {}
 
   private add(player: Player) {
     let life = 0;
@@ -57,10 +61,7 @@ export class MovementScore {
   }
   /** A still board shows just the event that changed the position. */
   result(turn: number) {
-    if (!this.owns) {
-      if (this.card) this.track('card-march', cue => cue === 'card-show')?.result();
-      return;
-    }
+    if (!this.owns) return;
     const key = this.power ?? attackName(this.by, turn);
     this.track(key, boardCue)?.result();
     if (this.power) tellEffect(.26, 'elem-' + key);
@@ -105,7 +106,11 @@ export class MovementScore {
   swing(victim: string, lead: number, turn: number, choice?: string, meet?: Meeting) {
     // Burn throws from its square. It has no melee stride and carries its own clock through the hit.
     if (this.power !== 'burn') this.stride?.(lead);
-    const name = choice === 'paladin-2-rook' ? 'paladin-2' : choice ?? attackName(this.by, turn);
+    const name = choice?.startsWith('archer-') ? 'archer' : choice === 'paladin-2-rook' ? 'paladin-2' : choice ?? attackName(this.by, turn);
+    if (this.king && !meet?.script.silent) {
+      this.captured = this.king.frames.capture(this.king.name, lead * this.pace);
+      if (this.captured) return;
+    }
     const film = meet?.bout.shot?.film;
     const paired = !!film?.fall || victim === 'pawn';
     const include: EventFilter = (cue, ms) => {
@@ -156,13 +161,16 @@ export class MovementScore {
 }
 
 const boardCue = (sound: string) => !sound.startsWith('card-');
-export function scoreMove(rules: GameRules, before: Position, move: Move, pace: number) {
+export function scoreMove(rules: GameRules, before: Position, move: Move, pace: number, frames?: FrameSounds) {
   if (!movementReady() || move.pass) return;
   const by = piece(before.board[move.from]), action = powerName(rules, before, move);
   const power = action && !(action.index && action.id === 'Firewall')
     ? action.id === 'Haste' && action.index ? 'haste-2' : powers[action.id] : undefined;
   const attack = !!move.captures.length && attacks.has(by) && power !== 'burn' && power !== 'strike' && (!move.power || !!power);
-  // An unscored attacker (including a King) keeps its existing impact, but can still meet a painted fall.
+  // These recordings include the victim's fall. A late file leaves the normal contact cue intact.
+  const king = frames && by === 'king' && !move.power && move.captures.length
+    ? { frames, name: (rules.rules.kings[before.turn]?.king ?? PLAIN_KINGS[before.turn]).toLowerCase() } : undefined;
+  if (king) frames!.warmCapture(king.name);
   const card = !!move.power && !!rules.rules.hands[before.turn].length;
-  if (power || card || move.captures.length) return new MovementScore(by, power, attack, pace, card);
+  if (power || card || move.captures.length) return new MovementScore(by, power, attack, pace, card, king);
 }

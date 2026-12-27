@@ -74,7 +74,7 @@ export const learningNotes: Record<string, Note> = {
     "Attack the empty squares in the enemy’s half."
   ],
   "Sacrifice": [
-    "Pawns and Guards cannot come back. A pawn that became a Queen comes back as a Queen. A Paladin that left the board can come back.",
+    "Pawns and Guards cannot come back. A promoted pawn returns as its new piece. A Paladin that left the board can come back.",
     "Remember: a strong piece that you capture can come back."
   ],
   "March": [
@@ -90,7 +90,7 @@ export const learningNotes: Record<string, Note> = {
     "Attack the King with a piece, not with a pawn. Push a protected piece away from him."
   ],
   "Mercy": [
-    "Your King must land on a safe square. Enemy pieces block his path. Only pawns can capture your pieces on the 8 squares around him.",
+    "Your King must land on a safe square. He can jump over your pieces, but enemy pieces block his path. Only pawns can capture your pieces on the 8 squares around him.",
     "Capture a protected piece with a pawn. Attack the squares where the King can land."
   ],
   "DeathTouch": [
@@ -102,7 +102,7 @@ export const learningNotes: Record<string, Note> = {
     "Do not stand straight in front of an enemy pawn. And remember that the King can run 2 squares."
   ],
   "Salvation": [
-    "Pawns and Guards cannot come back. A pawn that became a Queen comes back as a Queen. A Paladin that left the board can come back.",
+    "Pawns and Guards cannot come back. A promoted pawn returns as its new piece. A Paladin that left the board can come back.",
     "Attack the empty squares of the enemy’s first row."
   ],
   "MirrorB": [
@@ -138,12 +138,12 @@ export const learningNotes: Record<string, Note> = {
     "Attack the new piece at once. It has not moved yet."
   ],
   "Mimic": [
-    "It cannot be a pawn or a King, and it cannot move like one. It cannot capture.",
+    "The pieces must be different types. No pawns or kings. No captures.",
     "Block the path of the borrowed move."
   ],
   "Vault": [
-    "It jumps over 1 piece only: the second one blocks the path. It cannot capture a Guard.",
-    "Put a second piece behind the first."
+    "It jumps over 1 piece only. It can capture the next enemy unless it is a Guard.",
+    "Protect the piece behind the one they jump."
   ],
   "Curse": [
     "It cannot move the King, or put a pawn on the first or last row. Ice Wall and Firewall stop it. It cannot leave your King in check.",
@@ -158,7 +158,7 @@ export const learningNotes: Record<string, Note> = {
     "Frozen pieces still guard squares. Keep your best pieces away from a possible gift."
   ],
   "SkyLift": [
-    "Pawns and the King never swap. Your King must stay safe. A frozen piece cannot swap.",
+    "Lift cannot swap pawns or the King. Your King must stay safe. A frozen piece cannot swap.",
     "Attack both pieces, not one."
   ]
 } satisfies Record<PowerName | ReleasedCardId, Note> & Record<string, Note>;

@@ -1,11 +1,11 @@
+import { judge, ruleText, BLOCKS } from './display-words';
 // The card face and its reach diagram (docs/specs/workshop-proving-ground, ticket 08).
 import { describe, expect, it } from 'vitest';
 import { faceHtml, thumbHtml } from './face';
-import { bandOf, judge } from './judge';
+import { bandOf } from './judge';
 import { diagram, seal } from './marks';
 import { BLANK, canonical, fromPreset, presetOf, type PieceDesign, type Rule } from './model';
-import { pawns, ruleText } from './text';
-import { BLOCKS } from './vocab';
+import { pawns } from './text';
 
 it('keeps each rule seal and its label with a faint wax light', () => {
   for (const b of BLOCKS) {
@@ -65,12 +65,12 @@ describe('the card face (ticket 08)', () => {
     const rows = [...html.matchAll(/<li>(.*?)<\/li>/g)].map(([, li]) => li);
     expect(rows.map(li => (li.match(/class="kd-seal"/g) ?? []).length)).toEqual([1, 1, 1]);
     expect(rows.map(text)).toEqual(canonical(d).rules.map(ruleText));
-    expect(rows.map(text)).toEqual(['Its lines pass over its own pieces.', 'It cannot take a king.', 'When it takes a piece, not a pawn, it is removed too.']);
+    expect(rows.map(text)).toEqual(['Its lines pass over its own pieces.', 'It cannot capture a king.', 'When it captures a piece, not a pawn, it is removed too.']);
     expect(text(face(design('knight')))).toContain('No rules. Only its moves.');
   });
 
   it('says its moves and takes in words for a screen reader', () => {
-    expect(face(design('knight'))).toContain('<p class="sr-only">Moves in an L, like a knight. Takes the same squares.</p>');
+    expect(face(design('knight'))).toContain('<p class="sr-only">Moves in an L, like a knight. Captures on the same squares.</p>');
     expect(face(design('archer'))).toMatch(/<p class="sr-only">Moves [^<]+ Shoots without moving: [^<]+<\/p>/);
   });
 

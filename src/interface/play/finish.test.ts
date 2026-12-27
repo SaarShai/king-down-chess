@@ -18,14 +18,14 @@ const pieceLimit: Record<number, RegExp> = {
   [P]: /last row/, [N]: /Jumps over pieces/, [B]: /block its path/, [R]: /block its path/, [Q]: /block it/,
   [K]: /safe.*Only Kings capture Guards/, [A]: /Moves 1 square.*Only its shots capture, over any piece.*2 straight.*2 diagonally ahead/,
   [S]: /captures next to it and moves there, up to 3 times/, [G]: /Never captures.*Only a King/, [M]: /Moves or captures 1 square.*Swaps with friendly pieces.*your King too/,
-  [O]: /Pushes any piece but a King 1 square and follows/, [L]: /over friendly pieces.*No danger to Kings.*Dies capturing non-pawns/,
+  [O]: /Pushes any piece but a King 1 square and follows/, [L]: /over your pieces.*No check.*Leaves after capturing a non-pawn/,
 };
 const resourceLimit: Record<string, RegExp> = {
   Freeze: /miss(es)? its next turn/, IceWall: /cannot be captured next turn|protect a piece from capture for 1 turn/,
   Strike: /like a Queen, without a capture/, Haste: /without captures/, Flight: /any empty square in (your|its own) half/,
-  Sacrifice: /pawn into a (piece you lost|lost piece)/, March: /pawns can always move 2 squares ahead/, Leap: /Rook, Bishop or Queen (jumps|can jump) over (friendly|Bot’s) pawns/,
+  Sacrifice: /pawn into a (piece you lost|lost piece)/, March: /pawns can move 2 empty squares ahead/, Leap: /Rook, Bishop or Queen (jumps|can jump) over (friendly|Bot’s) pawns/,
   HolyLight: /awns cannot check (your|Bot’s) King\. .*ieces on his 4 sides are safe/, Mercy: /captures only pawns and Guards\. Only pawns capture your pieces next to him|moves 1 or 2 squares\. Only your pawns can capture pieces next to him/,
-  DeathTouch: /captures without moving.*2 ahead or back/, Darkness: /1 or 2( squares)?\. .*also move diagonally,( but)? capture only ahead/,
+  DeathTouch: /captures in place.*2 ahead or back if clear/, Darkness: /1 or 2( squares)?\. .*also move diagonally,( but)? capture only ahead/,
   Salvation: /lost piece.*first row/, MirrorB: /without losing it/, Firewall: /Nobody can capture your pieces next turn/, EarthQuake: /push the pieces around it/,
   Burn: /like a Queen.*4 centre squares/, FireStarter: /like a Queen.*enemy’s first row/, Control: /like your piece next to it/, Rally: /different pieces, without captures/,
   MorphP: /Knight or a Bishop/, Mimic: /like another of your pieces, without a capture/, Vault: /Rook, Bishop or Queen jumps over 1 piece/,
@@ -48,7 +48,7 @@ const subjects: LearnSubject[] = [
 ];
 it.each(subjects)('V1: the short rule states the main exception: $kind $id $type', subject => {
   const entry = learningEntry(subject, context);
-  const limit = subject.kind === 'card' && subject.id === 'March' ? /2 squares ahead\. Not from its start row/ : subject.kind === 'piece' ? pieceLimit[subject.type] : resourceLimit[subject.id];
+  const limit = subject.kind === 'card' && subject.id === 'March' ? /2 empty squares ahead\. Not from its start row/ : subject.kind === 'piece' ? pieceLimit[subject.type] : resourceLimit[subject.id];
   expect(entry.short).toMatch(limit);
   expect(entry.full.length).toBeGreaterThan(20);
   for (const rule of exceptions[subject.kind === 'piece' ? subject.type : subject.id]) expect(`${entry.full} ${entry.limits}`).toMatch(rule);
@@ -119,7 +119,9 @@ it('reads the winning side and the result cause from the final game state', () =
   expect(resultText('checkmate', false, 1)).toEqual({ title: 'You win', cause: 'Checkmate.' });
   expect(resultText('checkmate', false, 1, 1)).toEqual({ title: 'You lose', cause: 'Checkmate.' });
   expect(resultText('playing', true, 0)).toEqual({ title: 'You lose', cause: 'You resigned.' });
-  expect(resultText('drawMaterial', false, 0)).toEqual({ title: 'Draw', cause: 'Neither side can checkmate.' });
+  for (const side of [0, 1] as const) {
+    expect(resultText('drawMaterial', false, 0, side)).toEqual({ title: 'Draw', cause: 'Neither side can checkmate.' });
+  }
 });
 
 it('the result sheet names both players, the next side and three numbers from the saved facts', () => {
@@ -176,8 +178,8 @@ it('matches the pawn clip to the double step after a Flight home', async () => {
 });
 
 it('keeps the web turn button out of the shared Beast rule', () => {
-  expect(pieceGuide(context, S).special).toContain('Stop when your king is safe.');
-  expect(learningEntry({ kind: 'piece', type: S }, context).full).toContain('Tap End turn to end the chain.');
+  expect(pieceGuide(context, S).special).toContain('You can stop early if your king is safe.');
+  expect(learningEntry({ kind: 'piece', type: S }, context).full).toContain('If your king is safe, tap End turn to stop.');
 });
 
 it('gives one second at zero and no increment for the opening turn', async () => {
@@ -188,8 +190,8 @@ it('gives one second at zero and no increment for the opening turn', async () =>
   clock.setRunning(true, 0);
   expect(clock.expired(180000)).toBe(false);
   expect(clock.expired(181000)).toBe(true);
-  expect(speedSentence('fast')).toContain('plus 3 seconds each turn');
-  expect(speedAtZero('turn30')).toBe('At 0 with nothing played, you lose.');
+  expect(speedSentence('fast')).toContain('plus 3 seconds after each turn except your first');
+  expect(speedAtZero('turn30')).toBe('No move? You lose 1s after zero.');
 });
 
 it('a lesson miss gives no answer and makes no change to the position', async () => {
@@ -240,7 +242,7 @@ it('keeps the reviewed lessons and their exceptions together, with a separate na
   const { default: catalogue } = await import('../lesson-words.json');
   const { SealRound } = await import('./seals');
   expect(Object.keys(catalogue)).toHaveLength(115);
-  expect(Object.values(catalogue).filter(text => 'second' in text)).toHaveLength(36);
+  expect(Object.values(catalogue).filter(text => 'second' in text)).toHaveLength(42);
   for (const { puzzle, goal } of CAMPAIGN) {
     const wide = lessonLine(puzzle.id, goal, false);
     expect(wide).toBe(lessonText(puzzle.id)?.line);

@@ -310,7 +310,7 @@ export function resultReason(game: Match, player: Color, { resigned = null, time
     }
     if (final < CLEARLY) return null;
     if (status === 'drawRepetition') return line('You were ahead, but the same position came 3 times.', end - 1, 'draw', lastTurn());
-    if (status === 'draw50') return line('You were ahead, but 100 turns passed with no capture and no pawn move.', end - 1, 'draw');
+    if (status === 'draw50') return line('You were ahead, but 100 actions passed without a capture or pawn move.', end - 1, 'draw');
     return null;
   }
 }

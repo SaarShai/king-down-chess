@@ -81,29 +81,28 @@ it('loads and replays a cards-only match saved under engine e58d7d37 with its pr
 }, 20_000);
 
 it('rebuilds the starting orders on the server, on reload and in the plugin’s solo handover', async () => {
-  const { ONLINE_PROMOTION } = await import('../rules/readings');
   const options = { ...DEFAULT_OPTIONS }, draw = { army: 'ALOGKMSR', hand: [] };
   const choices = [{ order: draw.army, king: null }, { order: 'RSMGKOLA', king: null }] as const;
-  const setup = buildSetup(options, draw, choices);
+  const setup = { ...buildSetup(options, draw, choices), promotion: 'lineup' as const };
   const match = await createMatch(setup);
   try {
-    const expected = ONLINE_PROMOTION as string === 'lineup' ? 'lineup:ALOGKMSR:RSMGKOLA' : 'standard';
+    const expected = 'lineup:ALOGKMSR:RSMGKOLA';
     expect((await match.snapshot()).rules.promotionSet).toBe(expected);
     const solo = soloSave({ kind: 'solo', status: 'setup', seat: 0, options, draw: draw.army, deal: [], choices } as unknown as View);
     expect(solo.rules!.promotionSet).toBe('standard'); // Unversioned solo handoffs predate the switch.
     const path = ['a2-a4', 'b7-b5', 'a4xb5', 'a7-a6', 'b5xa6', 'c7-c6', 'a6-a7', 'd7-d6'];
     for (const [revision, lan] of path.entries()) await match.apply({ id: 'step' + revision, expectedRevision: revision, lan });
     const snapshot = await match.snapshot();
-    const targets = expected === 'standard' ? 'QRBN' : 'ALOGMSR';
+    const targets = 'ALOGMSR';
     expect(snapshot.legal.filter(lan => lan.startsWith('a7xb8='))).toEqual([...targets].map(t => 'a7xb8=' + t));
     const { applyLan } = await import('../plugin/screens/board-model');
     const { GameRules } = await import('../game-rules');
     const pos = new GameRules(snapshot.rules).fromFen(snapshot.fen);
     for (const t of targets) expect(applyLan(pos, 'a7xb8=' + t, snapshot.rules, snapshot.legal)).toBeDefined();
-    const illegal = expected === 'standard' ? 'a7xb8=O' : 'a7xb8=Q';
+    const illegal = 'a7xb8=Q';
     expect(applyLan(pos, illegal, snapshot.rules)).toBeUndefined();
     await expect(match.apply({ id: 'bad', expectedRevision: path.length, lan: illegal })).rejects.toThrow();
-    await match.apply({ id: 'good', expectedRevision: path.length, lan: expected === 'standard' ? 'a7xb8=Q' : 'a7xb8=O' });
+    await match.apply({ id: 'good', expectedRevision: path.length, lan: 'a7xb8=O' });
     const again = await loadMatch(await match.exportSave());
     try { expect(await again.snapshot()).toEqual(await match.snapshot()); }
     finally { await again.close(); }
@@ -111,10 +110,9 @@ it('rebuilds the starting orders on the server, on reload and in the plugin’s 
 }, 20_000);
 
 it('records the server’s implicit starting rank, without assuming a lineup for a position', async () => {
-  const { ONLINE_PROMOTION } = await import('../rules/readings');
   const implicit = await createMatch();
   try {
-    expect((await implicit.snapshot()).rules.promotionSet).toBe(ONLINE_PROMOTION as string === 'lineup' ? 'lineup:RNBQKBNR:RNBQKBNR' : 'standard');
+    expect((await implicit.snapshot()).rules.promotionSet).toBe('standard');
   } finally { await implicit.close(); }
   const position = await createMatch({ fen: '7k/P7/8/8/8/8/8/K7 w - - 0 1' });
   try { expect((await position.snapshot()).rules.promotionSet).toBe('standard'); }

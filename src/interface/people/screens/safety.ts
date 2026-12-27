@@ -94,12 +94,14 @@ export function playerOptions(api: Pick<SafetyClient, 'report' | 'block' | 'rela
 }
 
 export function blockedPlayers(api: Pick<SafetyClient, 'record' | 'block' | 'onAccountChange'>, source: HTMLElement, onClose?: () => void) {
-  const sheet = safetySheet(api, source, onClose), status = statusLine(), rows = node('div', 'people-form');
+  const sheet = safetySheet(api, source, onClose), status = statusLine(), rows = node('div', 'people-form safety-block-list');
   let cursor: string | null = null, count = 0;
   const more = button('Load more', { onPress: () => void read() });
   async function read() {
     if (!sheet.isOpen || more.getAttribute('aria-busy') === 'true') return;
-    setButtonState(more, { busy: true }); say(status);
+    setButtonState(more, { busy: true });
+    status.removeAttribute('data-error');
+    say(status, count ? '' : 'Loading…');
     try {
       const page = await api.record(cursor ? { blocks_after: cursor } : {});
       if (!sheet.isOpen) return;
@@ -114,9 +116,9 @@ export function blockedPlayers(api: Pick<SafetyClient, 'record' | 'block' | 'onA
         row.append(node('span', '', player.handle ?? 'Deleted player'), unblock); rows.append(row); count++;
       }
       cursor = page.next_blocks_after; more.hidden = !cursor;
-      if (!count) say(status, 'No blocked players.');
-      setButtonState(more, {});
-    } catch { if (sheet.isOpen) { setButtonState(more, { label: 'Try again' }); more.hidden = false; say(status, 'Blocked players cannot load. Try again.'); } }
+      say(status, count ? '' : 'No blocked players.');
+      setButtonState(more, { label: 'Load more' });
+    } catch { if (sheet.isOpen) { setButtonState(more, { label: 'Try again' }); more.hidden = false; status.dataset.error = ''; say(status, 'Could not load the list.'); } }
   }
   sheet.show({ title: 'Blocked players', body: [rows, status, more, button('Done', { onPress: sheet.close })] });
   void read();

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { gameBotOptions as levelOptions } from '../../ai/bot-policy';
+import { gameBotOptions as levelOptions, originalBotOptions } from '../../ai/bot-policy';
 import { materialLead } from '../../ai/bot-sight';
 import { FIRST_DEAL } from '../../first-deal';
 import { Game } from '../../game';
@@ -75,8 +75,22 @@ describe('the switches of a match', () => {
     writer.replace(); expect(writer.game(old as Save, prefs, true)).toBe(true);
     const yesterday = readStored().resume!.game;
     expect(botOf(yesterday)).toEqual([]);
-    expect(gameBotOptions(yesterday, 'beginner')).toEqual(levelOptions(yesterday, 'beginner'));
+    expect(gameBotOptions(yesterday, 'beginner')).toEqual(originalBotOptions(yesterday, 'beginner'));
     expect(snapshot(new DraftTurn(yesterday))).not.toHaveProperty('bot');
+  });
+  it.each(['beginner', 'casual'] as const)('keeps the old %s plan on Continue, then uses the current plan for a new match', skill => {
+    const game = match(), writer = new SaveWriter(() => {});
+    game.load(game.context.fromFen('7k/8/8/8/8/8/8/KQ6 w - - 0 1'));
+    writer.replace();
+    expect(writer.game(snapshot(new DraftTurn(game)), { ...prefs, skill }, true)).toBe(true);
+    const restored = readStored().resume!.game;
+    const old = onPage(restored, skill);
+    expect(old.finish).toBeUndefined();
+    expect(old.candidates?.skill).toBe(skill);
+    expect(old.candidates?.steady).toBeUndefined();
+    if (skill === 'beginner') expect(old.maxDepth).toBe(2);
+    beginBot(restored, false);
+    expect(onPage(restored, skill)).toMatchObject({ finish: true, maxDepth: 6 });
   });
   it('reopens a Focused match with the original king style, even after a change of defaults', () => {
     const writer = new SaveWriter(() => {});

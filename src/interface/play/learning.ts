@@ -4,7 +4,7 @@ import { A, G, K, KINGS, L, M, O, P, S, type Color, type PieceType, type PowerNa
 import type { CardName } from '../../rules/rules';
 import { CARD_CATALOG, type ReleasedCardId } from '../../content/cards';
 import { cardName, cardText, powerText, POWER_NAME, usesAllowed } from '../../powers-ui';
-import { cardLine, pieces, powerLines, text } from './texts';
+import { cardLine, pieceRule, pieces, powerLines, text } from './texts';
 import type { DraftTurn } from './turn';
 import { learningNotes } from './learning-content';
 import { pieceArt } from './piece-art';
@@ -12,7 +12,6 @@ export { diagramFor } from './learning-diagrams';
 export type LearnSubject = { kind: 'piece'; type: PieceType } | { kind: 'power'; id: PowerName } | { kind: 'card'; id: CardName };
 export const subjectKey = (subject: LearnSubject) => `${subject.kind}:${subject.kind === 'piece' ? subject.type : subject.id}`;
 export const newPieces = new Set<number>([A, S, G, M, O, L]);
-export const captureWords = (line: string) => line.replace(/\bTakes\b/g, 'Captures').replace(/\btakes\b/g, 'captures').replace(/\btaken\b/g, 'captured').replace(/\btake\b/g, 'capture').replace('Stop when your king is safe.', 'Tap End turn to end the chain.');
 const complete = (line: string) => `${line[0].toUpperCase()}${line.slice(1).replace(/\.$/, '')}.`;
 export const freeActionFollowUp = 'After this you can still move a piece. If your King is safe, you can also tap End turn.';
 /** One Guide serves solo and online play, so it names the finish button of each. */
@@ -25,7 +24,7 @@ export function effectRule(subject: Exclude<LearnSubject, { kind: 'piece' }>, co
     .replace('; you can still move, but not capture', '. If you move a piece, it cannot capture')
     .replace('; you can still move', '')
     .replace('; the', '. The') : line;
-  return complete(captureWords(copy));
+  return complete(copy);
 }
 export function learningEntry(subject: LearnSubject, context: GameRules, pos?: Position, side: Color = 0, cardIndex?: number) {
   const isPiece = subject.kind === 'piece', name = isPiece ? pieces[subject.type].name : subject.kind === 'power' ? POWER_NAME[subject.id] : cardName(subject.id);
@@ -35,7 +34,7 @@ export function learningEntry(subject: LearnSubject, context: GameRules, pos?: P
   const passant = context.rules.classicChess && !context.rules.kings.some(k => k?.power === 'Darkness');
   if (isPiece) {
     const guide = pieceGuide(context, subject.type);
-    full = captureWords([guide.moves, guide.captures, guide.special].filter(Boolean).join(' '));
+    full = pieceRule(guide);
     if (subject.type === S && (!context.rules.beastChains || context.rules.beastChainMax !== 3)) short = guide.captures;
     if (subject.type === P && context.rules.kings[side]?.power === 'Darkness') full = 'Moves 1 square forward or diagonally forward, to an empty square. Captures only straight ahead. From its start row it can move 2 empty squares ahead. ' + guide.special;
     if (subject.type === P && power === 'March') {
@@ -45,7 +44,7 @@ export function learningEntry(subject: LearnSubject, context: GameRules, pos?: P
     if (subject.type === P) full += ` The path must be clear. ${passant ? 'En passant is allowed.' : 'There is no en passant.'}`;
     if (subject.type === K) {
       if (power === 'Mercy' || power === 'DeathTouch') {
-        full = `${power === 'DeathTouch' ? 'Moves 1 square in any direction. ' : ''}${complete(captureWords(powerText(power, context.rules)))} Only a King can capture a Guard.`;
+        full = `${power === 'DeathTouch' ? 'Moves 1 square in any direction. ' : ''}${complete(powerText(power, context.rules))} Only a King can capture a Guard.`;
         short = power === 'Mercy' ? `Moves 1 or 2 squares. Captures only pawns and Guards next to him.${context.rules.kings[side ^ 1]?.power === 'Mercy' ? '' : ' The other King can check him.'}` : powerLines[power]!;
       } else if (power === 'Darkness' && context.rules.darknessKingStep2) {
         const r = context.rules;

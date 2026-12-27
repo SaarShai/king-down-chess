@@ -39,6 +39,10 @@ export class GameRules {
   pseudoMoves(pos: engine.Position, mode: engine.GenMode = 'all') { return this.#scoped(() => engine.pseudoMoves(pos, mode)); }
   inCheck(pos: engine.Position) { return this.#scoped(() => engine.inCheck(pos)); }
   status(pos: engine.Position, legal?: () => engine.Move[]) { return this.#scoped(() => engine.status(pos, legal)); }
+  /** Only a stored line can continue past a newly recognised material draw. */
+  wasMaterialDraw(p: engine.Position) {
+    return this.#scoped(() => engine.materialDraw(p.board, p.used, p.lost, p.waiting, p.drawn, p.last, !!p.marks, true));
+  }
   makeMove(pos: engine.Position, move: engine.Move) { return this.#scoped(() => engine.makeMove(pos, move)); }
   toLan(pos: engine.Position, move: engine.Move) { return setup.toLan(pos, move); }
   legacyStrikeForLan(pos: engine.Position, lan: string, legal: readonly engine.Move[]) {

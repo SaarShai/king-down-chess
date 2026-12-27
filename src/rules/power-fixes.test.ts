@@ -182,9 +182,9 @@ describe('Mercy readings (the official Mercy: the shelter on)', () => {
 
   it('the rule text follows each toggle', () => {
     const r = (more: Partial<Rules>): Rules => setRules({ mercyAura: true, ...more });
-    expect(powerText('Mercy', r({}))).toBe('your king steps 1–2 squares and jumps your pieces, but takes only a guard next to it; your pieces next to it cannot be taken');
-    expect(powerText('Mercy', r({ mercyAuraPawnsTake: true }))).toContain('cannot be taken except by pawns');
-    expect(powerText('Mercy', r({ mercyTakesPawns: true }))).toContain('takes only a pawn or guard next to it');
+    expect(powerText('Mercy', r({}))).toBe('your king steps 1–2 squares and jumps your pieces, but captures only a guard next to it; your pieces next to it cannot be captured');
+    expect(powerText('Mercy', r({ mercyAuraPawnsTake: true }))).toContain('cannot be captured except by pawns');
+    expect(powerText('Mercy', r({ mercyTakesPawns: true }))).toContain('captures only a pawn or guard next to it');
     expect(powerText('Mercy', r({ mercyNoJump: true }))).not.toContain('jumps');
   });
 });
@@ -237,9 +237,9 @@ describe('Darkness readings: the diagonal shelter', () => {
   });
 
   it('the rule text names the shelter', () => {
-    expect(powerText('Darkness', setRules({ darknessMoves: true }))).toBe('your pawns may also step diagonally, and take only straight ahead');
-    expect(powerText('Darkness', setRules({ darknessMoves: true, darknessShelter: true }))).toBe('your pawns may also step diagonally, and take only straight ahead; your pieces diagonally next to your king cannot be taken');
-    expect(powerText('Darkness', setRules({ darknessShelter: true, darknessShelterPawnsTake: true }))).toContain('cannot be taken except by pawns');
+    expect(powerText('Darkness', setRules({ darknessMoves: true }))).toBe('your pawns may also step diagonally, and capture only straight ahead');
+    expect(powerText('Darkness', setRules({ darknessMoves: true, darknessShelter: true }))).toBe('your pawns may also step diagonally, and capture only straight ahead; your pieces diagonally next to your king cannot be captured');
+    expect(powerText('Darkness', setRules({ darknessShelter: true, darknessShelterPawnsTake: true }))).toContain('cannot be captured except by pawns');
   });
 });
 
@@ -329,7 +329,7 @@ describe('Darkness readings, round 16: one sentence each (owner, 2026-10-03)', (
     expect(RULES.darknessKingStepSafe || RULES.darknessKingStepTakes).toBe(false);
     expect(lans(fromFen('7k/8/8/r7/3K4/8/8/8 w - - 0 1'))).toContain('Kd4-d6'); // over d5, which the rook a5 holds
     expect(lans(fromFen('7k/8/3n4/8/3K4/8/8/8 w - - 0 1')).filter(l => l.startsWith('Kd4') && l.endsWith('d6'))).toEqual([]); // no take
-    expect(powerText('Darkness', RULES)).toBe('your pawns may also step diagonally, and take only straight ahead; your king may also step two empty squares in any direction');
+    expect(powerText('Darkness', RULES)).toBe('your pawns may also step diagonally, and capture only straight ahead; your king may also step two empty squares in any direction');
     // An older preset plays the printed Darkness: it overrides the official readings, as main.ts applies them.
     for (const preset of [RULES_2017, RULES_2021]) {
       setRules({ ...POWERS_BALANCED, ...preset, kings: [{ king: 'Shadow', power: 'Darkness' }, null] });
@@ -553,16 +553,16 @@ describe('Darkness readings, round 16: one sentence each (owner, 2026-10-03)', (
   });
 
   it('the rule text names each reading', () => {
-    const base = 'your pawns may also step diagonally, and take only straight ahead';
+    const base = 'your pawns may also step diagonally, and capture only straight ahead';
     const r = (more: Partial<Rules>): Rules => setRules({ darknessMoves: true, ...more });
     expect(powerText('Darkness', r({}))).toBe(base);
-    expect(powerText('Darkness', r({ darknessPawnArmor: true }))).toBe(`${base}; enemy pawns cannot take your pawns`);
-    expect(powerText('Darkness', r({ darknessAuraPawns: true }))).toBe(`${base}; enemy pawns cannot take your pieces next to your king`);
+    expect(powerText('Darkness', r({ darknessPawnArmor: true }))).toBe(`${base}; enemy pawns cannot capture your pawns`);
+    expect(powerText('Darkness', r({ darknessAuraPawns: true }))).toBe(`${base}; enemy pawns cannot capture your pieces next to your king`);
     expect(powerText('Darkness', r({ darknessKingStep2: true }))).toBe(`${base}; your king may also step two empty squares in any direction`);
     expect(powerText('Darkness', r({ darknessKingStep2: true, darknessKingStepSafe: true }))).toBe(`${base}; your king may also step two empty squares in any direction, over a square that no enemy attacks`);
-    const take = `${base}; your king may also move two squares in a straight line over an empty square, and may take there`;
-    expect(powerText('Darkness', r({ darknessKingStep2: true, darknessKingStepTakes: true }))).toBe(take);
-    expect(powerText('Darkness', r({ darknessKingStep2: true, darknessKingStepTakes: true, darknessKingStepSafe: true }))).toBe(take);
+    const capture = `${base}; your king may also move two squares in a straight line over an empty square, and may capture there`;
+    expect(powerText('Darkness', r({ darknessKingStep2: true, darknessKingStepTakes: true }))).toBe(capture);
+    expect(powerText('Darkness', r({ darknessKingStep2: true, darknessKingStepTakes: true, darknessKingStepSafe: true }))).toBe(capture);
     expect(powerText('Darkness', r({ darknessKingStepTakes: true, darknessKingStepSafe: true }))).toBe(base);
   });
 });
@@ -687,7 +687,7 @@ describe('Death Touch readings: trims of the two-square reach (official: straigh
 
   it('the rule text follows each trim', () => {
     const r = (more: Partial<Rules>): Rules => setRules({ deathTouchReach: true, deathTouchReachOrtho: true, ...more });
-    const base = 'your king takes an enemy next to it, or two squares away straight forward, back or sideways over an empty square, without moving \u2014 it can only take this way';
+    const base = 'your king captures an enemy next to it, or two squares away straight forward, back or sideways over an empty square, without moving \u2014 it can only capture this way';
     expect(powerText('DeathTouch', r({}))).toBe(base);
     expect(powerText('DeathTouch', r({ deathTouchReachNoBack: true }))).toBe(base.replace('forward, back or sideways', 'forward or sideways'));
     expect(powerText('DeathTouch', r({ deathTouchReachForwardBack: true }))).toBe(base.replace('forward, back or sideways', 'forward or back'));

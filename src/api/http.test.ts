@@ -333,11 +333,30 @@ describe('website API boundary', () => {
   const broken = await call('/api/games', { token, method: 'POST', body: '{broken' }); expect([broken.status, (await broken.json()).code]).toEqual([400, 'INVALID_INPUT']);
   expect(games.create).not.toHaveBeenCalled();
  });
+ it('keeps the reader number outside strict request bodies and closes a lineup game to an old page', async () => {
+  const token = await sign();
+  await call('/api/games?reads=1', { token, method: 'POST', body: { kind: 'friend', options: DEFAULT_OPTIONS, command_id: commandId } });
+  expect(games.create).toHaveBeenCalledWith(alice, expect.objectContaining({ kind: 'friend' }), commandId, null, 1);
+  const lineup = { ...view, rules: { promotionSet: 'lineup:ALOGKMSR:RSMGKOLA' } };
+  games.view.mockResolvedValue(lineup);
+  const path = `/api/games/${gameId}`;
+  expect((await call(path, { token })).status).toBe(409);
+  expect((await call(path + '?reads=0', { token })).status).toBe(409);
+  expect(await (await call(path + '?reads=1', { token })).json()).toEqual(lineup);
+  // Another device can retry the same invite or create receipt after both seats have started.
+  games.join.mockResolvedValue(lineup);
+  games.create.mockResolvedValue(lineup);
+  const redeem = { token, method: 'POST', body: { invite_id: 'a'.repeat(64) } };
+  expect((await call('/api/invites/redeem', redeem)).status).toBe(409);
+  expect((await call('/api/invites/redeem?reads=1', redeem)).status).toBe(200);
+  expect((await call('/api/games', { token, method: 'POST', body: { kind: 'friend', options: DEFAULT_OPTIONS, command_id: commandId } })).status).toBe(409);
+  expect(await (await call('/api/blocks', { token, method: 'POST', body: { game_id: gameId, blocked: true } })).json()).toEqual({ blocked: true });
+ });
  it('passes the verified actor, the path ID and `since`, and never an actor from input', async () => {
   const token = await sign();
   const created = await call('/api/games', { token, method: 'POST', body: { kind: 'solo', command_id: commandId } });
   expect([created.status, await created.json()]).toEqual([201, { view }]);
-  expect(games.create).toHaveBeenCalledWith(alice, { kind: 'solo' }, commandId);
+  expect(games.create).toHaveBeenCalledWith(alice, { kind: 'solo' }, commandId, null, 0);
   await call(`/api/games/${gameId}?since=4`, { token }); expect(games.view).toHaveBeenLastCalledWith(alice, gameId, 4);
   await call(`/api/games/${gameId}`, { token }); expect(games.view).toHaveBeenLastCalledWith(alice, gameId, undefined);
   expect((await call(`/api/games/${gameId}?since=-1`, { token })).status).toBe(400);
@@ -373,7 +392,7 @@ describe('website API boundary', () => {
   for (let attempt = 0; attempt < 2; attempt++) {
    const response = await call('/api/games', { token, method: 'POST', body: input });
    expect([response.status, await response.json()]).toEqual([201, { view }]);
-   expect(games.create).toHaveBeenLastCalledWith(alice, { kind: 'solo' }, startId);
+   expect(games.create).toHaveBeenLastCalledWith(alice, { kind: 'solo' }, startId, null, 0);
   }
   games.create.mockRejectedValueOnce(new MatchServiceError('COMMAND_CONFLICT', 409, 'Command ID was used with different input'));
   const mismatch = await call('/api/games', { token, method: 'POST', body: { ...input, colour: 'black' } });
@@ -392,9 +411,9 @@ describe('website API boundary', () => {
  it('validates named sends, ID acceptance, decline and independent invitation paging', async () => {
   const token = await sign(), invite_id = 'a'.repeat(64), recipient_id = gameId;
   expect((await call('/api/games', { token, method: 'POST', body: { kind: 'friend', options: DEFAULT_OPTIONS, recipient_id, command_id: commandId } })).status).toBe(201);
-  expect(games.create).toHaveBeenLastCalledWith(alice, { kind: 'friend', options: DEFAULT_OPTIONS, recipient_id }, commandId);
+  expect(games.create).toHaveBeenLastCalledWith(alice, { kind: 'friend', options: DEFAULT_OPTIONS, recipient_id }, commandId, null, 0);
   expect((await call('/api/invites/redeem', { token, method: 'POST', body: { invite_id } })).status).toBe(200);
-  expect(games.join).toHaveBeenLastCalledWith(alice, { invite_id });
+  expect(games.join).toHaveBeenLastCalledWith(alice, { invite_id }, 0);
   expect((await call(`/api/invites/${invite_id}/decline`, { token, method: 'POST', body: {} })).status).toBe(200);
   expect(games.declineInvite).toHaveBeenLastCalledWith(alice, invite_id);
   const inbox = await call('/api/me/games?invitations=1&limit=2', { token }); expect(inbox.status).toBe(200);
@@ -454,10 +473,10 @@ describe('website API boundary', () => {
  it('routes Find, Accept, Cancel and lobby through game service and start quota', async () => {
   const token = await sign(), body = { options: DEFAULT_OPTIONS, colour: 'random', any_rules: true, command_id: commandId.replaceAll('-', '') };
   expect((await call('/api/games/find', { token, method: 'POST', body })).status).toBe(200);
-  expect(games.find).toHaveBeenCalledWith(alice, DEFAULT_OPTIONS, 'random', body.command_id, true, undefined); expect(players.toolTry).toHaveBeenCalledWith(alice, 'kingdown_create');
+  expect(games.find).toHaveBeenCalledWith(alice, DEFAULT_OPTIONS, 'random', body.command_id, true, undefined, 0); expect(players.toolTry).toHaveBeenCalledWith(alice, 'kingdown_create');
   for (const operation of ['accept', 'cancel']) {
    expect((await call(`/api/games/${gameId}/${operation}`, { token, method: 'POST', body: {} })).status).toBe(200);
-   expect(games[operation]).toHaveBeenCalledWith(alice, gameId, ...(operation === 'accept' ? [undefined] : []));
+   expect(games[operation]).toHaveBeenCalledWith(alice, gameId, ...(operation === 'accept' ? [undefined, 0] : []));
    expect((await call(`/api/games/${gameId}/${operation}`, { token, method: 'POST', body: { actor: alice } })).status).toBe(400);
   }
   expect(await (await call('/api/lobby', { token })).json()).toEqual({ games: [], server_now: expect.any(String) });
@@ -466,13 +485,13 @@ describe('website API boundary', () => {
   vi.stubEnv('VITE_KINGDOWN_STAGE', 'staging'); // Ranked is offered only in staging (ticket 67).
   const token = await sign();
   expect((await call('/api/games/find', { token, method:'POST', body:{ mode:'ranked',command_id:commandId } })).status).toBe(200);
-  expect(games.find).toHaveBeenCalledExactlyOnceWith(alice,undefined,undefined,commandId,undefined,'ranked');
+  expect(games.find).toHaveBeenCalledExactlyOnceWith(alice,undefined,undefined,commandId,undefined,'ranked', 0);
   const setup=createArguments(readSetup({kind:'random',mode:'ranked'}));
   expect((await call('/api/games/find',{token,method:'POST',body:{...setup,command_id:commandId}})).status).toBe(200);
-  expect(games.find).toHaveBeenLastCalledWith(alice,setup.options,'random',commandId,undefined,'ranked');
+  expect(games.find).toHaveBeenLastCalledWith(alice,setup.options,'random',commandId,undefined,'ranked', 0);
   for (const rating_policy of ['legacy','casual','ranked-v1']) {
    expect((await call(`/api/games/${gameId}/accept`, { token,method:'POST',body:{rating_policy} })).status).toBe(200);
-   expect(games.accept).toHaveBeenLastCalledWith(alice,gameId,rating_policy);
+   expect(games.accept).toHaveBeenLastCalledWith(alice,gameId,rating_policy, 0);
   }
   games.find.mockClear(); games.accept.mockClear();
   for (const mode of ['ranked-v1',null,{},true]) expect((await call('/api/games/find',{token,method:'POST',body:{mode,command_id:commandId}})).status).toBe(400);
@@ -615,7 +634,7 @@ describe('website API boundary', () => {
  it('answers a command with the protocol reply: ack, or reject with the code and the command ID', async () => {
   const token = await sign(), path = `/api/games/${gameId}/commands`, command = { command_id: 'c1', expected_revision: 0, action: { type: 'resign' } };
   expect(await (await call(path, { token, method: 'POST', body: command })).json()).toEqual({ type: 'ack', command_id: 'c1', revision: 1, view });
-  expect(games.command).toHaveBeenCalledWith(alice, gameId, command, 'web');
+  expect(games.command).toHaveBeenCalledWith(alice, gameId, command, 'web', 0);
   games.command.mockRejectedValueOnce(new MatchServiceError('STALE_REVISION', 409, 'The game changed'));
   const stale = await call(path, { token, method: 'POST', body: command });
   expect([stale.status, await stale.json()]).toEqual([409, { type: 'reject', command_id: 'c1', code: 'STALE_REVISION', message: 'The game changed' }]);
@@ -707,7 +726,7 @@ it('refuses web solo and computer work before service calls when localSolo is on
  }
  expect(games.create).not.toHaveBeenCalled(); expect(games.command).not.toHaveBeenCalled(); expect(players.toolTry).not.toHaveBeenCalled();
  expect((await call('/api/games', { token, method: 'POST', body: { kind: 'friend', options: DEFAULT_OPTIONS, command_id: commandId } })).status).toBe(201);
- expect(games.create).toHaveBeenCalledExactlyOnceWith(alice, { kind: 'friend', options: DEFAULT_OPTIONS, open_link: true }, commandId);
+ expect(games.create).toHaveBeenCalledExactlyOnceWith(alice, { kind: 'friend', options: DEFAULT_OPTIONS, open_link: true }, commandId, null, 0);
  expect((await call(`/api/games/${gameId}/commands`, { token, method: 'POST', body: { command_id: commandId, expected_revision: 1, action: { type: 'resign' } } })).status).toBe(200);
 });
 it('counts draft preview CPU work and refuses it at the shared quota', async () => {

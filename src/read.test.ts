@@ -49,7 +49,7 @@ it('keeps every short read sentence within eight words', () => {
 });
 
 it('shows the full pawn guide in the tip, with the double step', () => {
-  expect(readText(new GameRules(RULES), fromFen('7k/8/8/8/8/8/4P3/K7 w - - 0 1'), at('e2'))).toBe('pawn · Moves 1 square ahead. Moves 2 from its start row.');
+  expect(readText(new GameRules(RULES), fromFen('7k/8/8/8/8/8/4P3/K7 w - - 0 1'), at('e2'))).toBe('pawn · Moves 1 square ahead, or 2 from its start row if both are empty.');
 });
 
 it('names the Guard refusal in eight words', () => {
@@ -319,7 +319,7 @@ it.each([
 });
 
 it('uses Select in the shared Beast and Reaver rules', () => {
-  expect(pieceGuide(new GameRules(RULES), S).special).toBe('Can capture up to 3 times per turn. Select each enemy from the new square. A chain cannot continue onto a king. Stop when your king is safe.');
+  expect(pieceGuide(new GameRules(RULES), S).special).toBe('Can capture up to 3 times per turn. Select each enemy from the new square. A chain cannot continue onto a king. You can stop early if your king is safe.');
   expect(pieceGuide(new GameRules({ beastChainMax: 0 }), S).special).toContain('Can capture again from each new square.');
   expect(pieceGuide(new GameRules(RULES), V).special).toBe('Select the enemy piece, then the landing square.');
 });

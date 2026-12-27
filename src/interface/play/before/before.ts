@@ -1,4 +1,6 @@
 import './before.css';
+import { inTime } from '../../../render/decoration';
+import type { HomeChoice } from '../home-setup';
 import type { KingName, PowerName } from '../../../rules/engine';
 import { POWER_NAME } from '../../../powers-ui';
 import { pulse, sound } from '../fx';
@@ -28,6 +30,7 @@ export interface BeforeHost {
   start(): void;
   /** The page is away without a match. */
   closed(): void;
+  plain?(choice: HomeChoice): void;
   from?: HTMLElement | null; layers?: Layers;
   /** Only the page of your own king, over the page of a match with a friend. */
   king?: { over: HTMLDialogElement; under: HTMLElement | null; /** The list of the kings below has gone. */ signal: AbortSignal };
@@ -35,7 +38,12 @@ export interface BeforeHost {
 const LEVELS: readonly Level[] = ['casual', 'clever', 'club'];
 const words = { play: 'Play', done: 'Done', powers: 'Powers', last: 'Previous king', next: 'Next king' };
 
-const PHONE = `${MATCH}phone/`, SMALL = { cards: { x: 62, at: [9, 1030, 112, 128] }, powers: { x: 181, at: [125, 1030, 112, 128] } } as const;
+const PHONE = `${MATCH}phone/`, SMALL = { cards: { x: 62, at: [9, 1030, 112, 118] }, powers: { x: 181, at: [125, 1030, 112, 118] } } as const;
+// At the narrowest hall zoom (.54), a finger needs 82 dots. The last visible row ends at 1230.
+export const PHONE_KEYS = {
+  clock: [260, 1024, 316, 124], play: [160, 1148, 265, 82],
+  last: [70, 70, 82, 82], next: [432, 70, 82, 82],
+} as const;
 const FEATURES = { cards: { x: 69, at: [22, 780, 94, 84] }, powers: { x: 193, at: [146, 780, 94, 84] } } as const;
 
 /** The seats with another king or power: the newest wish wins, so Powers comes on, and Cards goes off for a king who has no place in a match with cards.
@@ -56,6 +64,12 @@ const powerOf = (seats: Seats, own: boolean): PowerName => {
 /** Opens "Before Play" over the hall. False: it does not stand here, and the page of today opens. */
 export async function openBefore(host: BeforeHost): Promise<boolean> {
   let page: Page | undefined, play = false, mine: HTMLImageElement | undefined, cards = hasCards(host.seats().draft.setup);
+  let missing: HomeChoice | undefined;
+  const fallback = (choice: HomeChoice) => {
+    if (!host.plain || !page?.element.open || page.element.inert || play || missing) return;
+    missing = choice;
+    page.close();
+  };
   const phone = phoneHall(), folder = phone ? PHONE : MATCH;
   const draft = () => host.seats().draft, name = (own: boolean) => kingLabel(seatKing(draft(), own), 0);
   const keep = (next: Seats, king?: KingName) => { host.change(next); if (king) sound('impact', { king, volume: .45 }); else sound('tick', { volume: .4 }); pulse('light'); };
@@ -77,8 +91,8 @@ export async function openBefore(host: BeforeHost): Promise<boolean> {
         closeHere(),
         ...powers ? [{ ...powerKey(own, [9, 902, 281, 119], undefined, toOwn), id: 'own-power' }, { ...powerKey(rival, [294, 902, 282, 119], undefined, toRival), id: 'rival-power' }] : [],
         ...(['cards', 'powers'] as const).map((feature): Key => { const on = feature === 'cards' ? hasCards(draft().setup) : powers; return { id: feature, at: SMALL[feature].at, text: feature === 'cards' ? text.cards : words.powers, marks: { role: 'switch', 'aria-checked': String(on) }, press: () => flip(feature, !on) }; }),
-        { id: 'clock', at: [260, 1024, 316, 136], text: 'Your clock', name: `Your clock. ${eachTurn}, ${said(turn)}. ${panelText.wholeMatch}, ${said(match)}`, press: toClock },
-        { id: 'play', at: [160, 1162, 265, 68], text: words.play, word: { size: 32, tone: 'ember', x: 292, y: 1198 }, press: begin },
+        { id: 'clock', at: PHONE_KEYS.clock, text: 'Your clock', name: `Your clock. ${eachTurn}, ${said(turn)}. ${panelText.wholeMatch}, ${said(match)}`, press: toClock },
+        { id: 'play', at: PHONE_KEYS.play, text: words.play, word: { size: 32, tone: 'ember', x: 292, y: 1198 }, press: begin },
       ];
     },
     paint(pen, pressed, picture) {
@@ -150,7 +164,7 @@ export async function openBefore(host: BeforeHost): Promise<boolean> {
   /** The other pictures come first: the page never shows a king who is not there yet. */
   const turn = async (next: Seats, king?: KingName, rival = false) => {
     const before = host.seats(); const { draft: now } = next, own = fileOf(seatKing(now, true));
-    try { await bring({ scene: `${folder}vs-${fileOf(seatKing(now, false))}.webp`, pictures: [`${folder}you-${own}.webp`, `${folder}you-${own}-box.webp`, `${folder}arch.webp`] }); } catch { return false; }
+    try { await inTime(bring({ scene: `${folder}vs-${fileOf(seatKing(now, false))}.webp`, pictures: [`${folder}you-${own}.webp`, `${folder}you-${own}-box.webp`, `${folder}arch.webp`] })); } catch { if (before.draft === draft()) fallback(rival ? 'other' : 'own'); return false; }
     if (host.seats().draft !== before.draft) return false;
     if (rival) chooseRival(next.draft.options.opponentKing!);
     keep(next, king); return true;
@@ -170,12 +184,12 @@ export async function openBefore(host: BeforeHost): Promise<boolean> {
   const closeHere = (): Key => ({ id: 'close', at: [510, 57, 66, 70], text: 'Close', press: () => page!.back() }), drawCross = (pen: CanvasRenderingContext2D, picture: (src: string) => HTMLImageElement, pressed: string) => part(pen, picture, 'close', 529, 73 + (pressed === 'close' ? 2 : 0));
 
   /* YOUR KING: six on the board, the two powers of the one who stands there. He is yours at once; a power takes the step back too. */
-  function toOwn() { void steps(ownKing(), ...ROW.map(ownScene)); }
+  function toOwn() { void steps('own', ownKing(), ...ROW.map(ownScene)); }
   function ownScene(who: KingName) { return { scene: `${folder}pick-${fileOf(who)}.webp`, pictures: [`${folder}pick-${fileOf(who)}-second.webp`, SIGNS, PARTS] }; }
   function ownKing(): View {
     let king = seatKing(draft(), true), wish = 0; const of = ownScene;
     const chosen = () => king === seatKing(draft(), true) ? powerOf(host.seats(), true) : undefined;
-    const look = async (who: KingName) => { const mine = ++wish; if (who === king) return; try { await bring(of(who)); } catch { return; } if (mine !== wish || !await turn(choose(host.seats(), true, who, undefined, cards), who) || mine !== wish) return; king = who; void page?.swap(view); };
+    const look = async (who: KingName) => { const mine = ++wish; if (who === king) return; try { await inTime(bring(of(who))); } catch { if (mine === wish) fallback('own'); return; } if (mine !== wish || !await turn(choose(host.seats(), true, who, undefined, cards), who) || mine !== wish) return; king = who; void page?.swap(view); };
     const take = async (power: PowerName) => { if (power === chosen() || await turn(choose(host.seats(), true, king, power, cards), king)) page?.back(); };
     const view: View = {
       phone, get scene() { return of(king).scene; }, get pictures() { return of(king).pictures; }, get words() { return [phone ? heading(kingLabel(king, 0), 292, 92) : heading(kingLabel(king, 0), 359, 34)]; },
@@ -204,7 +218,7 @@ export async function openBefore(host: BeforeHost): Promise<boolean> {
     const hall = (who: KingName) => phone ? { scene: `${PHONE}rival-${fileOf(who)}.webp`, pictures: [`${PHONE}rival-${fileOf(who)}-more.webp`, SIGNS] } : { scene: `${LANDS}halls/${fileOf(who)}.webp`, pictures: [`${LANDS}halls/${fileOf(who)}-more.webp`] }; let wish = 0;
     const now = () => seatKing(draft(), false);
     const walk = async (by: number) => {
-      const mine = ++wish, who = ROW[(ROW.indexOf(now()) + by + ROW.length) % ROW.length]; try { await bring(hall(who)); } catch { return; } if (mine !== wish) return;
+      const mine = ++wish, who = ROW[(ROW.indexOf(now()) + by + ROW.length) % ROW.length]; try { await inTime(bring(hall(who))); } catch { if (mine === wish) fallback('other'); return; } if (mine !== wish) return;
       if (await turn(choose(host.seats(), false, who, undefined, cards), who, true)) void page?.swap(view, 'light'); for (const n of [1, -1]) void bring(hall(ROW[(ROW.indexOf(who) + n + ROW.length) % ROW.length])).catch(() => {});
     };
     const level = (next: Level) => { if (next === draft().level) return; keep({ ...host.seats(), draft: changeDraft(draft(), { level: next }) }); void page?.swap(view); };
@@ -215,10 +229,10 @@ export async function openBefore(host: BeforeHost): Promise<boolean> {
       phone, get scene() { return hall(now()).scene; }, get pictures() { return hall(now()).pictures; }, get words() { return [phone ? heading(kingLabel(now(), 0), 292, 110) : heading(kingLabel(now(), 0), 359, 34)]; },
       get keys(): Key[] {
         const power = powerOf(host.seats(), false);
-        if (phone) return [{ id: 'last', at: [76, 76, 70, 70], text: words.last, press: () => void walk(-1) }, { id: 'next', at: [438, 76, 70, 70], text: words.next, press: () => void walk(1) },
+        if (phone) return [{ id: 'last', at: PHONE_KEYS.last, text: words.last, press: () => void walk(-1) }, { id: 'next', at: PHONE_KEYS.next, text: words.next, press: () => void walk(1) },
           ...PAIR[now()].map((each, i) => powerKey(each, [9, 750 + i * 134, 567, 134], each === power, () => void take(each))),
-          ...LEVELS.map((each): Key => ({ id: each, at: [BOWLS[each] - 80, 1030, 160, 132], text: text[each], marks: { 'aria-pressed': String(each === draft().level) }, press: () => level(each) })),
-          { id: 'rival', at: [160, 1163, 265, 67], text: words.done, word: { size: 30, tone: 'ember', x: 292, y: 1194 }, press: () => page!.back() }];
+          ...LEVELS.map((each): Key => ({ id: each, at: [BOWLS[each] - 80, 1030, 160, 118], text: text[each], marks: { 'aria-pressed': String(each === draft().level) }, press: () => level(each) })),
+          { id: 'rival', at: PHONE_KEYS.play, text: words.done, word: { size: 30, tone: 'ember', x: 292, y: 1194 }, press: () => page!.back() }];
         return [{ id: 'last', at: [124, 12, 48, 48], text: words.last, press: () => void walk(-1) }, { id: 'next', at: [547, 11, 48, 48], text: words.next, press: () => void walk(1) },
           ...PAIR[now()].map((each, i) => powerKey(each, i ? [372, 668, 278, 116] : [70, 668, 278, 116], each === power, () => void take(each))),
           ...LEVELS.map((each): Key => ({ id: each, at: PLACES[each], text: text[each], marks: { 'aria-pressed': String(each === draft().level) }, press: () => level(each) })),
@@ -245,7 +259,7 @@ export async function openBefore(host: BeforeHost): Promise<boolean> {
       },
     };
     walkKeys = event => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); void walk(event.key === 'ArrowLeft' ? -1 : 1); } };
-    void steps(view, ...[1, -1].map(n => hall(ROW[(ROW.indexOf(now()) + n + ROW.length) % ROW.length])));
+    void steps('other', view, ...[1, -1].map(n => hall(ROW[(ROW.indexOf(now()) + n + ROW.length) % ROW.length])));
   }
   let walkKeys: ((event: KeyboardEvent) => void) | undefined;
 
@@ -254,17 +268,24 @@ export async function openBefore(host: BeforeHost): Promise<boolean> {
       phone, pair, draw: () => page?.draw(), done: () => page!.back(),
       change: next => { const { speed: _, whole: __, ...rest } = draft().options; host.change(changeSeats(host.seats(), { options: { ...rest, ...choiceOf(next) } })); sound('clink', { volume: .34 }); pulse('tick'); },
     });
-    void steps(view);
+    void steps('clock', view);
   }
   /** One step further, when its pictures are here. Then those that the next touch can ask for. */
   let going = false;
-  async function steps(view: View, ...soon: Pick<View, 'scene' | 'pictures'>[]) {
-    if (going || !page) return; going = true; try { await bring(view); page.go(view, 'light'); } catch { /* No picture: the page stays as it is. */ } finally { going = false; }
+  async function steps(choice: HomeChoice, view: View, ...soon: Pick<View, 'scene' | 'pictures'>[]) {
+    if (going || !page) return;
+    going = true;
+    try {
+      await inTime(bring(view));
+      if (!page.element.open || page.element.inert || play) return;
+      page.go(view, 'light');
+    } catch { fallback(choice); return; }
+    finally { going = false; }
     for (const each of soon) void bring(each).catch(() => {});
   }
 
   const arrows = (event: KeyboardEvent) => { if (page!.element.querySelector('[data-key=last]')) walkKeys?.(event); };
-  page = await openPage(host.king ? ownKing() : hub, { name: host.king ? panelText.yourKing : 'Your next match', from: host.from, ...host.king, layers: host.layers, closed: () => { document.removeEventListener('keydown', arrows); if (play) host.start(); else host.closed(); } });
+  page = await openPage(host.king ? ownKing() : hub, { name: host.king ? panelText.yourKing : 'Your next match', from: host.from, ...host.king, layers: host.layers, closed: () => { document.removeEventListener('keydown', arrows); if (play) host.start(); else if (missing) host.plain?.(missing); else host.closed(); } });
   if (host.king?.signal.aborted) page?.close(); else host.king?.signal.addEventListener('abort', () => page?.close(), { once: true });
   // A press beside the keys leaves the focus on the page behind, so the arrows are heard everywhere.
   if (page) document.addEventListener('keydown', arrows);

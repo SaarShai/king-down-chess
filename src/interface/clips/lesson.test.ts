@@ -1,3 +1,4 @@
+import { lessonText } from '../lesson-words';
 import guide from 'virtual:field-guide';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CLIPS } from './clips';
@@ -30,4 +31,15 @@ it('a picture without an answer gives up in the end, and the next page asks agai
   vi.stubGlobal('Image', class { src = ''; constructor() { asked++; } decode() { return answers ? Promise.resolve() : new Promise(() => {}); } });
   const first = expect(artFor(['late'])).rejects.toThrow('No answer'); await vi.advanceTimersByTimeAsync(10_000); await first; const before = asked;
   answers = true; const art = await artFor(['late']); await vi.advanceTimersByTimeAsync(20_000); expect((art.picture('late') as HTMLImageElement).src, 'a picture that came stays').toContain('late'); expect(asked).toBeGreaterThan(before);
+});
+
+it('explains a single use per card and immediate victory on resignation', () => {
+  expect(lessonText('rule/cards')).toMatchObject({ line: 'In a regular deal, you both get the same four cards.', second: 'You can play each of your cards once.' });
+  expect(lessonText('rule/crown')?.line).toBe('When the Bot gives up, you win.');
+});
+
+it.each(['king/Earth', 'card/Leap', 'power/Leap'])('keeps the full Leap explanation direct in %s', id => {
+  const line = lessonText(id)?.line;
+  expect(line).toContain('your pawns');
+  expect(line).not.toContain('your own pawns');
 });

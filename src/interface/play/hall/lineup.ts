@@ -1,6 +1,9 @@
 import './lineup.css';
 import { FIRST_DEAL } from '../../../first-deal';
 import { reducedMotion } from '../fx';
+import { drawLineupName, setSaveButton } from '../lineup-button';
+import { openLineupList } from '../lineup-list';
+import { PIECES as NAMES } from '../lineup-settings';
 import { openLineups } from '../lineup-editor';
 import { at, F, plan, type Kind } from '../lineup-way';
 import { isReady, ready, sizeOf, widthOf, write } from '../page/letters';
@@ -14,7 +17,7 @@ interface Stage {
   top: number; wide: number; tall: number;
   /** The middles of the eight stones, the line on which the pieces stand, and the middle line of the words. */
   files: readonly number[]; base: number; rail: number;
-  /** The middles of the arrows, of the name, of Shuffle and of the whole edge, and the line between them. */
+  /** The middles of the arrows, of the name, of Shuffle, and the line between them. */
   back: number; name: number; next: number; joint: number; shuffle: number; middle: number;
   /** Buttons: left edge, upper edge, width, height. A piece has its left edge from the middle of its stone. */
   press: Record<'piece' | 'back' | 'next' | 'shuffle', readonly [x: number, y: number, w: number, h: number]>;
@@ -22,13 +25,13 @@ interface Stage {
   gold: string; from: number;
 }
 const WINDOW: Stage = { top: 480, wide: 718, tall: 192, files: [90, 167, 244, 321, 397, 474, 551, 628], base: 589, rail: 640, back: 171, name: 306, next: 441, joint: 461, shuffle: 513, middle: 359,
-  press: { piece: [-38, 528, 76, 78], back: [143, 609, 56, 60], next: [405, 609, 55, 60], shuffle: [462, 609, 104, 60] }, gold: 'e/lineup-gold', from: 528 };
+  press: { piece: [-38, 528, 76, 76], back: [138, 604, 66, 66], next: [405, 604, 66, 66], shuffle: [471, 604, 95, 66] }, gold: 'e/lineup-gold', from: 528 };
 /** Three dots are two pixels: the edges of a canvas lie on whole pixels, or its rows would not all be of one height. */
-const PHONE: Stage = { top: 723, wide: 585, tall: 207, files: [55, 122, 190, 258, 326, 394, 462, 529], base: 836, rail: 892, back: 104, name: 239, next: 374, joint: 394, shuffle: 446, middle: 292,
-  press: { piece: [-33, 772, 66, 80], back: [71, 855, 66, 72], next: [327, 855, 66, 72], shuffle: [396, 855, 104, 72] }, gold: 'phone/lineup/gold', from: 775 };
+const PHONE: Stage = { top: 723, wide: 585, tall: 207, files: [55, 122, 190, 258, 326, 394, 462, 529], base: 836, rail: 892, back: 74, name: 228, next: 382, joint: 412, shuffle: 464, middle: 292,
+  press: { piece: [-33, 772, 66, 76], back: [33, 848, 82, 82], next: [341, 848, 82, 82], shuffle: [423, 848, 88, 82] }, gold: 'phone/lineup/gold', from: 775 };
 /** The room of the name and of a rule, and how high a piece rises when you hold it. The gear and Sign in of the window step aside for the title, which stands higher here. */
-const ROOM = 228, RULE = 420, HELD = 18, GEAR = [658, 6], SIGN = [14, 134];
-const NAMES: Record<string, string> = { Q: 'Queen', O: 'Ogre', L: 'Paladin', R: 'Rook', B: 'Bishop', N: 'Knight', A: 'Archer', G: 'Guard', M: 'Maester', S: 'Beast', K: 'King' }, HEAVY = 'RGKLSO';
+const RULE = 420, HELD = 18, GEAR = [658, 6], SIGN = [14, 134];
+const HEAVY = 'RGKLSO';
 /** The dust at both feet when a piece lands, picture by picture: beside the foot, above it, and the tone. */
 type Dust = readonly (readonly (readonly [x: number, y: number, tone: number])[])[];
 const PUFF: Dust = [[[11, 0, 2], [12, 0, 1], [13, 0, 1], [14, 0, 2], [11, -1, 1], [12, -1, 0], [13, -1, 0], [14, -1, 1], [15, -1, 2], [12, -2, 0], [13, -2, 1], [14, -2, 2]], [[13, 0, 2], [14, 0, 1], [15, 0, 2], [13, -1, 1], [14, -1, 0], [15, -1, 0], [16, -1, 1], [17, -1, 2], [14, -2, 0], [15, -2, 0], [16, -2, 1], [17, -2, 2], [15, -3, 1]], [[15, -1, 2], [16, -1, 1], [17, -1, 2], [15, -2, 1], [16, -2, 0], [17, -2, 0], [18, -2, 1], [19, -2, 2], [16, -3, 0], [17, -3, 1], [18, -3, 1], [17, -4, 1]], [[17, -3, 1], [18, -3, 0], [19, -3, 1], [21, -2, 2], [18, -4, 0], [19, -4, 1], [21, -3, 1]], [[18, -4, 1], [19, -4, 0], [19, -5, 1], [22, -4, 2]], [[20, -6, 1], [21, -6, 0], [23, -5, 2]], [[21, -7, 1], [24, -6, 2]], [[23, -8, 2]]];
@@ -83,25 +86,57 @@ class Row {
   readonly element = document.createElement('div');
   private readonly pen: CanvasRenderingContext2D;
   private readonly heard = document.createElement('p');
+  private readonly save: HTMLButtonElement;
   private readonly pieces: HTMLButtonElement[];
+  private readonly open: HTMLButtonElement;
   private seats!: Seats; private change!: (next: Seats) => void; private editor!: NonNullable<ReturnType<typeof openLineups>>;
-  private down: Press = ''; private held = -1; private left = -1; private since = 0; private rule = ''; private late: ReturnType<typeof setTimeout> | undefined; private turn = 0;
+  private rule = ''; private late?: ReturnType<typeof setTimeout>;
+  private down: Press = ''; private held = -1; private left = -1; private since = 0; private turn = 0;
   constructor(readonly stage: Stage) {
     const { element } = this, { top, wide, tall, files, press } = stage, [canvas, pen] = canvasOf(wide, tall); this.pen = pen; Object.assign(canvas.style, { top: `${top}px`, width: `${wide}px`, height: `${tall}px` }); element.className = 'hall-lineup'; element.setAttribute('role', 'group'); element.ariaLabel = 'Lineup'; canvas.ariaHidden = 'true'; this.heard.className = 'kd-sr'; this.heard.setAttribute('role', 'status');
     const button = (label: string, [x, y, w, h]: readonly number[], run: () => void) => { const made = document.createElement('button'); made.type = 'button'; made.ariaLabel = label; made.addEventListener('click', run); Object.assign(made.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` }); return made; };
     const key = (what: Exclude<Press, ''>, label: string, run: () => void) => { const made = button(label, press[what], run), set = (now: Press) => { this.down = now; this.still(); }; made.addEventListener('pointerdown', () => set(what)); for (const end of ['pointerup', 'pointercancel', 'pointerleave']) made.addEventListener(end, () => { if (this.down) set(''); }); return made; };
     const [left, ...rest] = press.piece; this.pieces = files.map((x, i) => button('', [x + left, ...rest], () => this.touch(i)));
-    element.append(canvas, ...this.pieces, key('back', 'Previous lineup', () => this.act('step', () => this.editor.step(-1))), key('next', 'Next lineup', () => this.act('step', () => this.editor.step(1))), key('shuffle', 'Shuffle', () => this.act('shuffle', () => this.editor.random())), this.heard);
+    const start = press.back[0] + press.back[2];
+    this.save = button('Save lineup', [start, press.back[1], press.back[3], press.back[3]], () => void this.toggle());
+    this.open = button('Lineups', [start, press.back[1], press.next[0] - start, press.back[3]], () => {
+      const editor = this.editor;
+      openLineupList(editor.candidate, () => this.refresh(), {
+        order: editor.draft.back,
+        load: order => { if (this.element.isConnected) this.act('step', () => this.editor.select(order)); },
+      });
+    });
+    this.open.setAttribute('aria-haspopup', 'dialog');
+    this.save.className = 'lineup-save';
+    element.append(canvas, ...this.pieces, key('back', 'Previous lineup', () => this.act('step', () => this.editor.step(-1))), this.save, this.open, key('next', 'Next lineup', () => this.act('step', () => this.editor.step(1))), key('shuffle', 'Shuffle', () => this.act('shuffle', () => this.editor.random())), this.heard);
   }
+  private async toggle() {
+    const editor = this.editor, order = editor.draft.back;
+    const error = await editor.toggle();
+    if (editor !== this.editor || editor.draft.back !== order) return;
+    clearTimeout(this.late);
+    this.rule = error;
+    this.heard.textContent = error || (editor.saved ? `${editor.name} saved` : 'Lineup removed');
+    this.words();
+    this.still();
+    if (error) this.late = setTimeout(() => { this.rule = ''; this.still(); }, 2500);
+  }
+  refresh() { this.editor.refresh(); this.words(); this.still(); }
   /** False when these seats have no lineup to choose. */
   set(seats: Seats, change: (next: Seats) => void): boolean {
     const editor = editorOf(seats); if (!editor) return false;
-    this.seats = seats; this.change = change; this.editor = editor; this.held = this.left = -1; this.rule = ''; this.turn++; this.words(); this.still(); return true;
+    this.seats = seats; this.change = change; this.editor = editor; clearTimeout(this.late); this.rule = ''; this.held = this.left = -1; this.turn++; this.words(); this.still(); return true;
   }
   /** Your row as you see it: Black looks from the other side. */
   private get row(): string { const { back, player } = this.editor.draft; return player ? [...back].reverse().join('') : back; }
   private file(letter: string): string { const { draft } = this.editor; return `${letter === 'K' ? `king-${seatKing(draft, true).toLowerCase()}` : NAMES[letter].toLowerCase()}-${draft.player ? 'b' : 'w'}`; }
-  private words(): void { [...this.row].forEach((letter, i) => { this.pieces[i].ariaLabel = `${NAMES[letter]}, ${'abcdefgh'[this.editor.draft.player ? 7 - i : i]}${this.editor.draft.player ? 8 : 1}`; this.pieces[i].ariaPressed = String(this.held === i); }); }
+  private words(): void {
+    setSaveButton(this.save, this.editor);
+    const { back, next } = this.stage.press, left = back[0] + back[2] + (this.save.hidden ? 0 : back[3]);
+    this.open.ariaLabel = `Lineups, ${this.editor.name}`;
+    Object.assign(this.open.style, { left: `${left}px`, width: `${next[0] - left}px` });
+    this.element.ariaLabel = `Lineup, ${this.editor.name}`;
+    [...this.row].forEach((letter, i) => { this.pieces[i].ariaLabel = `${NAMES[letter]}, ${'abcdefgh'[this.editor.draft.player ? 7 - i : i]}${this.editor.draft.player ? 8 : 1}`; this.pieces[i].ariaPressed = String(this.held === i); }); }
   /** A piece rises when you take it, and the one before it sinks. */
   private hold(i: number): void { this.left = this.held; this.held = i; this.since = performance.now(); }
   private act(kind: Kind, run: () => void): void {
@@ -111,11 +146,11 @@ class Row {
   }
   /** The first press takes a piece, and the second one changes the places of the two. The same piece again puts it down. */
   private touch(i: number): void {
-    const from = this.held; clearTimeout(this.late); this.rule = '';
+    const from = this.held;
     if (from < 0 || from === i || this.row[from] === this.row[i]) { this.hold(from === i ? -1 : i); this.words(); this.still(); return; }
     const { player } = this.editor.draft, square = (n: number) => player * 56 + (player ? 7 - n : n); let error: string | null = null; this.act('swap', () => { error = this.editor.swap(square(from), square(i)); });
     if (!error) return;
-    this.hold(-1); this.rule = this.heard.textContent = error; this.words(); this.still(); this.late = setTimeout(() => { this.rule = ''; this.still(); }, reducedMotion() ? 4000 : 2000);
+    this.hold(-1); this.words(); this.still();
   }
   /** The row at rest. */
   private still(): void { this.turn++; void this.go(this.row); }
@@ -144,14 +179,16 @@ class Row {
   private strip(): void {
     if (!isReady()) return; const { pen, down, rule, stage } = this, rail = stage.rail - stage.top, edge = '#120c1e', lit = down === 'shuffle';
     if (rule) { let size = 20; while (size > 14 && widthOf(rule, sizeOf(size)) > RULE) size--; write(pen, rule, { size: sizeOf(size), tone: ['#fff6e4', '#dfc4bb'], edge, x: stage.middle, y: rail }); return; }
-    const { name } = this.editor; let size = sizeOf(24); while (size > 14 && widthOf(name, size) > ROOM) size = sizeOf(size - 1);
-    arrow(pen, stage.back, rail - 1, -1, down === 'back'); arrow(pen, stage.next, rail - 1, 1, down === 'next'); write(pen, name, { size, tone: ['#fff6e4', '#dfc4bb'], edge, x: stage.name, y: rail });
+    arrow(pen, stage.back, rail - 1, -1, down === 'back'); arrow(pen, stage.next, rail - 1, 1, down === 'next');
+    const { back, next } = stage.press, start = back[0] + back[2];
+    drawLineupName(pen, this.editor.name, Math.floor((start + next[0]) / 2), rail, next[0] - start, 24, false, this.editor.candidate ? this.editor.saved : undefined, back[3]);
     for (const [x, ink] of [[stage.joint, '#0d0918'], [stage.joint + 1, '#3c3352']] as const) { pen.fillStyle = ink; pen.fillRect(x, rail - 15, 1, 30); }
     write(pen, 'Shuffle', { size: 20, tone: lit ? ['#ffedaf', '#e2ac64'] : ['#e6d2b6', '#b89c86'], edge, x: stage.shuffle, y: rail + 1 + Number(lit) });
   }
 }
 
 const rows = new WeakMap<HTMLElement, Row>();
+export const refreshLineup = (home: HTMLElement) => rows.get(home)?.refresh();
 /** The first full match keeps the row that the battles have taught. */
 const editorOf = (seats: Seats) => openLineups(seats, seats.draft.back === FIRST_DEAL && !seats.draft.options.lineup);
 /** There is a lineup to choose for these seats, and Home is the castle. */

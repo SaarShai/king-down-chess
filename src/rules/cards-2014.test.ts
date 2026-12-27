@@ -67,8 +67,8 @@ describe('Rage and RageB', () => {
   });
 
   it('texts, and the other side unaffected', () => {
-    expect(cardText('Rage')).toBe('one of your pieces moves twice this turn and may take on either move (the second move is optional)');
-    expect(cardText('RageB')).toBe('one of your pieces moves twice this turn; its second move, if it makes one, must take');
+    expect(cardText('Rage')).toBe('one of your pieces moves twice this turn and may capture on either move (the second move is optional)');
+    expect(cardText('RageB')).toBe('one of your pieces moves twice this turn; its second move, if it makes one, must capture');
     hands(['Rage', 'RageB'], []);
     expect(tags(fromFen('4k3/8/8/8/8/8/8/R3K3 b - - 0 1'))).toEqual([]);
   });

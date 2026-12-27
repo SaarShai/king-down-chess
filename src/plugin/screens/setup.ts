@@ -62,7 +62,7 @@ function build() {
     <button id="play-open" class="menu-row has-lead"><span class="row-art fan">${['frost','flame','stratus'].map(k => image(`ui/emblems/${k}.webp`)).join('')}</span><span class="row-title">Open games</span><span class="line">Join a game that another player opened.</span><i aria-hidden="true">›</i></button>
     ${levelSlider('setup-level')}<p id="level-line" class="seg-line"></p>
     ${levelSlider('setup-colour', 'Side', [sideText.light, sideText.dark], 'colour-line')}<p id="colour-line" class="seg-line"></p>
-    ${section('fairy', 'Fairy pieces', segment('setup-sorting', panelText.arrangement, [panelText.random, panelText.manual]) + pieceList())}
+    ${section('fairy', 'New pieces', segment('setup-sorting', panelText.arrangement, [panelText.random, panelText.manual]) + pieceList())}
     ${toggle('classic', 'classic', 'Classic chess', '', true)}
     ${section('cards', 'Cards', cardTiles())}
     ${section('kingPowers', 'King powers', '<div id="setup-your-king" class="king-pick your-king"><div class="coin-row"><button id="setup-king" class="coin" data-state="always" aria-label="Choose your king"><img alt=""></button></div><div class="grow"><h3>Your king</h3><div id="setup-king-name"></div><p id="setup-power-text" class="power-text"></p></div><span class="chev" aria-hidden="true">›</span></div><p id="setup-king-reason" class="quiet-line" role="status"></p>')}
@@ -226,7 +226,7 @@ function blocked(setup: SetupState) {
   if (!error) return false;
   openSection = setup.options.cards && setup.options.cardPool.length < 4 ? 'cards' : 'fairy';
   $<HTMLDetailsElement>('setup-options').open = true;
-  render(openSection === 'cards' ? panelText.needFour : error);
+  render(openSection === 'cards' ? panelText.needFour : error.replace('Fairy pieces', 'New pieces'));
   return true;
 }
 async function launch(setup = draft, saveSetup = true) {

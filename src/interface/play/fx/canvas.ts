@@ -444,10 +444,9 @@ const shakes = new WeakMap<HTMLElement, Effect>();
 export function shake(element: HTMLElement, { ms = 220, amplitude = 3 }: ShakeOptions = {}): Effect {
   shakes.get(element)?.finish();
   if (reducedMotion() || ms <= 0 || amplitude <= 0) return tween(0, () => {});
-  if (pixel()) { // whole pixels, in poses; what hangs on the part (a padlock) swings against it
+  if (pixel()) { // whole pixels, in poses
     const wide = amplitude > 4 ? 2 : 1, list = [{ x: -wide }, { x: wide }].slice(0, Math.max(1, Math.round(ms / POSE)));
-    const run = poses(element, list, { channel: 'shake' }), lock = element.querySelector('.play-card-unavailable');
-    if (lock) poses(lock, list.map(({ x }) => ({ x: -2 * x, y: 1 })), { channel: 'shake' });
+    const run = poses(element, list, { channel: 'shake' });
     return { cancel: () => run?.cancel(), finish: () => run?.cancel() };
   }
   const base = element.style.translate;

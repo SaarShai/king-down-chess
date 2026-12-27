@@ -4,7 +4,7 @@ import type { DraftTurn } from './turn';
 import { kingLabel, panelText, text } from './texts';
 import { miniBoard, savedPreview, replayMiniBoard, stateText, type SavedPreview } from './mini-board';
 import { customSetupEnabled, gauntletEnabled, type NewGameDraft } from './new-game';
-import { homeSetup } from './home-setup';
+import { homeSetup, type HomeChoice } from './home-setup';
 import './crowns/crowns.css';
 import { homeCrowns } from './crowns/display';
 import { easeWords } from './crowns/ease';
@@ -87,8 +87,8 @@ export interface PlayData {
   people: PersonGame[];
   invites?: HomeInvite[];
   onPersonGame(id: string): void;
-  onAcceptInvite?(id: string): void;
-  onDeclineInvite?(id: string): void;
+  onAcceptInvite?(id: string): void | Promise<void>;
+  onDeclineInvite?(id: string): void | Promise<void>;
   /** The answer to a player who asks to be friends. */
   onAnswerFriend?(id: string, yes: boolean): void;
   onInvitePlayer?(id: string, source: HTMLElement): void;
@@ -243,9 +243,13 @@ function createHome(d: PlayData, art: Art) {
       const kings = shown.kings ?? [null, null], own = shown.player, other = (own ^ 1) as Color;
       return { own: kings[own]?.king ?? PLAIN_KINGS[own], other: kings[other]?.king ?? PLAIN_KINGS[other], side: own };
     },
-    first: () => firstVisit(view.data),
-    page: () => !behind() ? null : view.waits ? 'play' : 'done',
-    start: source => quick(source),
+    first: () => !view.fresh && firstVisit(view.data),
+    page: () => !behind() ? null : view.waits || firstVisit(view.data) ? 'play' : 'done',
+    start: source => {
+      if (!firstVisit(view.data)) { quick(source); return; }
+      view.data.onSetup?.(view.seats().draft, true);
+      view.data.onQuick(source, false, true);
+    },
     opened: choice => {
       const was = !!home.dataset.choice;
       if (choice) home.dataset.choice = choice; else delete home.dataset.choice;
@@ -265,7 +269,7 @@ function createHome(d: PlayData, art: Art) {
   /** Back of the browser. A match that starts calls it too: then the page stays as it is until it goes. */
   const shut = () => queueMicrotask(() => { if (!view.gone && !setup.close()) leave(); });
   /** The page of the games ends, and its layer of the history with it. */
-  function drop() { if (view.lifted) { view.lifted = false; view.shelf.index = 0; view.data.onChoice?.(null); } }
+  function drop() { if (view.lifted) { view.lifted = false; view.shelf.index = 0; view.shelf.invite = undefined; view.data.onChoice?.(null); } }
   home.append(horizon, setup.duel, dock);
   const stopValley = valley(home);
   let stopDaily: (() => void) | undefined;
@@ -290,7 +294,7 @@ function createHome(d: PlayData, art: Art) {
     fresh: false,
     /** The games and invites that wait stand in the place of the hall. */
     lifted: false, behind, leave, drop, shut,
-    shelf: { index: 0, clear: undefined as (() => void) | undefined },
+    shelf: { index: 0, invite: undefined as string | undefined, clear: undefined as (() => void) | undefined },
     /** A match waits, also while the player looks at the next one: a new one ends it. */
     waits: false,
     /** The seats of the next match, for the pages before it. */
@@ -465,13 +469,14 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   /** A running game stands at the place of the tiles and the plates. New match brings them back. */
   const waits = hasGame && !view.fresh;
   const fresh = () => {
-    const plain = () => {
-      if (firstVisit(d)) { (d.onNewGame ?? d.onChange)(newGame); return; }
-      view.fresh = true; playScreen(d, art, view); if (hall) view.setup.open('other'); else home.querySelector<HTMLElement>('.home-quick')?.focus({ preventScroll: true }); };
+    const plain = (choice?: HomeChoice) => {
+      if (view.gone || !home.isConnected) return;
+      if (!choice && firstVisit(d)) { (d.onNewGame ?? d.onChange)(newGame); return; }
+      view.fresh = true; playScreen(d, art, view); if (hall) view.setup.open(choice ?? 'other'); else home.querySelector<HTMLElement>('.home-quick')?.focus({ preventScroll: true }); };
     const stone = () => home.querySelector<HTMLButtonElement>('[data-stone=line]');
     if (!homeStands() || !d.layers || !stone()) { plain(); return; }
     void beforePages().then(({ openBefore }) => openBefore({
-      seats: view.seats, change: view.keep, from: stone(), layers: d.layers,
+      seats: view.seats, change: view.keep, from: stone(), layers: d.layers, plain,
       closed: () => { if (!view.gone) playScreen(view.data, art, view); },
       ask: d.onAsk, leaves: () => { home.dataset.dark = ''; },
       start: () => {
@@ -552,7 +557,11 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   } else {
     const actions = el('div', 'home-play-actions');
     // Play opens an exercise or the short battle on a first visit: its name says so to a screen reader.
-    const quick = button('Play', { kind: 'main', onPress: () => d.onQuick(quick) });
+    const quick = button('Play', { kind: 'main', onPress: () => {
+      const now = performance.now();
+      void import('../../render/pixel/frame-sound').then(audio => audio.pressPlay(now)).catch(() => {});
+      d.onQuick(quick);
+    } });
     quick.classList.add('home-quick', 'table-primary');
     quick.setAttribute('aria-label', d.playOpens === 0 ? 'Play the Archer exercise' : d.playOpens === 1 ? 'Play the Beast exercise'
       : d.playOpens === 'battle' ? 'Play a short battle against the Bot' : text.playBot);
@@ -614,7 +623,7 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   dock.append(view.setup.element, start, modes);
   view.setup.update();
   view.setup.element.hidden ||= waits || listed;
-  home.toggleAttribute('data-fresh', view.fresh); home.toggleAttribute('data-visit', firstVisit(d) && !waits);
+  home.toggleAttribute('data-fresh', view.fresh); home.toggleAttribute('data-visit', firstVisit(d) && !waits && !view.fresh);
   const behind = view.behind();
   if (behind) home.dataset.page = view.fresh ? 'match' : 'games'; else delete home.dataset.page;
   if (behind) end.replaceChildren(closeX('Back to Home', view.leave));

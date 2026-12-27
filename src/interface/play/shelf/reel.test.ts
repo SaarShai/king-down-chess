@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cutOf, Reel, type Box } from './reel';
+import { cutOf, dailyCut, Reel, type Box } from './reel';
 
 /** A board of 8 x 8 squares of 72 dots, from 71 to 647 across and from 124 to 700 down. */
 const square = (file: number, row: number): Box => ({ left: 71 + 72 * file, right: 143 + 72 * file, top: 124 + 72 * row, bottom: 196 + 72 * row }), FLOOR = 700;
@@ -25,4 +25,16 @@ describe('the pictures of the clip', () => {
     const reel = new Reel(2); for (const dots of [[RED, RED, RED, RED], [RED, RED, RED, RED], [RED, BLUE, RED, RED]]) reel.add(Uint32Array.from(dots));
     expect(reel.pictures[1]).toBe(reel.pictures[0]); expect(reel.inks).toEqual([RED, BLUE]); expect(back(reel, 0)).toEqual([RED, RED, RED, RED]); expect(back(reel, 2)).toEqual([RED, BLUE, RED, RED]);
   });
+});
+
+it.each([585, 718])('keeps all 64 squares of a shared Daily at width %i', wide => {
+  const cells = Array.from({ length: 64 }, (_, i) => {
+    const box = square(i % 8, Math.floor(i / 8));
+    const shift = (718 - wide) / 2;
+    return { ...box, left: box.left - shift, right: box.right - shift };
+  });
+  const cut = dailyCut(cells, FLOOR, wide);
+  expect(cut.x).toBeGreaterThanOrEqual(0);
+  expect(cut.x + cut.side).toBeLessThanOrEqual(wide);
+  expect(cells.every(box => holds(cut, box))).toBe(true);
 });

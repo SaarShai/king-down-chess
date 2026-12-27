@@ -27,6 +27,12 @@ describe('web account access proof', () => {
   expect(query).toHaveBeenCalledTimes(2);
  });
 
+ it.each([true, false])('only advertises Friends while server contact is enabled=%s', async enabled => {
+  query.mockResolvedValue({ rows: [{ singleton: true, enabled: true, friends: true }] });
+  const access = createWebAccountAccess({ query } as unknown as Pool, enabled);
+  expect((await access()).friends).toBe(enabled || undefined);
+ });
+
  it('shares each refresh and never serves the expired open proof', async () => {
   query.mockResolvedValueOnce(row(true));
   const access = getter();

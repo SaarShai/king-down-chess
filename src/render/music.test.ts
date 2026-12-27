@@ -2,7 +2,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Band, Fader } from './music-band';
 import { Library } from './music-library';
-import { answerAt, scores, grid, lineAfter, loopStart, setting, type Score } from './music-score';
+import { answerAt, landScore, scores, grid, lineAfter, loopStart, setting, type Score } from './music-score';
 import { Music } from './music';
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -215,4 +215,69 @@ it('answers once a bar, and a check takes the place of an answer that has not st
   clock.currentTime = beat + bar - .1; // the first phrase has not reported its end yet
   b.answer('loss');
   expect(phrases()[2]).toBeCloseTo(beat + bar);
+});
+
+it('uses one short ending and cancels both playing and late audio', async () => {
+  const { ctx, sources, audio } = audioHarness();
+  const music = new Music(ctx);
+  ctx.decodeAudioData = vi.fn(async () => audio);
+  const fetchClip = vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(1) }));
+  vi.stubGlobal('fetch', fetchClip);
+  for (const result of ['win', 'loss', 'draw'] as const) {
+    const file = 'end-' + (result === 'loss' ? 'lose' : result) + '.mp3';
+    expect(statSync('public/audio/music/' + file).size).toBeLessThan(170000);
+    expect(readFileSync('docs/sounds/LICENSES.md', 'utf8')).toContain(file);
+    await music.finish(result);
+    expect(fetchClip).toHaveBeenLastCalledWith('/audio/music/' + file, expect.anything());
+    expect(sources.at(-1)!.start).toHaveBeenCalledOnce();
+    music.stop();
+    expect(sources.at(-1)!.stop).toHaveBeenCalledOnce();
+  }
+  const pending = music.finish('draw');
+  music.stop();
+  await pending;
+  expect(sources).toHaveLength(3);
+  music.dispose();
+});
+
+it('selects only a recorded land and keeps the same pressure levels and bar lengths', () => {
+  const ledger = readFileSync('docs/sounds/LICENSES.md', 'utf8');
+  for (const name of ['earth', 'frost', 'flame', 'sky', 'spirit', 'shadow']) {
+    const score = landScore(name)!;
+    expect(grid(score)).toEqual(grid(scores.match));
+    expect(score.parts.map(p => p.mix)).toEqual(scores.match.parts.map(p => p.mix));
+    for (const part of score.parts) {
+      expect(part.file.startsWith(name + '-')).toBe(true);
+      expect(statSync('public/audio/music/' + part.file + '.mp3').size).toBeLessThan(750000);
+      expect(ledger).toContain(part.file + '.mp3');
+    }
+  }
+  expect(landScore('mud')).toEqual(landScore('earth'));
+  expect(landScore('stratus')).toEqual(landScore('sky'));
+  for (const name of ['', 'unknown', 'constructor']) expect(landScore(name)).toBeUndefined();
+});
+
+it('keeps the original four parts playing until a committed turn and a complete replacement', async () => {
+  vi.useFakeTimers();
+  const { ctx, audio, sources } = audioHarness(scores.match);
+  let arrive!: () => void;
+  const late = new Promise<void>(resolve => { arrive = resolve; });
+  const loads = vi.spyOn(Library.prototype, 'prepare').mockImplementation(async function (this: Library, score: Score) {
+    if (score.parts[0].file.startsWith('earth-')) await late;
+    for (const part of score.parts) this.buffers.set(part.file, audio);
+    return true;
+  });
+  const music = new Music(ctx);
+  const board = { rules: { pseudoMoves: () => [] }, position: { board: new Uint8Array(64).fill(1) }, check: true };
+  music.open(board); music.play('match');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(loads).toHaveBeenCalledOnce();
+  music.turn(board, { captures: 0, cast: false }, 'earth');
+  expect(loads.mock.calls[1][0].parts[0].file).toBe('earth-calm');
+  expect(sources).toHaveLength(4);
+  for (const old of sources) expect(old.stop).not.toHaveBeenCalled();
+  arrive();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sources).toHaveLength(8);
+  music.dispose();
 });

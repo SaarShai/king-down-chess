@@ -44,3 +44,11 @@
 }
 /* After a match on a phone (look-phone.ts): every place takes a finger. */
 .after-look-after[data-phone] { & > .after-look-title { left: 195px; top: 118px; width: 160px; height: 48px; } & > .after-look-moves { left: 387px; top: 97px; width: 88px; height: 66px; } & > .after-look-shut { left: 476px; top: 97px; width: 70px; height: 66px; } & > .after-look-slide { left: 76px; top: 928px; width: 432px; height: 84px; } & > :is(.after-look-less, .after-look-more) { left: 20px; top: 917px; width: 66px; height: 98px; } & > .after-look-more { left: 498px; } & > .after-look-play { left: 27px; top: 1075px; width: 530px; height: 100px; } }
+
+/* Use one transform for the artwork and the live controls, including a change in browser bar height. */
+:root[data-hall-fit] dialog.after-look,
+:root[data-hall-fit] .play-game > .after-look-art {
+  inset: var(--hall-y) auto auto var(--hall-x); zoom: var(--hall-k);
+}
+:root[data-hall-fit] dialog.after-look > .after-look-art { position: absolute; }
+:root[data-hall-fit] .play-game > .after-look-art[data-phone] { width: 585px; height: 1266px; }

@@ -27,7 +27,8 @@ export function soundtrack(sound: boolean, game?: ReadBoard) {
   }
 
   function sync() {
-    if (!audible() || (page === 'result' && !overlay)) { music?.stop(); return; }
+    if (!audible()) { music?.stop(); return; }
+    if (page === 'result' && !overlay) return;
     if (page === 'entering' || loading || !hasSharedAudioContext()) return;
     const ctx = getSharedAudioContext();
     if (!ctx) return;
@@ -54,28 +55,35 @@ export function soundtrack(sound: boolean, game?: ReadBoard) {
   globalThis.navigator?.serviceWorker?.addEventListener('controllerchange', () => music?.keep());
 
   return {
-    get enabled() { return enabled; },
+    get enabled() { return enabled && !spare; },
     set(on: boolean) { enabled = on; spare = false; storeChoice(KEY, on ? 'on' : 'off'); sync(); },
     sound(on: boolean) { sound = on; sync(); },
     gesture() { unlocked = true; sync(); },
-    enter(over: boolean) { page = over ? 'result' : 'entering'; menu(false); fresh = true; sync(); },
+    enter(over: boolean) { if (page === 'result' || over) music?.stop(); page = over ? 'result' : 'entering'; menu(false); fresh = true; sync(); },
     // Learn shares its board with Daily and Practice, but keeps the map's music.
     ready(inLearn = false) { if (page === 'entering') page = inLearn ? 'home' : 'match'; sync(); },
     overlay(on: boolean) {
       if (on) { menu(true); sync(); }
       // Closing the sheet can lead straight to Home or Guide. Keep that menu playing in between.
-      else if (overlay) leaveMenu = setTimeout(() => { menu(false); sync(); }, 120);
+      else if (overlay) leaveMenu = setTimeout(() => { menu(false); if (page === 'result') music?.stop(); sync(); }, 120);
     },
     /** Take the snapshot at handover. A live remote turn must finish appearing before we use it. */
     handover(moves: readonly DramaMove[], check: boolean) {
       if (page !== 'match' || !music || !game || !audible()) { fresh = true; return; }
       const board = visible(check);
       const facts = { captures: moves.reduce((n, move) => n + move.captured.length, 0), cast: moves.some(move => move.cast !== null) };
-      return () => { if (page === 'match' && audible()) music?.turn(board, facts); };
+      return () => { if (page === 'match' && audible()) music?.turn(board, facts,
+        moves.length ? document.querySelector?.<HTMLElement>('.play-game[data-land]')?.dataset.land : undefined); };
     },
     /** A capture, a loss, a check or a power: the music answers it at once, on its own beat. */
     answer(event: Answer) { if (page === 'match' && audible()) music?.answer(event); },
-    end() { page = 'result'; menu(false); sync(); },
+    end(result?: 'win' | 'loss' | 'draw') {
+      if (page === 'result') return;
+      const play = page === 'match' && audible();
+      page = 'result'; menu(false);
+      if (play && result) void music?.finish(result);
+      else music?.stop();
+    },
     home() { page = 'home'; menu(false); sync(); },
   };
 }

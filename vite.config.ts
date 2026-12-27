@@ -1,5 +1,6 @@
 import { browserTests } from './tools/lib/test-tiers.mjs';
 import { sourceErrorForms } from './tools/lib/error-forms.mjs';
+import { FILMS } from './src/render/lands/giant-films.ts';
 import { netPack } from './tools/lib/net-pack.ts';
 import { pixelSheet } from './tools/lib/pixel-sheet.ts';
 import { isCharacterRuntimePublic, isCharacterRuntimeStartup } from './tools/lib/character-runtime-public.mjs';
@@ -31,18 +32,21 @@ const onDemand = /\/src\/(?:account\/client|online\/entry|interface\/play\/portr
 // The old title keeps its still kings when their motion is not cached (src/ui/title.ts).
 // The films of the Guide come with the Guide: a long press on a piece opens the words without them (play/clip-window.ts).
 // The small figures are for a Paper board only (render/papercraft/StandIn.ts); offline its letters stand in.
-const firstUse = /\/src\/(?:(?:interface\/painted-board|interface\/crown\/(?:fall|preview|quiet|court|replay)|interface\/finish\/run|interface\/clips\/lesson|interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/(?:first\/(?:finale|hop)|field-guide\/page|rival\/(?:seat|deal|opening)|title\/(?:sky|wind))|interface\/people\/screens\/landing|ai\/what-if-coach|render\/(?:crowd|voices|music|pixel\/cast\/flat)|render\/papercraft\/(?:Footprints|Landscape|PixelCast|ReadyPose|small-figures|decree\/Stage))\.ts|render\/papercraft\/lib\/paper-post\.js|render\/painted\/title-kings\.mjs)$/;
+const firstUse = /\/src\/(?:(?:interface\/painted-board|interface\/crown\/(?:fall|preview|quiet|court|replay)|interface\/finish\/run|interface\/clips\/lesson|interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/(?:first\/(?:finale|hop)|field-guide\/page|rival\/(?:seat|deal|opening)|title\/(?:sky|wind))|interface\/people\/screens\/landing|ai\/what-if-coach|render\/(?:crowd|voices|music|lands\/(?:early|Land)|pixel\/cast\/flat)|render\/papercraft\/(?:Footprints|Landscape|PixelCast|ReadyPose|small-figures|decree\/Stage))\.ts|render\/papercraft\/lib\/paper-post\.js|render\/painted\/title-kings\.mjs)$/;
 const launchArt = /^interface\/(?:stone-refined-light|king-down-logo|computer-king-[123]-96|reveal\/hero-(?:portrait|square|wide))\.webp$/;
 // /index.html uses these textures. Painted on the current page uses stone-refined-light.
 // Match sources because the small board and the old full board share a filename.
 const legacyStone = (file: OutputBundle[string]) => file.type === 'asset' && file.originalFileNames?.some(path =>
   path === 'docs/2d-first-pieces/board-art/stone-board.webp' || path === 'src/plugin/assets/stone-control.webp');
-const publicArt = /^(?:audio\/(?:armour\/[\w-]+\.wav|(?:foley|crowd|cast|music)\/[\w-]+\.mp3)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|manifest\.webmanifest)$/;
+// Only the current bank and enabled films can enter the runtime cache. Neither installs at launch.
+const matchMediaFiles = new Set(['audio/pixel-v1.bin', ...FILMS.filter(([, , on]) => on)
+  .map(([king, , , file]) => `ui/lands/kings/${file ? 'waiting/' + file : king + '/loom'}.pack`)]);
+const publicArt = /^(?:audio\/(?:(?:armour|board)\/[\w-]+\.wav|(?:foley|crowd|cast|music)\/[\w-]+\.mp3)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|manifest\.webmanifest)$/;
 // The hand crops (ui/hand) come at the first card game. Offline before that, the small faces stand in (play/main.ts).
 // Pixel is the first look (owner, 24 December): its stills and pictures install. The painted stills of Paper (ui/pieces)
 // enter the cache when a player chooses Paper (public/sw.js, STYLE_FILES).
-// Trial cards are outside the public deck. Cache their pictures only when a test hand asks for them.
-const trialCardArt = /^ui\/pixel-art\/card-(?:giftring|crashlanding)(?:-small)?\.webp$/;
+// The previous Home backgrounds and trial card faces cache the first time those screens request them.
+const optionalPixelArt = /^ui\/pixel-art\/(?:home-(?:wide|tall)|card-(?:giftring|crashlanding)(?:-small)?)\.webp$/;
 const launchPublic = /^(?:ui\/(?:(?:pixel|pixel-art|marks)\/[\w-]+\.webp|icons\/[\w-]+\.svg|stone-board\.webp)|fonts\/[\w-]+\.woff2|icons\/crown-192\.png|manifest\.webmanifest|character-runtime\/index\.json)$/;
 // The art that only Paper and Painted show on this page: the painted card faces and the Painted board skin. A page that
 // shows one of them asks the worker for it (public/sw.js, STYLE_FILES); Pixel, the first look, never shows it.
@@ -90,9 +94,9 @@ export function offlineCacheFiles(bundle: OutputBundle, root: string, files: str
   const home = (file: string) => file === 'browser-support.js' || file === 'interface/dusk.webp' || file === 'interface/dusk-phone.webp' || file === 'interface/title.svg' || file === 'interface/pass-small.webp' || launchArt.test(file);
   return {
     allowlist: [...shell, ...files.filter(file => !excludedPublic.test(file)
-      && (file === 'interface/pass.webp' || runtime.has(file) || home(file) || publicArt.test(file) || isCharacterRuntimeStartup(file))).sort()],
+      && (file === 'interface/pass.webp' || runtime.has(file) || home(file) || matchMediaFiles.has(file) || publicArt.test(file) || isCharacterRuntimeStartup(file))).sort()],
     // './' is next.html: one copy answers both addresses.
-    precache: ['./', ...files.filter(file => !trialCardArt.test(file) && !paintedOwn.test(file) && !oakArt(bundle[file]) && (install.has(file) || (home(file) && !file.startsWith('interface/reveal/') && file !== 'interface/king-down-logo.webp') || launchPublic.test(file))).sort()],
+    precache: ['./', ...files.filter(file => !optionalPixelArt.test(file) && !paintedOwn.test(file) && !oakArt(bundle[file]) && (install.has(file) || (home(file) && !file.startsWith('interface/reveal/') && file !== 'interface/king-down-logo.webp') || launchPublic.test(file))).sort()],
     painted: [...painted].filter(file => !install.has(file)).sort(),
     old: [...old].filter(file => !install.has(file)).sort(),
   };

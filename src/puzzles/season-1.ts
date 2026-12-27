@@ -8,6 +8,7 @@
  * each puzzle with the engine.
  */
 import added from './daily-new.json';
+import studies from './daily-studies.json';
 import { NEW_PACK } from './new-pack';
 import data from './season-1.json';
 import { TRIAL_PACK } from './trial/pack';
@@ -33,6 +34,6 @@ export const SEASON_1_RESERVE: { readonly id: string; readonly day: number; read
 export const DAILY_NEW: readonly TacticPuzzle[] = (added as unknown as { puzzles: readonly TacticPuzzle[] }).puzzles;
 
 // A playtest build also finds the new puzzles that are in no set yet: `?daily=1&id=<slug>` opens one.
-const byId = new Map([...(import.meta.env.VITE_NEW_PUZZLES === '1' ? [...TRIAL_PACK, ...NEW_PACK] : []), ...SEASON_1, ...DAILY_NEW].map(p => [p.id, p]));
+const byId = new Map([...(import.meta.env.VITE_NEW_PUZZLES === '1' ? [...TRIAL_PACK, ...NEW_PACK, ...(studies.puzzles as unknown as TacticPuzzle[])] : []), ...SEASON_1, ...DAILY_NEW].map(p => [p.id, p]));
 /** The puzzle of Season 1 or of a Daily set with this id, or undefined. */
 export const seasonPuzzle = (id: string): TacticPuzzle | undefined => byId.get(id);

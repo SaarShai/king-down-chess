@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LETTERS, NAMES, P, colorOf, typeOf } from '../../rules/engine';
+import { G, LETTERS, NAMES, P, PROMOTIONS, colorOf, typeOf } from '../../rules/engine';
 import { isLineup } from '../../rules/rules';
 import { CastPlayer } from '../pixel/cast/clips';
 import { blocksOf, castNames, filmNames, loadCast, riseNames, type Blocks, type CastArt } from '../pixel/cast/load';
@@ -103,14 +103,17 @@ export class PixelCast {
     if (this.asked.has(name) || !this.names.has(name) || this.host.still()) return;
     this.wants(name);
     for (const film of filmNames(name)) if (!this.asked.has(film)) { this.asked.add(film); this.fetch(film); }
-    if (name === 'pawn' && filmNames(name).length) this.wants('queen'); // he can become one
   }
   /** A Pawn has half of his way behind him: the films in which he becomes another figure come now, and the figures that he can become in every match. */
   private climbs(): void {
     if (this.climbed || !this.names.has('pawn') || ![...this.host.figures].some(f => typeOf(f.pieceCode) === P && f.square >= 0 && (colorOf(f.pieceCode) ? f.square < 32 : f.square > 31))) return;
     this.climbed = true; if (!riseNames().length) return;
-    for (const name of ['rook', 'bishop', 'knight', ...lineupNames(this.host.promotes?.() ?? '')]) this.wants(name); // a match without a lineup (a Daily, an older save) can ask for the first three
-    for (const film of riseNames(name => this.asked.has(name))) if (!this.asked.has(film)) { this.asked.add(film); this.fetch(film); }
+    const set = this.host.promotes?.() ?? 'standard';
+    const choices: readonly string[] = isLineup(set) ? lineupNames(set)
+      : set === 'anyNonKing' || set === 'anyNonKingNoGuard' ? PROMOTIONS.filter(type => set === 'anyNonKing' || type !== G).map(type => NAMES[type])
+      : ['queen', 'rook', 'bishop', 'knight'];
+    for (const name of choices) this.wants(name);
+    for (const film of riseNames(name => choices.includes(name))) if (!this.asked.has(film)) { this.asked.add(film); this.fetch(film); }
   }
   private climbed = false;
   private wants(name: string): void { if (this.names.has(name) && !this.asked.has(name)) { this.asked.add(name); this.fetch(name); } }

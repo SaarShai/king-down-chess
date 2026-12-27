@@ -27,6 +27,9 @@ export const PHONE_HAND: Record<Names, Box> = {
   ...PHONE, back: [165, 846, 310, 66], moves: [165, 914, 310, 66], words: [172, 878, 296, 78], aside: [172, 914, 296, 42], power: [12, 900, 136, 86], name: [12, 944, 136, 28], hand: [15, 988, 556, 116], foe: [12, 88, 136, 66], cards: [152, 84, 408, 140],
 };
 
+// A window fan is 400 x 92 dots, with 100 dots for each card.
+export const rivalFan = (originY: number, dot: number) => ({ x: 245, y: Math.round(originY / dot) + 20, scale: .84 });
+
 /** A straight chain from `top` down to `foot`, link after link. */
 export function chain(g: CanvasRenderingContext2D, link: HTMLImageElement | undefined, x: number, top: number, foot: number): void {
   if (link) for (let y = top; y < foot; y += 46) { const h = Math.min(link.height, foot - y); g.drawImage(link, 0, 0, link.width, h, x, y, link.width, h); }

@@ -36,6 +36,9 @@ export async function loadPage<T>(name: string, load: () => Promise<T>, here: ()
 export function pageWait(title: string, leave: () => void) {
   let dialog: HTMLDialogElement | undefined;
   const delay = setTimeout(() => show(false), 300);
+  const problem = () => navigator.onLine === false
+    ? 'Connect to open this page for the first time. You can play the Bot offline.'
+    : 'This page did not load. Check your connection and try again.';
   function show(failed: boolean) {
     clearTimeout(delay);
     const sheet = dialog ??= document.createElement('dialog');
@@ -47,15 +50,17 @@ export function pageWait(title: string, leave: () => void) {
     status.setAttribute('role', 'status');
     sheet.setAttribute('aria-labelledby', heading.id);
     sheet.setAttribute('aria-describedby', status.id);
-    status.textContent = !failed ? 'Opening…' : navigator.onLine === false
-      ? 'Connect to the internet to open this for the first time. You can still play the Bot offline.'
-      : 'This page did not load. Check your connection and try again.';
+    status.textContent = failed ? problem() : 'Opening…';
     const back = button('Home', { kind: 'quiet', onPress: leave });
     sheet.replaceChildren(heading, status);
     if (failed) {
       const again = button('Try again', { kind: 'main', onPress: async () => {
         setButtonState(again, { busy: true });
-        if (!await freshPage(() => sheet.isConnected)) setButtonState(again, { busy: false });
+        status.textContent = 'Opening…';
+        if (!await freshPage(() => sheet.isConnected) && sheet.isConnected) {
+          setButtonState(again, { busy: false });
+          status.textContent = problem();
+        }
       } });
       sheet.append(again);
     }

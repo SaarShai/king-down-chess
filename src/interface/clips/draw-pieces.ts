@@ -1,7 +1,7 @@
 /** What the clips of the rules draw: the choice of a new piece, the player's clock, the same board three times and the offered crown. */
-import { K, colorOf, typeOf } from '../../rules/engine';
+import { K, LETTERS, colorOf, typeOf } from '../../rules/engine';
 import { SPEED_TIMES, clockFace, incrementFlash } from '../play/solo-clock';
-import { PIECES, type Script } from './script';
+import type { Script } from './script';
 import { KIND, army, face, nameOf, type Actor, type Scene } from './motion';
 
 interface Kit { rect(x: number, y: number, w: number, h: number, ink: string): void; put(key: string, x: number, y: number): void; write(word: string, x: number, y: number, ink: string): void; wideOf(word: string): number; disc(x: number, y: number, r: number, ink: string): void; font: Record<string, string[]>; WIDTH: number; /** the board: its upper left corner and its size */ board: readonly [x: number, y: number, w: number, h: number]; /** the upper edge of the tray, and its height */ top: number; tray: number }
@@ -23,7 +23,7 @@ export function extras(script: Script, { rect, put, write, wideOf, font, board, 
   const { picks, times, out, same, offer, rules } = script, SLOT = 80, slotAt = (n: number, all: number) => WIDTH / 2 + (n - (all - 1) / 2) * SLOT;
   /** The middle of a control that only these clips have. */
   function controlAt(spot: string): readonly [number, number] | undefined {
-    const types = picks[0]?.types; if (spot[0] === '=' && types) return [Math.round(slotAt(types.findIndex(t => PIECES[t] === spot[1]), types.length)), top + 44];
+    const types = picks[0]?.types; if (spot[0] === '=' && types) return [Math.round(slotAt(types.findIndex(t => LETTERS[t] === spot[1]), types.length)), top + 44];
   }
   const planks = (x: number, w: number) => { rect(x, top + 6, w, tray - 6, WOOD); for (const [y, c] of [[27, '#5a2a14'], [28, '#824222'], [52, '#5a2a14'], [53, '#824222']] as const) rect(x, top + y, w, 1, c); };
   const says = (word: string, x: number, y: number, ink: string) => write(word, x, y, ink);
@@ -33,7 +33,7 @@ export function extras(script: Script, { rect, put, write, wideOf, font, board, 
     const cut = Math.min(high, top + tray - y); if (cut < 8) return;
     rect(0, y, WIDTH, cut, LINE); rect(2, y + 2, WIDTH - 4, cut - 2, '#e9c896'); rect(2, y + 2, WIDTH - 4, 2, '#fbe6c6'); if (up) return;
     const taken = t >= pick.until - 130 ? script.taps.find(p => p.at === pick.until - 130)?.spot[1] : undefined;
-    pick.types.forEach((type, i) => { const x = Math.round(slotAt(i, pick.types.length)), on = PIECES[type] === taken, dy = on ? 2 : 0;
+    pick.types.forEach((type, i) => { const x = Math.round(slotAt(i, pick.types.length)), on = LETTERS[type] === taken, dy = on ? 2 : 0;
       rect(x - 37, y + 8, 74, high - 12, LINE); rect(x - 36, y + 9 + dy, 72, high - 14 - dy, on ? GOLD : '#fbe6c6'); if (!on) rect(x - 36, y + high - 8, 72, 3, '#c79a62');
       put(`${KIND[type]}-${army(type | pick.side << 4)}-0`, x, y + high - 10 + dy); });
   }

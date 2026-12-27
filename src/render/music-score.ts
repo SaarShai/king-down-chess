@@ -85,3 +85,22 @@ export function answerAt(score: Score, event: Answer, origin: number, now: numbe
 export function lineAfter(origin: number, interval: number, now: number) {
   return origin + Math.ceil((now + .025 - origin) / interval) * interval;
 }
+
+// Supplied four-part scores follow the same bars, order and mix as the regular match.
+const landLevels: Readonly<Record<string, readonly number[]>> = {
+  flame: [-23.9, -22.3, -21.2, -20.4],
+  frost: [-23.8, -22.4, -21.1, -20.3],
+  earth: [-23.8, -22.3, -21.1, -20.3],
+  sky: [-23.8, -22.3, -21.1, -20.4],
+  spirit: [-23.9, -22.3, -21.1, -20.4],
+  shadow: [-23.8, -22.4, -21.2, -20.3],
+};
+export function landScore(name: string): Score | undefined {
+  if (name === 'mud') name = 'earth';
+  if (name === 'stratus') name = 'sky';
+  if (!Object.hasOwn(landLevels, name)) return;
+  const parts = scores.match.parts.map((part, i) => ({
+    ...part, file: part.file.replace(/^tune-/, name + '-'), lufs: landLevels[name][i],
+  }));
+  return { ...scores.match, parts };
+}

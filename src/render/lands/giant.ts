@@ -1,5 +1,6 @@
+import { LAPTOP, wideSeat } from './wide';
 import { swordAsked } from './bar-asked';
-import { live, stopLife } from './giant-life';
+import { live, readyEarth, stopLife } from './giant-life';
 import type { Painting } from './painted';
 
 /** The large King opposite, drawn for the painted boards. Saar chose the Flame King "Burning" on 26 December; the others follow in the same way. He leans over the frame: his body stands behind it, and his hand lies over its corner.
@@ -14,7 +15,7 @@ export const LOOMING: ReadonlySet<string> = new Set(['flame', 'shadow', 'frost',
 const ON_PHONE = [-29, 140] as const;
 const looms = (king: string | undefined, art: Painting): { wide: number; tall: number; at: readonly [number, number] } | undefined => {
   if (!king || !LOOMING.has(king) || !swordAsked()) return undefined;
-  const at = art.cols === 718 && art.rows === 937 && art.drop === 42 ? [0, 0] as const : art.cols === 585 && art.rows === 1266 ? ON_PHONE : undefined; return at && { wide: WIDE, tall: TALL, at };
+  const at = art.panorama ? wideSeat(art.name) : art.cols === 718 && art.rows === 937 && art.drop === 42 ? [0, 0] as const : art.cols === 585 && art.rows === 1266 ? ON_PHONE : undefined; return at && { wide: WIDE, tall: TALL, at };
 };
 
 const placeOf = (king: string | undefined, art: Painting) => GIANTS[king ?? '']?.at[`${art.cols}x${art.rows}${art.drop ? `-${art.drop}` : ''}`];
@@ -43,13 +44,24 @@ export function seatGiant(game: HTMLElement, art: Painting | undefined, origin: 
   for (const old of game.querySelectorAll(':scope > .kd-giant')) old.remove(); stopLife(game);
   if (!place || !giant || !art) { delete game.dataset.giant; return; }
   const opposite = game.querySelector(':scope > .play-opp'), board = game.querySelector(':scope > .play-board'); if (!opposite || !board) return;
+  // On the shortest phones keep his hand on the same rail and scale the
+  // whole pose, including its film, until the crown clears the safe edge.
+  const rise = loom && art.fit?.cols === 585 ? Math.max(0, 182 - art.fit.horizon) : 0;
+  const scale = 1 - rise / 178;
   const put = (picture: HTMLElement, part: string, pose: string): void => {
     picture.className = 'kd-giant'; picture.ariaHidden = 'true'; picture.dataset.part = part; picture.dataset.pose = pose;
-    Object.assign(picture.style, { left: `${place[0] * art.dot - origin.x}px`, top: `${place[1] * art.dot - origin.y}px`, width: `${giant.wide * art.dot}px`, height: `${giant.tall * art.dot}px` });
+    Object.assign(picture.style, { left: `${place[0] * scale * art.dot - origin.x}px`, top: `${(place[1] + rise) * art.dot - origin.y}px`, width: `${giant.wide * scale * art.dot}px`, height: `${giant.tall * scale * art.dot}px` });
   };
   if (loom) {
     const stills = (['rest', 'awake'] as const).map(pose => { const image = new Image(WIDE, TALL); image.alt = ''; image.draggable = false; image.src = `/ui/lands/kings/${king}/loom-${pose}.webp`; put(image, 'loom', pose); return image; });
     const film = document.createElement('canvas'); film.width = WIDE; film.height = TALL; put(film, 'loom', 'film'); film.style.opacity = '0';
+    if (art.panorama) {
+      const mantle = art.panorama.mantle.cloneNode() as HTMLImageElement;
+      put(mantle, 'loom', 'mantle'); mantle.alt = '';
+      Object.assign(mantle.style, { left: `${(place[0] - art.panorama.mantle.naturalWidth) * art.dot - origin.x}px`,
+        top: `${(-LAPTOP.top - LAPTOP.lift) * art.dot - origin.y}px`, width: `${art.panorama.mantle.naturalWidth * art.dot}px` });
+      opposite.before(mantle);
+    }
     opposite.before(...stills, film); game.dataset.giant = key; live(game, king!, stills, film); return;
   }
   for (const pose of POSES) for (const part of ['back', 'front'] as const) {
@@ -61,4 +73,17 @@ export function seatGiant(game: HTMLElement, art: Painting | undefined, origin: 
 }
 const early = new Map<string, HTMLImageElement[]>();
 /** Asks for the two pictures of a looming King before his match shows him. */
-export function readyGiant(king: string): void { if (LOOMING.has(king) && !early.has(king)) early.set(king, ['rest', 'awake'].map(pose => Object.assign(new Image(), { src: `/ui/lands/kings/${king}/loom-${pose}.webp` }))); }
+export function readyGiant(king: string): void {
+  if (!LOOMING.has(king) || early.has(king)) return;
+  early.set(king, ['rest', 'awake'].map(pose => Object.assign(new Image(), { src: `/ui/lands/kings/${king}/loom-${pose}.webp` })));
+  if (king === 'mud') readyEarth();
+}
+
+/** A missing pose must not leave the rival's seat empty. */
+export async function loadGiant(king: string): Promise<void> {
+  readyGiant(king);
+  const poses = early.get(king);
+  if (!poses) return;
+  try { await Promise.all(poses.map(image => image.decode())); }
+  catch (error) { if (early.get(king) === poses) early.delete(king); throw error; }
+}

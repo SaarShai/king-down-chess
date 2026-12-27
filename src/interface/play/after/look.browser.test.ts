@@ -5,23 +5,24 @@ import { expect, test } from 'vitest';
 
 /** A phone with a board of one button behind the page, which opens as the match opens it. */
 const FIXTURE = `<!doctype html><meta charset="utf-8"><title>Look back</title><style>body { margin: 0 } #board { position: fixed; left: 0; top: 212px; width: 390px; height: 314px }</style><main class="play-game" data-land="frost"><button id="board">Board</button></main><script type="module">
+import { reviewPhone } from '/src/interface/play/hall/asked.ts';
 import { lookPage } from '/src/interface/play/after/look.ts';
 import { dismissSheet } from '/src/interface/play/menus.ts';
 import { ready } from '/src/interface/play/page/letters.ts';
 await ready(); const log = window.log = [], game = document.querySelector('.play-game'), turns = [1, 2, 3, 4, 5, 6].map(step => ({ step, move: Math.ceil(step / 2), side: (step + 1) % 2, text: 'Pawn d2→d4' }));
 document.querySelector('#board').onclick = () => log.push('board');
-window.show = kind => { const close = () => { log.push('closed'); look.page.close(); look.page.remove(); look.close(); }, look = lookPage({ game, kind, phone: true, turns, words: { title: 'Look back', play: 'Play from here', moves: 'Moves', close: 'Back to the match' }, show: () => undefined, say: () => 'Your Pawn moves from d2 to d4.', play: step => log.push('from ' + step), close }); document.body.append(look.page); dismissSheet(look.page, close); look.page.showModal(); look.open(); };
+window.show = kind => { const close = () => { log.push('closed'); look.page.close(); look.page.remove(); look.close(); }, look = lookPage({ game, kind, phone: reviewPhone(), turns, words: { title: 'Look back', play: 'Play from here', moves: 'Moves', close: 'Back to the match' }, show: () => undefined, say: () => 'Your Pawn moves from d2 to d4.', play: step => log.push('from ' + step), close }); document.body.append(look.page); dismissSheet(look.page, close); look.page.showModal(); look.open(); };
 window.ready = true;
 </script>`;
 type Page = Window & { log: string[]; ready?: boolean; show(kind: string): void };
 const log = (tab: Tab) => tab.evaluate(() => (window as unknown as Page).log.splice(0)), show = (tab: Tab, kind: string) => tab.evaluate(kind => (window as unknown as Page).show(kind), kind), count = (tab: Tab) => tab.locator('dialog[open]').count();
 
 test('Look back on a phone: a tap on the board keeps the page, the paper of the match and the cross after it close it, once', { timeout: 60_000 }, async () => {
-  const server = await createServer({ configFile: false, logLevel: 'error', server: { host: '127.0.0.1', port: 0, hmr: false, watch: null }, plugins: [{ name: 'look', configureServer(s) { s.middlewares.use((request, response, next) => { if (request.url?.split('?')[0] !== '/look.html') { next(); return; } response.setHeader('Content-Type', 'text/html'); response.end(FIXTURE); }); } }] });
-  const browser = await chromium.launch();
+  const server = await createServer({ configFile: false, envFile: false, optimizeDeps: { noDiscovery: true, include: [] }, logLevel: 'error', server: { host: '127.0.0.1', port: 0, hmr: false, watch: null }, plugins: [{ name: 'look', configureServer(s) { s.middlewares.use((request, response, next) => { if (request.url?.split('?')[0] !== '/look.html') { next(); return; } response.setHeader('Content-Type', 'text/html'); response.end(FIXTURE); }); } }] });
+  const browser = await chromium.launch({ args: ['--mute-audio'] });
   try {
-    await server.listen(); const tab = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' }), tap = (x: number, y: number) => tab.touchscreen.tap(x, y);
-    await tab.goto(`http://127.0.0.1:${(server.httpServer!.address() as AddressInfo).port}/look.html`); await tab.waitForFunction(() => (window as unknown as Page).ready);
+    await server.listen(); const tab = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, reducedMotion: 'reduce' }), tap = (x: number, y: number) => tab.touchscreen.tap(x, y);
+    await tab.goto(`http://127.0.0.1:${(server.httpServer!.address() as AddressInfo).port}/look.html?bar=sword`); await tab.waitForFunction(() => (window as unknown as Page).ready);
     for (const kind of ['match', 'after']) {
       await show(tab, kind);
       for (const box of await tab.locator('dialog button:not([hidden]), dialog i').evaluateAll(all => all.map(one => one.getBoundingClientRect().toJSON() as DOMRect))) expect(Math.min(box.width, box.height), kind).toBeGreaterThanOrEqual(43.9);
@@ -36,5 +37,10 @@ test('Look back on a phone: a tap on the board keeps the page, the paper of the 
       expect(await count(tab)).toBe(0); expect(await log(tab)).toEqual(['closed']);
       await tap(195, 400); expect(await log(tab)).toEqual(['board']);
     }
+    await tab.setViewportSize({ width: 375, height: 812 }); await show(tab, 'after');
+    await tab.setViewportSize({ width: 375, height: 667 });
+    await tab.locator('.after-look-less').click(); await tab.locator('.after-look-play').click();
+    expect(await log(tab)).toEqual(['from 5']); await tab.locator('.after-look-shut').click();
+    expect(await count(tab)).toBe(0);
   } finally { await browser.close(); await server.close(); }
 });

@@ -66,3 +66,19 @@ test('a tap that skips a quick reply cannot double the crossing time', () => {
     expect(turn.at(400)).toMatchObject({ rival: 0, level: 1, moving: false });
   }
 });
+
+test('the lift keeps the original start even after the light has reached full strength', () => {
+  const turn = new KingTurn(false);
+  turn.set(true, 100);
+  for (const t of [101, 380, 460, 650, 2200]) {
+    turn.set(true, t);
+    expect(turn.at(t)).toMatchObject({ elapsed: t - 100, duration: 360, shortened: false });
+  }
+  expect(turn.at(650)).toMatchObject({ moving: false, rival: 1, level: 0 });
+  turn.set(false, 2300);
+  turn.set(true, 2540);
+  expect(turn.at(2540)).toMatchObject({ elapsed: 0, duration: 160, shortened: true });
+  expect(turn.at(2700)).toMatchObject({ moving: false, rival: 1, level: 0 });
+  turn.set(false, 2800, true);
+  expect(turn.at(2800)).toMatchObject({ moving: false, duration: 0, rival: 0, level: 1 });
+});

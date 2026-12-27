@@ -1,11 +1,46 @@
 /* The buttons of the strip on the scroll (lineup.ts gives their places and draws them). They lie above the scroll of the match, which rests while the lineup is chosen. */
 :root:not(#_#_#_#_#_#_#_#_#_) .play-game > .lineup-strip {
+  display: none;
+  & > button[hidden] { display: none; }
+  & > .lineup-save { min-height: 44px; min-width: 44px; }
   & > * { position: absolute; z-index: 3; box-sizing: border-box; margin: 0; padding: 0; min-width: 0; }
-  & > .lineup-name { opacity: 0; pointer-events: none; overflow: hidden; white-space: nowrap; }
+  & > .lineup-name { opacity: 0; overflow: hidden; white-space: nowrap; }
   & > button { border: 0; background: none; box-shadow: none; outline: 0; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; &:focus-visible { outline: 2px solid #7a4a2c; outline-offset: -3px; border-radius: 4px; } }
 }
-/* Its buttons have a place only on the scroll of the sword. */
-:root:not(#_#_#_#_#_#_#_#_#_) .play-game > .lineup-strip { display: none; }
-:root:not(#_#_#_#_#_#_#_#_#_) .play-game[data-sword] > .lineup-strip[data-open]:not([hidden]) { display: contents; }
+:root:not(#_#_#_#_#_#_#_#_#_) .play-game[data-sword] > .lineup-strip[data-open]:not([hidden]) {
+  display: contents;
+  & > :is(strong,button) { left: var(--strip-x); top: var(--strip-y); width: var(--strip-w); height: var(--strip-h); }
+}
 /* The list of moves is empty then, and its button would lie above these. */
-:root:not(#_#_#_#_#_#_#_#_#_) .play-game[data-sword][data-choosing] > .match-scroll { visibility: hidden !important; & * { visibility: hidden !important; } }
+:root:not(#_#_#_#_#_#_#_#_#_) .play-game[data-choosing] > .match-scroll { visibility: hidden !important; & * { visibility: hidden !important; } }
+/* Outside the two sword paintings the existing scroll supplies the same space. */
+:root:not(#_#_#_#_#_#_#_#_#_) .play-game:not([data-sword])[data-choosing] {
+  & > .play-reader { visibility: hidden; }
+  & > .lineup-strip[data-open] {
+    display: grid; position: absolute; z-index: 10; left: var(--t-log-x); top: var(--t-log-y);
+    width: var(--t-log-w); height: var(--t-log-h); min-height: 44px;
+    align-items: center; grid-template-columns: 44px minmax(0, 1fr) 44px minmax(61px, 24%);
+    background: url('/ui/lands/sword/scroll.webp') center / 105% 132% no-repeat;
+    image-rendering: pixelated;
+    &::before { content: ''; position: absolute; inset: 20% 4%; background: #f8e5c0; z-index: -1; }
+    color: #2b1825; font: bold 18px/1 Georgia, serif; container-type: inline-size;
+    & > :is(button, .lineup-name) {
+      position: static; grid-row: 1; height: 100%; width: 100%; min-height: 44px;
+      font: bold clamp(14px, 5cqi, 20px)/1.1 Georgia, serif; color: inherit; text-align: center; text-shadow: none; opacity: 1;
+    }
+    & > .lineup-name { grid-column: 2; display: flex; align-items: center; justify-content: center; white-space: normal; text-wrap: balance; }
+    & > .lineup-name::after { content: '▾'; margin-left: 4px; font-size: .75em; }
+    & > .lineup-save { grid-column: 2; justify-self: start; width: 44px; }
+    &:has(.lineup-save:not([hidden])) > .lineup-name { width: calc(100% - 44px); justify-self: end; }
+    & > .lineup-save::after {
+      content: ''; display: block; width: 15px; height: 20px; margin: 0 auto; background: #33405a;
+      clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%, 0 0, 15% 12%, 15% 80%, 50% 60%, 85% 80%, 85% 12%, 15% 12%);
+    }
+    & > .lineup-save[aria-pressed=true]::after { content: '✓'; color: #28192b; background: #e99d1f; font: bold 14px/16px sans-serif; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%); }
+    & > .lineup-back { padding-left: 5px; }
+    & > .lineup-back::after { content: '‹'; font-size: 24px; }
+    & > .lineup-next::after { content: '›'; font-size: 24px; }
+    & > .lineup-shuffle::after { content: 'Shuffle'; }
+    & > .lineup-shuffle { color: #613928; border-left: 1px solid #bc9972; font-size: clamp(13px, 4.4cqi, 18px); padding-right: 5px; border-image: none; height: 44px; }
+  }
+}

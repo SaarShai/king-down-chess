@@ -124,7 +124,9 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
   const host = await account('expiry'), expired = await link(host);
   await admin.query("update public.game_invites set expires_at=now()-interval '1 minute' where game_id=$1", [expired.gameId]);
   await expect(games.guestJoin(sha(seatKey()), expired.token)).rejects.toMatchObject({ code: 'INVITE_UNAVAILABLE', status: 409 });
-  const friend = await account('friend'), named = await games.create(host, { kind: 'friend', options: CLASSIC, recipient_id: friend });
+  const friend = await account('friend');
+  await admin.query("insert into public.relations(user_id,other_id,kind) values($1,$2,'follow'),($2,$1,'follow')", [host, friend]);
+  const named = await games.create(host, { kind: 'friend', options: CLASSIC, recipient_id: friend });
   await expect(games.guestJoin(sha(seatKey()), named.invite!.token)).rejects.toMatchObject({ code: 'INVITE_UNAVAILABLE' });
   // A host who takes challenges from nobody, or from follows only, takes no guest.
   const shy = await account('shy'), closed = await link(shy);
@@ -328,6 +330,11 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
   await games.command(ended.guest, ended.gameId, command(ended.view, { type: 'resign' }));
   const me = await account('keeper');
   const reply = await games.claim(me, key);
+  // Claiming a finished guest game cannot turn it into a signed-in meeting.
+  for (const [actor, other] of [[me, ended.host], [ended.host, me]]) {
+   expect((await games.friends(actor, { mine: '1' })).opponents ?? []).toEqual([]);
+   await expect(games.create(actor, { kind: 'friend', options: CLASSIC, recipient_id: other })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  }
   expect(reply).toEqual({ games: [first.gameId, second.gameId, ended.gameId].sort() });
   expect(await rows('select game_id,user_id,guest_id from public.game_players where seat=1 order by game_id'))
    .toEqual([first.gameId, second.gameId, ended.gameId].sort().map(game_id => ({ game_id, user_id: me, guest_id: null })));

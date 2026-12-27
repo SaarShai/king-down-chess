@@ -1,3 +1,4 @@
+import { lessonWords } from '../../interface/lesson-words';
 import { fit, isReady, ready, widthOf, wrap, write, type Tone } from '../../interface/play/page/letters';
 import { isPiece, named, writeNamed } from './named';
 import { askOf, drawAsk, type Ask } from './ask';
@@ -42,7 +43,7 @@ export function dailyOf(game: HTMLElement, steps: readonly Step[]): DailyView | 
   return {
     ...all && { answer: { at: stop, all } },
     day: words(one('.kd-daily-hud .kd-gauntlet-hud-seal')), at: Math.max(0, Math.min(2, solved ? done - 1 : done)), solved,
-    goal: wrong ? words(wrong) : words(one('.task-goal')), line: wrong || solved ? '' : words(one('.play-reader .play-quiet-count')) || lineOf(words(one('.task-line'))), wrong: !!wrong, told: wrong || solved ? '' : told,
+    goal: wrong ? words(wrong) : words(one('.task-goal')), line: wrong ? '' : solved ? words(one('.task-line')) : words(one('.play-reader .play-quiet-count')) || lineOf(words(one('.task-line'))), wrong: !!wrong, told: wrong || solved ? '' : told,
     ask: askOf(game), asks: game.dataset.state === 'choice' || !!game.dataset.state?.startsWith('arrange'), steps: all ? [{ id: 'next', text: words(again) }] : next ? [{ id: 'next', text: words(next) }] : solved ? [] : steps,
     foe: foe ? words(one('.play-opp .play-opponent-name')) : '', foePower: words(foe?.querySelector('[data-button-label]')), foeLive: usable(foe), power: words(own?.querySelector('[data-button-label]')), live: usable(own),
   };
@@ -70,7 +71,7 @@ export function lightDaily(game: HTMLElement, view?: DailyView): void {
   lightInStone(view && [...game.querySelectorAll<HTMLElement>('.play-square')].filter(cell => / (White|Black) /.test(cell.ariaLabel ?? '')).map(cell => Number(cell.dataset.square)));
 }
 /** The small line as it was approved: "You play Black here." before the first move, then the last move of the other side, without the name of a King who is not on this page. */
-export const lineOf = (line: string): string => /^You play (White|Black)$/.test(line) ? `${line} here.` : line.replace(/^[A-Z][a-z]+ King: (.+)\.$/, '$1');
+export const lineOf = (line: string): string => line === 'You play Black' ? lessonWords.daily : line === 'You play White' ? lessonWords.daily.replace('Black', 'White') : line.replace(/^[A-Z][a-z]+ King: (.+)\.$/, '$1');
 
 export interface Hand { get(name: string): HTMLImageElement | undefined; again(): void; pressed: string }
 export interface Row { text: string; y: number; size: number; goal: boolean }
@@ -81,11 +82,17 @@ export function even(text: string, size: number, room: number, most: number, lea
   return { size: all.size, lines };
 }
 /** The rows of the scroll, each with the middle of its capitals: the goal in large letters over one small line, or alone in the middle. A long text takes smaller letters, then a second row. The rule of a piece stands alone. */
-export function rowsOf({ goal, line, told, lesson }: Pick<DailyView, 'goal' | 'line' | 'told' | 'lesson'>, room = 493): Row[] {
+export function rowsOf({ goal, line, told, lesson, solved }: Pick<DailyView, 'goal' | 'line' | 'told' | 'lesson'> & { solved?: boolean }, room = 493): Row[] {
   // A lesson says what to do below its goal while that is one line. White is the usual side and goes first only where both have the full size; Black stays while both can be read.
   if (lesson !== undefined) { const fits = (text: string, size = 16) => widthOf(text, size, 'bold') <= room, [side, todo = ''] = line.split('|'); if (told && fits(told)) { line = told; told = ''; } else line = todo && !fits(`${side} ${todo}`, side.includes('Black') ? 16 : 20) ? todo : `${side} ${todo}`.trim(); }
   const rows = (text: string, size: number, most: number, least: number, y: number, step: number, goal: boolean): Row[] => { const { lines, size: fits } = even(text, size, room, most, least), first = y - Math.floor((lines.length - 1) * step / 2); return lines.map((text, i) => ({ text, y: first + i * step, size: fits, goal })); };
   if (told) return rows(told, 20, 2, 14, 783, 22, false);
+  // Keep the complete explanation under the solved goal, including the longest finishes in the season.
+  if (solved && lesson === undefined && line && widthOf(line, 14, 'bold') > room) {
+    const body = even(line, 20, room, 2, 14), third = body.lines.length > 2;
+    return [{ text: goal, y: third ? 758 : 761, size: third ? 22 : 26, goal: true },
+      ...body.lines.map((text, i) => ({ text, y: third ? 775 + 15 * i : 784 + 20 * i, size: body.size, goal: false }))];
+  }
   const wide = widthOf(goal, 26, 'bold') > room, title = wide ? rows(goal, wide && widthOf(goal, 24, 'bold') > room ? 22 : 24, 2, 16, line ? 770 : 784, 21, true) : rows(goal, 32, 1, 26, line ? 771 : 784, 0, true);
   return line ? [...title, ...rows(line, 20, 1, 14, title.length > 1 ? 803 : 799, 0, false)] : title;
 }

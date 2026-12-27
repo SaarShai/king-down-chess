@@ -14,7 +14,7 @@ const clientId = '11111111-1111-4111-8111-111111111111', museClientId = '4444444
 const config = { supabaseUrl: 'https://project.supabase.co', publishableKey: 'sb_publishable_browsercheck', clientIds: [clientId, museClientId], museClientIds: [museClientId] };
 const permissions = {
   ChatGPT: [
-    'play and continue games against the computer or people',
+    'play and continue games against the Bot or people',
     'make and join friend games, and find a random player',
     'send game messages, offer draws, resign and ask for rematches',
     'show your rating, badges and past games',
@@ -22,7 +22,7 @@ const permissions = {
     'report a player',
   ],
   Muse: [
-    'start, play and end games against the computer',
+    'start, play and end games against the Bot',
     'list your unfinished games and show whose turn it is',
     'show a game and explain its pieces, king powers and cards',
   ],

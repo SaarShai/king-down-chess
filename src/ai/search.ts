@@ -1349,7 +1349,7 @@ function terminalScore(c: Color, ply: number, hm: number): number | null {
   if (kingSq(c) < 0) return -MATE + ply;
   if (kingSq(c ^ 1) < 0) return MATE - ply;
   if ((RULES.fiftyMove && hm >= 100) || (RULES.threefold && ply > 0 && repeated(ply)) ||
-      materialDraw(board, usedPair, trackLost ? lost : undefined, waitN, drawnN, lastName)) {
+      materialDraw(board, usedPair, trackLost ? lost : undefined, waitN, drawnN, lastName, markSq[0] >= 0 || markSq[1] >= 0)) {
     // Mate ends the game before a draw-clock/history condition can claim it.
     return attacked(c) && genNode(bufs[ply], c, ply).length === 0 ? -MATE + ply : 0;
   }
@@ -2994,7 +2994,7 @@ function immediateMateProof(pos: Position, move: Move, historyIds: readonly stri
     const key = RULES.threefold ? frameIdentity(fsp) : '';
     const old = seen.get(key) ?? 0;
     if ((RULES.fiftyMove && hm >= 100) || (RULES.threefold && old >= 2) ||
-      materialDraw(board, usedPair, trackLost ? lost : undefined, waitN, drawnN, lastName)) return 'safe';
+      materialDraw(board, usedPair, trackLost ? lost : undefined, waitN, drawnN, lastName, markSq[0] >= 0 || markSq[1] >= 0)) return 'safe';
     const replies = genLegal(bufs[ply], side, 'all', ply, check);
     if (expired()) return 'unknown';
     if (!replies.length) return continuing && check ? 'mate' : 'safe';

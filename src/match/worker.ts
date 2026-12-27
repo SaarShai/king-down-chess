@@ -1,4 +1,4 @@
-import { matchPromotions, ONLINE_PROMOTION } from '../rules/readings';
+import { matchPromotions } from '../rules/readings';
 import { parentPort } from 'node:worker_threads';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -54,7 +54,8 @@ function position(fen: unknown): Position {
   return p;
 }
 function create(input: unknown): void {
-  const s = object(input, ['backRank', 'fen', 'preset', 'kings', 'classic', 'hand']) as MatchSetup;
+  const s = object(input, ['backRank', 'fen', 'preset', 'kings', 'classic', 'hand', 'promotion']) as MatchSetup;
+  if (s.promotion !== undefined && s.promotion !== 'lineup') throw new Error('Malformed setup');
   if (s.backRank !== undefined && (typeof s.backRank !== 'string' || !/^[PNBRQKALGMSOCVT]{8}$/.test(s.backRank)) || s.fen !== undefined && s.backRank !== undefined || s.preset !== undefined && !['current', '2017', '2021'].includes(s.preset) || s.classic !== undefined && typeof s.classic !== 'boolean') throw new Error('Malformed setup');
   if (s.hand !== undefined && (!Array.isArray(s.hand) || s.hand.length > HAND_MAX || new Set(s.hand).size !== s.hand.length || [...s.hand].some(c => !ALL_CARDS.includes(c)))) throw new Error('Malformed hand');
   if (s.kings !== undefined && (typeof s.kings !== 'string' || s.kings.length > 100 || s.kings.split(',').length !== 2 || s.kings.split(',').some(x => x !== 'none' && !parseKings(`${x},none`)[0]))) throw new Error('Malformed kings');
@@ -63,7 +64,7 @@ function create(input: unknown): void {
   const kings = s.kings !== undefined ? parseKings(s.kings) : undefined;
   // Precedence: the balanced readings for a hand or a powered king (decision 188), older preset, explicit king choices.
   // A hand with a spendable king power is a refused rule mix (`setRules`), so it is a setup error.
-  try { setRules(structuredClone({ ...MATCH.baseRules(kings, s.hand, s.preset, { classic: s.classic }), ...matchPromotions(start, ONLINE_PROMOTION) })); } catch (e) { throw new Error(`Malformed setup: ${(e as Error).message}`); }
+  try { setRules(structuredClone({ ...MATCH.baseRules(kings, s.hand, s.preset, { classic: s.classic }), ...matchPromotions(start, s.promotion ?? 'standard') })); } catch (e) { throw new Error(`Malformed setup: ${(e as Error).message}`); }
   if (RULES.piles.some(h => h.length)) throw new Error('Private card data unsupported');
   game = new Game(backRank, RULES);
   if (s.fen !== undefined) game.load(position(s.fen));

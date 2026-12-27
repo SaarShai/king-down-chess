@@ -1,0 +1,4038 @@
+{
+ "version": 2,
+ "sets": [
+  [
+   "please-form-a-queue",
+   "a-change-of-seats",
+   "no-sudden-moves"
+  ],
+  [
+   "a-little-too-late",
+   "polite-company",
+   "next-stop-trouble"
+  ],
+  [
+   "borrowed-shoes",
+   "a-bad-neighbour",
+   "reserved-parking"
+  ],
+  [
+   "one-for-the-road",
+   "a-familiar-face",
+   "the-waiting-room"
+  ],
+  [
+   "under-my-wing",
+   "a-narrow-escape",
+   "after-you-sir"
+  ],
+  [
+   "growing-pains",
+   "out-you-go",
+   "company-policy"
+  ],
+  [
+   "a-helping-hand",
+   "personal-space",
+   "no-refunds"
+  ],
+  [
+   "no-room-to-dance",
+   "the-relay-race",
+   "no-cutting-in"
+  ],
+  [
+   "bless-you",
+   "fancy-meeting-you",
+   "last-call"
+  ],
+  [
+   "small-change",
+   "pardon-my-elbow",
+   "rain-check"
+  ],
+  [
+   "the-last-bow",
+   "a-crooked-smile",
+   "a-better-offer"
+  ],
+  [
+   "a-late-request",
+   "on-the-house",
+   "a-step-apart"
+  ],
+  [
+   "fragile-cargo",
+   "first-day-jitters",
+   "probation-period"
+  ],
+  [
+   "quite-a-stretch",
+   "a-riding-accident",
+   "excuse-me-again"
+  ],
+  [
+   "the-long-way-home",
+   "a-crowded-house",
+   "hold-that-thought"
+  ],
+  [
+   "meet-in-the-middle",
+   "the-late-train",
+   "please-leave-quietly"
+  ],
+  [
+   "separate-cheques",
+   "a-late-appointment",
+   "side-salad"
+  ],
+  [
+   "a-tight-squeeze",
+   "handle-with-mittens",
+   "no-free-samples"
+  ],
+  [
+   "traffic-jam",
+   "no-autographs",
+   "which-door"
+  ],
+  [
+   "an-uninvited-guest",
+   "overtime-pay",
+   "hands-off"
+  ]
+ ],
+ "puzzles": [
+  {
+   "id": "please-form-a-queue",
+   "title": "Please Form a Queue",
+   "category": "guard",
+   "difficulty": 1,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/8/8/3k4/4p3/3pG3/3K4 b - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Kd4-d3",
+    "Ge2-f2",
+    "e3-e2"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The king covers c2 and both pawns. Only the Guard can move. It clears e2 for the second pawn.",
+   "trap": {
+    "lan": "Kd4-c3",
+    "reply": "Ge2-f2",
+    "why": "After the Guard moves, the king can capture a pawn on e2."
+   },
+   "endKey": 2968653751280094,
+   "tree": {
+    "moves": {
+     "Kd4-d3": {
+      "key": 1519349142059970,
+      "moves": {
+       "Ge2-f2": {
+        "moves": {
+         "e3-e2": {
+          "key": 2968653751280094,
+          "moves": {}
+         }
+        }
+       },
+       "Ge2-e1": {
+        "moves": {
+         "e3-e2": {
+          "key": 3910185530261147,
+          "moves": {}
+         }
+        }
+       },
+       "Ge2-f3": {
+        "moves": {
+         "e3-e2": {
+          "key": 3736055500718062,
+          "moves": {}
+         }
+        }
+       },
+       "Ge2-f1": {
+        "moves": {
+         "e3-e2": {
+          "key": 4433518093587517,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "a-change-of-seats",
+   "title": "A Change of Seats",
+   "category": "maester",
+   "difficulty": 2,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/1B6/1kP5/3M4/P7/1K6/8 w - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Md4<>c5",
+    "Kb5-a6",
+    "Mc5<>b6"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Maester trades places with the pawn. If the king goes up, trade with the bishop. Otherwise step to b4.",
+   "trap": {
+    "lan": "Kb2-c3",
+    "reply": "Kb5-c6",
+    "why": "The king slips out through c6."
+   },
+   "endKey": 332556834237552,
+   "tree": {
+    "moves": {
+     "Md4<>c5": {
+      "key": 2653682339558055,
+      "moves": {
+       "Kb5-a6": {
+        "moves": {
+         "Mc5<>b6": {
+          "key": 332556834237552,
+          "moves": {}
+         }
+        }
+       },
+       "Kb5-a4": {
+        "moves": {
+         "Mc5-b4": {
+          "key": 4071722721117449,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "no-sudden-moves",
+   "title": "No Sudden Moves",
+   "category": "archer",
+   "difficulty": 3,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/7p/2pk4/2A5/3KB3/4P3/8 w - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Be3-f4",
+    "h6-h5",
+    "e2-e4"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Archer covers c6 through the pawn. The bishop closes e5 and clears the way for the pawn on e2.",
+   "trap": {
+    "lan": "Be3xh6",
+    "reply": "Kd5-e5",
+    "why": "The bishop wins a pawn but leaves e5 open."
+   },
+   "endKey": 1608131623786166,
+   "tree": {
+    "moves": {
+     "Be3-f4": {
+      "key": 608432381022407,
+      "moves": {
+       "h6-h5": {
+        "moves": {
+         "e2-e4": {
+          "key": 1608131623786166,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "a-little-too-late",
+   "title": "A Little Too Late",
+   "category": "maester",
+   "difficulty": 1,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/8/8/4BM1k/4K3/7p/8 w - - 0 1",
+   "rules": {
+    "promotionSet": "lineup:RBMAKONQ:RBMAKONQ"
+   },
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Be4-f3",
+    "h2-h1=Q",
+    "Mf4-g4"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The bishop covers g4 from f3. Even a new queen cannot stop the Maester from landing there.",
+   "trap": {
+    "lan": "Be4-b7",
+    "reply": "Kh4-h5",
+    "why": "The king reaches h5 before the Maester has support."
+   },
+   "endKey": 2516844583372266,
+   "tree": {
+    "key": 1946576699968465,
+    "moves": {
+     "Be4-f3": {
+      "key": 354719035129959,
+      "moves": {
+       "h2-h1=R": {
+        "key": 2852509858157088,
+        "moves": {
+         "Mf4-g4": {
+          "key": 45063844925710,
+          "moves": {}
+         }
+        }
+       },
+       "h2-h1=B": {
+        "key": 2850765156413658,
+        "moves": {
+         "Mf4-g4": {
+          "key": 46638896002036,
+          "moves": {}
+         }
+        }
+       },
+       "h2-h1=M": {
+        "key": 16919951394548,
+        "moves": {
+         "Mf4-g4": {
+          "key": 2821110363653594,
+          "moves": {}
+         }
+        }
+       },
+       "h2-h1=A": {
+        "key": 2535669336776609,
+        "moves": {
+         "Mf4-g4": {
+          "key": 853796762573967,
+          "moves": {}
+         }
+        }
+       },
+       "h2-h1=O": {
+        "key": 2048719818989851,
+        "moves": {
+         "Mf4-g4": {
+          "key": 3744830499217973,
+          "moves": {}
+         }
+        }
+       },
+       "h2-h1=N": {
+        "key": 2124717599909775,
+        "moves": {
+         "Mf4-g4": {
+          "key": 3807337502614689,
+          "moves": {}
+         }
+        }
+       },
+       "h2-h1=Q": {
+        "key": 839636074137284,
+        "moves": {
+         "Mf4-g4": {
+          "key": 2516844583372266,
+          "moves": {}
+         }
+        }
+       },
+       "Kh4-h3": {
+        "key": 3958003990239651,
+        "moves": {
+         "Mf4-g4": {
+          "key": 1131823060212365,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "polite-company",
+   "title": "Polite Company",
+   "category": "king",
+   "difficulty": 2,
+   "prompt": "Force mate within two turns.",
+   "fen": "5k2/8/4MP2/3s4/5K2/8/8/8 w - - 0 1",
+   "rules": {
+    "kings": [
+     {
+      "king": "Flame",
+      "power": "Strike"
+     },
+     null
+    ]
+   },
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Me6-e7",
+    "Kf8-g8",
+    "Me7-g7!"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Maester checks from e7. Strike brings it to g7, where the pawn protects it.",
+   "trap": {
+    "lan": "Me6xd5",
+    "reply": "Kf8-g8",
+    "why": "The king reaches g8 while the Maester is busy capturing the Beast."
+   },
+   "endKey": 1129571115522599,
+   "tree": {
+    "moves": {
+     "Me6-e7": {
+      "key": 3996594992283214,
+      "moves": {
+       "Kf8-g8": {
+        "moves": {
+         "Me7-g7!": {
+          "key": 1129571115522599,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "next-stop-trouble",
+   "title": "Next Stop Trouble",
+   "category": "ogre",
+   "difficulty": 3,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/8/5k2/7M/4o2P/4m1K1/8 b - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Me2-f2",
+    "Kg2-h2",
+    "Oe3>f2-g1"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Maester checks from f2. Both escapes let the Ogre push it to g1, where it checks again.",
+   "trap": {
+    "lan": "Me2<>e3",
+    "reply": "Mh4-g4",
+    "why": "The defending Maester steps to g4. The Ogre has lost its place behind the attack."
+   },
+   "endKey": 574778439856980,
+   "tree": {
+    "moves": {
+     "Me2-f2": {
+      "key": 1447163615805419,
+      "moves": {
+       "Kg2-h2": {
+        "moves": {
+         "Oe3>f2-g1": {
+          "key": 574778439856980,
+          "moves": {}
+         }
+        }
+       },
+       "Kg2-h1": {
+        "moves": {
+         "Oe3>f2-g1": {
+          "key": 3580685363031204,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "borrowed-shoes",
+   "title": "Borrowed Shoes",
+   "category": "maester",
+   "difficulty": 1,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/2s5/M1kp4/3p4/3p4/3B4/8/6K1 w - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Bd3-b5",
+    "Kc6-c5",
+    "Ma6<>b5"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The bishop checks from b5. The Maester trades places with it, and the bishop still protects b5 from a6.",
+   "trap": {
+    "lan": "Ma6-b5",
+    "reply": "Kc6-d7",
+    "why": "The king runs to d7. The Maester cannot cover the diagonal."
+   },
+   "endKey": 745231736253002,
+   "tree": {
+    "moves": {
+     "Bd3-b5": {
+      "key": 956323411657130,
+      "moves": {
+       "Kc6-c5": {
+        "moves": {
+         "Ma6<>b5": {
+          "key": 745231736253002,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "a-bad-neighbour",
+   "title": "A Bad Neighbour",
+   "category": "beast",
+   "difficulty": 2,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/6k1/8/5s2/5o2/7K/7L b - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Sf4-g3",
+    "Kh2-g1",
+    "Of3-f2"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Beast drives the king to g1 and protects f2. The white Paladin still blocks h1.",
+   "trap": {
+    "lan": "Of3-e4",
+    "reply": "Lh1xe4",
+    "why": "The Paladin captures the Ogre on e4 and disappears."
+   },
+   "endKey": 1730090644587115,
+   "tree": {
+    "moves": {
+     "Sf4-g3": {
+      "key": 999473878883342,
+      "moves": {
+       "Kh2-g1": {
+        "moves": {
+         "Of3-f2": {
+          "key": 1730090644587115,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "meet-in-the-middle",
+   "title": "Meet in the Middle",
+   "category": "ogre",
+   "difficulty": 3,
+   "prompt": "Force mate within two turns.",
+   "fen": "6k1/8/4OG1B/8/8/8/6K1/8 w - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Oe6>f6-g6",
+    "Kg8-h8",
+    "Of6-g7"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Ogre pushes your Guard and moves to f6 in one turn. The Bishop protects g7 after either King move.",
+   "trap": {
+    "lan": "Gf6-g6",
+    "reply": "Kg8-h8",
+    "why": "The Guard moves aside, but your Ogre is still two moves from g7."
+   },
+   "endKey": 2867424312721252,
+   "tree": {
+    "key": 3895587956263591,
+    "moves": {
+     "Oe6>f6-g6": {
+      "key": 1884214567762945,
+      "moves": {
+       "Kg8-h8": {
+        "key": 2102845458321991,
+        "moves": {
+         "Of6-g7": {
+          "key": 2867424312721252,
+          "moves": {}
+         }
+        }
+       },
+       "Kg8-h7": {
+        "key": 1759720832737638,
+        "moves": {
+         "Of6-g7": {
+          "key": 3121625385421893,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "one-for-the-road",
+   "title": "One for the Road",
+   "category": "archer",
+   "difficulty": 1,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/4N3/5kp1/8/4a2K/2r5/8/8 b - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "g6-g5",
+    "Kh4-h5",
+    "Rc3-h3"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The pawn drives the king to h5. The Archer covers g4, and the rook checks from h3.",
+   "trap": {
+    "lan": "Kf6xe7",
+    "reply": "Kh4-g5",
+    "why": "The black king captures the knight. The white king escapes to g5."
+   },
+   "endKey": 3384066947863038,
+   "tree": {
+    "moves": {
+     "g6-g5": {
+      "key": 3144725952131514,
+      "moves": {
+       "Kh4-h5": {
+        "moves": {
+         "Rc3-h3": {
+          "key": 3384066947863038,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "a-familiar-face",
+   "title": "A Familiar Face",
+   "category": "king",
+   "difficulty": 2,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/7o/3Q4/5k2/8/5K1P/8/8 w - - 0 1 lS",
+   "rules": {
+    "kings": [
+     {
+      "king": "Stratus",
+      "power": "Sacrifice"
+     },
+     null
+    ]
+   },
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "!S:h3=S",
+    "Kf5-g5",
+    "Sh3-g4"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Beast replaces the pawn. The king protects g4, where the Beast checks after every reply.",
+   "trap": {
+    "lan": "Qd6-h6",
+    "reply": "Oh7xh6",
+    "why": "The Ogre captures the queen on h6."
+   },
+   "endKey": 2131335772160486,
+   "tree": {
+    "moves": {
+     "!S:h3=S": {
+      "key": 2817234364548506,
+      "moves": {
+       "Kf5-g5": {
+        "moves": {
+         "Sh3-g4": {
+          "key": 2131335772160486,
+          "moves": {}
+         }
+        }
+       },
+       "Oh7-g7": {
+        "moves": {
+         "Sh3-g4": {
+          "key": 2383318402825424,
+          "moves": {}
+         }
+        }
+       },
+       "Oh7-h8": {
+        "moves": {
+         "Sh3-g4": {
+          "key": 3373193114148342,
+          "moves": {}
+         }
+        }
+       },
+       "Oh7-h6": {
+        "moves": {
+         "Sh3-g4": {
+          "key": 4360004256467926,
+          "moves": {}
+         }
+        }
+       },
+       "Oh7-g8": {
+        "moves": {
+         "Sh3-g4": {
+          "key": 2271156042519426,
+          "moves": {}
+         }
+        }
+       },
+       "Oh7-g6": {
+        "moves": {
+         "Sh3-g4": {
+          "key": 610655741337212,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "the-waiting-room",
+   "title": "The Waiting Room",
+   "category": "maester",
+   "difficulty": 3,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/4k3/8/8/Pm2O3/1p6/1K6 b - - 0 1",
+   "rules": {
+    "promotionSet": "lineup:RBMOKSAN:RBMOKSAN"
+   },
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Mb3-c3",
+    "a3-a4",
+    "Mc3<>b2"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Maester steps to c3. After the swap, the pawn on c3 protects the Maester on b2.",
+   "trap": {
+    "lan": "Mb3xa3",
+    "reply": "Kb1-c2",
+    "why": "The Maester wins a pawn but leaves c2 open for the king."
+   },
+   "endKey": 1235671440452024,
+   "tree": {
+    "moves": {
+     "Mb3-c3": {
+      "key": 177580800825284,
+      "moves": {
+       "Kb1-a2": {
+        "moves": {
+         "Mc3<>b2": {
+          "key": 2173486176356307,
+          "moves": {}
+         }
+        }
+       },
+       "a3-a4": {
+        "moves": {
+         "Mc3<>b2": {
+          "key": 1235671440452024,
+          "moves": {}
+         }
+        }
+       },
+       "Oe3-f3": {
+        "moves": {
+         "Mc3<>b2": {
+          "key": 3237962950720115,
+          "moves": {}
+         }
+        }
+       },
+       "Oe3-d3": {
+        "moves": {
+         "Mc3<>b2": {
+          "key": 3654386169726781,
+          "moves": {}
+         }
+        }
+       },
+       "Oe3-e4": {
+        "moves": {
+         "Mc3<>b2": {
+          "key": 2827979884643282,
+          "moves": {}
+         }
+        }
+       },
+       "Oe3-e2": {
+        "moves": {
+         "Mc3<>b2": {
+          "key": 3093206087448261,
+          "moves": {}
+         }
+        }
+       },
+       "Oe3-f4": {
+        "moves": {
+         "Mc3<>b2": {
+          "key": 402082089366827,
+          "moves": {}
+         }
+        }
+       },
+       "Oe3-f2": {
+        "moves": {
+         "Mc3<>b2": {
+          "key": 1076442361991181,
+          "moves": {}
+         }
+        }
+       },
+       "Oe3-d4": {
+        "moves": {
+         "Mc3<>b2": {
+          "key": 3653233444704500,
+          "moves": {}
+         }
+        }
+       },
+       "Oe3-d2": {
+        "moves": {
+         "Mc3<>b2": {
+          "key": 1923381233457116,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "under-my-wing",
+   "title": "Under My Wing",
+   "category": "king",
+   "difficulty": 1,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/8/8/6k1/7A/5s2/7K b - - 0 1",
+   "rules": {
+    "kings": [
+     null,
+     {
+      "king": "Spirit",
+      "power": "HolyLight"
+     }
+    ]
+   },
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Kg4-g3",
+    "Ah3-h2",
+    "Sf2-g2"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "Holy Light stops the Archer from shooting the Beast on g2, even if the Archer moves to g4.",
+   "trap": {
+    "lan": "Sf2-g3",
+    "reply": "Ah3-g2",
+    "why": "The Archer reaches g2 before the Beast can get support."
+   },
+   "endKey": 2557934932027649,
+   "tree": {
+    "moves": {
+     "Kg4-g3": {
+      "key": 1432618285130468,
+      "moves": {
+       "Ah3-h4": {
+        "moves": {
+         "Sf2-g2": {
+          "key": 1997105757494167,
+          "moves": {}
+         }
+        }
+       },
+       "Ah3-h2": {
+        "moves": {
+         "Sf2-g2": {
+          "key": 2557934932027649,
+          "moves": {}
+         }
+        }
+       },
+       "Ah3-g4": {
+        "moves": {
+         "Sf2-g2": {
+          "key": 2154310916390214,
+          "moves": {}
+         }
+        }
+       },
+       "Ah3-g2": {
+        "moves": {
+         "Sf2xg2": {
+          "key": 648147740789977,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "small-change",
+   "title": "Small Change",
+   "category": "maester",
+   "difficulty": 2,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/7P/5m1K/4k3/8/8/8 b - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Ke4-f4",
+    "h6-h7",
+    "Mf5-g5"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The black king covers g4 and g5. The Maester checks beside the king, even if the pawn moves.",
+   "trap": {
+    "lan": "Mf5-f6",
+    "reply": "Kh5-h4",
+    "why": "The king escapes down the board to h4."
+   },
+   "endKey": 3602160391473768,
+   "tree": {
+    "moves": {
+     "Ke4-f4": {
+      "key": 423417923511721,
+      "moves": {
+       "Kh5-h4": {
+        "moves": {
+         "Mf5-g4": {
+          "key": 948455007698165,
+          "moves": {}
+         }
+        }
+       },
+       "h6-h7": {
+        "moves": {
+         "Mf5-g5": {
+          "key": 3602160391473768,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "after-you-sir",
+   "title": "After You, Sir",
+   "category": "archer",
+   "difficulty": 3,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/6O1/7p/6k1/6A1/5K2/8 w - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Ag3-f3",
+    "Kg4-h4",
+    "Og6xh5"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Archer covers h5 and f5 from f3. Capture on h5 if the king goes to h4. Otherwise use f5.",
+   "trap": {
+    "lan": "Og6xh5",
+    "reply": "Kg4xh5",
+    "why": "The king captures the Ogre on h5."
+   },
+   "endKey": 2135208329300857,
+   "tree": {
+    "moves": {
+     "Ag3-f3": {
+      "key": 1917684895204252,
+      "moves": {
+       "Kg4-h4": {
+        "moves": {
+         "Og6xh5": {
+          "key": 2135208329300857,
+          "moves": {}
+         }
+        }
+       },
+       "Kg4-f4": {
+        "moves": {
+         "Og6-f5": {
+          "key": 3502856261307308,
+          "moves": {}
+         }
+        }
+       },
+       "h5-h4": {
+        "moves": {
+         "Og6-f5": {
+          "key": 1540842552224298,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "growing-pains",
+   "title": "Growing Pains",
+   "category": "maester",
+   "difficulty": 1,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/p7/k1M5/8/8/8/P4K2/8 w - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "a2-a4",
+    "Ka6-a5",
+    "Mc6-b5"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The pawn needs both steps. On a4 it protects b5 for the Maester when the king moves to a5.",
+   "trap": {
+    "lan": "Kf2-f3",
+    "reply": "Ka6-a5",
+    "why": "The king reaches a5. The pawn still has to move before the Maester can give mate."
+   },
+   "endKey": 846377079456095,
+   "tree": {
+    "moves": {
+     "a2-a4": {
+      "key": 4389703730176015,
+      "moves": {
+       "Ka6-a5": {
+        "moves": {
+         "Mc6-b5": {
+          "key": 846377079456095,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "out-you-go",
+   "title": "Out You Go",
+   "category": "ogre",
+   "difficulty": 2,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/8/5k2/4o3/3a1G1p/5K2/4O3 b - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Oe4>f3-g2",
+    "Kf2-g1",
+    "Of3>g2-h1"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Ogre pushes the Guard twice. The Guard blocks h1 while the pawn on h3 protects the Ogre.",
+   "trap": {
+    "lan": "h3-h2",
+    "reply": "Kf2-g2",
+    "why": "The king slips out through g2."
+   },
+   "endKey": 845149200747393,
+   "tree": {
+    "moves": {
+     "Oe4>f3-g2": {
+      "key": 2051476949663692,
+      "moves": {
+       "Kf2-g1": {
+        "moves": {
+         "Of3>g2-h1": {
+          "key": 845149200747393,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "company-policy",
+   "title": "Company Policy",
+   "category": "archer",
+   "difficulty": 3,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/8/8/8/4sA2/k3a3/2K5 b - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Ae2-f2",
+    "Af3-g3",
+    "Se3-d2"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Archer moves beside the Beast. From f2 it protects d2, where the Beast can check after every reply.",
+   "trap": {
+    "lan": "Se3xf3",
+    "reply": "Kc1-d1",
+    "why": "The king escapes to d1. The Beast has left e3 too soon."
+   },
+   "endKey": 3155588545761947,
+   "tree": {
+    "moves": {
+     "Ae2-f2": {
+      "key": 1591192256333438,
+      "moves": {
+       "Kc1-d1": {
+        "moves": {
+         "Se3-d2": {
+          "key": 3143718575898477,
+          "moves": {}
+         }
+        }
+       },
+       "Kc1-c2": {
+        "moves": {
+         "Se3-d2": {
+          "key": 1998154094833885,
+          "moves": {}
+         }
+        }
+       },
+       "Af3-g3": {
+        "moves": {
+         "Se3-d2": {
+          "key": 3155588545761947,
+          "moves": {}
+         }
+        }
+       },
+       "Af3-f4": {
+        "moves": {
+         "Se3-d2": {
+          "key": 2454569566711582,
+          "moves": {}
+         }
+        }
+       },
+       "Af3-g4": {
+        "moves": {
+         "Se3-d2": {
+          "key": 3059114366893107,
+          "moves": {}
+         }
+        }
+       },
+       "Af3-g2": {
+        "moves": {
+         "Se3-d2": {
+          "key": 1887158317984542,
+          "moves": {}
+         }
+        }
+       },
+       "Af3-e4": {
+        "moves": {
+         "Se3-d2": {
+          "key": 3725771744113627,
+          "moves": {}
+         }
+        }
+       },
+       "Af3-e2": {
+        "moves": {
+         "Se3-d2": {
+          "key": 4272714365032848,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "fragile-cargo",
+   "title": "Fragile Cargo",
+   "category": "ogre",
+   "difficulty": 1,
+   "prompt": "Force mate within two turns.",
+   "fen": "6k1/7p/4M3/2bO4/8/8/6K1/8 w - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Od5>e6-f7",
+    "Kg8-h8",
+    "Oe6>f7-g8"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Ogre pushes the Maester twice. On g8 the Maester checks the king, and the Ogre protects it from f7.",
+   "trap": {
+    "lan": "Od5xc5",
+    "reply": "Kg8-h8",
+    "why": "The Ogre captures the bishop, but the king reaches h8 before the Maester can give check."
+   },
+   "endKey": 3178559259952193,
+   "tree": {
+    "moves": {
+     "Od5>e6-f7": {
+      "key": 395162823296240,
+      "moves": {
+       "Kg8-h8": {
+        "moves": {
+         "Oe6>f7-g8": {
+          "key": 3178559259952193,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "first-day-jitters",
+   "title": "First Day Jitters",
+   "category": "king",
+   "difficulty": 2,
+   "prompt": "Force mate within two turns.",
+   "fen": "6k1/6p1/3R4/8/7K/7P/6r1/8 b - - 0 1 lm",
+   "rules": {
+    "kings": [
+     null,
+     {
+      "king": "Stratus",
+      "power": "Sacrifice"
+     }
+    ]
+   },
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "g7-g5",
+    "Kh4-h5",
+    "!S:g5=M"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The pawn checks on g5. The rook protects it when Sacrifice brings back the Maester beside the king.",
+   "trap": {
+    "lan": "!S:g7=M",
+    "reply": "Rd6-d8",
+    "why": "The rook moves to d8. The new Maester is too far away."
+   },
+   "endKey": 2085454698914165,
+   "tree": {
+    "moves": {
+     "g7-g5": {
+      "key": 256245611910642,
+      "moves": {
+       "Kh4-h5": {
+        "moves": {
+         "!S:g5=M": {
+          "key": 2085454698914165,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "probation-period",
+   "title": "Probation Period",
+   "category": "beast",
+   "difficulty": 3,
+   "prompt": "Force mate within two turns.",
+   "fen": "7k/8/3O1S2/8/8/8/1p2K3/8 w - - 0 1",
+   "rules": {
+    "promotionSet": "lineup:ORNQKBSA:ORNQKBSA"
+   },
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Od6-e5",
+    "b2-b1=Q",
+    "Oe5>f6-g7"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "Even a new queen cannot stop this. The Ogre pushes the Beast to g7 and protects it from f6.",
+   "trap": {
+    "lan": "Ke2-d2",
+    "reply": "b2-b1=N",
+    "why": "The new knight checks from b1. The Ogre has lost a turn."
+   },
+   "endKey": 160355936404211,
+   "tree": {
+    "key": 1811524240360442,
+    "moves": {
+     "Od6-e5": {
+      "key": 204865618395679,
+      "moves": {
+       "b2-b1=O": {
+        "key": 2267686123580719,
+        "moves": {
+         "Oe5>f6-g7": {
+          "key": 2672783095258643,
+          "moves": {}
+         }
+        }
+       },
+       "b2-b1=R": {
+        "key": 1837448895316313,
+        "moves": {
+         "Oe5>f6-g7": {
+          "key": 2242683604906597,
+          "moves": {}
+         }
+        }
+       },
+       "b2-b1=N": {
+        "key": 1155141926875470,
+        "moves": {
+         "Oe5>f6-g7": {
+          "key": 1523972224615026,
+          "moves": {}
+         }
+        }
+       },
+       "b2-b1=Q": {
+        "key": 529160800793039,
+        "moves": {
+         "Oe5>f6-g7": {
+          "key": 160355936404211,
+          "moves": {}
+         }
+        }
+       },
+       "b2-b1=B": {
+        "key": 552513308470492,
+        "moves": {
+         "Oe5>f6-g7": {
+          "key": 147407980716000,
+          "moves": {}
+         }
+        }
+       },
+       "b2-b1=S": {
+        "key": 3019248446000826,
+        "moves": {
+         "Oe5>f6-g7": {
+          "key": 3317701446679942,
+          "moves": {}
+         }
+        }
+       },
+       "b2-b1=A": {
+        "key": 2693207660781178,
+        "moves": {
+         "Oe5>f6-g7": {
+          "key": 2500179295120710,
+          "moves": {}
+         }
+        }
+       },
+       "Kh8-g8": {
+        "key": 408446039698521,
+        "moves": {
+         "Oe5>f6-g7": {
+          "key": 4302990270309,
+          "moves": {}
+         }
+        }
+       },
+       "Kh8-h7": {
+        "key": 2793626001431565,
+        "moves": {
+         "Oe5>f6-g7": {
+          "key": 2423712898658097,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "last-call",
+   "title": "Last Call",
+   "category": "archer",
+   "difficulty": 1,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/8/8/5a1p/6k1/8/5M1K b - - 0 1",
+   "rules": {
+    "kings": [
+     null,
+     {
+      "king": "Mud",
+      "power": "March"
+     }
+    ]
+   },
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Af4-f3",
+    "Kh1-g1",
+    "h4-h2"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Archer checks from f3 and covers h1. After the king moves, March brings the pawn to h2.",
+   "trap": {
+    "lan": "h4-h2",
+    "reply": "Mf1-f2",
+    "why": "From f2 the Maester can capture the Archer if it checks."
+   },
+   "endKey": 1555382924088751,
+   "tree": {
+    "moves": {
+     "Af4-f3": {
+      "key": 1532499085286262,
+      "moves": {
+       "Kh1-g1": {
+        "moves": {
+         "h4-h2": {
+          "key": 1555382924088751,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "bless-you",
+   "title": "Bless You",
+   "category": "maester",
+   "difficulty": 2,
+   "prompt": "Force mate within two turns.",
+   "fen": "5gk1/3N4/6M1/8/8/8/6K1/8 w - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Nd7-f6",
+    "Kg8-h8",
+    "Mg6-h7"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The knight checks on f6 and covers h7. The Maester can follow the king into the corner.",
+   "trap": {
+    "lan": "Mg6-f6",
+    "reply": "Kg8-h8",
+    "why": "The king reaches h8. The Maester has left g6 too soon."
+   },
+   "endKey": 2904244025110270,
+   "tree": {
+    "moves": {
+     "Nd7-f6": {
+      "key": 3598363321268619,
+      "moves": {
+       "Kg8-h8": {
+        "moves": {
+         "Mg6-h7": {
+          "key": 2904244025110270,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "no-cutting-in",
+   "title": "No Cutting In",
+   "category": "ogre",
+   "difficulty": 3,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/8/8/4k3/5o2/8/3GK3 b - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Ke4-e3",
+    "Gd1-c1",
+    "Of3-e2"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "If the king moves to f1, check from f2. Otherwise land on e2, pushing the Guard if necessary.",
+   "trap": {
+    "lan": "Ke4-d3",
+    "reply": "Ke1-f1",
+    "why": "The king reaches f1. Your king no longer protects f2."
+   },
+   "endKey": 3476416180115857,
+   "tree": {
+    "moves": {
+     "Ke4-e3": {
+      "key": 4162807033418704,
+      "moves": {
+       "Gd1-c1": {
+        "moves": {
+         "Of3-e2": {
+          "key": 3476416180115857,
+          "moves": {}
+         }
+        }
+       },
+       "Gd1-d2": {
+        "moves": {
+         "Of3-e2": {
+          "key": 4306230801944978,
+          "moves": {}
+         }
+        }
+       },
+       "Gd1-e2": {
+        "moves": {
+         "Of3>e2-d1": {
+          "key": 5332643983276,
+          "moves": {}
+         }
+        }
+       },
+       "Gd1-c2": {
+        "moves": {
+         "Of3-e2": {
+          "key": 2089390864010883,
+          "moves": {}
+         }
+        }
+       },
+       "Ke1-f1": {
+        "moves": {
+         "Of3-f2": {
+          "key": 1017622049118272,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "the-relay-race",
+   "title": "The Relay Race",
+   "category": "maester",
+   "difficulty": 1,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/1pps4/3k4/8/1MP5/8/2K1R3 w - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "c3-c4",
+    "Kd5-c5",
+    "Mb3<>c4"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The pawn checks on c4. After either escape, the Maester trades places with it and checks from the same square.",
+   "trap": {
+    "lan": "Re1-e8",
+    "reply": "Kd5-c5",
+    "why": "The king slips to c5. The Maester cannot reach c4 with pawn support."
+   },
+   "endKey": 47035762835145,
+   "tree": {
+    "moves": {
+     "c3-c4": {
+      "key": 3635825443349235,
+      "moves": {
+       "Kd5-c5": {
+        "moves": {
+         "Mb3<>c4": {
+          "key": 47035762835145,
+          "moves": {}
+         }
+        }
+       },
+       "Kd5-d4": {
+        "moves": {
+         "Mb3<>c4": {
+          "key": 3106125220016390,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "fancy-meeting-you",
+   "title": "Fancy Meeting You",
+   "category": "king",
+   "difficulty": 2,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/8/8/3M2Pk/5K2/2m5/8 w - - 0 1",
+   "rules": {
+    "kings": [
+     {
+      "king": "Flame",
+      "power": "Strike"
+     },
+     null
+    ]
+   },
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Md4-f4!",
+    "Mc2-d2",
+    "Mf4<>g4"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "Strike puts the Maester on f4. Trade with the pawn unless the king moves to h3. Then step to g3.",
+   "trap": {
+    "lan": "Kf3-f4",
+    "reply": "Mc2-d2",
+    "why": "The other Maester moves. Your king now blocks the path across the fourth rank."
+   },
+   "endKey": 1646574416015039,
+   "tree": {
+    "moves": {
+     "Md4-f4!": {
+      "key": 2012873730584819,
+      "moves": {
+       "Mc2-d2": {
+        "moves": {
+         "Mf4<>g4": {
+          "key": 1646574416015039,
+          "moves": {}
+         }
+        }
+       },
+       "Mc2-b2": {
+        "moves": {
+         "Mf4<>g4": {
+          "key": 2992091933104616,
+          "moves": {}
+         }
+        }
+       },
+       "Mc2-c3": {
+        "moves": {
+         "Mf4<>g4": {
+          "key": 3244290961295292,
+          "moves": {}
+         }
+        }
+       },
+       "Mc2-c1": {
+        "moves": {
+         "Mf4<>g4": {
+          "key": 1225161448563650,
+          "moves": {}
+         }
+        }
+       },
+       "Mc2-d3": {
+        "moves": {
+         "Mf4<>g4": {
+          "key": 2934668885203050,
+          "moves": {}
+         }
+        }
+       },
+       "Mc2-d1": {
+        "moves": {
+         "Mf4<>g4": {
+          "key": 3341009097672961,
+          "moves": {}
+         }
+        }
+       },
+       "Mc2-b3": {
+        "moves": {
+         "Mf4<>g4": {
+          "key": 2670143919732408,
+          "moves": {}
+         }
+        }
+       },
+       "Mc2-b1": {
+        "moves": {
+         "Mf4<>g4": {
+          "key": 1442145662232192,
+          "moves": {}
+         }
+        }
+       },
+       "Kh4-h3": {
+        "moves": {
+         "Mf4-g3": {
+          "key": 556569739056169,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "no-room-to-dance",
+   "title": "No Room to Dance",
+   "category": "archer",
+   "difficulty": 3,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/8/2r5/3a2k1/8/8/3K4 b - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Kg4-f3",
+    "Kd1-e1",
+    "Rc5-c1"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Archer covers d2. The king closes e2 and f2, leaving the rook free to check along the first rank.",
+   "trap": {
+    "lan": "Rc5-h5",
+    "reply": "Kd1-e1",
+    "why": "The king reaches e1. A rook check from h1 leaves e2 open."
+   },
+   "endKey": 3644395950666386,
+   "tree": {
+    "moves": {
+     "Kg4-f3": {
+      "key": 2703183114738458,
+      "moves": {
+       "Kd1-e1": {
+        "moves": {
+         "Rc5-c1": {
+          "key": 3644395950666386,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "a-narrow-escape",
+   "title": "A Narrow Escape",
+   "category": "maester",
+   "difficulty": 1,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/5k2/8/4K3/8/5m2/1r6/8 b - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Rb2-d2",
+    "Ke5-f5",
+    "Rd2-d5"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The rook seals the d-file. The Maester covers e4, f4 and g4, so the king has to walk to f5.",
+   "trap": {
+    "lan": "Rb2-b1",
+    "reply": "Ke5-d5",
+    "why": "The king crosses to d5 while the file is open."
+   },
+   "endKey": 3548552473667784,
+   "tree": {
+    "moves": {
+     "Rb2-d2": {
+      "key": 2145574821318042,
+      "moves": {
+       "Ke5-f5": {
+        "moves": {
+         "Rd2-d5": {
+          "key": 3548552473667784,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "pardon-my-elbow",
+   "title": "Pardon My Elbow",
+   "category": "archer",
+   "difficulty": 2,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/6k1/5m2/8/5a2/5AKP/4r3/8 b - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Af4-e5",
+    "Kg3-g4",
+    "Mf6-g5"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Archer checks from e5 and covers g5. The Maester can land there after any king move.",
+   "trap": {
+    "lan": "Mf6-g5",
+    "reply": "Af3-e3",
+    "why": "The other Archer steps to e3. Your Maester lacks cover."
+   },
+   "endKey": 3359691594606063,
+   "tree": {
+    "moves": {
+     "Af4-e5": {
+      "key": 325299103486198,
+      "moves": {
+       "Kg3-g4": {
+        "moves": {
+         "Mf6-g5": {
+          "key": 3359691594606063,
+          "moves": {}
+         }
+        }
+       },
+       "Kg3-h4": {
+        "moves": {
+         "Mf6-g5": {
+          "key": 1659505386134429,
+          "moves": {}
+         }
+        }
+       },
+       "Kg3-f4": {
+        "moves": {
+         "Mf6-g5": {
+          "key": 2148451741355252,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "rain-check",
+   "title": "Rain Check",
+   "category": "king",
+   "difficulty": 3,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/4o3/5M2/8/7k/5K2/8 w - - 0 1",
+   "rules": {
+    "kings": [
+     {
+      "king": "Flame",
+      "power": "Strike"
+     },
+     null
+    ]
+   },
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Mf5-g5",
+    "Kh3-h2",
+    "Mg5-g2!"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "Keep Strike for the finish. From g5 the Maester reaches g2 if the king moves, or g3 if it stays.",
+   "trap": {
+    "lan": "Mf5xe6",
+    "reply": "Kh3-h4",
+    "why": "The king escapes to h4 while the Maester is on e6."
+   },
+   "endKey": 3606915457209908,
+   "tree": {
+    "moves": {
+     "Mf5-g5": {
+      "key": 4322654926977883,
+      "moves": {
+       "Kh3-h2": {
+        "moves": {
+         "Mg5-g2!": {
+          "key": 3606915457209908,
+          "moves": {}
+         }
+        }
+       },
+       "Oe6-f6": {
+        "moves": {
+         "Mg5-g3!": {
+          "key": 2828148625805991,
+          "moves": {}
+         }
+        }
+       },
+       "Oe6-d6": {
+        "moves": {
+         "Mg5-g3!": {
+          "key": 3591781526103010,
+          "moves": {}
+         }
+        }
+       },
+       "Oe6-e7": {
+        "moves": {
+         "Mg5-g3!": {
+          "key": 268088871654266,
+          "moves": {}
+         }
+        }
+       },
+       "Oe6-e5": {
+        "moves": {
+         "Mg5-g3!": {
+          "key": 3153161725268656,
+          "moves": {}
+         }
+        }
+       },
+       "Oe6-f7": {
+        "moves": {
+         "Mg5-g3!": {
+          "key": 3774046642287016,
+          "moves": {}
+         }
+        }
+       },
+       "Oe6-f5": {
+        "moves": {
+         "Mg5-g3!": {
+          "key": 1156616574436966,
+          "moves": {}
+         }
+        }
+       },
+       "Oe6-d7": {
+        "moves": {
+         "Mg5-g3!": {
+          "key": 1309387313477505,
+          "moves": {}
+         }
+        }
+       },
+       "Oe6-d5": {
+        "moves": {
+         "Mg5-g3!": {
+          "key": 1449453605918142,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "the-last-bow",
+   "title": "The Last Bow",
+   "category": "ogre",
+   "difficulty": 1,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/3k4/8/8/8/3o4/6r1/1K2R3 b - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Od3-c2",
+    "Kb1-a1",
+    "Oc2-b2"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Ogre checks from c2. The rook protects b2 along the second rank when the Ogre leaves c2.",
+   "trap": {
+    "lan": "Rg2-g5",
+    "reply": "Re1-e7",
+    "why": "The other rook reaches e7. Your rook has left the second rank."
+   },
+   "endKey": 1039105493743380,
+   "tree": {
+    "moves": {
+     "Od3-c2": {
+      "key": 1572488643747049,
+      "moves": {
+       "Kb1-a1": {
+        "moves": {
+         "Oc2-b2": {
+          "key": 1039105493743380,
+          "moves": {}
+         }
+        }
+       },
+       "Kb1-a2": {
+        "moves": {
+         "Oc2-b2": {
+          "key": 2349730043766947,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "a-crooked-smile",
+   "title": "A Crooked Smile",
+   "category": "king",
+   "difficulty": 2,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/4O2p/7k/8/4K1P1/8/8 w - - 0 1",
+   "rules": {
+    "kings": [
+     {
+      "king": "Shadow",
+      "power": "Darkness"
+     },
+     null
+    ]
+   },
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Oe6-f5",
+    "Kh5-h4",
+    "Of5-g4"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "Darkness lets the pawn protect g4 straight ahead. The Ogre closes g6, then moves to g4 for checkmate.",
+   "trap": {
+    "lan": "g3-h4",
+    "reply": "Kh5xh4",
+    "why": "The King captures your pawn on h4. No piece now protects g4."
+   },
+   "endKey": 4429317471248088,
+   "tree": {
+    "key": 2116370099443531,
+    "moves": {
+     "Oe6-f5": {
+      "key": 629772359485233,
+      "moves": {
+       "Kh5-h4": {
+        "key": 354869426701795,
+        "moves": {
+         "Of5-g4": {
+          "key": 4429317471248088,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "a-better-offer",
+   "title": "A Better Offer",
+   "category": "archer",
+   "difficulty": 3,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/1m1k4/8/1K6/r2a4/8/5R2 b - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Ra3-b3",
+    "Kb4-c4",
+    "Mb6-c5"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Archer protects the rook on b3. The Maester follows the king to b5 or c5.",
+   "trap": {
+    "lan": "Ad3*f1",
+    "reply": "Kb4xa3",
+    "why": "The Archer wins a rook but the king captures yours on a3."
+   },
+   "endKey": 3124731612626311,
+   "tree": {
+    "moves": {
+     "Ra3-b3": {
+      "key": 1017677931005891,
+      "moves": {
+       "Kb4-c4": {
+        "moves": {
+         "Mb6-c5": {
+          "key": 3124731612626311,
+          "moves": {}
+         }
+        }
+       },
+       "Kb4-a4": {
+        "moves": {
+         "Mb6-b5": {
+          "key": 412227645146816,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "a-late-request",
+   "title": "A Late Request",
+   "category": "king",
+   "difficulty": 1,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/8/8/4k3/6P1/3s4/6K1 b - - 0 1",
+   "rules": {
+    "kings": [
+     null,
+     {
+      "king": "Flame",
+      "power": "Strike"
+     }
+    ]
+   },
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Ke4-f3",
+    "g3-g4",
+    "Sd2-g2!"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "Keep Strike for the Beast. If the king moves to f1, land on f2. Otherwise use g2.",
+   "trap": {
+    "lan": "Sd2-g2!",
+    "reply": "Kg1xg2",
+    "why": "The Beast arrives too soon. The king captures it on g2."
+   },
+   "endKey": 1140390702795983,
+   "tree": {
+    "moves": {
+     "Ke4-f3": {
+      "key": 1722288813589710,
+      "moves": {
+       "Kg1-h1": {
+        "moves": {
+         "Sd2-g2!": {
+          "key": 3307301637690672,
+          "moves": {}
+         }
+        }
+       },
+       "Kg1-f1": {
+        "moves": {
+         "Sd2-f2!": {
+          "key": 2817604379757105,
+          "moves": {}
+         }
+        }
+       },
+       "Kg1-h2": {
+        "moves": {
+         "Sd2-g2!": {
+          "key": 1422383191771840,
+          "moves": {}
+         }
+        }
+       },
+       "g3-g4": {
+        "moves": {
+         "Sd2-g2!": {
+          "key": 1140390702795983,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "on-the-house",
+   "title": "On the House",
+   "category": "beast",
+   "difficulty": 2,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/5k2/7p/5s1K/7P/8/8 b - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Kf6-f5",
+    "Kh4xh5",
+    "Sf4-g5"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The king offers the pawn on h5. After the capture the Beast checks from g5, protected by its king.",
+   "trap": {
+    "lan": "Sf4-g5",
+    "reply": "Kh4-g3",
+    "why": "The king escapes to g3."
+   },
+   "endKey": 3548323829407005,
+   "tree": {
+    "moves": {
+     "Kf6-f5": {
+      "key": 4033743428566665,
+      "moves": {
+       "Kh4xh5": {
+        "moves": {
+         "Sf4-g5": {
+          "key": 3548323829407005,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "a-step-apart",
+   "title": "A Step Apart",
+   "category": "maester",
+   "difficulty": 3,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/4K3/8/8/5M1k/8/5s1O/8 w - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Ke7-f6",
+    "Sf2-g2",
+    "Mf4-g5"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The king protects g5 from f6. The Maester can check there without giving the Beast a path through both attackers.",
+   "trap": {
+    "lan": "Oh2-g3",
+    "reply": "Sf2xg3xf4",
+    "why": "The Beast captures the Ogre, then the Maester in the same turn."
+   },
+   "endKey": 459381354605480,
+   "tree": {
+    "moves": {
+     "Ke7-f6": {
+      "key": 4442487949913019,
+      "moves": {
+       "Sf2-g2": {
+        "moves": {
+         "Mf4-g5": {
+          "key": 459381354605480,
+          "moves": {}
+         }
+        }
+       },
+       "Sf2-e2": {
+        "moves": {
+         "Mf4-g5": {
+          "key": 4360173806150944,
+          "moves": {}
+         }
+        }
+       },
+       "Sf2-f3": {
+        "moves": {
+         "Mf4-g5": {
+          "key": 1091662998737678,
+          "moves": {}
+         }
+        }
+       },
+       "Sf2-f1": {
+        "moves": {
+         "Mf4-g5": {
+          "key": 4379704002832954,
+          "moves": {}
+         }
+        }
+       },
+       "Sf2-g3": {
+        "moves": {
+         "Mf4-g5": {
+          "key": 1587530947384779,
+          "moves": {}
+         }
+        }
+       },
+       "Sf2-g1": {
+        "moves": {
+         "Mf4-g5": {
+          "key": 3248224380213850,
+          "moves": {}
+         }
+        }
+       },
+       "Sf2-e3": {
+        "moves": {
+         "Mf4-g5": {
+          "key": 2962846105657053,
+          "moves": {}
+         }
+        }
+       },
+       "Sf2-e1": {
+        "moves": {
+         "Mf4-g5": {
+          "key": 4031475157528184,
+          "moves": {}
+         }
+        }
+       },
+       "Kh4-h5": {
+        "moves": {
+         "Mf4-g5": {
+          "key": 2284199007061819,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "a-helping-hand",
+   "title": "A Helping Hand",
+   "category": "ogre",
+   "difficulty": 1,
+   "prompt": "Force mate within two turns.",
+   "fen": "k7/8/1p6/8/K1o5/P7/8/8 b - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "b6-b5",
+    "Ka4-a5",
+    "Oc4>b5-a6"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Ogre pushes the pawn to a6. From there the pawn protects the Ogre on b5.",
+   "trap": {
+    "lan": "Oc4-d4",
+    "reply": "Ka4-b4",
+    "why": "The king can step to b4 before the pawn advances."
+   },
+   "endKey": 210501442485307,
+   "tree": {
+    "moves": {
+     "b6-b5": {
+      "key": 1106547811443770,
+      "moves": {
+       "Ka4-a5": {
+        "moves": {
+         "Oc4>b5-a6": {
+          "key": 210501442485307,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "personal-space",
+   "title": "Personal Space",
+   "category": "archer",
+   "difficulty": 2,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/8/8/2PkAO2/1K6/8/8 w - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Ae4-e5",
+    "Kd4-d3",
+    "Of4-e3"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Archer moves to e5 and covers e3. The king must go to d3, beside the Ogre’s landing square.",
+   "trap": {
+    "lan": "Kb3-b4",
+    "reply": "Kd4-d3",
+    "why": "The king escapes to d3. The Ogre lacks cover on e3."
+   },
+   "endKey": 3143001919383218,
+   "tree": {
+    "moves": {
+     "Ae4-e5": {
+      "key": 3144409292204176,
+      "moves": {
+       "Kd4-d3": {
+        "moves": {
+         "Of4-e3": {
+          "key": 3143001919383218,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "no-refunds",
+   "title": "No Refunds",
+   "category": "paladin",
+   "difficulty": 3,
+   "prompt": "Force mate within two turns.",
+   "fen": "1k1g4/m7/2M5/L2O4/8/8/8/K7 w - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "La5xa7",
+    "Kb8-c8",
+    "Od5>c6-b7"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Paladin removes the Maester and disappears. Now the Ogre can push your Maester onto b7 without a recapture.",
+   "trap": {
+    "lan": "Od5>c6-b7",
+    "reply": "Ma7xb7",
+    "why": "The other Maester captures yours on b7."
+   },
+   "endKey": 141143497155979,
+   "tree": {
+    "moves": {
+     "La5xa7": {
+      "key": 1015175030372392,
+      "moves": {
+       "Kb8-c8": {
+        "moves": {
+         "Od5>c6-b7": {
+          "key": 141143497155979,
+          "moves": {}
+         }
+        }
+       },
+       "Kb8-a8": {
+        "moves": {
+         "Od5>c6-b7": {
+          "key": 4263210533633193,
+          "moves": {}
+         }
+        }
+       },
+       "Kb8-a7": {
+        "moves": {
+         "Od5>c6-b7": {
+          "key": 3323675638662431,
+          "moves": {}
+         }
+        }
+       },
+       "Gd8-e8": {
+        "moves": {
+         "Od5>c6-b7": {
+          "key": 3508687060465357,
+          "moves": {}
+         }
+        }
+       },
+       "Gd8-c8": {
+        "moves": {
+         "Od5>c6-b7": {
+          "key": 898257583579021,
+          "moves": {}
+         }
+        }
+       },
+       "Gd8-d7": {
+        "moves": {
+         "Od5>c6-b7": {
+          "key": 4301373868730292,
+          "moves": {}
+         }
+        }
+       },
+       "Gd8-e7": {
+        "moves": {
+         "Od5>c6-b7": {
+          "key": 139980009851792,
+          "moves": {}
+         }
+        }
+       },
+       "Gd8-c7": {
+        "moves": {
+         "Od5>c6-b7": {
+          "key": 3917581159158060,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "quite-a-stretch",
+   "title": "Quite a Stretch",
+   "category": "archer",
+   "difficulty": 1,
+   "prompt": "Force mate within two turns.",
+   "fen": "7k/3s4/6KP/4A3/8/8/8/8 w - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Ae5-f6",
+    "Kh8-g8",
+    "h6-h7"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Archer checks from f6. The king must move to g8, where the pawn checks from h7.",
+   "trap": {
+    "lan": "h6-h7",
+    "reply": "Sd7-e7",
+    "why": "The Beast reaches e7, where it can capture an Archer on f6."
+   },
+   "endKey": 1358548082167609,
+   "tree": {
+    "moves": {
+     "Ae5-f6": {
+      "key": 2660274350078926,
+      "moves": {
+       "Kh8-g8": {
+        "moves": {
+         "h6-h7": {
+          "key": 1358548082167609,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "a-riding-accident",
+   "title": "A Riding Accident",
+   "category": "king",
+   "difficulty": 2,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/k2N4/p7/8/K7/3q4/8 b - - 0 1 lm",
+   "rules": {
+    "kings": [
+     null,
+     {
+      "king": "Stratus",
+      "power": "Sacrifice"
+     }
+    ]
+   },
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "!S:a5=M",
+    "Nd6-e4",
+    "Ma5-b4"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "Sacrifice brings the Maester back on a5. The queen protects b4 along the diagonal for the final check.",
+   "trap": {
+    "lan": "Qd2xd6",
+    "reply": "Ka3-b3",
+    "why": "The king escapes to b3 while the queen captures the knight."
+   },
+   "endKey": 895272818403052,
+   "tree": {
+    "moves": {
+     "!S:a5=M": {
+      "key": 562270067636213,
+      "moves": {
+       "Ka3-b3": {
+        "moves": {
+         "Ma5-b4": {
+          "key": 3184401554090864,
+          "moves": {}
+         }
+        }
+       },
+       "Nd6-e8": {
+        "moves": {
+         "Ma5-b4": {
+          "key": 4237467094146876,
+          "moves": {}
+         }
+        }
+       },
+       "Nd6-f7": {
+        "moves": {
+         "Ma5-b4": {
+          "key": 2630620714713897,
+          "moves": {}
+         }
+        }
+       },
+       "Nd6-c8": {
+        "moves": {
+         "Ma5-b4": {
+          "key": 4346101602689790,
+          "moves": {}
+         }
+        }
+       },
+       "Nd6-b7": {
+        "moves": {
+         "Ma5-b4": {
+          "key": 1016410305327013,
+          "moves": {}
+         }
+        }
+       },
+       "Nd6-e4": {
+        "moves": {
+         "Ma5-b4": {
+          "key": 895272818403052,
+          "moves": {}
+         }
+        }
+       },
+       "Nd6-f5": {
+        "moves": {
+         "Ma5-b4": {
+          "key": 3760093403852640,
+          "moves": {}
+         }
+        }
+       },
+       "Nd6-c4": {
+        "moves": {
+         "Ma5-b4": {
+          "key": 4422903676474803,
+          "moves": {}
+         }
+        }
+       },
+       "Nd6-b5": {
+        "moves": {
+         "Ma5-b4": {
+          "key": 4123736102563983,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "excuse-me-again",
+   "title": "Excuse Me Again",
+   "category": "maester",
+   "difficulty": 3,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/8/8/3k4/4mp2/6p1/3O2K1 b - - 0 1",
+   "rules": {
+    "promotionSet": "lineup:RBMOKSAN:RBMOKSAN"
+   },
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Me3<>f3",
+    "Od1-e1",
+    "Mf3<>g2"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Maester trades places with each pawn in turn. The pawn that lands on f3 protects it on g2.",
+   "trap": {
+    "lan": "Me3-e2",
+    "reply": "Od1xe2",
+    "why": "The Ogre captures the Maester on e2."
+   },
+   "endKey": 4338050704747865,
+   "tree": {
+    "moves": {
+     "Me3<>f3": {
+      "key": 1120949577451716,
+      "moves": {
+       "Od1-e1": {
+        "moves": {
+         "Mf3<>g2": {
+          "key": 4338050704747865,
+          "moves": {}
+         }
+        }
+       },
+       "Od1-c1": {
+        "moves": {
+         "Mf3<>g2": {
+          "key": 2319614561528118,
+          "moves": {}
+         }
+        }
+       },
+       "Od1-d2": {
+        "moves": {
+         "Mf3<>g2": {
+          "key": 601438848943078,
+          "moves": {}
+         }
+        }
+       },
+       "Od1-e2": {
+        "moves": {
+         "Mf3<>g2": {
+          "key": 3952805938012927,
+          "moves": {}
+         }
+        }
+       },
+       "Od1-c2": {
+        "moves": {
+         "Mf3<>g2": {
+          "key": 1995731376392099,
+          "moves": {}
+         }
+        }
+       },
+       "Kg1-h2": {
+        "moves": {
+         "Mf3<>g2": {
+          "key": 4436759225384755,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "the-long-way-home",
+   "title": "The Long Way Home",
+   "category": "archer",
+   "difficulty": 1,
+   "prompt": "Force mate within two turns.",
+   "fen": "1k6/p7/2K5/3Q4/2Pa4/8/1q6/8 b - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Qb2-b7",
+    "Kc6-c5",
+    "Qb7-b6"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Archer closes d6 and b4. The queen retreats to b7, then checks from b6 under the pawn’s protection.",
+   "trap": {
+    "lan": "Qb2-a1",
+    "reply": "Qd5xd4",
+    "why": "The other queen captures the Archer on d4."
+   },
+   "endKey": 2517675955963851,
+   "tree": {
+    "moves": {
+     "Qb2-b7": {
+      "key": 4325082015019138,
+      "moves": {
+       "Kc6-c5": {
+        "moves": {
+         "Qb7-b6": {
+          "key": 2517675955963851,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "a-crowded-house",
+   "title": "A Crowded House",
+   "category": "guard",
+   "difficulty": 2,
+   "prompt": "Force mate within two turns.",
+   "fen": "5r1k/6gp/8/6MQ/8/5p2/8/7K w - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Mg5-h6",
+    "f3-f2",
+    "Mh6xh7"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Maester steps to h6 and captures the pawn on h7 next. The queen protects h7 from below.",
+   "trap": {
+    "lan": "Qh5xh7",
+    "reply": "Kh8xh7",
+    "why": "The king captures the queen on h7."
+   },
+   "endKey": 2087491049543166,
+   "tree": {
+    "moves": {
+     "Mg5-h6": {
+      "key": 1926767081499321,
+      "moves": {
+       "f3-f2": {
+        "moves": {
+         "Mh6xh7": {
+          "key": 2087491049543166,
+          "moves": {}
+         }
+        }
+       },
+       "Gg7-f7": {
+        "moves": {
+         "Mh6xh7": {
+          "key": 2690302222104284,
+          "moves": {}
+         }
+        }
+       },
+       "Gg7-g8": {
+        "moves": {
+         "Mh6xh7": {
+          "key": 2197602611888076,
+          "moves": {}
+         }
+        }
+       },
+       "Gg7-g6": {
+        "moves": {
+         "Mh6xh7": {
+          "key": 4466411202314224,
+          "moves": {}
+         }
+        }
+       },
+       "Gg7-f6": {
+        "moves": {
+         "Mh6xh7": {
+          "key": 2261802662358713,
+          "moves": {}
+         }
+        }
+       },
+       "Rf8-g8": {
+        "moves": {
+         "Mh6xh7": {
+          "key": 2304669409679446,
+          "moves": {}
+         }
+        }
+       },
+       "Rf8-e8": {
+        "moves": {
+         "Mh6xh7": {
+          "key": 3742582053623149,
+          "moves": {}
+         }
+        }
+       },
+       "Rf8-d8": {
+        "moves": {
+         "Mh6xh7": {
+          "key": 1525855013388526,
+          "moves": {}
+         }
+        }
+       },
+       "Rf8-c8": {
+        "moves": {
+         "Mh6xh7": {
+          "key": 364317142963245,
+          "moves": {}
+         }
+        }
+       },
+       "Rf8-b8": {
+        "moves": {
+         "Mh6xh7": {
+          "key": 1590611844964963,
+          "moves": {}
+         }
+        }
+       },
+       "Rf8-a8": {
+        "moves": {
+         "Mh6xh7": {
+          "key": 128379792578694,
+          "moves": {}
+         }
+        }
+       },
+       "Rf8-f7": {
+        "moves": {
+         "Mh6xh7": {
+          "key": 30686899667419,
+          "moves": {}
+         }
+        }
+       },
+       "Rf8-f6": {
+        "moves": {
+         "Mh6xh7": {
+          "key": 2245970624164641,
+          "moves": {}
+         }
+        }
+       },
+       "Rf8-f5": {
+        "moves": {
+         "Mh6xh7": {
+          "key": 2848377537851993,
+          "moves": {}
+         }
+        }
+       },
+       "Rf8-f4": {
+        "moves": {
+         "Mh6xh7": {
+          "key": 1075468576029661,
+          "moves": {}
+         }
+        }
+       },
+       "Kh8-g8": {
+        "moves": {
+         "Mh6xh7": {
+          "key": 1235922167578825,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "traffic-jam",
+   "title": "Traffic Jam",
+   "category": "king",
+   "difficulty": 3,
+   "prompt": "Force mate within two turns.",
+   "fen": "5k2/8/8/p7/8/2m5/P7/K7 b - - 0 1",
+   "rules": {
+    "kings": [
+     null,
+     {
+      "king": "Mud",
+      "power": "March"
+     }
+    ]
+   },
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "a5-a3",
+    "Ka1-b1",
+    "Mc3-b2"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "March blocks the white pawn. The king must move to b1, and your pawn now covers b2.",
+   "trap": {
+    "lan": "Mc3-b3",
+    "reply": "a2xb3",
+    "why": "The white pawn captures the Maester on b3."
+   },
+   "endKey": 3431585543835092,
+   "tree": {
+    "moves": {
+     "a5-a3": {
+      "key": 2468980953009706,
+      "moves": {
+       "Ka1-b1": {
+        "moves": {
+         "Mc3-b2": {
+          "key": 3431585543835092,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "reserved-parking",
+   "title": "Reserved Parking",
+   "category": "ogre",
+   "difficulty": 1,
+   "prompt": "Force mate within two turns.",
+   "fen": "7k/6ga/5K2/7O/8/8/8/8 w - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Oh5-h6",
+    "Gg7-f7",
+    "Oh6-g7"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Ogre needs g7. If the Guard stays there, the Ogre pushes it to f8 as it lands.",
+   "trap": {
+    "lan": "Oh5-g5",
+    "reply": "Ah7-h6",
+    "why": "The Archer occupies h6. The Ogre cannot reach g7 in one step."
+   },
+   "endKey": 1828813154756304,
+   "tree": {
+    "moves": {
+     "Oh5-h6": {
+      "key": 3060183157050898,
+      "moves": {
+       "Gg7-f7": {
+        "moves": {
+         "Oh6-g7": {
+          "key": 1828813154756304,
+          "moves": {}
+         }
+        }
+       },
+       "Gg7-g8": {
+        "moves": {
+         "Oh6-g7": {
+          "key": 2321267842854848,
+          "moves": {}
+         }
+        }
+       },
+       "Gg7-g6": {
+        "moves": {
+         "Oh6-g7": {
+          "key": 52459118014460,
+          "moves": {}
+         }
+        }
+       },
+       "Gg7-f8": {
+        "moves": {
+         "Oh6-g7": {
+          "key": 2411593690363975,
+          "moves": {}
+         }
+        }
+       },
+       "Ah7-g8": {
+        "moves": {
+         "Oh6>g7-f8": {
+          "key": 4000204312427824,
+          "moves": {}
+         }
+        }
+       },
+       "Ah7-g6": {
+        "moves": {
+         "Oh6>g7-f8": {
+          "key": 625192231783839,
+          "moves": {}
+         }
+        }
+       },
+       "Kh8-g8": {
+        "moves": {
+         "Oh6>g7-f8": {
+          "key": 340941592722226,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "the-late-train",
+   "title": "The Late Train",
+   "category": "maester",
+   "difficulty": 2,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/1N6/5k2/1m1K4/8/8/2r5 b - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Rc1-c3",
+    "Nb6-c4",
+    "Mb4xc4"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The rook closes d3 and e3. The Maester checks from c4 unless the king moves to d5. Then use c5.",
+   "trap": {
+    "lan": "Mb4-c4",
+    "reply": "Nb6xc4",
+    "why": "The knight captures the Maester on c4."
+   },
+   "endKey": 715944008271321,
+   "tree": {
+    "moves": {
+     "Rc1-c3": {
+      "key": 2757394153027477,
+      "moves": {
+       "Kd4-d5": {
+        "moves": {
+         "Mb4-c5": {
+          "key": 74125042247635,
+          "moves": {}
+         }
+        }
+       },
+       "Nb6-c8": {
+        "moves": {
+         "Mb4-c4": {
+          "key": 4027501460813904,
+          "moves": {}
+         }
+        }
+       },
+       "Nb6-d7": {
+        "moves": {
+         "Mb4-c4": {
+          "key": 462274444762118,
+          "moves": {}
+         }
+        }
+       },
+       "Nb6-a8": {
+        "moves": {
+         "Mb4-c4": {
+          "key": 2686742530116047,
+          "moves": {}
+         }
+        }
+       },
+       "Nb6-c4": {
+        "moves": {
+         "Mb4xc4": {
+          "key": 715944008271321,
+          "moves": {}
+         }
+        }
+       },
+       "Nb6-d5": {
+        "moves": {
+         "Mb4-c4": {
+          "key": 99380239406537,
+          "moves": {}
+         }
+        }
+       },
+       "Nb6-a4": {
+        "moves": {
+         "Mb4-c4": {
+          "key": 901515140604935,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "please-leave-quietly",
+   "title": "Please Leave Quietly",
+   "category": "archer",
+   "difficulty": 3,
+   "prompt": "Force mate within two turns.",
+   "fen": "6k1/7g/6Om/5A2/8/8/7K/8 w - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Og6-f7",
+    "Kg8-h8",
+    "Af5-f6"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Ogre checks from f7. The Archer steps to f6 and checks h8 across g7.",
+   "trap": {
+    "lan": "Og6xh6",
+    "reply": "Kg8-h8",
+    "why": "The Ogre on h6 cannot stop the king from returning to g8."
+   },
+   "endKey": 1250470823113080,
+   "tree": {
+    "moves": {
+     "Og6-f7": {
+      "key": 1386066042764254,
+      "moves": {
+       "Kg8-h8": {
+        "moves": {
+         "Af5-f6": {
+          "key": 1250470823113080,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "separate-cheques",
+   "title": "Separate Cheques",
+   "category": "maester",
+   "difficulty": 1,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/2B5/8/8/1K3M1k/8/7P/8 w - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Bc7-d8",
+    "Kh4-h5",
+    "Mf4-g5"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The bishop checks from d8. The Maester follows to g5 with bishop support, or g3 with pawn support.",
+   "trap": {
+    "lan": "Bc7-b8",
+    "reply": "Kh4-h5",
+    "why": "The king reaches h5 with no bishop check to force it back."
+   },
+   "endKey": 1459077917789242,
+   "tree": {
+    "moves": {
+     "Bc7-d8": {
+      "key": 837943266156730,
+      "moves": {
+       "Kh4-h5": {
+        "moves": {
+         "Mf4-g5": {
+          "key": 1459077917789242,
+          "moves": {}
+         }
+        }
+       },
+       "Kh4-h3": {
+        "moves": {
+         "Mf4-g3": {
+          "key": 1168342985344096,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "a-late-appointment",
+   "title": "A Late Appointment",
+   "category": "king",
+   "difficulty": 2,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/6k1/2s5/4a3/8/7N/7K b - - 0 1",
+   "rules": {
+    "kings": [
+     null,
+     {
+      "king": "Flame",
+      "power": "Strike"
+     }
+    ]
+   },
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Sc5-f2!",
+    "Nh2-f1",
+    "Sf2-g2"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "Strike brings the Beast to f2. The knight must move. The Archer covers g2 for the Beast.",
+   "trap": {
+    "lan": "Ae4-f3",
+    "reply": "Nh2xf3",
+    "why": "The knight captures the Archer on f3."
+   },
+   "endKey": 156115356569734,
+   "tree": {
+    "moves": {
+     "Sc5-f2!": {
+      "key": 3970100064475008,
+      "moves": {
+       "Nh2-g4": {
+        "moves": {
+         "Sf2-g2": {
+          "key": 2253211810797433,
+          "moves": {}
+         }
+        }
+       },
+       "Nh2-f3": {
+        "moves": {
+         "Sf2-g2": {
+          "key": 3958823512287053,
+          "moves": {}
+         }
+        }
+       },
+       "Nh2-f1": {
+        "moves": {
+         "Sf2-g2": {
+          "key": 156115356569734,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "side-salad",
+   "title": "Side Salad",
+   "category": "archer",
+   "difficulty": 3,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/8/5M1k/5A2/1K6/8/8 w - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Af4-e4",
+    "Kh5-h6",
+    "Mf5-g6"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "From e4 the Archer covers g4 and g6. The Maester follows the king to the matching square.",
+   "trap": {
+    "lan": "Mf5-e6",
+    "reply": "Kh5-g5",
+    "why": "The king slips out through g5."
+   },
+   "endKey": 3633093479026839,
+   "tree": {
+    "moves": {
+     "Af4-e4": {
+      "key": 1275861477481635,
+      "moves": {
+       "Kh5-h6": {
+        "moves": {
+         "Mf5-g6": {
+          "key": 3633093479026839,
+          "moves": {}
+         }
+        }
+       },
+       "Kh5-h4": {
+        "moves": {
+         "Mf5-g4": {
+          "key": 2955378618812715,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "a-tight-squeeze",
+   "title": "A Tight Squeeze",
+   "category": "ogre",
+   "difficulty": 1,
+   "prompt": "Force mate within two turns.",
+   "fen": "k7/8/8/8/8/2o5/2b5/KN6 b - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Oc3>c2-c1",
+    "Ka1-a2",
+    "Oc2-b2"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Ogre pushes the bishop to c1. The bishop now covers b2 for the Ogre, even if the knight moves.",
+   "trap": {
+    "lan": "Bc2-b3",
+    "reply": "Nb1xc3",
+    "why": "The bishop covers a2 but the knight captures the Ogre on c3."
+   },
+   "endKey": 3837061390749182,
+   "tree": {
+    "moves": {
+     "Oc3>c2-c1": {
+      "key": 1615831554319390,
+      "moves": {
+       "Ka1-a2": {
+        "moves": {
+         "Oc2-b2": {
+          "key": 3837061390749182,
+          "moves": {}
+         }
+        }
+       },
+       "Nb1-c3": {
+        "moves": {
+         "Oc2-b2": {
+          "key": 3141108931966205,
+          "moves": {}
+         }
+        }
+       },
+       "Nb1-d2": {
+        "moves": {
+         "Oc2-b2": {
+          "key": 471904862405921,
+          "moves": {}
+         }
+        }
+       },
+       "Nb1-a3": {
+        "moves": {
+         "Oc2-b2": {
+          "key": 485466024288,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "handle-with-mittens",
+   "title": "Handle With Mittens",
+   "category": "beast",
+   "difficulty": 2,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/4O3/4S1k1/6op/8/5PP1/5K2/8 w - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Se6-f7",
+    "Kg6-h6",
+    "Oe7>f7-g7"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Beast checks from f7. Push it to g7 unless the king reaches f5. Then move the Ogre to e6.",
+   "trap": {
+    "lan": "Oe7-f7",
+    "reply": "Kg6-h6",
+    "why": "From f7 the Ogre can only push the Beast away from the king."
+   },
+   "endKey": 3770889877986689,
+   "tree": {
+    "moves": {
+     "Se6-f7": {
+      "key": 4487251405694472,
+      "moves": {
+       "Kg6-h6": {
+        "moves": {
+         "Oe7>f7-g7": {
+          "key": 3770889877986689,
+          "moves": {}
+         }
+        }
+       },
+       "Kg6-h7": {
+        "moves": {
+         "Oe7>f7-g7": {
+          "key": 3265779274110914,
+          "moves": {}
+         }
+        }
+       },
+       "Kg6-f5": {
+        "moves": {
+         "Oe7-e6": {
+          "key": 3929902621571120,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "no-free-samples",
+   "title": "No Free Samples",
+   "category": "archer",
+   "difficulty": 3,
+   "prompt": "Force mate within two turns.",
+   "fen": "2k5/8/1pO5/8/1A6/8/8/2K5 w - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Ab4-b5",
+    "Kc8-d8",
+    "Oc6-d7"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Archer leaves the pawn alone. From b5 it covers b7 and d7, so the Ogre can follow either escape.",
+   "trap": {
+    "lan": "Ab4*b6",
+    "reply": "Kc8-d8",
+    "why": "The Archer wins a pawn. The king escapes to d8, and d7 has no cover."
+   },
+   "endKey": 3644616111652996,
+   "tree": {
+    "moves": {
+     "Ab4-b5": {
+      "key": 3309353838744850,
+      "moves": {
+       "Kc8-d8": {
+        "moves": {
+         "Oc6-d7": {
+          "key": 3644616111652996,
+          "moves": {}
+         }
+        }
+       },
+       "Kc8-b8": {
+        "moves": {
+         "Oc6-b7": {
+          "key": 4231880390950661,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hold-that-thought",
+   "title": "Hold That Thought",
+   "category": "king",
+   "difficulty": 1,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/K2k4/2s2p1R/8/8/8/8/8 b - - 0 1",
+   "rules": {
+    "kings": [
+     null,
+     {
+      "king": "Frost",
+      "power": "Freeze"
+     }
+    ]
+   },
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "!F:h6",
+    "Kd7-c7",
+    "Ka7-a6",
+    "Sc6-b6"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "Freeze the rook and bring the king to c7. The Beast follows the other king to b6 or b7.",
+   "trap": {
+    "lan": "Kd7-e6",
+    "reply": "Rh6xf6",
+    "why": "The rook captures on f6 with check. Your king has to answer."
+   },
+   "endKey": 2024422651537368,
+   "tree": {
+    "moves": {
+     "!F:h6": {
+      "moves": {
+       "Kd7-c7": {
+        "key": 3972294576686996,
+        "moves": {
+         "Ka7-a8": {
+          "moves": {
+           "Sc6-b7": {
+            "key": 3822588694489338,
+            "moves": {}
+           }
+          }
+         },
+         "Ka7-a6": {
+          "moves": {
+           "Sc6-b6": {
+            "key": 2024422651537368,
+            "moves": {}
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "no-autographs",
+   "title": "No Autographs",
+   "category": "maester",
+   "difficulty": 2,
+   "prompt": "Force mate within two turns.",
+   "fen": "6k1/6P1/4M3/4a3/8/8/8/6K1 w - - 0 1",
+   "rules": {
+    "promotionSet": "lineup:RBMAKONQ:RBMAKONQ"
+   },
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Me6-f6",
+    "Ae5-f5",
+    "Mf6<>g7"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Maester protects g7 instead of capturing the Archer. Then it trades places with the pawn.",
+   "trap": {
+    "lan": "Me6xe5",
+    "reply": "Kg8xg7",
+    "why": "The king captures the pawn on g7."
+   },
+   "endKey": 3896250973855747,
+   "tree": {
+    "moves": {
+     "Me6-f6": {
+      "key": 1334697182767394,
+      "moves": {
+       "Ae5-f5": {
+        "moves": {
+         "Mf6<>g7": {
+          "key": 3896250973855747,
+          "moves": {}
+         }
+        }
+       },
+       "Ae5-d5": {
+        "moves": {
+         "Mf6<>g7": {
+          "key": 288614580230462,
+          "moves": {}
+         }
+        }
+       },
+       "Ae5-e6": {
+        "moves": {
+         "Mf6<>g7": {
+          "key": 2873402041980548,
+          "moves": {}
+         }
+        }
+       },
+       "Ae5-e4": {
+        "moves": {
+         "Mf6<>g7": {
+          "key": 1390339786451667,
+          "moves": {}
+         }
+        }
+       },
+       "Ae5-f4": {
+        "moves": {
+         "Mf6<>g7": {
+          "key": 2710488711646852,
+          "moves": {}
+         }
+        }
+       },
+       "Ae5-d6": {
+        "moves": {
+         "Mf6<>g7": {
+          "key": 4299161364574576,
+          "moves": {}
+         }
+        }
+       },
+       "Ae5-d4": {
+        "moves": {
+         "Mf6<>g7": {
+          "key": 1003408776892552,
+          "moves": {}
+         }
+        }
+       },
+       "Kg8-h7": {
+        "moves": {
+         "Mf6<>g7": {
+          "key": 254864317975708,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "which-door",
+   "title": "Which Door?",
+   "category": "archer",
+   "difficulty": 3,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/2k5/8/2ma4/1p6/8/3K1G2 b - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Mc4-d3",
+    "Kd1-e1",
+    "Md3-d2"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Archer covers d2. If the king heads for c1, the pawn on b3 covers c2 instead.",
+   "trap": {
+    "lan": "b3-b2",
+    "reply": "Kd1-e1",
+    "why": "The king escapes to e1 while the Maester is still too far away."
+   },
+   "endKey": 2805844431083572,
+   "tree": {
+    "moves": {
+     "Mc4-d3": {
+      "key": 2006697814766513,
+      "moves": {
+       "Kd1-e1": {
+        "moves": {
+         "Md3-d2": {
+          "key": 2805844431083572,
+          "moves": {}
+         }
+        }
+       },
+       "Kd1-c1": {
+        "moves": {
+         "Md3-c2": {
+          "key": 3308413594959616,
+          "moves": {}
+         }
+        }
+       },
+       "Gf1-g1": {
+        "moves": {
+         "Md3-d2": {
+          "key": 2138759753315863,
+          "moves": {}
+         }
+        }
+       },
+       "Gf1-e1": {
+        "moves": {
+         "Md3-d2": {
+          "key": 3009918478462914,
+          "moves": {}
+         }
+        }
+       },
+       "Gf1-f2": {
+        "moves": {
+         "Md3-d2": {
+          "key": 3903488852570247,
+          "moves": {}
+         }
+        }
+       },
+       "Gf1-g2": {
+        "moves": {
+         "Md3-d2": {
+          "key": 1803852088918472,
+          "moves": {}
+         }
+        }
+       },
+       "Gf1-e2": {
+        "moves": {
+         "Md3-d2": {
+          "key": 902330160426767,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "an-uninvited-guest",
+   "title": "An Uninvited Guest",
+   "category": "ogre",
+   "difficulty": 1,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/1k6/8/8/2po4/8/K1G5 b - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Od3-c2",
+    "Ka1-a2",
+    "Oc2-b2"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The pawn protects b2. If the Guard moves there first, the Ogre pushes it aside and still lands on b2.",
+   "trap": {
+    "lan": "Kb6-c5",
+    "reply": "Ka1-b1",
+    "why": "The king reaches b1 before the Ogre can close in."
+   },
+   "endKey": 4255876459630024,
+   "tree": {
+    "moves": {
+     "Od3-c2": {
+      "key": 1973537815864360,
+      "moves": {
+       "Ka1-a2": {
+        "moves": {
+         "Oc2-b2": {
+          "key": 4255876459630024,
+          "moves": {}
+         }
+        }
+       },
+       "Gc1-d1": {
+        "moves": {
+         "Oc2-b2": {
+          "key": 2440629796267074,
+          "moves": {}
+         }
+        }
+       },
+       "Gc1-b1": {
+        "moves": {
+         "Oc2-b2": {
+          "key": 4203407702989738,
+          "moves": {}
+         }
+        }
+       },
+       "Gc1-d2": {
+        "moves": {
+         "Oc2-b2": {
+          "key": 2220028046088828,
+          "moves": {}
+         }
+        }
+       },
+       "Gc1-b2": {
+        "moves": {
+         "Oc2>b2-a2": {
+          "key": 4474313103713864,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "overtime-pay",
+   "title": "Overtime Pay",
+   "category": "king",
+   "difficulty": 2,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/8/2k5/8/3Apo2/8/4K3 b - - 0 1",
+   "rules": {
+    "kings": [
+     null,
+     {
+      "king": "Flame",
+      "power": "Strike"
+     }
+    ]
+   },
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Of3-f2",
+    "Ke1-d1",
+    "Of2-d2!"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The Ogre steps off the Archer’s line and checks from f2. Strike then carries it to d2.",
+   "trap": {
+    "lan": "Kc5-d4",
+    "reply": "Ad3*f3",
+    "why": "The Archer shoots the Ogre on f3."
+   },
+   "endKey": 3435179980097512,
+   "tree": {
+    "moves": {
+     "Of3-f2": {
+      "key": 2969300620315103,
+      "moves": {
+       "Ke1-d1": {
+        "moves": {
+         "Of2-d2!": {
+          "key": 3435179980097512,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "hands-off",
+   "title": "Hands Off",
+   "category": "archer",
+   "difficulty": 3,
+   "prompt": "Force mate within two turns.",
+   "fen": "8/8/k7/2AK4/2M5/1a6/8/8 w - - 0 1",
+   "rules": {},
+   "base": "balanced",
+   "turns": 2,
+   "solutionLans": [
+    "Kd5-c6",
+    "Ab3-c3",
+    "Mc4-b5"
+   ],
+   "goal": "mate-in-2",
+   "explanation": "The king closes b6. The Archer keeps a7 covered while the Maester moves to b5.",
+   "trap": {
+    "lan": "Mc4xb3",
+    "reply": "Ka6-b6",
+    "why": "The king reaches b6 when the Maester captures the Archer."
+   },
+   "endKey": 1825557735745965,
+   "tree": {
+    "moves": {
+     "Kd5-c6": {
+      "key": 2232612704590708,
+      "moves": {
+       "Ab3-c3": {
+        "moves": {
+         "Mc4-b5": {
+          "key": 1825557735745965,
+          "moves": {}
+         }
+        }
+       },
+       "Ab3-a3": {
+        "moves": {
+         "Mc4-b5": {
+          "key": 510166189275364,
+          "moves": {}
+         }
+        }
+       },
+       "Ab3-b4": {
+        "moves": {
+         "Mc4-b5": {
+          "key": 213889992551782,
+          "moves": {}
+         }
+        }
+       },
+       "Ab3-b2": {
+        "moves": {
+         "Mc4-b5": {
+          "key": 93093184862716,
+          "moves": {}
+         }
+        }
+       },
+       "Ab3-c2": {
+        "moves": {
+         "Mc4-b5": {
+          "key": 4398558091232226,
+          "moves": {}
+         }
+        }
+       },
+       "Ab3-a4": {
+        "moves": {
+         "Mc4-b5": {
+          "key": 2838594971154630,
+          "moves": {}
+         }
+        }
+       },
+       "Ab3-a2": {
+        "moves": {
+         "Mc4-b5": {
+          "key": 702255850871981,
+          "moves": {}
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ ]
+}

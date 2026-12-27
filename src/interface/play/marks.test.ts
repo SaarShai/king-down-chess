@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { GameRules } from '../../game-rules';
 import { POWERS_BALANCED, type Rules } from '../../rules/rules';
@@ -263,4 +264,13 @@ it.each([
   expect(marks.shadows!.map(mark => mark.square)).toEqual(expect.arrayContaining([sq(from), sq(to)]));
   expect(marks.hits ?? []).toEqual(hits.map(sq));
   expect(marks.rings).toEqual([]);
+});
+
+it('uses watched checks in both review controls and keeps live feedback neutral', () => {
+  const open = fixture('R6k/8/8/8/8/8/8/K5R1 b - - 0 9');
+  expect(open.rules.legalMoves(open.pos).map(move => move.to)).toEqual([sq('h7')]);
+  expect(stateMarks(open.rules, open.pos, true).watch).toEqual([sq('g1')]);
+  expect(stateMarks(open.rules, open.pos).watch).toBeUndefined();
+  const main = readFileSync(new URL('./main.ts', import.meta.url), 'utf8');
+  expect(main.match(/stateMarks\(game.context, position, true\), resultMarks\(position, action/g)).toHaveLength(2);
 });

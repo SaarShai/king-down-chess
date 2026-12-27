@@ -51,6 +51,20 @@ export function compileGuide(input: Scene[] = scenes) {
 /** The reviewed catalogue and the extra positions use the same legal move and drawing checks. */
 export function compileBook() {
   const guide = compileGuide();
+  // Keep the original scene and its legal moves verifiable. The live book distinguishes promotion from Sacrifice.
+  const warnings: Record<string, string> = {
+    'piece/L': 'A Paladin never gives check and cannot capture a Guard.',
+    'power/Mercy': 'A king with Mercy cannot give check. A king without Mercy can.',
+    'power/Flight': 'Land in your half. A pawn cannot land on your first row.',
+    'power/Sacrifice': 'You need a lost piece. Sacrifice cannot bring back a pawn or Guard.',
+    'card/Sacrifice': 'Sacrifice cannot bring back a pawn or Guard.',
+  };
+  for (const entry of guide.entries) {
+    if (warnings[entry.id]) entry.watchOut = warnings[entry.id];
+    if (entry.id === 'card/Firewall') for (const demo of entry.demos) for (const frame of demo.frames) {
+      if (frame.caption === 'Firewall protects the friendly army.') frame.caption = 'Firewall protects all your pieces.';
+    }
+  }
   for (const example of examples) {
     if (example.id.startsWith("card/") && !RELEASED_CARDS.some(c => example.id === "card/" + c.id)) continue;
     const { id, headline, facts, watchOut } = example;

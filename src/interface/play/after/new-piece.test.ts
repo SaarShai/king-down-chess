@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
-vi.mock('../../../render/lands/sword', () => ({ PARTS: { scroll: [203, 742] }, RAISED: 673, picture: () => undefined, paperOn: () => {} }));
-const { placesOf } = await import('./new-piece');
+vi.mock('../../../render/lands/sword', () => ({ PARTS: { scroll: [203, 742] }, RAISED: 673, THREE: 139, picture: () => undefined, paperOn: () => {} }));
+const { placesOf, promotionRows } = await import('./new-piece');
 
 it('stands the pieces of the approved page in two rows', () => {
   expect(placesOf(7, false)).toEqual([[181, 448], [300, 448], [419, 448], [538, 448], [240, 573], [359, 573], [478, 573]]);
@@ -24,6 +24,35 @@ function page() {
   vi.stubGlobal('document', { createElement: () => new Part(), body: new Part() }); vi.stubGlobal('requestAnimationFrame', () => 1); vi.stubGlobal('cancelAnimationFrame', () => {}); vi.stubGlobal('matchMedia', () => ({ matches: false }));
   return new Part() as unknown as HTMLElement;
 }
+it('keeps promotion on the board as a laptop window narrows', async () => {
+  try {
+    const { newPiece } = await import('./new-piece');
+    const game = page(), sword = page();
+    game.dataset.fit = 'wide';
+    game.style.getPropertyValue = () => '.8';
+    let left = 350, resize!: () => void;
+    const disconnect = vi.fn();
+    vi.stubGlobal('MutationObserver', class {
+      constructor(callback: () => void) { resize = callback; }
+      observe() {}
+      disconnect = disconnect;
+    });
+    vi.spyOn(game, 'querySelector').mockReturnValue(sword);
+    vi.spyOn(sword, 'getBoundingClientRect').mockImplementation(() => ({ left, top: 5, width: 718 * .8 }) as DOMRect);
+    const choice = newPiece({ game, square: page(), side: 'w', title: 'New piece', cancel: 'Cancel',
+      names: ['Queen', 'Rook', 'Bishop', 'Knight'], first: 0, landed: Promise.resolve(), onLand() {}, onPick() {}, onCancel() {} });
+    const [canvas, , queen] = Array.from(choice.element.children) as HTMLElement[];
+    expect(canvas.style.left).toBe('350px');
+    expect(parseFloat(queen.style.left)).toBeCloseTo(left + (276 - 58) * .8);
+    expect(parseFloat(queen.style.top)).toBeCloseTo(5 + (448 - 80) * .8);
+    left = 140; resize();
+    expect(canvas.style.left).toBe('140px');
+    expect(parseFloat(queen.style.left)).toBeCloseTo(left + (276 - 58) * .8);
+    choice.close();
+    expect(disconnect).toHaveBeenCalledOnce();
+  } finally { vi.unstubAllGlobals(); }
+});
+
 it('lets a turn that the clock ends keep its own choice: a press just before it does not play later', async () => {
   vi.useFakeTimers();
   try {
@@ -32,4 +61,13 @@ it('lets a turn that the clock ends keep its own choice: a press just before it 
     let made = open(); press(made, 1); vi.advanceTimersByTime(100); made.close(); await vi.advanceTimersByTimeAsync(1000); expect(said).toEqual(['closed']); expect(made.element.isConnected).toBe(false);
     said.length = 0; made = open(); await vi.advanceTimersByTimeAsync(1); press(made, 1); await vi.advanceTimersByTimeAsync(1000); made.close(); expect(said).toEqual(['landed', 'pick 1']); expect(made.element.isConnected).toBe(false);
   } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+});
+
+it.each([false, true])('covers the full timed scroll and separates the clock and promotion prompt (phone %s)', phone => {
+  const { top, clock, divider, question, height } = promotionRows(phone);
+  expect([top, clock]).toEqual(phone ? [989, 1035] : [719, 765]);
+  expect(top + height).toBeGreaterThanOrEqual(phone ? 1128 : 858);
+  expect(clock + 18).toBeLessThan(divider);
+  expect(question - 12).toBeGreaterThan(divider);
+  expect(question + 33).toBeLessThanOrEqual(top + height);
 });

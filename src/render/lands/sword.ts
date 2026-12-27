@@ -1,7 +1,13 @@
+import { CARD_PICTURES } from './card-pictures';
+import type { MatchFit } from './fit';
+import { onlineEnd } from '../../interface/play/after/online-end';
 import './sword.css';
 import { lastFilm } from './giant-life';
 import { lightSide, mixPoses, turnOf } from './king-turn';
 import { inNight, turnLight } from './turn-light';
+import { drawSheath, Sheath } from './sheath';
+import { onDrama } from '../../interface/play/drama';
+import { still } from '../../interface/motion/play';
 import { CardFront, CROP, handPicture } from './card-front';
 import './cards.css';
 import { imprint, sizeFor, widthOf, type Metal } from './imprint';
@@ -20,7 +26,7 @@ import { askOf, drawAsk, type Ask } from './ask';
 import { DAILY_PICTURES, dailyPlaces, drawDaily, LESSON_PICTURES, lightDaily, pageOf, type DailyView } from './daily';
 import { drawTask, TASK_PLACES, taskOf, taskPictures } from './task-phone';
 import { isPiece, isStep, named, nameOnBoard, partsOf, writeNamed } from './named';
-import { even, goldEdge, HIS_PHONE, HIS_WINDOW, HisHand, LEFT, shortScroll, type HisCard } from './his-hand';
+import { even, goldEdge, HIS, HIS_PHONE, HIS_WINDOW, HisHand, LEFT, shortScroll, type HisCard } from './his-hand';
 
 
 const WIDE = 718, TALL = 937, FOLDER = '/ui/lands/sword/';
@@ -47,7 +53,7 @@ export const THREE = 139;
 /** One card of the hand in dots, and its lean: they lie like a fan. */
 const CARD = { wide: 126, tall: 112, step: 125, lean: .023 } as const;
 /** The new pictures (cards.css has the same list). Every other card shows the picture of today. */
-export const PAINTED = ['salvation', 'strike', 'freeze', 'firewall', 'haste', 'flight', 'vault', 'earthquake', 'control', 'rally', 'mimic'] as const;
+export const PAINTED = CARD_PICTURES;
 const NAMES: Record<string, string> = { spirit: 'Spirit King', flame: 'Flame King', frost: 'Frost King', stratus: 'Sky King', mud: 'Earth King', shadow: 'Shadow King' };
 
 const pictures = new Map<string, HTMLImageElement>();
@@ -65,6 +71,35 @@ function posed(king: string, pose: string, then: () => void): [name: string, ima
 }
 /** The pictures of every match, asked for early, so that they wait for the table and not the table for them. */
 export function readySword(): void { for (const [, side] of ENDS) picture(side, () => {}); for (const name of Object.keys(PARTS)) picture(name, () => {}); }
+
+function taskArt(phone: boolean, daily: boolean): readonly string[] {
+  return phone ? taskPictures(daily) : daily ? DAILY_PICTURES : LESSON_PICTURES;
+}
+
+/** Load the pictures needed to play this position before hiding the plain
+ * controls. Films, the winner's board and other later effects are optional. */
+export async function loadSword(game: HTMLElement, phone: boolean): Promise<void> {
+  const files = ['menu', 'menu-down', 'chain'];
+  if (game.dataset.puzzle) {
+    files.push(...taskArt(phone, game.dataset.puzzle === 'daily'));
+    const lesson = pageOf(game, [])?.lesson;
+    if (lesson) files.push(`/ui/lands/learn/${phone ? 'phone' : 'window'}/book-${lesson}.webp`);
+  } else {
+    const { king, army, hand, theirs, clock } = look(game, '', phone);
+    files.push('scroll', 'anvil', 'sword', 'sword-down', 'sword-cold', 'sword-covered', 'undo', 'look-back', 'look-back-off');
+    if (!phone) files.push('chains');
+    if (NAMES[king]) for (const pose of ['rest', 'awake', 'check']) files.push(`kings/${king}-${army}-${pose}`);
+    if (clock) files.push(hand.length ? 'watch-small' : 'watch-large', 'flag');
+    for (const { id } of hand) if (id) files.push(artOf(id));
+    for (const { id } of theirs) if (id && (HIS as readonly string[]).includes(id)) files.push(`/ui/lands/hand/his/${id}.webp`);
+  }
+  await Promise.all([ready(), ...files.map(async file => {
+    picture(file, () => {});
+    const image = pictures.get(file)!;
+    try { await image.decode(); }
+    catch (error) { if (pictures.get(file) === image) pictures.delete(file); throw error; }
+  })]);
+}
 
 const ENDS = [['lose', 'ends/lose-spirit']] as const;
 const words = (part: Element | null | undefined) => part?.textContent?.trim() ?? '';
@@ -96,24 +131,26 @@ function speechOf(game: HTMLElement, known: readonly string[], timed: boolean): 
   return body && (one || known.includes(title) || timed && isStep(title)) ? { title: '', body: one && isPiece(theirs ?? title) ? named(theirs ?? title, body) : body, film, red, ...timed && isStep(title) && { line: true }, ...one && { figure: `${piece}-${army}` } } : { title, body, film, red };
 }
 /** The end of the match as the banner, the scroll and the sword say it. */
-function endOf(game: HTMLElement, foe: string, king: string): End | undefined {
+export function endOf(game: HTMLElement, foe: string, king: string): End | undefined {
   const card = game.dataset.reading === 'result' ? game.querySelector<HTMLElement>('.play-result:has(.play-result-solo)') : null, one = (what: string) => card?.querySelector<HTMLElement>(what), next = one('.result-next .kd-button[data-kind=main]'); if (!card || !next) return undefined;
   const label = (button: HTMLElement | null | undefined) => words(button?.querySelector('[data-button-label]')) || button?.ariaLabel || '', cause = words(one('.play-result-cause')), lost = card.dataset.outcome === 'loss';
   const crown = card.dataset.crown, prize = words(one('.play-result-crown')), easier = words(one('.play-result-ease'));
   // After a loss "Show my mistake" opens the same page at the turn that cost the match: it takes the place of Look back.
-  const past = one('.play-result-turn') ?? one('.play-result-review'), ways = [['to-home', one('.play-result-home'), 'end-home'], ['to-past', past, 'end-rewind'], ['to-share', one('.crown-print'), 'end-share']] as const;
+  const past = one('.play-result-turn') ?? one('.play-result-review'), full = one('.play-result-full');
+  const ways = [['to-home', one('.play-result-home'), 'end-home'], ['to-past', past, 'end-rewind'], ['to-share', full ?? one('.crown-print'), full ? undefined : 'end-share']] as const;
   return { title: words(one('h3')), lines: [prize || (lost && foe ? `The ${foe} wins.` : ''), cause, easier].filter(Boolean),
     hangs: crown && NAMES[crown] ? `ends/${card.hasAttribute('data-ghost-crown') ? 'ghost' : 'prize'}-${crown}` : lost && king === 'spirit' ? ENDS[0][1] : '',
     time: card.dataset.time, links: ways.flatMap(([id, button, sign]) => button && !button.hidden ? [{ id, text: label(button), sign }] : []), next: label(next) };
 }
 /** What the match says now, read from its own marks and buttons. */
-function look(game: HTMLElement, pressed: string, phone = false): View {
+function look(game: HTMLElement, pressed: string, phone = false, lowSky = false, scale = phone ? 2 / 3 : 1, offset = 0): View {
   const P = PLACES;
   const one = <T extends HTMLElement = HTMLElement>(what: string) => game.querySelector<T>(what), { tray, says, back } = game.dataset, list = game.hasAttribute('data-scroll-open');
   const [, king = '', army = 'w'] = /king-(\w+)-([bw])\b/.exec(one<HTMLImageElement>('.play-own > .own-bust')?.getAttribute('src') ?? '') ?? [];
   const power = one('.play-own > .play-power'), his = one('.play-opp .play-power'), notches = [...power?.querySelectorAll<HTMLElement>('.play-power-notch') ?? []], can = (part: HTMLElement | null) => !!part && part.dataset.spent !== 'true' && part.dataset.notNow !== 'true';
   const rows = [...game.querySelectorAll<HTMLElement>('.match-scroll .scroll-log > .scroll-move')], now = rows.findIndex(row => row.getAttribute('aria-current') === 'step'), other = army === 'w' ? 'b' : 'w';
   const moves: Move[] = pair(rows, now).map(row => moveOf(words(row.querySelector('.scroll-words')), pieceIn(row), row.dataset.side === 'mine' ? army as 'w' | 'b' : other));
+  const online = game.dataset.reading === 'result' && one('.play-result[data-online-end]');
   const side = lightSide(game.dataset), over = game.matches('[data-moment], [data-state=result]'), slots: Slot[] = [], put = (id: string, button: HTMLElement | null | undefined, at: Box, more: Partial<Slot> = {}) => {
     if (!button || button.hidden || button.matches('[aria-disabled=true], :disabled')) return;
     slots.push({ id, text: words(button.querySelector('[data-button-label], .play-turn-action-label')) || button.ariaLabel || '', at, ...more });
@@ -139,10 +176,10 @@ function look(game: HTMLElement, pressed: string, phone = false): View {
   const [, foeKing = '', foeArmy = 'b'] = /king-(\w+)-([bw])\b/.exec((one<HTMLImageElement>('.play-opp .rival-seat img[src*="king-"]') ?? one<HTMLImageElement>('.play-opp img[src*="king-"]'))?.getAttribute('src') ?? '') ?? []; // the last move, before the seat, can hold the picture of your King
   const clock = one(':scope > .play-clock'), above = game.dataset.sword === 'hand' && !one('.play-his-card'); // in an exercise with cards the time still stands on the anvil
   const marks = [...game.querySelectorAll<HTMLElement>('.play-opp .play-rival-mark')], theirs = [...game.querySelectorAll<HTMLElement>('.play-opp .play-his-card')].map((card, i) => ({ id: cardOf(marks[i]?.style.backgroundImage), name: words(card.querySelector('[data-button-label]')) || words(card), spent: card.dataset.spent === 'true', up: card.getAttribute('aria-pressed') === 'true' })), hisCard = theirs.find(card => card.up);
-  const strip = over ? '' : lineupOf(game), asked = !over && !strip && !more && (!!ask || says === 'theirs' || says === 'words' && !list && !calm), speaks = asked && !(phone && hisCard);
+  const strip = over ? '' : lineupOf(game), asked = !over && !strip && !more && (!!ask || says === 'theirs' || says === 'words' && !list && !calm), speaks = asked && !(phone && hisCard && !lowSky);
   // The first move of a match waits: it stands already where it will stand after End turn.
   if (!speaks && !moves.length && calm) { const text = words(copy?.querySelector('.play-headline')).replace(/\.$/, ''), piece = new RegExp(`^(${PIECES})\\b`, 'i').exec(text)?.[1].toLowerCase(); if (text) moves.push(moveOf(text, piece, army as 'w' | 'b')); }
-  const foe = words(one('.play-opp .play-opponent-name')), end = endOf(game, foe, king), clip = words(his?.querySelector('[data-button-label]')), mark = rows.length && back === 'past' ? `Move ${(now < 0 ? rows.length : now + 1)} of ${rows.length}` : '';
+  const foe = words(one('.play-opp .play-opponent-name')), end = online ? onlineEnd(online, phone, scale, offset) : endOf(game, foe, king), clip = words(his?.querySelector('[data-button-label]')), mark = rows.length && back === 'past' ? `Move ${(now < 0 ? rows.length : now + 1)} of ${rows.length}` : '';
   return {
     daily: game.dataset.sword === 'hand' ? undefined : (phone ? taskOf : pageOf)(game, slots.map(({ id, text, pair }) => ({ id, text, pair }))), ask, strip, clock: !!clock && !above && !over && !list, end, speech: speaks && !ask ? speechOf(game, [clip, words(power?.querySelector('[data-button-label]')), ...cards.map(card => card.name)].filter(name => name !== hisCard?.name), !!clock && !above && !over && !list) : undefined, rule: hisCard && phone && !ask && (asked || strip) ? speechOf(game, [], false)?.body : undefined, tag: mark, menu: !!one('.play-menu-button:not([hidden])'),
     gone: over && game.dataset.reading === 'result' && !end, hand: cards, theirs,
@@ -182,42 +219,68 @@ class Sword {
   private readonly clocks: Clocks; private readonly his: HisHand; private low = 0;
   private key = ''; private pressed = ''; private row = ''; private drop = 0; private falling = 0; private menus = false; private lit = false; private readonly front = new CardFront(this.canvas, HAND_PLACES.hand[0] + HAND_PLACES.hand[2] / 2, CARD.step, () => this.again());
   private readonly page = new MutationObserver(() => { const now = !!document.querySelector('dialog[open]'); if (this.menus && !now) requestAnimationFrame(this.wake); this.menus = now; });
-  constructor(private readonly game: HTMLElement, private readonly origin: { x: number; y: number }, private readonly hand: boolean, private readonly dot = 1, /** His cards lie open. */ private readonly open = false, private readonly daily = false) {
+  constructor(private readonly game: HTMLElement, private readonly origin: { x: number; y: number }, private readonly hand: boolean, private readonly dot = 1, /** His cards lie open. */ private readonly open = false, private readonly daily = false, private readonly layout?: MatchFit) {
     const [wide, tall] = this.phone ? [small.WIDE, small.TALL] : [WIDE, TALL];
     this.canvas.className = 'kd-sword'; this.canvas.ariaHidden = 'true'; this.canvas.width = wide; this.canvas.height = tall; Object.assign(this.canvas.style, { left: `${-origin.x}px`, top: `${-origin.y}px`, width: `${wide * dot}px`, height: `${tall * dot}px` });
     this.seat.className = 'kd-opposite'; this.seat.ariaHidden = 'true'; this.seat.width = 240; this.seat.height = 340; Object.assign(this.seat.style, { left: `${-origin.x}px`, top: `${-origin.y}px`, width: `${240 * dot}px`, height: `${340 * dot}px` });
-    this.clocks = new Clocks(game, picture); this.his = new HisHand(this.phone, () => this.again()); this.watch = new MutationObserver(this.draw);
-    this.watch.observe(game, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['data-look-past', 'data-live-reply', 'data-tray', 'data-armed', 'data-says', 'data-back', 'data-scroll-open', 'data-looking', 'data-state', 'data-moment', 'data-notice', 'data-loss', 'aria-current', 'aria-disabled', 'disabled', 'hidden', 'data-spent', 'data-not-now', 'data-used', 'data-check', 'src', 'aria-pressed', 'data-carried', 'data-giant', 'data-low', 'data-running', 'data-reading', 'data-outcome', 'data-lineup', 'data-finale', 'data-answer'] });
+    this.clocks = new Clocks(game, picture); this.his = new HisHand(this.phone && !this.lowSky, () => this.again()); this.watch = new MutationObserver(this.draw);
+    this.watch.observe(game, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['data-look-past', 'data-live-reply', 'data-tray', 'data-armed', 'data-says', 'data-back', 'data-scroll-open', 'data-looking', 'data-state', 'data-moment', 'data-notice', 'data-loss', 'aria-current', 'aria-expanded', 'aria-disabled', 'disabled', 'hidden', 'data-spent', 'data-not-now', 'data-used', 'data-check', 'src', 'aria-pressed', 'data-carried', 'data-giant', 'data-low', 'data-running', 'data-reading', 'data-outcome', 'data-lineup', 'data-finale', 'data-answer'] });
     this.page.observe(document.body, { childList: true });
     game.addEventListener('pointerdown', this.down); for (const end of ['pointerup', 'pointercancel', 'pointerleave'] as const) game.addEventListener(end, this.up);
   }
   /** The drawing for a phone (sword-phone.ts). */
-  private get phone(): boolean { return this.dot !== 1; }
-  stands(origin: { x: number; y: number }, hand: boolean, dot = 1, open = false, daily = false): boolean { return this.canvas.isConnected && open === this.open && daily === this.daily && hand === this.hand && dot === this.dot && origin.x === this.origin.x && origin.y === this.origin.y; }
-  begin(): void { if (!isReady()) void ready().then(this.again, () => {}); this.game.querySelector(':scope > .play-board')?.after(this.canvas); if (this.phone) this.game.querySelector(':scope > .play-opp')?.before(this.seat); this.draw(); if (this.hand) { setCardWay(cardFlight); const { hand, theirs } = look(this.game, '', this.phone); setTimeout(() => readyFlight([...hand, ...theirs].map(card => card.id)), 1200); } setTimeout(() => { for (const name of PIECES.toLowerCase().split('|')) for (const side of ['w', 'b']) for (const kind of ['symbol', 'small']) picture(`pieces/${kind}-${name}-${side}`, () => {}); }, 1200); void document.fonts?.ready.then(this.again); }
-  end(): void { cancelAnimationFrame(this.crossing); clearTimeout(this.falling); this.falling = 1; lightDaily(this.game); this.clocks.take(); this.his.end(); this.watch.disconnect(); this.page.disconnect(); this.front.end(); turnLight(this.canvas, undefined, () => undefined); delete this.game.dataset.lettered; delete this.game.dataset.asked; delete this.game.dataset.ends; this.canvas.remove(); this.seat.remove(); this.game.removeEventListener('pointerdown', this.down); for (const end of ['pointerup', 'pointercancel', 'pointerleave'] as const) this.game.removeEventListener(end, this.up); delete this.game.dataset.quiet; }
+  private get phone(): boolean { return this.layout ? this.layout.cols === 585 : this.dot !== 1; }
+  private get lowSky(): boolean { return !!this.layout && this.phone && this.layout.horizon < 300; }
+  stands(origin: { x: number; y: number }, hand: boolean, dot = 1, open = false, daily = false, layout?: MatchFit): boolean { return layout?.horizon === this.layout?.horizon && this.canvas.isConnected && open === this.open && daily === this.daily && hand === this.hand && dot === this.dot && origin.x === this.origin.x && origin.y === this.origin.y; }
+  private warm?: number;
+  belongsTo(game: HTMLElement): boolean { return this.game === game; }
+  private cue?: typeof import('./sheath-sound');
+  begin(): void {
+    if (!this.daily) void import('./sheath-sound').then(cue => {
+      if (sword === this) { this.cue = cue; if (!still()) void cue.warm(); }
+    }).catch(() => {});
+    if (!isReady()) void ready().then(this.again, () => {});
+    this.game.querySelector(':scope > .play-board')?.after(this.canvas);
+    if (this.phone) this.game.querySelector(':scope > .play-opp')?.before(this.seat);
+    this.draw();
+    if (this.hand) setCardWay(cardFlight);
+    this.warm = window.setTimeout(() => {
+      if (this.hand) {
+        const { hand, theirs } = look(this.game, '', this.phone);
+        readyFlight([...hand, ...theirs].map(card => card.id));
+      }
+      for (const name of PIECES.toLowerCase().split('|')) for (const side of ['w', 'b']) for (const kind of ['symbol', 'small']) picture(`pieces/${kind}-${name}-${side}`, () => {});
+    }, 1200);
+    void document.fonts?.ready.then(this.again);
+  }
+  end(): void { this.cue?.stop(); clearTimeout(this.warm); if (this.hand) setCardWay(undefined); cancelAnimationFrame(this.crossing); clearTimeout(this.falling); this.falling = 1; lightDaily(this.game); this.clocks.take(); this.his.end(); this.watch.disconnect(); this.page.disconnect(); this.front.end(); turnLight(this.canvas, undefined, () => undefined); delete this.game.dataset.lettered; delete this.game.dataset.asked; delete this.game.dataset.ends; this.canvas.remove(); this.seat.remove(); this.game.removeEventListener('pointerdown', this.down); for (const end of ['pointerup', 'pointercancel', 'pointerleave'] as const) this.game.removeEventListener(end, this.up); delete this.game.dataset.quiet; }
   private readonly down = (event: PointerEvent): void => {
     const button = (event.target as Element).closest<HTMLElement>('button'); if (!button || button.matches('[aria-disabled=true], :disabled')) return;
-    this.pressed = button.matches('.play-menu-button') ? 'menu' : button.matches('.ask-answer') ? `ask-${[...button.parentElement!.children].indexOf(button)}` : button.matches('.ask-cancel') ? 'undo' : button.matches('.kd-daily-next-puzzle, .daily-answer-again, .first-actions > .table-primary, .kd-learn-cheer .kd-gauntlet-primary') ? 'next' : button.matches('.daily-answer-less') ? 'less' : button.matches('.daily-answer-more') ? 'more' : button.matches('.task-replay') ? 'again' : button.closest('.play-result') ? button.matches('.play-result-home') ? 'to-home' : button.matches('.play-result-review, .play-result-turn') ? 'to-past' : button.matches('.crown-print') ? 'to-share' : 'to-next' : button.matches('.play-card') ? `card-${[...button.parentElement!.children].indexOf(button)}` : button.matches('.play-rival-cards') ? 'cards' : button.matches('.play-his-card') ? `his-${[...button.parentElement!.children].indexOf(button)}` : button.matches('.play-own > .play-power') ? 'power' : button.matches('.play-opp .play-power') ? 'foe' : button.matches('.foot-later') ? 'later' : button.matches('.foot-now') ? 'now' : button.matches('.foot-first') ? { rest: 'back', past: 'earlier' }[this.game.dataset.back ?? ''] ?? 'undo'
+    this.pressed = button.matches('.play-menu-button') ? 'menu' : button.matches('.ask-answer') ? `ask-${[...button.parentElement!.children].indexOf(button)}` : button.matches('.ask-cancel') ? 'undo' : button.matches('.kd-daily-next-puzzle, .daily-answer-again, .first-actions > .table-primary, .kd-learn-cheer .kd-gauntlet-primary') ? 'next' : button.matches('.daily-answer-less') ? 'less' : button.matches('.daily-answer-more') ? 'more' : button.matches('.task-replay') ? 'again' : button.closest('.play-result') ? button.matches('.play-result-home') ? 'to-home' : button.matches('.play-result-review, .play-result-turn') ? 'to-past' : button.matches('.crown-print, .play-result-full') ? 'to-share' : 'to-next' : button.matches('.play-card') ? `card-${[...button.parentElement!.children].indexOf(button)}` : button.matches('.play-rival-cards') ? 'cards' : button.matches('.play-his-card') ? `his-${[...button.parentElement!.children].indexOf(button)}` : button.matches('.play-own > .play-power') ? 'power' : button.matches('.play-opp .play-power') ? 'foe' : button.matches('.foot-later') ? 'later' : button.matches('.foot-now') ? 'now' : button.matches('.foot-first') ? { rest: 'back', past: 'earlier' }[this.game.dataset.back ?? ''] ?? 'undo'
       : button.matches('.scroll-toggle') ? 'moves' : button.matches('.play-step-back, .play-cancel-armed, .online-actions > .kd-button ~ .kd-button') ? 'undo' : button.matches('.play-choice-cancel') ? 'cancel' : button.matches('.kd-target-choice > .kd-row > .kd-button') ? button.nextElementSibling ? 'undo' : 'end' : button.matches('.play-turn .kd-button, .online-actions > .kd-button') ? 'end' : ''; this.draw();
   };
   private readonly up = (): void => { if (this.pressed) { this.pressed = ''; this.draw(); } };
   private readonly again = (): void => { this.key = ''; this.draw(); };
   /** The match asks whether you can look back only when it draws itself. His move that ends behind an open menu leaves the button off: the list, opened and closed at once, asks again. */
   private readonly wake = (): void => {
-    const { game } = this, { tray, says, back } = game.dataset; if (!game.isConnected || tray !== 'hand' || says !== 'scroll' || back || game.querySelectorAll('.match-scroll .scroll-log > .scroll-move').length < 2) return;
+    const { game } = this, { tray, says, back } = game.dataset; if (sword !== this || !game.isConnected || tray !== 'hand' || says !== 'scroll' || back || game.querySelectorAll('.match-scroll .scroll-log > .scroll-move').length < 2) return;
     const held = document.activeElement as HTMLElement | null; game.querySelector<HTMLElement>('.match-scroll .scroll-toggle')?.click(); game.querySelector<HTMLElement>('.scroll-foot[data-mode=list] > .foot-first')?.click(); held?.focus?.({ preventScroll: true });
   };
   readonly draw = (): void => {
+    // A late image or font callback can arrive after fallback removed this sword.
+    if (sword !== this || this.canvas.parentElement !== this.game) return;
     // A card in the finger shows the picture that it has in the hand.
     const held = this.game.querySelector<HTMLImageElement>(':scope > .card-carried > img'), art = cardOf(held?.getAttribute('src')); if (held && art && held.getAttribute('src') !== artOf(art)) held.src = artOf(art);
-    const view = look(this.game, this.pressed, this.phone); this.front.keep(view.hand, this.game.dataset.tray === 'hand'); const key = JSON.stringify(view); if (view.clock) this.clocks.wake(); if (key === this.key) return; this.key = key; lightDaily(this.game, view.daily);
+    const view = look(this.game, this.pressed, this.phone, this.lowSky, this.dot, this.origin.x);
+    if (this.layout?.wide) view.menu = false; // The button itself hangs from the outer corner.
+    this.front.keep(view.hand, this.game.dataset.tray === 'hand'); const key = JSON.stringify(view); if (view.clock) this.clocks.wake(); if (key === this.key) return; this.key = key; lightDaily(this.game, view.daily);
     this.lower(view.clock || view.list && !!this.low); if (view.clock) { const [x, y] = this.open ? this.phone ? [320, 870] : [489, 14] : this.phone ? [292, 1035] : [448, 765]; this.clocks.hang(this.canvas, x, y, this.dot, this.origin, this.open); } else this.clocks.take();
     // The words of the match lie on the paper, or the last moves do: never both.
     if (view.words) delete this.game.dataset.quiet; else if (this.game.dataset.quiet === undefined) this.game.dataset.quiet = '';
     this.game.toggleAttribute('data-asked', !!view.ask); this.game.toggleAttribute('data-lettered', !!view.speech); if (view.end) { this.game.dataset.ends = this.phone ? 'phone' : ''; this.game.dataset.ways = waysOf(view.end.links); } else { delete this.game.dataset.ends; delete this.game.dataset.ways; }
     const g = this.canvas.getContext('2d')!; g.clearRect(0, 0, this.canvas.width, this.canvas.height); if (this.phone) this.seat.getContext('2d')!.clearRect(0, 0, 240, 340); this.lit = turnLight(this.canvas, this.phone || view.gone || view.end || view.daily ? undefined : view, name => picture(name, this.again)); const hand = this.hand && !this.phone && !view.list && !view.gone && !view.end ? view.hand : undefined; if (!hand) this.front.show(undefined, () => undefined);
-    if (view.daily) { delete this.game.dataset.quiet; this.game.toggleAttribute('data-lettered', !view.daily.asks); const pens = { get: this.get, again: this.again, pressed: view.pressed, menu: view.menu }; if (this.phone) { drawTask(g, view.daily, pens); if (view.more) this.answers(g, view, SHEETS.task); return; } drawDaily(g, view.daily, pens); if (view.more) this.answers(g, view, SHEETS.daily); const sign = view.pressed === 'menu' ? 'menu-down' : 'menu', image = view.menu && picture(sign, this.again); if (image) g.drawImage(image, ...PARTS[sign]); return; }
+    if (view.daily || view.gone || view.end) this.cue?.stop();
+    if (view.daily) { delete this.game.dataset.quiet; this.game.toggleAttribute('data-lettered', !view.daily.asks); const pens = { get: this.get, again: this.again, pressed: view.pressed, menu: view.menu }; if (this.phone) { drawTask(g, view.daily, pens, this.lowSky ? Math.round(this.origin.y / this.dot) - 56 : 0); if (view.more) this.answers(g, view, SHEETS.task); return; } drawDaily(g, view.daily, pens); if (view.more) this.answers(g, view, SHEETS.daily); const sign = view.pressed === 'menu' ? 'menu-down' : 'menu', image = view.menu && picture(sign, this.again); if (image) g.drawImage(image, ...PARTS[sign]); return; }
     if (view.gone) return; if (view.end) { this.over(g, view.end, view.pressed); return; } this.drop = 0; clearTimeout(this.falling); this.falling = 0;
     const show = (name: keyof typeof PARTS, dx = 0, dy = 0) => { const image = picture(name, this.again); if (image) g.drawImage(image, PARTS[name][0] + dx, PARTS[name][1] + dy); };
     if (this.phone) { this.onPhone(g, view, show); return; }
@@ -230,12 +293,24 @@ class Sword {
   /** With a clock the words and the last moves stand one row lower, and their buttons with them. */
   private lower(clock: boolean): void {
     const low = !clock ? 0 : this.open ? this.phone ? 0 : 9 : this.phone ? 38 : ROW; if (low === this.low) return; this.low = low;
-    for (const part of ['back', 'moves', 'words', 'aside'] as const) this.game.style.setProperty(`--s-${part}-y`, `${((this.open ? this.phone ? small.PHONE_HAND : HIS_WINDOW : this.phone ? small.PHONE : PLACES)[part][1] + low) * this.dot - this.origin.y}px`);
+    for (const part of ['back', 'moves', 'words', 'aside'] as const) {
+      if (this.layout?.wide && this.open && (part === 'back' || part === 'moves')) continue;
+      this.game.style.setProperty(`--s-${part}-y`, `${((this.open ? this.phone ? small.PHONE_HAND : HIS_WINDOW : this.phone ? small.PHONE : PLACES)[part][1] + low) * this.dot - this.origin.y}px`);
+    }
   }
   /** The same groups at their places on a phone. */
   private onPhone(g: CanvasRenderingContext2D, view: View, show: (name: keyof typeof PARTS, dx?: number, dy?: number) => void): void {
     const at = ([x, y]: readonly [number, number], draw: () => void) => { g.save(); g.translate(x, y); draw(); g.restore(); }, { SHIFT, SHORT } = small, link = picture('chain', this.again), [left, foot] = view.list ? [2, 850] : this.hand ? [SHORT.x + 1, SHORT.y + 14] : [46, 1006];
-    this.king(g, view, show); this.rival(g, view); if (this.open) this.theirs(g, view);
+    this.king(g, view, show); this.rival(g, view);
+    if (this.open && this.lowSky) {
+      // Above a shallow sky the four open cards go beside his name, clear
+      // of the heads of the back rank. Their rule goes on the lower paper.
+      const { x, y, scale } = small.rivalFan(this.origin.y, this.dot);
+      at([x, y], () => {
+        g.imageSmoothingEnabled = false; g.scale(scale, scale);
+        g.translate(-162, -56); this.theirs(g, view);
+      });
+    } else if (this.open) this.theirs(g, view);
     for (const x of [left + 4, left + (this.hand && !view.list ? SHORT.wide - 21 : 468)]) small.chain(g, link, x, 816, foot);
     if (view.menu) { small.menu(g, picture(view.pressed === 'menu' ? 'menu-down' : 'menu', this.again)); }
     if (view.list) { g.save(); g.translate(SHIFT.list[0], 0); this.list(g); g.restore(); } else if (this.hand) { this.short(g, view, show); this.fan(g, view); } else at([SHIFT.scroll[0], SHIFT.scroll[1] + (view.clock ? 20 : 0)], () => this.scroll(g, view, show));
@@ -297,10 +372,18 @@ class Sword {
     const falls = [-150, -84, -30, 5, 0], still = matchMedia('(prefers-reduced-motion: reduce)').matches; if (still) this.drop = falls.length - 1;
     // Pictures that arrive draw the page again: they must not start a second fall.
     if (this.drop < falls.length - 1 && !this.falling) {
-      const fall = () => { this.falling = 0; this.drop++; this.again(); }, first = this.drop ? undefined : lastFilm(this.game); // the large King goes down first
-      if (first) { this.falling = -1; void first.then(() => { if (this.falling < 0) fall(); }); } else this.falling = window.setTimeout(fall, 84);
+      const fall = () => { this.falling = 0; this.drop++; this.again(); };
+      // Let the result event reach the King before the first banner frame.
+      const start = () => {
+        const film = lastFilm(this.game);
+        if (!film) { fall(); return; }
+        this.falling = -1;
+        void film.then(() => { if (this.falling < 0) fall(); });
+      };
+      this.falling = window.setTimeout(this.drop ? fall : start, 84);
     }
-    drawEnd(g, end, this.game, { pressed, down: falls[this.drop], get: name => picture(name, this.again), again: this.again, phone: this.phone });
+    const sky = this.lowSky && this.layout ? { top: this.origin.y / this.dot, height: (this.layout.horizon - 32) * this.layout.dot / this.dot } : undefined;
+    drawEnd(g, end, this.game, { pressed, down: falls[this.drop], get: name => picture(name, this.again), again: this.again, phone: this.phone, sky });
   }
   private move(g: CanvasRenderingContext2D, { army, piece, text, taken, after }: Move, x: number, y: number, room: number): void {
     const head = piece && picture(`pieces/symbol-${piece}-${army}`, this.again), small = taken && picture(`pieces/small-${taken}-${army === 'w' ? 'b' : 'w'}`, this.again), left = x + (piece ? 34 : 0), wide = room - (piece ? 34 : 0) - (taken ? 32 : 0);
@@ -309,7 +392,26 @@ class Sword {
     lines.forEach((line, i) => imprint(g, line, left, lines.length > 1 ? y - 9 + i * 18 : y, high, /^check/.test(line) ? 'red' : 'ink'));
     if (small) g.drawImage(small, left + widthOf(text, high) + 3, (lines.length > 1 ? y - 9 : y) - 11);
   }
+  readonly sheath = new Sheath();
   private blade(g: CanvasRenderingContext2D, { slots, rests, pressed }: View, show: (name: keyof typeof PARTS, dx?: number, dy?: number) => void): void {
+    const { tray } = this.game.dataset;
+    const drawn = tray === 'seal' && slots.some(slot => slot.id === 'end' && slot.main);
+    const rival = tray === 'wait' && !slots.length && lightSide(this.game.dataset) === 'rival';
+    const closing = this.sheath.at(drawn ? 'drawn' : rival ? 'rival' : 'other', performance.now(), still());
+    if (!closing || 'fade' in closing) this.cue?.stop();
+    if (drawn && !still()) void this.cue?.warm();
+    if (closing) {
+      const blade = this.get('sword'), cover = this.get('sword-covered'), cold = this.get('sword-cold');
+      if (blade && cover && cold) {
+        g.save();
+        g.translate(...PARTS.sword);
+        drawSheath(g, closing, blade, cover, cold);
+        g.restore();
+        if ('slide' in closing && closing.onset !== undefined) this.cue?.play(closing.onset);
+        this.nextFrame();
+        return;
+      }
+    }
     const down = pressed === 'end' && slots.some(slot => slot.id === 'end'); show(slots.length ? down ? 'sword-down' : 'sword' : rests ? 'sword-cold' : 'sword-covered');
     for (const { id, text, at: [ax, ay, w, h], sign, main, pair } of slots) {
       const dip = pressed === id ? 3 : 0, mid = ay + h / 2 - (id === 'end' ? 4 : 1), metal: Metal = main || pair ? 'gold' : 'silver', icon = sign ? 26 : 0, high = sizeFor(text, id === 'end' ? 29 : main ? 24 : id === 'undo' ? 22 : 19, id === 'end' ? 163 : w - icon - 8), wide = widthOf(text, high);
@@ -324,13 +426,17 @@ class Sword {
     }
   }
   private crossing = 0;
+  /** Both portraits and the sheath use the same paint, even with cards. */
+  private nextFrame(): void {
+    if (!this.crossing) this.crossing = requestAnimationFrame(() => { this.crossing = 0; this.again(); });
+  }
   private readonly portrait = document.createElement('canvas');
   /** The other four Kings and the phone have only the two painted poses.
    * Mix the pictures after the phone has scaled them, so its cache stays still. */
   private portraitAt(name: string, pose: string, image: HTMLImageElement | HTMLCanvasElement) {
     const { level, moving } = turnOf(this.game).at(performance.now());
     if (!moving) return image;
-    if (!this.crossing) this.crossing = requestAnimationFrame(() => { this.crossing = 0; this.again(); });
+    this.nextFrame();
     const lit = name + (pose === 'check' ? '-check' : '-awake');
     const rest = picture(name + '-rest', this.again), awake = picture(lit, this.again);
     if (!rest || !awake) return image;
@@ -367,6 +473,17 @@ class Sword {
   private rival(g: CanvasRenderingContext2D, { foe, his, hisLive, pressed, foeKing, foePose }: View): void {
     if (this.phone) {
       const [dx, dy] = small.SHIFT.rival, image = foeKing && posed(`rivals/${foeKing}`, foePose, this.again)?.[1]; if (image) this.seat.getContext('2d')!.drawImage(image, dx, dy + (foePose === 'check' ? -8 : 0));
+      if (this.lowSky) {
+        const y = Math.round(this.origin.y / this.dot);
+        if (this.open) {
+          if (foe) imprint(g, foe, 177, y + (his ? 36 : 58), sizeFor(foe, 22, 130), 'silver', .5);
+          if (his) imprint(g, his, 177, y + 78 + (pressed === 'foe' ? 2 : 0), sizeFor(his, 19, 129), hisLive ? 'gold' : 'cold', .5);
+        } else {
+          if (foe) imprint(g, foe, 164, y + 45, sizeFor(foe, 27, his ? 215 : 395), 'silver');
+          if (his) imprint(g, his, 475, y + 45 + (pressed === 'foe' ? 2 : 0), sizeFor(his, 21, 174), hisLive ? 'gold' : 'cold', .5);
+        }
+        return;
+      }
       const wide = foe ? imprint(g, foe, this.open ? 23 : this.hand ? 14 : 35, 81, sizeFor(foe, 28, this.hand ? 170 : 400), 'silver') : 0; if (!his) return;
       // Below a short name of a person his power keeps off the edge of the phone.
       const size = sizeFor(his, 20, 160); imprint(g, his, Math.max((this.hand ? 14 : 35) + wide / 2, 10 + widthOf(his, size) / 2), 120 + (pressed === 'foe' ? 2 : 0), size, hisLive ? 'gold' : 'cold', .5);
@@ -454,12 +571,44 @@ export function halves(text: string): string[] {
 }
 
 let sword: Sword | undefined;
+onDrama('handOver', ({ yours }) => { if (!yours) sword?.sheath.pass(performance.now()); });
 /** Hangs the sword under this match, or takes it away. */
-export function setSword(game: HTMLElement, origin?: { x: number; y: number }, hand = false, dot = 1): void {
+export function setSword(game: HTMLElement, origin?: { x: number; y: number }, hand = false, dot = 1, layout?: MatchFit): void {
   const open = hand && !!game.querySelector('.play-his-card');
+  if (!origin && sword && !sword.belongsTo(game)) return;
   if (!origin) { if (sword || game.dataset.sword !== undefined) { sword?.end(); sword = undefined; delete game.dataset.sword; delete game.dataset.tasked; delete document.documentElement.dataset.cards; for (const name of [...game.style]) if (name.startsWith('--s-')) game.style.removeProperty(name); } return; }
-  const daily = !!game.dataset.puzzle && !hand, trays = game.dataset.puzzle === 'daily'; if (sword?.stands(origin, hand, dot, open, daily) && game.dataset.sword !== undefined) { sword.draw(); return; } sword?.end();
-  if (daily) for (const name of dot !== 1 ? taskPictures(trays) : trays ? DAILY_PICTURES : LESSON_PICTURES) picture(name, () => {});
-  for (const [part, [x, y, w, h]] of Object.entries<Box>(dot !== 1 ? daily ? TASK_PLACES : { ...hand ? small.PHONE_HAND : small.PHONE, ...open && HIS_PHONE } : { ...hand ? HAND_PLACES : daily ? dailyPlaces(PLACES) : PLACES, ...open && HIS_WINDOW })) for (const [side, value] of Object.entries({ x: x * dot - origin.x, y: y * dot - origin.y, w: w * dot, h: h * dot })) game.style.setProperty(`--s-${part}-${side}`, `${value}px`);
-  if (daily) game.dataset.tasked = dot === 1 && trays ? '' : 'full'; else delete game.dataset.tasked; game.dataset.sword = hand ? 'hand' : ''; document.documentElement.dataset.cards = 'new'; game.style.setProperty('--s-dot', String(dot)); game.style.setProperty('--s-step', `${(dot !== 1 ? small.FAN.step : CARD.step) * dot}px`); sword = new Sword(game, origin, hand, dot, open, daily); sword.begin(); (dot === 1 ? readyEnd : readyEndPhone)(game.dataset.land ?? '', name => picture(name, () => {}));
+  const phone = layout ? layout.cols === 585 : dot !== 1;
+  const daily = !!game.dataset.puzzle && !hand, trays = game.dataset.puzzle === 'daily'; if (sword?.belongsTo(game) && sword.stands(origin, hand, dot, open, daily, layout) && game.dataset.sword !== undefined) { sword.draw(); return; } sword?.end();
+  if (daily) for (const name of taskArt(phone, trays)) picture(name, () => {});
+  const places: Record<string, Box> = phone ? daily ? TASK_PLACES : { ...hand ? small.PHONE_HAND : small.PHONE, ...open && HIS_PHONE }
+    : { ...hand ? HAND_PLACES : daily ? dailyPlaces(PLACES) : PLACES, ...open && HIS_WINDOW };
+  const short = phone && layout && layout.horizon < 300;
+  for (const [part, [x, y, w, h]] of Object.entries(places)) {
+    const box = { x: x * dot - origin.x, y: y * dot - origin.y, w: w * dot, h: h * dot };
+    if (short && part === 'foe') Object.assign(box, {
+      x: (daily ? 24 : open ? 109 : 385) * dot - origin.x, y: (daily ? 68 : open ? 78 : 45) * dot - 22, h: 44,
+    });
+    if (short && part === 'cards') {
+      const fan = small.rivalFan(origin.y, dot);
+      Object.assign(box, { x: fan.x * dot - origin.x, y: fan.y * dot - origin.y, w: 400 * fan.scale * dot, h: 92 * fan.scale * dot });
+    }
+    if (layout && w && h && !['name', 'words', 'aside'].includes(part)) {
+      const width = Math.max(44, box.w), height = Math.max(44, box.h);
+      box.x += (box.w - width) / 2; box.y += (box.h - height) / 2;
+      box.w = width; box.h = height;
+      // In a short laptop window the upper scroll is less than 44px high.
+      // Use the space above the cards, keeping the two rows disjoint even
+      // when the clock takes a line of the scroll.
+      if (layout.wide && open) {
+        const row = Math.max(44, HIS_WINDOW.cards[1] * dot);
+        if (part === 'back' || part === 'moves' || part === 'foe') { box.y = -origin.y; box.h = row; }
+        if (part === 'back') box.x = HIS_WINDOW.moves[0] * dot - origin.x - width;
+        if (part === 'cards') { box.h -= row - y * dot; box.y = row - origin.y; }
+      }
+      if (phone && hand && part === 'back') box.y = Math.min(box.y, 914 * dot - origin.y - height, 988 * dot - origin.y - 2 * height);
+      if (phone && hand && part === 'moves') box.y = Math.min(914 * dot - origin.y, 988 * dot - origin.y - height);
+    }
+    for (const [side, value] of Object.entries(box)) game.style.setProperty(`--s-${part}-${side}`, `${value}px`);
+  }
+  if (daily) game.dataset.tasked = !phone && trays ? '' : 'full'; else delete game.dataset.tasked; game.dataset.sword = hand ? 'hand' : ''; document.documentElement.dataset.cards = 'new'; game.style.setProperty('--s-dot', String(dot)); game.style.setProperty('--s-step', `${(phone ? small.FAN.step : CARD.step) * dot}px`); sword = new Sword(game, origin, hand, dot, open, daily, layout); sword.begin(); (phone ? readyEndPhone : readyEnd)(game.dataset.land ?? '', name => picture(name, () => {}));
 }

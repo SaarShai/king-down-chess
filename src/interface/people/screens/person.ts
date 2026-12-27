@@ -104,7 +104,7 @@ export function personSheet(sheet: PeopleSheet, host: PersonHost, start: Rules =
   if (host.named !== false) action.append(byName);
   let timer: ReturnType<typeof setTimeout>;
   // Open with the rows in place. A slow optional list does not block the sheet for more than 1.5 seconds.
-  void Promise.race([host.recent().catch(() => []), new Promise<Recent[]>(resolve => { timer = setTimeout(() => resolve([]), 1500); })]).then(list => {
+  void Promise.race([host.named === false ? Promise.resolve([]) : host.recent().catch(() => []), new Promise<Recent[]>(resolve => { timer = setTimeout(() => resolve([]), 1500); })]).then(list => {
     const rows = list.slice(0, PLAY_AGAIN_ROWS);
     if (rows.length) {
       again.append(node('h3', '', personText.again), ...rows.map(player => playerRow(player, againLine(player.handle, player.result, player.at ? now() - Date.parse(player.at) : null), control => void invite(player.handle, control), host.named)));

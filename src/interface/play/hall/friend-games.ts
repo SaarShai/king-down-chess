@@ -3,7 +3,7 @@ import { deadlineLine, type HomeInvite, type PersonGame } from '../../people/hos
 import type { Art, PlayData } from '../home';
 import { lastSquares } from '../mini-board';
 import { squareAt } from '../sides';
-import { cream, gold, soft, terrace, type Terrace, type Size } from './friend-terrace';
+import { cream, gold, navigation, soft, terrace, type Terrace, type Size } from './friend-terrace';
 
 // The two cuts of each board come from the same 64 stones as the full board, laid flat.
 const places = ['earth', 'flame', 'frost', 'shadow', 'sky', 'spirit'];
@@ -78,23 +78,33 @@ function person(room: Terrace, { phone, wide, trim, cx }: Size, name: string, ic
   room.tell(title + '. ' + below);
   return y;
 }
-function invitation(room: Terrace, size: Size, d: PlayData, entry: HomeInvite) {
+interface GamesPage { index: number; invite?: string; busy?: boolean; until?: number; paint?: () => void }
+/** Home can replace the entire painting before the next tap. Keep this guard with the visit. */
+export async function answerOnce(page: GamesPage, press: () => void | Promise<void>) {
+  if (page.busy || performance.now() < (page.until ?? 0)) return;
+  page.busy = true; page.paint?.();
+  try { await press(); }
+  finally { page.busy = false; page.until = performance.now() + 350; page.paint?.(); }
+}
+function invitation(room: Terrace, size: Size, d: PlayData, entry: HomeInvite, page: GamesPage) {
   const { name, icon, id, kind, line } = entry, { cx, phone, wide, trim } = size;
   if (kind !== 'incoming') {
     person(room, size, name, icon, name, line);
-    room.sword('Dismiss', () => d.onDismissInvite?.(id));
+    room.sword('Dismiss', () => void answerOnce(page, () => d.onDismissInvite?.(id)), 'Dismiss', page.busy);
     return;
   }
   const y = person(room, size, name, icon, name + ' invites you to a game', entry.rules ?? line);
-  if (d.onInvitePlayer) room.key('safety', { name: 'Report or block ' + name, at: [cx - 60, y - 60, 120, 120], press: source => d.onInvitePlayer?.(id, source) });
-  const decline = (phone ? 1000 : wide ? 746 : 770) - trim;
-  room.say('Decline', cx, decline, 20);
-  room.key('decline', { name: 'Decline', at: [cx - 80, decline - 46, 160, 76], press: () => d.onDeclineInvite?.(id) });
-  room.sword('Accept', () => d.onAcceptInvite?.(id), 'Accept ' + name + '’s invite. ' + line);
+  const side = Math.max(120, size.target), height = Math.max(76, size.target);
+  if (d.onInvitePlayer) room.key('safety', { name: 'Report or block ' + name, at: [cx - side / 2, y - side / 2, side, side], press: source => d.onInvitePlayer?.(id, source) });
+  const bottom = Math.min(size.blade, size.h - size.target);
+  const top = Math.min((phone ? 954 : wide ? 700 : 724) - trim, bottom - height);
+  room.say('Decline', cx, top + height / 2 + 8, 20);
+  room.key('decline', { name: 'Decline', at: [cx - 80, top, 160, height], busy: page.busy, press: () => void answerOnce(page, () => d.onDeclineInvite?.(id)) });
+  room.sword('Accept', () => void answerOnce(page, () => d.onAcceptInvite?.(id)), 'Accept ' + name + '’s invite. ' + line, page.busy);
 }
 
 /** The second stone opens the first invite. Each further invite and group of eight matches stays reachable. */
-export function gamesPage(parent: HTMLElement, d: PlayData, art: Art, games: PersonGame[], close: () => void, page: { index: number }) {
+export function gamesPage(parent: HTMLElement, d: PlayData, art: Art, games: PersonGame[], close: () => void, page: GamesPage) {
   const invites = (d.invites ?? []).filter(i => i.kind !== 'friend'), pages = invites.length + Math.ceil(games.length / 8);
   let current: Terrace | undefined;
   function show(index: number) {
@@ -102,20 +112,21 @@ export function gamesPage(parent: HTMLElement, d: PlayData, art: Art, games: Per
     page.index = index;
     const invite = invites[index], offset = (index - invites.length) * 8, group = invite ? [] : games.slice(offset, offset + 8);
     const room = current = terrace('Your games', close);
+    page.invite = invite?.id; page.paint = room.paint;
     void room.open(parent, size => {
-      if (invite) invitation(room, size, d, invite);
+      if (invite) invitation(room, size, d, invite, page);
       else boards(room, size, d, art, group);
       if (pages < 2) return;
-      const y = size.phone ? Math.max(48, 111 - size.trim) : size.wide ? 31 : 42;
       for (const step of [-1, 1]) {
-        const x = size.w - (step < 0 ? 212 : 130);
-        room.say(step < 0 ? '<' : '>', x, y + 9, 28, gold);
-        room.key('turn' + step, { name: step < 0 ? 'Previous page' : 'Next page', at: [x - 38, Math.max(0, y - 36), 76, 72], press: () => show((index + step + pages) % pages) });
+        const at = navigation(size, step < 0 ? 2 : 1);
+        room.say(step < 0 ? '<' : '>', at[0] + at[2] / 2, at[1] + at[3] / 2 + 9, 28, gold);
+        room.key('turn' + step, { name: step < 0 ? 'Previous page' : 'Next page', at, press: () => show((index + step + pages) % pages) });
       }
     }, invite ? '' : 'boards', group.length > 3).catch(() => room.dispose());
   }
-  if (pages) show(Math.min(page.index, pages - 1));
-  return () => current?.dispose();
+  const kept = invites.findIndex(row => row.id === page.invite);
+  if (pages) show(kept < 0 ? Math.min(page.index, pages - 1) : kept);
+  return () => { page.paint = undefined; current?.dispose(); };
 }
 export function arrivalPage(parent: HTMLElement, name: string, icon: string | null, first: boolean, start: () => void, close: () => void) {
   const room = terrace('Play a friend', close);

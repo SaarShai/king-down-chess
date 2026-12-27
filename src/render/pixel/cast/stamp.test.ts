@@ -11,5 +11,15 @@ it.each(['king-spirit', 'king-shadow'])('%s stamps for Firewall: from his standi
   expect(frames.every(([cell, x, y]) => x === 0 && y === 0 && (sheet.cells[cell][5] ?? 0) === 0)).toBe(true); // he never leaves his square
   // Low when the sole comes down, high just before.
   let t = 0; const tall = (ms: number) => { t = 0; for (const [cell, , , long] of frames) { if (t + long > ms) return sheet.cells[cell][3]; t += long; } return 0; };
-  expect(tall(plant + 220)).toBeLessThan(tall(plant - 60) - 4); expect(player.act('stamp')).toBe(true);
+  expect(tall(plant + 220)).toBeLessThan(tall(plant - 60) - 4); expect(player.firewall).toEqual({ clip: 'stamp', contact: plant });
+  expect(player.act(player.firewall.clip)).toBe(true);
+});
+
+it.each(['king-flame', 'king-mud', 'king-stratus', 'king-frost'])('%s lights Firewall at the contact of his own power', async name => {
+  const bytes = readFileSync(new URL(`./sheets/${name}.png`, import.meta.url));
+  const { sheet } = await castArt(new Uint8Array(bytes));
+  const player = new CastPlayer(sheet);
+  expect(player.firewall).toEqual({ clip: 'power', contact: sheet.marks.power!.sign });
+  expect(player.firewall.contact).toBeGreaterThan(0);
+  expect(player.act(player.firewall.clip)).toBe(true);
 });

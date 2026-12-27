@@ -1,3 +1,4 @@
+import { lessonWords } from '../lesson-words';
 /**
  * The paper of a puzzle. It lies where your scroll lies in a match, and it says what to do from the first look to the
  * solution: the goal in large words, one line below it, and in an exercise a small drawing. The rival's side has the
@@ -56,7 +57,7 @@ export function taskPaper(read: () => Task, replay?: () => void) {
   root.setAttribute('aria-label', 'Your task');
   picture.alt = ''; picture.draggable = false; picture.hidden = true;
   const again = part('button', 'task-replay');
-  again.type = 'button'; again.textContent = 'Replay'; again.hidden = true; again.addEventListener('click', () => replay?.());
+  again.type = 'button'; again.textContent = lessonWords.answer; again.hidden = true; again.addEventListener('click', () => replay?.());
   words.append(goal, line, again); root.append(picture, words);
   // On a phone the painted table with cards takes its height, and the letters their look, after the first measure: then the paper is measured again, so that no word is cut.
   const size = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => { if (root.parentElement?.dataset.table === 'hand-585x1266') fitPaper(root); });

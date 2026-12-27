@@ -133,7 +133,8 @@ describe('the countdown', () => {
     expect(countdownPrompt('Force mate within three turns.', 'mate-in-3', 2)).toBe('Now mate in 2.');
     expect(countdownPrompt('Force mate within three turns.', 'mate-in-3', 1)).toBe('Now mate in 1.');
     expect(countdownPrompt('Force mate within two turns.', 'mate-in-2', 1)).toBe('Now mate in 1.');
-    expect(countdownPrompt('Mate in 2. Strike, then Freeze.', 'mate-in-2', 1)).toBe('Now mate in 1. Strike, then Freeze.');
+    expect(countdownPrompt('Mate in 2. Strike, then Freeze.', 'mate-in-2', 1)).toBe('Now mate in 1. Freeze, then move.');
+    expect(countdownPrompt('Mate in 2. Turn 1: Flight. Turn 2: Firewall, then move.', 'mate-in-2', 1)).toBe('Now mate in 1. Firewall, then move.');
     expect(countdownPrompt('Mate in 2. Sacrifice uses your whole turn: one pawn becomes a piece you lost.', 'mate-in-2', 1)).toBe('Now mate in 1.');
   });
 

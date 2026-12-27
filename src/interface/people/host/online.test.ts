@@ -4,7 +4,8 @@ import { Game } from '../../../game';
 import { M, N, R, parseSq, typeOf } from '../../../rules/engine';
 import { DraftTurn } from '../../play/turn';
 import { memoryStorage } from '../fake-server';
-import { draftKey, inviteURL, keepDraft, onlineOptions, restoreDraft } from './index';
+import { draftKey, inviteURL, keepDraft, onlineOptions, storedPlan } from './index';
+import { localDraft } from '../replica';
 import { cardOrder, deadlineLine, gameOrder, homeInvite, personGame, requestOfVisit, personTurn, personWords, timeUpLine, waitingGames } from './games';
 import { computerPortrait } from './portrait';
 import type { PeopleState } from '../controller';
@@ -23,6 +24,9 @@ const state = (revision = 1) => {
   const game = new Game('RNBQKBNR', { kings: [null, null], hands: [[], []] }), draft = new DraftTurn(game);
   return { game, draft, view: { game_id: 'game-a', revision } } as PeopleState & { game: Game; draft: DraftTurn };
 };
+function restoreDraft(storage: Pick<Storage, 'getItem'>, user: string, current: ReturnType<typeof state>) {
+  current.draft = localDraft(current.game, storedPlan(storage, user, current.view!));
+}
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 it('uses the public invite path in the app and keeps the website path', () => {
   expect(inviteURL('fixture-token', 'capacitor://localhost', true)).toBe('https://kingdown.dev/j#fixture-token');
@@ -336,6 +340,66 @@ it('the Home lines give the nearest whole day from 2 days (ticket 17, point 3)',
   const invite = { invite_id: 'i', game_id: 'g', direction: 'incoming', state: 'open', options: null, player: { handle: 'bo', avatar: null }, expires_at: at(6 * DAY + 20 * HOUR) } as never;
   expect(homeInvite(invite, now).line).toBe('Invite · Pieces only · Expires in 7 days');
 });
+it('discards a Home read that began before Decline and fetches the next invitation', async () => {
+  vi.stubGlobal('location', new URL('https://kingdown.test/next.html')); vi.stubGlobal('history', { state: {}, replaceState: vi.fn() });
+  vi.stubGlobal('sessionStorage', memoryStorage()); vi.stubGlobal('navigator', {}); vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  let held = false, id = 'first', release!: () => void, ready!: () => void;
+  const older = new Promise<void>(resolve => { release = resolve; });
+  const reading = new Promise<void>(resolve => { ready = resolve; });
+  const send = async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), 'https://kingdown.test');
+    if (url.pathname === '/api/me/record') return Response.json({ history: [] });
+    if (url.pathname.endsWith('/decline')) { id = 'second'; return Response.json({ state: 'declined' }); }
+    if (url.pathname !== '/api/me/games') return Response.json({ me: { handle: 'alice', icon: null } });
+    const invite_id = id;
+    if (held) { held = false; ready(); await older; }
+    return Response.json({ games: [], invitations: [{ invite_id, direction: 'incoming', state: 'open' }] });
+  };
+  const { onlineHost } = await import('./index');
+  const host = onlineHost({ auth: async () => ({ onSession() {}, readSession: async () => ({ userId: 'alice', accessToken: 'alice' }) }) as never,
+    storage: memoryStorage(), fetch: send, rules: () => 'pieces', setRules() {}, changed() {}, open() {}, home() {}, toast() {} });
+  await host.signIn(); await host.refresh();
+  held = true;
+  const early = host.refresh(); await reading;
+  await host.declineInvite(host.incomingInvites[0]);
+  expect(host.incomingInvites).toEqual([]);
+  release(); await early;
+  await vi.waitFor(() => expect(host.incomingInvites.map(row => row.invite_id)).toEqual(['second']));
+});
+
+it('Home follows the cursor beyond 50 filtered rows and keeps the last list through an offline return', async () => {
+  vi.stubGlobal('location', new URL('https://kingdown.test/next.html')); vi.stubGlobal('history', { state: {}, replaceState: vi.fn() });
+  vi.stubGlobal('sessionStorage', memoryStorage()); vi.stubGlobal('navigator', {}); vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  const reads: (string | null)[] = [], cursor = '2026-12-26T12:00:00.123456Z|' + 'a'.repeat(64);
+  let offline = false, oldest = '51';
+  const send = async (input: RequestInfo | URL) => {
+    const url = new URL(String(input), 'https://kingdown.test');
+    if (url.pathname === '/api/me/record') return Response.json({ history: [] });
+    if (url.pathname !== '/api/me/games') return Response.json({ me: { handle: 'alice', icon: null } });
+    const before = url.searchParams.get('before');
+    reads.push(before);
+    if (!before) return Response.json({ games: [], next_before: cursor,
+      invitations: Array.from({ length: 50 }, (_, i) => ({ invite_id: String(i), direction: 'outgoing', state: 'accepted' })) });
+    if (offline) return Response.json({ code: 'UNAVAILABLE' }, { status: 503 });
+    return Response.json({ games: [], next_before: null, invitations: [
+      { invite_id: oldest, direction: 'incoming', state: 'open' }, { invite_id: 'older', direction: 'outgoing', state: 'declined' },
+    ] });
+  };
+  const { onlineHost } = await import('./index');
+  const host = onlineHost({ auth: async () => ({ onSession() {}, readSession: async () => ({ userId: 'alice', accessToken: 'alice' }) }) as never,
+    storage: memoryStorage(), fetch: send, rules: () => 'pieces', setRules() {}, changed() {}, open() {}, home() {}, toast() {} });
+  await host.signIn(); await host.refresh();
+  expect(reads.slice(-2)).toEqual([null, cursor]);
+  expect(host.incomingInvites.map(i => i.invite_id)).toEqual(['51']);
+  expect(host.inviteUpdates.map(i => i.invite_id)).toEqual(['older']);
+  await host.dismissInvite(host.inviteUpdates[0]);
+  offline = true; oldest = '52'; await host.pollHome();
+  expect(host.incomingInvites.map(i => i.invite_id)).toEqual(['51']);
+  offline = false; await host.pollHome();
+  expect(host.incomingInvites.map(i => i.invite_id)).toEqual(['52']);
+  expect(host.inviteUpdates).toEqual([]);
+});
+
 it('Home finds an invitation with one list read and loads a changed game immediately', async () => {
   vi.stubGlobal('location', new URL('https://kingdown.test/next.html')); vi.stubGlobal('history', { state: {}, replaceState: vi.fn() });
   vi.stubGlobal('sessionStorage', memoryStorage()); vi.stubGlobal('navigator', {}); vi.stubGlobal('matchMedia', () => ({ matches: false }));
@@ -426,7 +490,7 @@ it.each(['pieces','powers','cards','both'] as const)('both players ready and pla
     // A king setup step comes only with king powers: a cards game with no powers starts at once.
     if (rules === 'powers' || rules === 'both') { expect(alice.state().phase).toBe('setup'); expect(await bob.ready()).toBe(false); expect(await alice.ready()).toBe(true); await bob.refresh(); expect(await bob.ready()).toBe(true); await alice.refresh(); }
     expect(alice.state().phase).toBe('your-move'); expect(bob.state().game).toBeTruthy();
-    const draft=alice.state().draft!; alice.stage(draft.at(12,28)[0]); expect(await alice.send()).toBe(true); await bob.refresh();
+    const draft=alice.state().draft!; await alice.stage(draft.at(12,28)[0]); expect(await alice.send()).toBe(true); await bob.refresh();
     expect(bob.state().phase).toBe('your-move');
     const row=personGame(await service.view('bob',view.game_id));
     expect(row).toMatchObject({name:'alice',mine:true,state:'playing',icon:null}); expect(row.preview!.last!.move.to).toBe(28); expect(row.preview!.player).toBe(1);
@@ -571,7 +635,8 @@ describe('the account does not load after a correct email code', () => {
   });
 });
 
-it('gives Home the figure of each player and never a photo, also from a server that still sends one, and connects named invites on onlineHost', async () => {
+it('gives Home the figure of each player and never a photo, also from a server that still sends one, and connects named invites when Friends is on', async () => {
+  vi.stubEnv('VITE_FRIENDS', '1');
   vi.stubGlobal('location', new URL('https://kingdown.test/next.html'));
   vi.stubGlobal('history', { state: {}, replaceState: vi.fn() });
   vi.stubGlobal('sessionStorage', memoryStorage());
@@ -584,7 +649,8 @@ it('gives Home the figure of each player and never a photo, also from a server t
     await service.handle('carol', { handle: 'carol' });
     await service.handle('bob', { icon: 'ogre' });
     // An older server sends the address of a sign-in photo with every player.
-    const server = fakeServer(service), photo = 'https://img.example/photo.png';
+    const book = fakeFriends(['alice', 'bob', 'carol'], actor => service.profile(actor) as never);
+    const server = fakeServer(service, book), photo = 'https://img.example/photo.png';
     const older: typeof fetch = async (...request) => {
       const answer = await server.fetch(...request);
       return new Response((await answer.text()).replaceAll('"avatar":null', `"avatar":"${photo}"`), { status: answer.status, headers: answer.headers });
@@ -619,12 +685,12 @@ it('gives Home the figure of each player and never a photo, also from a server t
     await bob.host.init(); await bob.host.refresh();
     await carol.host.init(); await carol.host.refresh();
 
-    // Named invites are enabled on the new page's host.
+    // Both the build and this fixture server opt in to named invites.
     expect(alice.host.host.named).not.toBe(false);
     expect(await alice.host.host.known()).toEqual([{ handle: 'bob', icon: 'ogre' }]);
     expect(await alice.host.host.recent()).toMatchObject([{ handle: 'bob', icon: 'ogre', result: 'lost' }]);
     expect(await alice.host.host.find('bo')).toEqual([{ handle: 'bob', icon: 'ogre' }]);
-    expect(await alice.host.host.find('carol')).toEqual([{ handle: 'carol', icon: null }]);
+    expect(await alice.host.host.find('carol')).toEqual([]); // No shared game or friendship with Carol.
 
     // Sender sends named invite -> local view becomes "Invite sent" with the figure of the recipient.
     await alice.host.host.invite('bob', 'pieces');
@@ -636,7 +702,10 @@ it('gives Home the figure of each player and never a photo, also from a server t
     expect(bob.host.incomingInvites).toHaveLength(1);
     const invited = homeInvite(bob.host.incomingInvites[0]);
     expect(invited).toMatchObject({ kind: 'incoming', name: 'alice', icon: null });
-    await bob.host.declineInvite(bob.host.incomingInvites[0]);
+    const pending = bob.host.incomingInvites[0];
+    await Promise.all([bob.host.declineInvite(pending), bob.host.acceptInvite(pending), bob.host.declineInvite(pending)]);
+    expect(bob.opened).toEqual([]);
+    expect(bob.toasts.filter(line => line === 'Invite declined.')).toHaveLength(1);
     expect(bob.host.incomingInvites).toEqual([]);
     expect(bob.toasts).toContain('Invite declined.');
 
@@ -652,9 +721,11 @@ it('gives Home the figure of each player and never a photo, also from a server t
     // Sender sends second named invite -> receiver accepts -> game opens.
     await alice.host.host.invite('bob', 'powers');
     await bob.host.refresh();
-    const acceptedId = bob.host.incomingInvites[0].game_id;
+    const stale = bob.host.incomingInvites[0], acceptedId = stale.game_id;
     await bob.host.acceptInvite(bob.host.incomingInvites[0]);
     expect(bob.opened).toEqual([acceptedId]);
+    await bob.host.declineInvite(stale);
+    expect(bob.toasts.at(-1)).toBe('Invite already accepted.');
     expect(bob.host.incomingInvites).toEqual([]);
     const bobView = bob.host.views.find(v => v.game_id === acceptedId)!;
     expect(personGame(bobView)).toMatchObject({ name: 'alice', icon: null, state: 'setup' });
@@ -698,7 +769,7 @@ it.each(['pieces', 'powers', 'cards', 'both'] as const)('both invite paths carry
     const expected = onlineOptions(rules, choices);
     expect(named.options).toEqual(expected); expect(preview.options).toEqual(expected);
     const joined = await service.join('bob', token); expect(joined.options).toEqual(expected);
-    const creates = server.calls.filter(call => call.method === 'POST' && call.path === '/api/games');
+    const creates = server.calls.filter(call => call.method === 'POST' && call.path === '/api/games?reads=1');
     expect(creates).toHaveLength(2); expect(creates.map(call => (call.body as { options: unknown }).options)).toEqual([expected, expected]);
   } finally { await service.close(); }
 });
@@ -815,7 +886,7 @@ it.each(['invite', 'inviteBack', 'createLink', 'join', 'acceptInvite'] as const)
     const confirmed = await service.view('alice', view.game_id);
     expect(confirmed.choices?.[view.seat]?.king).toEqual({ king: 'Mud', power: 'March' });
     expect(JSON.parse(storage.getItem(seatKingKey('alice', view))!)).toEqual({ king: 'Mud', power: 'March' });
-    expect(server.calls.filter(call => call.method === 'POST' && call.path === '/api/games')).toHaveLength(action === 'join' || action === 'acceptInvite' ? 0 : 1);
+    expect(server.calls.filter(call => call.method === 'POST' && call.path === '/api/games?reads=1')).toHaveLength(action === 'join' || action === 'acceptInvite' ? 0 : 1);
   } finally { await service.close(); }
 });
 
@@ -1035,7 +1106,7 @@ it('a tab with a late sign-out event cannot restore a deleted draft, even after 
     const view = await service.create('alice', { kind: 'friend', options: onlineOptions('pieces') }), link = await service.invite('alice', view.game_id); await service.join('bob', link.token);
     host = (await import('./index')).onlineHost({ auth: async () => ({ onSession() {}, readSession: async () => ({ userId: 'alice', accessToken: 'alice' }) }) as never, storage, fetch: fakeServer(service).fetch, rules: () => 'pieces', setRules() {}, changed() {}, open() {}, home() {}, toast() {} });
     await host.signIn(); await host.open(view.game_id, () => {});
-    host.controller!.stage(host.controller!.state().draft!.at(12, 28)[0]); await host.saveDraft();
+    await host.controller!.stage(host.controller!.state().draft!.at(12, 28)[0]); await host.saveDraft();
     expect(storage.getItem(draftKey('alice', view.game_id))).toContain('e2-e4');
     const { receiptStore } = await import('../receipt'), { clearDeletedAccount } = await import('../../../account/local');
     await receiptStore('alice', storage).clearAccount(() => clearDeletedAccount(storage, 'alice'));
@@ -1149,7 +1220,7 @@ for (const order of ['cleanup first', 'draft queued first'] as const) it(`deleti
     host = onlineHost({ ...options, storage: saved, fetch: fakeServer(service).fetch,
       auth: async () => ({ onSession() {}, readSession: async () => ({ userId: 'alice', accessToken: 'alice' }) }) as never });
     await host.signIn(); await host.open(view.game_id, () => {});
-    host.controller!.stage(host.controller!.state().draft!.at(12, 28)[0]);
+    await host.controller!.stage(host.controller!.state().draft!.at(12, 28)[0]);
     const deleting = accountData('alice', saved, locks); await deleting.write(() => {});
     pause = true;
     const draft = order === 'draft queued first' ? host.saveDraft() : undefined;
@@ -1278,7 +1349,7 @@ it.each([
     }
     writes.mockClear(); server.calls.length = 0;
     pause = false; await requests.shift()!(); const result = await pending;
-    const commands = server.calls.filter(c => c.path.endsWith('/commands'));
+    const commands = server.calls.filter(c => c.path.split('?')[0].endsWith('/commands'));
     const kingWrites = writes.mock.calls.filter(([key]) => key.startsWith('kingdown.people-king.'));
     const after = await service.view('bob', first.game_id);
     expect({ kingWrites, commands }).toEqual({ kingWrites: [], commands: [] });
@@ -1329,7 +1400,7 @@ it.each(['invite', 'inviteBack', 'createLink'] as const)('gives the invited frie
       await friend.refresh();
       await friend.acceptInvite(friend.incomingInvites[0]);
     }
-    const create = server.calls.find(call => call.method === 'POST' && call.path === '/api/games');
+    const create = server.calls.find(call => call.method === 'POST' && call.path === '/api/games?reads=1');
     expect(create?.body).toMatchObject({ colour: 'black' });
     const id = host.views[0].game_id;
     expect(await service.view('bob', id)).toMatchObject({ status: 'playing', seat: 0, turn: 0 });
@@ -1417,8 +1488,9 @@ describe('friends (docs/specs/friends)', () => {
     vi.stubEnv('VITE_FRIENDS', '1'); const { service, book, server, page, id } = await pages(['alice', 'bob', 'carol']);
     try {
       await book.relate('bob', { kind: 'follow', ...await id('alice') }); const { host, toasts } = await page('alice'), [bob] = host.friendRequests;
-      await book.unrelate('bob', { kind: 'follow', ...await id('alice') }); await host.answerFriend(bob, true);
-      expect([toasts, host.friendRequests]).toEqual([['You asked bob to be friends. They must accept first.'], []]); expect(passingNote(toasts[0])).toBe(true);
+      await book.unrelate('bob', { kind: 'follow', ...await id('alice') });
+      await expect(host.answerFriend(bob, true)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      expect([toasts, host.friendRequests, await book.requests('bob')]).toEqual([[], [], []]);
       await book.relate('carol', { kind: 'follow', ...await id('alice') });
       for (const yes of [true, false]) {
         await host.refresh(); const [carol] = host.friendRequests; expect(carol.handle).toBe('carol');
@@ -1472,7 +1544,7 @@ describe('friends (docs/specs/friends)', () => {
     vi.stubEnv('VITE_FRIENDS', '1'); const { service, server, page, id } = await pages(['alice', 'bob']);
     try {
       const { host } = await page('alice'), bob = await id('bob'); await host.host.invite(bob, 'pieces');
-      expect(server.calls.find(call => call.method === 'POST' && call.path === '/api/games')?.body).toMatchObject({ kind: 'friend', recipient_id: bob.user_id });
+      expect(server.calls.find(call => call.method === 'POST' && call.path === '/api/games?reads=1')?.body).toMatchObject({ kind: 'friend', recipient_id: bob.user_id });
       expect((await page('bob')).host.incomingInvites).toHaveLength(1);
     } finally { await service.close(); }
   });

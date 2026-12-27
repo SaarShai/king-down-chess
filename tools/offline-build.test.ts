@@ -200,6 +200,17 @@ it('installs the board and caches the optional lens and landscape on first use',
   for (const file of [lens, feet, ...art]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
 });
 
+it('keeps the table preloader and painted match out of the first offline download', () => {
+  const { bundle, files } = fixture();
+  const early = 'assets/early.js', land = 'assets/Land.js', sword = 'assets/sword.js';
+  (bundle['assets/main.js'] as OutputChunk).dynamicImports.push(early);
+  bundle[early] = chunk(early, join(root, 'src/render/lands/early.ts'), [sword], [land]);
+  bundle[land] = chunk(land, join(root, 'src/render/lands/Land.ts'), [sword]);
+  bundle[sword] = chunk(sword, join(root, 'src/render/lands/sword.ts'));
+  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, early, land, sword]);
+  for (const file of [early, land, sword]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
+});
+
 it('loads the court scenery and its styles with the first match', () => {
   const { bundle, files } = fixture();
   const code = 'assets/Landscape.js', style = 'assets/Landscape.css';
@@ -881,11 +892,22 @@ it('adds the game page once, and the interface graph', () => {
   for (const file of ['assets/account.js', 'assets/private-runtime.js', 'auth/callback.html']) expect(allowlist).not.toContain(file);
 });
 
-it('keeps the trial faces and king films out of the first offline download', () => {
+it('keeps previous Home backgrounds, trial faces and king films out of the first offline download', () => {
   const { bundle, files } = fixture();
   const optional = ['giftring', 'crashlanding'].flatMap(name => ['', '-small'].map(size => `ui/pixel-art/card-${name}${size}.webp`));
+  optional.push('ui/pixel-art/home-wide.webp', 'ui/pixel-art/home-tall.webp');
   const film = 'ui/lands/kings/waiting/earth-win-4.pack';
   const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, ...optional, film]);
   for (const asset of optional) expect(allowlist).toContain(asset);
   for (const asset of [...optional, film]) expect(precache).not.toContain(asset);
+});
+
+it('caches only the movement bank and selected king packs after use', () => {
+  const { bundle, files } = fixture();
+  const used = ['audio/pixel-v1.bin', 'ui/lands/kings/shadow/loom.pack', 'ui/lands/kings/waiting/shadow-lose-b.pack'];
+  const other = ['audio/private.bin', 'ui/lands/kings/shadow/other.pack', 'ui/lands/kings/waiting/missing.pack'];
+  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, ...used, ...other]);
+  for (const name of used) expect(allowlist).toContain(name);
+  for (const name of other) expect(allowlist).not.toContain(name);
+  for (const name of [...used, ...other]) expect(precache).not.toContain(name);
 });

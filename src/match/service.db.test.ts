@@ -198,11 +198,13 @@ suite('PostgreSQL online games (real connections and processes)', () => {
   await admin.query("update public.profiles set challenge_from='follows' where id=$1",[a]);
   await expect(tryJoin()).rejects.toMatchObject({code:'INVITE_UNAVAILABLE'});
   await admin.query("insert into public.relations(user_id,other_id,kind) values($1,$2,'follow')",[a,b]);
+  await expect(tryJoin()).rejects.toMatchObject({code:'INVITE_UNAVAILABLE'}); // An imported one-way follow gives no consent.
+  await admin.query("insert into public.relations(user_id,other_id,kind) values($1,$2,'follow')",[b,a]);
   expect((await tryJoin()).status).toBe('playing');
   await admin.query("update public.profiles set challenge_from='nobody' where id=$1",[a]);
   await expect(tryJoin()).rejects.toMatchObject({code:'INVITE_UNAVAILABLE'});
   await admin.query("update public.profiles set challenge_from='signed-in' where id=$1",[a]);
-  await admin.query('delete from public.relations where user_id=$1',[a]);
+  await admin.query('delete from public.relations where user_id in ($1,$2)',[a,b]);
  },30000);
 
  it('ends Daily games on a missed deadline: the sweep, a late command and a claim',async () => {
@@ -556,6 +558,7 @@ suite('PostgreSQL online games (real connections and processes)', () => {
   const openGame = await games[0].create(oauth, { kind: 'friend', options: CLASSIC_OPTIONS, open_link: true });
   expect((await games[0].preview(stranger, openGame.invite!.token)).creator.avatar).toBeNull();
   // An invitation by name is not a shared game, also after a decline.
+  await admin.query("insert into public.relations(user_id,other_id,kind) values($1,$2,'follow'),($2,$1,'follow')", [oauth, emailUser]);
   const namedGame = await games[0].create(oauth, { kind: 'friend', options: CLASSIC_OPTIONS, recipient_id: emailUser });
   expect((await games[0].preview(emailUser, namedGame.invite!.token)).creator.avatar).toBeNull();
   expect((await games[0].invitations(emailUser)).invitations[0].player?.avatar).toBeNull();

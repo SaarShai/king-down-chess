@@ -126,7 +126,7 @@ it('gives a Muse build the Muse consent words and both connector builds the revi
       if (!muse) { expect(page).toBe(readFileSync('src/plugin/consent.html', 'utf8')); continue; }
       expect(page).not.toContain('ChatGPT');
       expect(page).toContain('<h2>Let Muse use your King Down account?</h2>');
-      expect([...page.matchAll(/<li>([^<]+)<\/li>/g)].map(match => match[1])).toEqual(['start, play and end games against the computer', 'list your unfinished games and show whose turn it is', 'show a game and explain its pieces, king powers and cards']);
+      expect([...page.matchAll(/<li>([^<]+)<\/li>/g)].map(match => match[1])).toEqual(['start, play and end games against the Bot', 'list your unfinished games and show whose turn it is', 'show a game and explain its pieces, king powers and cards']);
       // The token gives the client the email address and the provider metadata (checklist row 44).
       expect(page).not.toMatch(/cannot read the chat|see your email address|picture/);
       for (const id of ['client-name', 'account', 'redirect', 'approve', 'deny', 'password-form']) expect(page).toContain(`id="${id}"`);

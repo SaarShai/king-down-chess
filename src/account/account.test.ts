@@ -8,7 +8,7 @@ const buttons = (html: string) => [...html.matchAll(/<button[^>]*>(.*?)<\/button
 describe('Settings → Account', () => {
   afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.resetModules(); });
   it('signed out: the reason to sign in, Google and GitHub, and the privacy and terms links', () => {
-    const html = accountHtml(null, false, ['google', 'github']);
+    const html = accountHtml(null, ['google', 'github']);
     expect(html).toContain('Sign in to save your games on every device');
     expect(buttons(html)).toEqual(['Continue with Google', 'Continue with GitHub']);
     expect(html).toContain('href="/privacy.html"');
@@ -17,30 +17,30 @@ describe('Settings → Account', () => {
 
   it('the app links to its stage site, because its own page path opens nothing there', async () => {
     vi.stubGlobal('location', new URL('capacitor://localhost/')); vi.stubEnv('VITE_KINGDOWN_STAGE', ''); vi.resetModules();
-    const html = (await import('./account')).accountHtml(null, false, ['email']);
+    const html = (await import('./account')).accountHtml(null, ['email']);
     expect(html).toContain('href="https://kingdown.dev/privacy.html"');
     expect(html).toContain('href="https://kingdown.dev/terms.html"');
   });
 
-  it('Facebook shows only with its flag', () => {
-    expect(buttons(accountHtml(null, true, ['google', 'github', 'facebook']))).toEqual(['Continue with Google', 'Continue with GitHub', 'Continue with Facebook']);
-    expect(buttons(accountHtml(null, false, ['google', 'github', 'facebook']))).toEqual(['Continue with Google', 'Continue with GitHub']);
-    expect(buttons(accountHtml(null, true, ['github']))).toEqual(['Continue with GitHub']);
+  it('shows only reported services, without any query parameters', () => {
+    expect(buttons(accountHtml(null, ['apple', 'google', 'github', 'facebook']))).toEqual(['Sign in with Apple', 'Continue with Google', 'Continue with GitHub', 'Continue with Facebook']);
+    expect(buttons(accountHtml(null, ['facebook']))).toEqual(['Continue with Facebook']);
+    expect(buttons(accountHtml(null, ['github']))).toEqual(['Continue with GitHub']);
   });
 
   it('signed in with an email code: says so, with the default name', () => {
     const user = userOf({ app_metadata: { provider: 'email' }, user_metadata: {} });
     expect(user).toEqual({ name: 'Player', provider: 'email' });
-    expect(accountHtml(user, false)).toContain('Signed in with email');
+    expect(accountHtml(user)).toContain('Signed in with email');
   });
 
   it('shows Disconnect Muse only when signed in, in a build that serves the Muse connector', () => {
     const user = userOf({ app_metadata: { provider: 'email' }, user_metadata: {} });
-    expect(buttons(accountHtml(user, false, [], true))).toEqual(['Sign out', 'Disconnect Muse', 'Delete my account']);
-    expect(buttons(accountHtml(user, false, [], false))).toEqual(['Sign out', 'Delete my account']);
-    expect(buttons(accountHtml(null, false, ['github'], true))).toEqual(['Continue with GitHub']);
+    expect(buttons(accountHtml(user, [], true))).toEqual(['Sign out', 'Disconnect Muse', 'Delete my account']);
+    expect(buttons(accountHtml(user, [], false))).toEqual(['Sign out', 'Delete my account']);
+    expect(buttons(accountHtml(null, ['github'], true))).toEqual(['Continue with GitHub']);
     // The test build is not a staging build, so the default leaves the button out.
-    expect(buttons(accountHtml(user, false))).not.toContain('Disconnect Muse');
+    expect(buttons(accountHtml(user))).not.toContain('Disconnect Muse');
   });
 
   it('ignores a name and picture that a stranger set on an email account', () => {
@@ -48,21 +48,21 @@ describe('Settings → Account', () => {
   });
 
   it('says what an email code gives only when email is on', () => {
-    expect(accountHtml(null, false, ['github', 'email'])).toContain('With an email code, we get only your email address');
-    expect(accountHtml(null, false, ['github'])).toContain('We get only your name, picture');
+    expect(accountHtml(null, ['github', 'email'])).toContain('With an email code, we get only your email address');
+    expect(accountHtml(null, ['github'])).toContain('We get only your name, picture');
   });
 
   it('email is no provider button', () => {
-    expect(buttons(accountHtml(null, false, ['github', 'email']))).toEqual(['Continue with GitHub']);
+    expect(buttons(accountHtml(null, ['github', 'email']))).toEqual(['Continue with GitHub']);
   });
 
   it('shows no provider before settings load, or when all are disabled', () => {
-    expect(buttons(accountHtml(null, false))).toEqual([]);
-    expect(buttons(accountHtml(null, true, []))).toEqual([]);
+    expect(buttons(accountHtml(null))).toEqual([]);
+    expect(buttons(accountHtml(null, []))).toEqual([]);
   });
 
   it('signed in: name, Sign out and Delete my account, and no picture', () => {
-    const html = accountHtml({ name: 'Ada Lovelace', provider: 'google' }, false);
+    const html = accountHtml({ name: 'Ada Lovelace', provider: 'google' });
     expect(html).not.toContain('<img');
     expect(html).toContain('<b>Ada Lovelace</b>');
     expect(html).toContain('Signed in with Google');
@@ -72,7 +72,7 @@ describe('Settings → Account', () => {
   });
 
   it('a name from the sign-in service cannot inject markup', () => {
-    const html = accountHtml({ name: '<img src=x onerror=alert(1)>', provider: 'github' }, false);
+    const html = accountHtml({ name: '<img src=x onerror=alert(1)>', provider: 'github' });
     expect(html).not.toContain('<img src=x');
     expect(html).toContain('&#60;img src=x onerror=alert(1)&#62;');
   });
@@ -112,10 +112,10 @@ describe('no secrets in what the browser gets', () => {
 
 it('the launch app local board links to the new deletion control; the default keeps its old control', () => {
   const user = userOf({ app_metadata: { provider: 'email' }, user_metadata: {} });
-  const app = accountHtml(user, false, [], false, true), old = accountHtml(user, false);
+  const app = accountHtml(user, [], false, true), old = accountHtml(user);
   expect(app).toContain('<a class="menu-row" href="/next.html#you">Delete my account</a>');
   expect(app).not.toContain('data-act="delete"');
   expect(old).toContain('data-act="delete"'); expect(old).not.toContain('/next.html#you');
   const source = readFileSync(new URL('./account.ts', import.meta.url), 'utf8');
-  expect(source).toContain('accountHtml(user, facebook, providers, muse, inApp);');
+  expect(source).toContain('accountHtml(user, providers, muse, inApp);');
 });

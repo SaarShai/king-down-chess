@@ -34,10 +34,15 @@ export function terraceSize(width: number, height: number) {
   const zoom = Math.min(width / w, height / (phone ? 1000 : h));
   const trim = phone ? Math.max(0, h - Math.floor(height / zoom)) : 0;
   const cx = w >> 1, blade = (phone ? 1120 : wide ? 792 : 820) - trim;
-  return { phone, wide, w, h: h - trim, zoom, trim, cx, blade };
+  return { phone, wide, w, h: h - trim, zoom, trim, cx, blade, target: Math.ceil(45 / zoom) };
 }
 export type Size = ReturnType<typeof terraceSize>;
 export type Terrace = ReturnType<typeof terrace>;
+/** Adjacent targets share an edge even when the painting shrinks below the minimum touch size. */
+export function navigation({ phone, wide, trim, w, target }: Size, slot: 0 | 1 | 2): Spot {
+  const side = Math.max(82, target), y = phone ? Math.max(48, 111 - trim) : wide ? 31 : 42;
+  return [w - side * (slot + 1), Math.max(0, y - side / 2), side, side];
+}
 /** A single canvas and real keyboard controls, shared by the player list, the game boards and the two invitations.
  * The original friend painting supplies the sword and the close mark in all three sizes. */
 export function terrace(title: string, close: () => void) {
@@ -107,7 +112,8 @@ export function terrace(title: string, close: () => void) {
     pen.drawImage(base, phone ? 44 : 111, phone ? 1120 : 820, 496, 102, cx - 248, y, 496, 102);
     const type = fit(word, 26, 286);
     write(pen, word, { size: type.size, x: cx + 46, y: y + 44, tone: ['#ffe9a6', '#f0b040'], edge: '#4a1410' });
-    return key('main', { name, at: [cx - 248, y, 496, 102], press, busy });
+    const height = Math.max(102, size.target);
+    return key('main', { name, at: [cx - 248, Math.min(y, size.h - height), 496, height], press, busy });
   }
   const tell = (message: string) => { if (message !== news.textContent) news.textContent = message; };
   function paint() {
@@ -128,7 +134,7 @@ export function terrace(title: string, close: () => void) {
     if (wide && title !== 'Play a friend') { pen.fillStyle = '#14142a'; pen.fillRect(35, 8, 260, 46); }
     if (top === base || capped || wide && title !== 'Play a friend') write(pen, title, { size: 34, x: phone ? 26 : wide ? 44 : 42, y: y - 3, anchor: 0, tone: cream });
     keys = new Map();
-    key('close', { name: 'Close', at: [w - 84, Math.max(0, y - 36), 78, 72], press: close });
+    key('close', { name: 'Close', at: navigation(size, 0), press: close });
     draw(size);
     for (const [id, button] of buttons) if (!keys.has(id)) { button.remove(); buttons.delete(id); }
   }

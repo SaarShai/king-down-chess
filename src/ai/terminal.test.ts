@@ -13,6 +13,7 @@ describe('terminal rules agree in the game and search', () => {
     ['missing king', '8/8/8/8/8/8/7p/K7 b - - 0 1', 'checkmate', -MATE],
     ['checkmate before the fifty-move draw', '7k/6Q1/6K1/8/8/8/8/8 b - - 100 1', 'checkmate', -MATE],
     ['fifty-move draw', '7k/8/8/8/8/8/8/R3K3 w - - 100 1', 'draw50', 0],
+    ['lone Archer', '7k/8/8/8/8/8/8/KA6 b - - 0 1', 'drawMaterial', 0],
     ['material draw', '7k/8/8/8/8/8/8/KN6 w - - 0 1', 'drawMaterial', 0],
     ['stalemate', '7k/5K2/6Q1/8/8/8/8/8 b - - 0 1', 'stalemate', 0],
   ] as const)('%s', (_name, fen, outcome, score) => {

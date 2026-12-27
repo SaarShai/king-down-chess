@@ -35,3 +35,12 @@ it('says the time of the match on the right dial, inside its glass, and leaves 5
   expect(drawn('5:00')).toEqual([]); expect(drawn('')).toEqual([]);
   for (const time of ['1:00', '3:00', '10:00', '15:00']) { const [ground, ...ink] = drawn(time); expect(ground).toEqual([182, 79, 32, 11]); expect(ink.length, time).toBeGreaterThan(80); for (const [x, y, w, h] of ink) { expect(x, time).toBeGreaterThanOrEqual(182); expect(x + w, time).toBeLessThanOrEqual(214); expect(y).toBeGreaterThanOrEqual(80); expect(y + h, time).toBeLessThanOrEqual(90); } }
 });
+
+it('a friend result keeps the rematch reply separate from the reason for a win, draw or loss', () => {
+  for (const outcome of ['win', 'draw', 'loss'] as const) {
+    const title = outcome === 'draw' ? 'Draw' : outcome === 'win' ? 'You win' : 'You lose';
+    const said = outcome === 'draw' ? 'You both agreed.' : 'Checkmate.';
+    const why = 'Rematch offered. You play White next.';
+    expect(wordsOf({ title, lines: [said, why], online: [] }, outcome)).toEqual({ title, said, why });
+  }
+});

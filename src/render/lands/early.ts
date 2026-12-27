@@ -1,9 +1,31 @@
 import { landAsked, landOf, ownLand } from './pick';
 import { hasPainting, readyPainting } from './painted';
 import { swordAsked } from './bar-asked';
-import { readyGiant } from './giant';
-import { readySword } from './sword';
+import { loadGiant, readyGiant } from './giant';
+import { loadSword, readySword } from './sword';
+import { fitting, matchFit } from './fit';
 import { windowSize } from '../../interface/play/window-size';
+
+// Request the hand and both seats while the board starts, not after its
+// first render. Keep the same result across the initial resize notifications.
+const parts = new WeakMap<HTMLElement, { key: string; ready: Promise<void> }>();
+export function tablePictures(game: HTMLElement, phone: boolean, rival = game.dataset.rival ?? game.dataset.foe ?? ''): Promise<void> {
+  const key = `${phone}-${rival}-${game.dataset.puzzle}`, old = parts.get(game);
+  if (old?.key === key) return old.ready;
+  const ready = Promise.all([loadSword(game, phone), game.dataset.puzzle ? undefined : loadGiant(rival)]).then(() => {});
+  parts.set(game, { key, ready });
+  return ready;
+}
+
+// Request every layer while the renderer starts. Only the renderer can
+// release the deadline, after it has fitted the pictures to this table.
+export function prepareTable(game: HTMLElement, rival: string): void {
+  const fit = matchFit(...windowSize(), devicePixelRatio), asked = landAsked();
+  const name = asked === 'rival' ? ownLand(game) || landOf(rival) : asked;
+  if (!fit || !name || !hasPainting(name, fit.cols, fit.rows)) return;
+  void tablePictures(game, fit.cols === 585, rival).catch(() => {});
+  void readyPainting(name, fit.cols, fit.rows, fit.wide).catch(() => {});
+}
 
 /** The pictures of a match on a painted board, asked for as soon as the King opposite is known. The board itself asks for them only when it stands, seconds later on a slow first visit; so long the table was dark or, worse, the table of today. */
 let known = '';
@@ -11,9 +33,11 @@ function bring(): void {
   if (typeof document === 'undefined') return; // a test page that has closed already
   const game = document.querySelector<HTMLElement>('.play-game:is([data-rival], [data-foe])'), rival = game?.dataset.rival ?? game?.dataset.foe, asked = landAsked(), name = asked === 'rival' ? game && ownLand(game) || landOf(rival) : asked;
   if (!name || !rival) return;
-  const [cols, rows] = windowSize().map(side => Math.ceil(side * devicePixelRatio / 2)), key = `${name}-${rival}-${cols}x${rows}`;
+  const [w, h] = windowSize(), fit = fitting() && matchFit(w, h, devicePixelRatio);
+  const [cols, rows] = fit ? [fit.cols, fit.rows] : [w, h].map(side => Math.ceil(side * devicePixelRatio / 2)), key = `${name}-${rival}-${cols}x${rows}`;
+  if (game && fit) { if (!parts.has(game)) prepareTable(game, rival); return; }
   if (key === known || !hasPainting(name, cols, rows)) return;
-  known = key; readyPainting(name, cols, rows); if (swordAsked()) readyGiant(rival);
+  known = key; void readyPainting(name, cols, rows).catch(() => {}); if (swordAsked()) readyGiant(rival);
 }
 export function early(): void {
   void import('./Land').catch(() => {}); if (swordAsked()) readySword();

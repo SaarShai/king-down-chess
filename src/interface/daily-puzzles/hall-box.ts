@@ -26,10 +26,10 @@ const underline = (pen: CanvasRenderingContext2D, said: string, y: number, size 
 /** The gold stone in the middle of a line. */
 const gem = (pen: CanvasRenderingContext2D, y: number, r = 3) => { pen.fillStyle = '#f0c25c'; for (let n = -r; n <= r; n++) pen.fillRect(359 - r + Math.abs(n), y + n, 2 * (r - Math.abs(n)) + 1, 1); };
 
-/** ON A PHONE: the same box on higher steps. In its picture the Pawn is silver, the Knight is gold, and a lock lies where the crown comes later. Another state lays another coin there: gold and silver are those of the window. */
-const PHONE = '/ui/lands/rooms/phone/', OWN = `${PHONE}signs-box.webp`, PLACE = [162, 293, 426] as const, BED = [[112, 644], [233, 644], [356, 644]] as const, PAINTED = ['won-clean', 'current', 'locked'] as const;
-/** In signs-box.webp: the lock, two ticks and a star. */
-const LOCK = [0, 0, 120, 96] as const, DONE = [120, 0, 22, 20] as const, CLEAN = [122, 23, 24, 22] as const, SOLVED = [120, 50, 20, 18] as const;
+// The third phone tile must always cover the symbol in the background painting.
+const PHONE = '/ui/lands/rooms/phone/', OWN = `${PHONE}signs-box.webp`, PLACE = [162, 293, 426] as const, BED = [[112, 644], [233, 644], [356, 644]] as const, PAINTED = ['won-clean', 'current', undefined] as const;
+/** In signs-box.webp: two ticks and a star. */
+const DONE = [120, 0, 22, 20] as const, CLEAN = [122, 23, 24, 22] as const, SOLVED = [120, 50, 20, 18] as const;
 const phoneHead = (title: string, day: string): Line[] => [{ text: title, as: 'h1', word: { size: 36, x: 28, y: 112, anchor: 0, tone: 'cream' } }, { text: day, word: { size: fit(day, 24, 440 - widthOf(title, 36), 1, 'regular', 16).size, face: 'regular', x: 489, y: 113, anchor: 1, tone: 'cream' } }];
 const phoneClose = (page: () => Page | undefined): Key => ({ id: 'close', at: [507, 77, 72, 70], text: text.close, press: () => page()?.back() });
 const phoneFoot = (said: string, y: number, high: number, press: () => void): Key => ({ id: 'earlier', at: [141, y - (high >> 1), 303, high], text: said, word: { size: 28, x: 292, y, tone: 'cream' }, press });
@@ -56,7 +56,10 @@ export function startBox(first: PuzzleStartModel, actions: StartActions): Painte
         const signs = picture(SIGNS), own = picture(OWN);
         nodes.forEach(({ status }, i) => {
           const wide = widthOf(SEAL_TITLES[i], 24), left = PLACE[i] - (wide >> 1);
-          if (status !== PAINTED[i]) { if (status === 'locked') stamp(pen, own, LOCK, BED[i][0], BED[i][1]); else stamp(pen, signs, [COIN[0] * i, status === 'current' ? 0 : COIN[1], ...COIN], BED[i][0], BED[i][1]); }
+          if (status !== PAINTED[i]) {
+            const row = status === 'current' ? 0 : status === 'locked' ? 2 : 1;
+            stamp(pen, signs, [COIN[0] * i, row * COIN[1], ...COIN], BED[i][0], BED[i][1]);
+          }
           write(pen, SEAL_TITLES[i], { size: 24, x: PLACE[i], y: 797, tone: status === 'current' ? 'sun' : status === 'locked' ? 'mist' : 'cream' });
           if (status === 'current') { pen.fillStyle = '#e9b449'; pen.fillRect(left - 6, 816, wide + 12, 3); } else if (status !== 'locked') stamp(pen, own, DONE, left - 24, 787);
         });

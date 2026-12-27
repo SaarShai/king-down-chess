@@ -1,6 +1,7 @@
 // The sheets of the living figures (clips.ts), one picture for each character (tools/cast-sheets.mjs). They are not in the
 // offline install: a match asks for its own characters after the board can be played, one after the other, and keeps them.
 // A sheet that does not come, or comes wrong, is no fault: that figure stays the still one of today.
+import { slowLink } from '../../slow-link';
 import type { CastSheet } from './clips';
 import { FILMS_OF, RISES } from './films';
 import { PAINTED_MS, paintedAsked } from './painted';
@@ -74,10 +75,9 @@ async function read(url: string): Promise<CastArt> {
  * do not meet because one file was slow. `all`: the answer, when somebody asked for it. */
 interface Group { arts: Map<string, Promise<CastArt | undefined>>; all?: Promise<boolean> }
 let group: Group = { arts: new Map() };
-const saves = () => !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
 /** Ask for the painted sheet of a figure, and for what he needs to meet somebody, before he is on the board: his first capture can come at once. */
 export function paintEarly(name: string): void {
-  if (!paintedAsked() || saves()) return;
+  if (!paintedAsked() || slowLink()) return;
   if (painted[name] && !kept.has(name)) {
     if (group.all) group = { arts: new Map() };
     if (!group.arts.has(name)) { group.arts.set(name, read(painted[name]).catch(() => undefined)); for (const more of [`meet/${name}`, 'meet/props']) void loadCast(more); }
@@ -98,7 +98,7 @@ let turn: Promise<unknown> = Promise.resolve();
 /** The sheet of a character, or undefined. It never throws. A lost one is asked for again by the next match. */
 export function loadCast(name: string): Promise<CastArt | undefined> {
   const known = kept.get(name); if (known) return known;
-  if (!urls[name] || saves()) return Promise.resolve(undefined);
+  if (!urls[name] || slowLink()) return Promise.resolve(undefined);
   // The painted figures, and what they need to meet somebody, do not wait for the others.
   const first = paintedAsked() && (name.startsWith('film/') || name === 'meet/props' || !!painted[name.replace('meet/', '')]);
   const art = (first ? best(name) : turn.then(() => best(name))).catch(() => { kept.delete(name); return undefined; });
@@ -106,4 +106,4 @@ export function loadCast(name: string): Promise<CastArt | undefined> {
   return art;
 }
 // On a first visit the offline worker takes over after the pictures came: let it keep them too.
-navigator.serviceWorker?.addEventListener('controllerchange', () => { for (const name of kept.keys()) void fetch(paintedAsked() && painted[name] || urls[name], { priority: 'low' } as RequestInit).catch(() => {}); });
+navigator.serviceWorker?.addEventListener('controllerchange', () => { if (slowLink()) return; for (const name of kept.keys()) void fetch(paintedAsked() && painted[name] || urls[name], { priority: 'low' } as RequestInit).catch(() => {}); });

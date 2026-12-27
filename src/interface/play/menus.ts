@@ -2,6 +2,8 @@
 import { button, closeX, choiceGroup, switchRow } from '../ui/kit.js';
 import { apiOrigin, inApp } from '../../platform';
 import { text } from './texts';
+import { openLineupList } from './lineup-list';
+import type { LineupChanged } from './lineup-settings';
 import { strayHit } from './double-hit';
 import { onFrame, reducedMotion, Spring, type Effect } from './fx';
 
@@ -43,6 +45,8 @@ export const aboutLinks = () => ['Privacy', 'Terms', 'Support', 'Credits'].map(n
 const changed = (node: HTMLElement, handle: (value: string) => void) => { node.addEventListener('kd-change', event => handle((event as CustomEvent).detail.value)); return node; };
 
 export interface Settings {
+  lineup?: import('./lineups').BotLineup;
+  lineupChanged?: LineupChanged;
   music: boolean; setMusic(on: boolean): void;
   crowd: boolean | undefined; setCrowd(on: boolean): void;
   voices: boolean; setVoices(on: boolean): void;
@@ -80,7 +84,9 @@ function controls(s: Settings, inGame = false, quick?: boolean): HTMLElement[] {
     if (name === 'vibration' && !supportsVibration()) row.hidden = true;
     (name === 'pieces' || name === 'coords' || name === 'danger' ? appearance : feel).append(row);
   }
-  return [appearance, feel];
+  const changedLineup = s.lineupChanged;
+  const lineups = changedLineup && button('Lineups', { onPress: () => openLineupList(s.lineup, changedLineup) });
+  return [...lineups ? [lineups] : [], appearance, feel];
 }
 
 /** Track a bottom sheet by its header. Use Setup's recent velocity window and projected landing. */

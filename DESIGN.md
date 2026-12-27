@@ -39,7 +39,7 @@ The design of the joined version, 25 December 2026. It joins the two versions th
 - A press on your scroll opens the list, and a second press closes it. A press on a line shows the board of that moment.
 - A move waits on the board until End turn. A tap on another piece keeps it and says "Your move is ready. Tap End turn, or Undo to change it."; only Undo takes it back. This stands until the owner chooses.
 - The warning names a real loss before End turn: the piece that you lose and the piece that captures it. Only your piece in danger gets red corners, because red on the rival's piece reads as "capture this". An even trade is silent. It speaks only against the Bot, and Danger marks in Settings turns it off.
-- Your cards fold into a small pile while a piece is chosen, while a move stands, and while the rival thinks. The card on top can be played; when none can, the pile is grey. The first press on the pile only opens it. The owner compared this three times: "Fold away".
+- Your cards stay open when a piece is chosen, while a move waits and while the rival thinks. One press selects a playable card. An unavailable card is grey.
 - The rival's cards are a small fan beside his name. A press on them or on his power answers at the rival, not at your king.
 - A card that cannot be used now is dim as a whole, with its picture, and says why when you press it.
 - A new crown puts the next eligible king on the main button. The sixth crown completes the collection on the same page. A repeat win shows the ghost crown and keeps Play again.
@@ -71,13 +71,13 @@ The owner approved this look (“Yes, finish it”). The match and the menus are
 | Iron slot with a brass stud | On and off. The stud is grey when off |
 | Round iron button with a brass rim | Close, Back, Settings and the match menu |
 | Parchment | What you read: both scrolls, cards, the Learn map and the Guide |
-| Brass medal and padlock | The power of your king, and a card that you cannot use now |
+| Brass medal | The power of your king |
 
 - The frame keeps its corner size. Only the straight metal between the corners stretches. A low screen uses the same frame with smaller corners.
 - The board, the enemy king and the scenery stay outside the oak. Home keeps the two kings in the scenery.
 - Text on wood is cream or tan, never blue-grey. Text on brass is dark brown.
 - The oak behind words is calm: a brown wash quiets the joints. Section heads on oak are gold.
-- A hand card keeps its lock, cost and name inside its own paper. On the narrowest cards the cost and a long name take two lines.
+- A hand card keeps its cost and name inside its own paper. On the narrowest cards the cost and a long name take two lines.
 - Do not add straps to the gold plaque, or leather, stitching, crates or metal frames round cards.
 - Coral marks captures and warnings. Mint marks a free card and completed steps. Pair colour with words, marks or shapes.
 - Cinzel sets titles and names. Alegreya Sans sets controls, rules, numbers and instructions.

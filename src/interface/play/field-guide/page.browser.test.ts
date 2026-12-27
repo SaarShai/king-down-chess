@@ -1,11 +1,12 @@
 import type { AddressInfo } from 'node:net';
+import guide from 'virtual:field-guide';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import { expect, test } from 'vitest';
 
 test('the Guide separates its axes and tabs from It does not to Watch to one grid square', async () => {
   const server = await createServer({
-    logLevel: 'error', server: { port: 0, hmr: false, watch: null },
+    envFile: false, logLevel: 'error', server: { port: 0, hmr: false, watch: null },
     optimizeDeps: { noDiscovery: true, include: [] },
   });
   try {
@@ -140,6 +141,34 @@ test('the Guide separates its axes and tabs from It does not to Watch to one gri
       expect(await grid.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
       expect(await grid.locator('.fg-trail, .fg-flame').count()).toBe(0);
       expect(await page.getByRole('button', { name: 'Replay' }).count()).toBe(1);
+
+      await page.setViewportSize({ width: 375, height: 667 });
+      const pages = guide.entries.map(e => ({ section: e.section === 'piece' ? 'New pieces' : e.section === 'power' ? 'The six Kings' : 'Live cards', id: e.id }));
+      pages.push({ section: 'The match', id: 'last-row' });
+      const report = await page.evaluate(async pages => {
+        const { fieldGuide } = window as unknown as typeof import('./page');
+        document.body.style.margin = '0';
+        await document.fonts.ready;
+        const spills: string[] = [], seen: string[] = [];
+        for (const { section, id } of pages) {
+          const book = fieldGuide(section, id, () => {}, undefined, { custom: true });
+          document.body.replaceChildren(book);
+          const more = book.querySelector('details');
+          if (more) more.open = true;
+          const lines = book.querySelectorAll<HTMLElement>('.fg-headline, .fg-notes dd, .fg-watch p, .clip-lines li');
+          if (!lines.length) spills.push(id + ' has no rule');
+          for (const line of lines) {
+            if (!line.clientWidth) continue;
+            const box = line.getBoundingClientRect();
+            if (line.scrollWidth > line.clientWidth + 1 || line.scrollHeight > line.clientHeight + 1 ||
+                box.x < -1 || box.right > innerWidth + 1) spills.push(id + ' ' + line.textContent);
+            if (line.matches('.fg-headline, .clip-lines li')) seen.push(id);
+          }
+        }
+        return { spills, seen: [...new Set(seen)] };
+      }, pages);
+      expect(report.spills).toEqual([]);
+      expect(report.seen).toEqual(pages.map(p => p.id));
     } finally { await browser.close(); }
   } finally { await server.close(); }
 }, 60_000);

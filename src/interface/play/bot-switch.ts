@@ -14,6 +14,8 @@ export const BATTLE_NOW: readonly BotSwitch[] = Object.freeze(['battle']);
 const kept = new WeakMap<Game, readonly BotSwitch[]>();
 /** The switches of this match. None: the Bot of the matches before them. */
 export const botOf = (game: Game): readonly BotSwitch[] => kept.get(game) ?? [];
+// A restored game with no switches predates the Friendly and Focused changes.
+export const savedBeforeSwitches = (game: Game) => kept.get(game)?.length === 0;
 /** A new match takes the switches that are on now. */
 export const beginBot = (game: Game, battle: boolean, ease?: 'ease2' | 'ease3'): void => {
   kept.set(game, battle ? BATTLE_NOW : ease ? [...MATCH_NOW, ease] : MATCH_NOW);

@@ -2,6 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { fixtureService } from '../../../tools/plugin-protocol-fixture';
 import { DEFAULT_OPTIONS } from '../../match/setup';
+import { createMatch, loadMatch } from '../../match';
 import { onlineClient } from '../../online/client';
 import { parseSq, type Move } from '../../rules/engine';
 import { toFen } from '../../rules/setup';
@@ -43,9 +44,9 @@ function move(c: PeopleController, from: string, to: string): Move {
   const draft = c.state().draft!; const found = draft.at(parseSq(from), parseSq(to))[0];
   expect(found, `${from}-${to}`).toBeTruthy(); return found;
 }
-async function play(c: PeopleController, from: string, to: string) { c.stage(move(c, from, to)); expect(await c.send()).toBe(true); }
+async function play(c: PeopleController, from: string, to: string) { await c.stage(move(c, from, to)); expect(await c.send()).toBe(true); }
 const drafts = (server: FakeServer) => server.calls.filter(call => /^\/api\/games\/[^/]+\/preview$/.test(call.path));
-const commands = (server: FakeServer, actor?: string) => server.calls.filter(call => call.method === 'POST' && call.path.endsWith('/commands') && (!actor || call.actor === actor));
+const commands = (server: FakeServer, actor?: string) => server.calls.filter(call => call.method === 'POST' && call.path.split('?')[0].endsWith('/commands') && (!actor || call.actor === actor));
 async function started() {
   const w = await world(), bob = await local(w, 'bob');
   expect(await bob.controller.join({ token: w.token })).toBeUndefined();
@@ -89,11 +90,11 @@ it('M3: the page engine judges a turn alone only when it is the game engine', as
   expect(unknown.controller.state().engine).toBe('server');
   w.server.calls.length = 0;
   await play(other.controller, 'e7', 'e5');
-  expect(w.server.calls.filter(call => call.method === 'POST').map(call => call.path.split('/').at(-1))).toEqual(['preview', 'commands']);
+  expect(w.server.calls.filter(call => call.method === 'POST').map(call => call.path.split('/').at(-1))).toEqual(['preview', 'preview', 'commands']);
   // The server refuses the turn in its check: nothing goes, the draft stays.
   const sent = commands(w.server, 'alice').length;
   const second = player(w.server, 'alice', { pageEngine: 'sha256:' + 'f'.repeat(64) }); await second.controller.open(w.id);
-  second.controller.stage(move(second.controller, 'g1', 'f3'));
+  await second.controller.stage(move(second.controller, 'g1', 'f3'));
   w.server.fail({ path: /\/preview$/, kind: 'status', status: 400, code: 'INVALID_MOVE' });
   expect(await second.controller.send()).toBe(false);
   expect(second.controller.state()).toMatchObject({ phase: 'staged', notice: { kind: 'illegal' } });
@@ -443,9 +444,22 @@ it('a failed first open shows the service state at once', async () => {
   expect(alice.controller.state().connection).toBe('down');
 });
 
+it('keeps the server board when a preview fails and accepts a fresh tap after recovery', async () => {
+  const w = await started(), { controller } = player(w.server, 'alice', { pageEngine: 'other' });
+  await controller.open(w.id);
+  const before = controller.state().position;
+  w.server.fail({ path: /\/preview$/, kind: 'status', status: 503, code: 'UNAVAILABLE' });
+  expect(await controller.stage(move(controller, 'e2', 'e4'))).toBe(false);
+  expect(controller.state().position).toBe(before);
+  expect(controller.state()).toMatchObject({ canSend: false, connection: 'down', previewing: false });
+  await controller.refresh();
+  expect(await controller.stage(move(controller, 'e2', 'e4'))).toBe(true);
+  expect(controller.state().draft!.actions).toEqual(['e2-e4']);
+});
+
 it.each([401, 503])('M3: a failed server check reports %s without losing the turn', async status => {
   const w = await started(), other = player(w.server, 'alice', { pageEngine: undefined });
-  await other.controller.open(w.id); other.controller.stage(move(other.controller, 'e2', 'e4'));
+  await other.controller.open(w.id); await other.controller.stage(move(other.controller, 'e2', 'e4'));
   w.server.fail({ path: /\/preview$/, kind: 'status', status, code: status === 401 ? 'UNAUTHENTICATED' : 'UNAVAILABLE' });
   expect(await other.controller.send()).toBe(false);
   expect(other.controller.state()).toMatchObject({ phase: 'staged', connection: status === 401 ? 'auth' : 'down' });
@@ -591,4 +605,52 @@ it('drops a stale plan when another device has played and the other player has r
   expect(await w.alice.controller.send()).toBe(false);
   await play(w.alice.controller, 'c2', 'c3');
   expect(commands(w.server, 'alice').length).toBeGreaterThan(1);
+});
+
+it('uses only the listed first action and the preview’s next action and position, including after Undo', async () => {
+  // The public create body never accepts a hand. Use the fixture worker to deal these cards.
+  const games = fixtureService({ createMatch: setup => createMatch({ ...setup, hand: ['Freeze', 'Haste', 'Leap', 'March'] }), loadMatch });
+  services.push(games);
+  const id = await games.seedPosition({ fen: '4k3/p7/8/3n4/8/8/3PP3/4K3 w - - 0 1' }, false);
+  const api = peopleServer(onlineClient({ token: async () => 'alice', fetch: fakeServer(games).fetch }));
+  const base = await api.game(id);
+  const freeze = base.legal.find(lan => lan.startsWith('!F:'))!;
+  expect(freeze).toBeTruthy();
+  const server = { ...api, game: async () => ({ ...base, legal: [freeze] }), draft: async (...args: Parameters<typeof api.draft>) => {
+    const reply = await api.draft(...args);
+    const after = reply.positions[1];
+    after.moves = after.moves.filter(m => m.lan === 'e2-e4');
+    after.fen = after.fen.replace(/^(\S+ \S+ \S+ \S+) \d+ /, '$1 7 ');
+    return reply;
+  } };
+  const c = peopleController({ server, storage: memoryStorage(), userId: 'alice', pageEngine: 'other' });
+  await c.open(id);
+  const turn = c.state().draft!;
+  expect(turn.legal).toHaveLength(1);
+  expect(turn.targets(parseSq('d2'))).toEqual([]);
+  expect(turn.armable('haste')).toBe(false);
+  c.arm('freeze');
+  expect(await c.stage(turn.armedMoves[0])).toBe(true);
+  expect(c.state().position?.halfmove).toBe(7);
+  expect(c.state().canSend).toBe(false); // the server withheld the pass
+  expect(c.state().draft!.targets(parseSq('d2'))).toEqual([]);
+  expect(c.state().draft!.targets(parseSq('e2'))).toEqual([parseSq('e4')]);
+  c.undo();
+  expect(c.state().draft?.legal).toHaveLength(1);
+  expect(c.state().draft?.armable('freeze')).toBe(true);
+  const restored = peopleController({ server, storage: memoryStorage(), userId: 'alice', pageEngine: 'other', savedDraft: () => ({ actions: [freeze] }) });
+  await restored.open(id);
+  expect(restored.state().draft?.actions).toEqual([freeze]);
+  expect(restored.state().draft?.legal).toHaveLength(1);
+  expect(restored.state().position?.halfmove).toBe(7);
+});
+
+it('asks for an update before a future promotion can break the board', async () => {
+  const w = await started();
+  const api = peopleServer(onlineClient({ token: async () => 'alice', fetch: w.server.fetch }));
+  const base = await api.game(w.id);
+  const server = { ...api, game: async () => ({ ...base, rules: { ...base.rules!, promotionSet: 'future' as never } }) };
+  const c = peopleController({ server, storage: memoryStorage(), userId: 'alice' });
+  await c.open(w.id);
+  expect(c.state()).toMatchObject({ phase: 'failed', canSend: false, draft: undefined });
 });

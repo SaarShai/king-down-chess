@@ -1,9 +1,9 @@
 /**
  * The Bot of an ordinary match on this page: his level (ai/bot-policy.ts), then the switches of this match
- * (bot-switch.ts). Matches without switches and the Gauntlet play as ai/bot-policy.ts says. No DOM and
- * no storage. The numbers come from scripted beginners (docs/gameplay/DECISIONS.md, KD-2026-12-24-BEGINNER-BOT).
+ * (bot-switch.ts). Old saves without switches keep the original level plan. No DOM and
+ * no storage. See the earlier decision (docs/gameplay/DECISIONS.md, KD-2026-12-24-BEGINNER-BOT).
  */
-import { gameBotOptions as levelOptions, type BossPolicy } from '../../ai/bot-policy';
+import { gameBotOptions as levelOptions, originalBotOptions, type BossPolicy } from '../../ai/bot-policy';
 import { FINISH_DEPTH, FINISH_LEAD, materialLead } from '../../ai/bot-sight';
 import type { SearchOptions } from '../../ai/search';
 import type { SkillName } from '../../ai/skill';
@@ -13,13 +13,14 @@ import { fnv1a, mulberry32 } from '../../gauntlet/rng';
 import { colorOf, L, moveNumber, Q, R, S, typeOf } from '../../rules/engine';
 import { withHabits } from './bot-habits';
 import { toFen } from '../../rules/setup';
-import { botOf } from './bot-switch';
+import { botOf, savedBeforeSwitches } from './bot-switch';
 import { roadPlan } from './crowns/strength';
 import { battleAt } from './first/battle';
 
 /** The Bot's options for his next action. */
 export function gameBotOptions(game: Game, skill: SkillName, timeMs?: number, boss?: BossPolicy): SearchOptions {
   const on = botOf(game);
+  if (!boss && savedBeforeSwitches(game)) return originalBotOptions(game, skill, timeMs);
   if (boss || !on.length) return levelOptions(game, skill, timeMs, boss);
   if (skill !== 'beginner') return withHabits(game, skill, levelOptions(game, skill, timeMs), on);
   if (on.includes('battle') && !game.backRank) return battleOptions(game); // a dealt army is never a battle, whatever a damaged save says

@@ -99,7 +99,7 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
         sentence.textContent = round.seal.reward;
         const reader = screen.querySelector('.play-reader')!;
         reader.append(sentence);
-        const prompt = extra.puzzle.prompt;
+        const prompt = extra.prompt;
         const pause = readFor(readShot - changeFormation, () => host.announce(prompt));
         for (const event of ['pointerdown', 'keydown']) screen.addEventListener(event, () => pause.abort(), { capture: true, signal: pause.signal });
         pause.signal.addEventListener('abort', () => sentence.remove(), { once: true });
@@ -113,7 +113,7 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
   function portrait() { return pieceArt(['archer-w', 'beast-w', 'beast-b'][round.index]); }
   async function open(miss = false, reply = false) {
     missed = miss; done = '';
-    const prompt = extra?.puzzle.prompt || round.instruction;
+    const prompt = extra?.prompt || round.instruction;
     const title = extra?.puzzle.title ?? round.seal.goal;
     await host.play({ game: extra?.game ?? round.game, prompt,
       boss: { title, tier: extra ? 'Practice' : `Exercise ${round.index + 1} of ${origin === 'play' ? 2 : 3}`, portrait: portrait() } }, !!screen);
@@ -180,7 +180,7 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
       if (done && !extra && round.index === 1 && swordAsked()) return { goal: 'Checkmate', line: 'Three captures in one turn!' };
       if (done) return { goal: extra ? extra.puzzle.title : round.index ? round.goal : 'Queen captured', line: done };
       // The first two exercises have a drawing on the paper, the third has its piece.
-      return { goal: extra?.puzzle.title ?? round.seal.goal, picture: last ? portrait() : undefined, line: last ? round.replyPlayed ? 'Checkmate in 1 turn.' : trapPrompt[1] : '', ask: extra?.puzzle.prompt || round.instruction };
+      return { goal: extra?.puzzle.title ?? round.seal.goal, picture: last ? portrait() : undefined, line: last ? round.replyPlayed ? 'Checkmate in 1 turn.' : trapPrompt[1] : '', ask: extra?.prompt || round.instruction };
     },
     get sealCursor() { return extra?.archer ?? round.cursor; },
     sealLine(turn: DraftTurn, square: number | null): [string, string] | undefined {
@@ -188,7 +188,7 @@ export function practice(index: number, host: Host, origin: 'play' | 'practice' 
         return [trapPrompt[0], '']; // the paper says the rest
       }
       if (!extra) return sealLine(round, turn, square);
-      if (!turn.length && square == null) return ['Checkmate in 1.', extra.puzzle.prompt.replace(/^Mate in 1\. /, '')];
+      if (!turn.length && square == null) return ['Checkmate in 1.', extra.prompt.replace(/^Mate in 1\. /, '')];
       if (turn.length && turn.steps[0].move.from === turn.steps[0].move.to) return ['It shoots from here.', 'End turn to shoot.'];
     },
     turnDone(game: Game) {

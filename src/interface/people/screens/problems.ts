@@ -34,7 +34,7 @@ export function inviteProblem(error: unknown, name: string | null, online = true
   if (name) switch (fault.code) {
     case 'FRIEND_INVITE_LIMIT': return personText.inviteLimit(name);
     case 'FRIEND_GAME_LIMIT': return personText.gameLimit(limitCount(fault), name);
-    case 'FORBIDDEN': return personText.closed(name);
+    case 'FORBIDDEN': return personText.none;
   }
   return recoveryText.service;
 }

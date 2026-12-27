@@ -11,7 +11,7 @@ const TRIAL = 'land=on&pixels=one&boards=lower&bar=sword&painted=1';
 const SET = 27, TURNS = solutionTurns(setPuzzles(SET)[2]), squares = (lan: string) => [...lan.matchAll(/[a-h][1-8]/g)].map(([name]) => name.charCodeAt(0) - 97 + 8 * (Number(name[1]) - 1));
 
 test('The clip of a solved Daily: Share result opens it over the page, the device makes one file, and each way out goes one step back', async () => {
-  const server = await createServer({ logLevel: 'error', server: { port: 0, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true, include: [] } });
+  const server = await createServer({ envDir: false, logLevel: 'error', server: { port: 0, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true, include: [] } });
   try {
     await server.listen(); const at = `http://127.0.0.1:${(server.httpServer!.address() as AddressInfo).port}/next.html`, browser = await chromium.launch({ args: ['--mute-audio'] });
     try {
@@ -44,8 +44,10 @@ test('The clip of a solved Daily: Share result opens it over the page, the devic
       expect(await small.tab.evaluate(() => { const art = document.querySelector<HTMLCanvasElement>('.shelf-clip-art')!, { width, height } = art.getBoundingClientRect(); return [art.width, art.height, width, height]; })).toEqual([585, 1266, 390, 844]);
       expect(await small.tab.evaluate(() => [...document.querySelectorAll('.shelf-clip > button')].every(one => { const { left, right, top, bottom } = one.getBoundingClientRect(); return left >= 0 && top >= 0 && right <= 390 && bottom <= 844 && right - left >= 44 && bottom - top >= 44; }))).toBe(true);
       await small.tab.locator('.shelf-clip-shut').click(); await expect.poll(() => clips(small.tab)).toBe(0); expect(await focus(small.tab)).toBe('share'); expect(small.faults).toEqual([]); await small.tab.close();
-      // Without the sword, and on another phone, the plain page shares the picture as before.
-      for (const [query, wide, tall] of [['bar=plain', 718, 937], [TRIAL, 390, 844]] as const) { const { tab, faults } = await solve(query, true, wide, tall); const plain = tab.getByRole('button', { name: 'Share result' }); await plain.waitFor(); await tab.waitForTimeout(600); await plain.click(); await tab.waitForTimeout(1500); expect([await clips(tab), await files(tab)]).toEqual([0, []]); expect(faults).toEqual([]); await tab.close(); }
+      // The previous look shares the picture on either screen. Phone density alone no longer selects the previous look.
+      for (const [query, wide, tall] of [['look=before&bar=plain', 718, 937], ['look=before&bar=plain', 390, 844]] as const) { const { tab, faults } = await solve(query, true, wide, tall); const plain = tab.getByRole('button', { name: 'Share result' }); await plain.waitFor({ timeout: 15_000 }).catch(error => {
+        throw new Error(`Plain Daily ${wide}x${tall}: ${faults.join(', ')}. ${error.message}`);
+      }); await tab.waitForTimeout(600); await plain.click(); await tab.waitForTimeout(1500); expect([await clips(tab), await files(tab)]).toEqual([0, []]); expect(faults).toEqual([]); await tab.close(); }
     } finally { await browser.close(); }
   } finally { await server.close(); }
 }, 240_000);

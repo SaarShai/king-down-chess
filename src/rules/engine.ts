@@ -2574,8 +2574,14 @@ export function legacyStrikeMove(pos: Position, twin: Move, via?: 'mirror' | 'mi
 
 /** A material draw needs proof that no legal sequence can give mate. */
 export function insufficientMaterial(board: Uint8Array): boolean {
-  // `pieces` counts the minors. A guard, a paladin or a no-capture ogre (`others`) never gives check.
-  let sides = 0, pieces = 0, bishops = 0, bishopColor = -1;
+  return !!deadBoard(board);
+}
+
+// Distinguish the two endings in which even a live Strike cannot help. A far2 Archer
+// checks only at distance two and covers none of the checked king's adjacent squares.
+type DeadBoard = 'kings' | 'archer' | 'other';
+function deadBoard(board: Uint8Array, legacy = false): DeadBoard | false {
+  let sides = 0, pieces = 0, bishops = 0, bishopColor = -1, archer: Color | undefined;
   const others = [0, 0];
   for (let s = 0; s < 64; s++) {
     const p = board[s];
@@ -2583,11 +2589,12 @@ export function insufficientMaterial(board: Uint8Array): boolean {
     const t = typeOf(p);
     if (t === K) continue;
     // Leave catapult endings open. An enemy piece can serve as its screen.
-    if (t === P || t === R || t === Q || t === A || t === M || t === S || t === C || t === T) return false;
+    if (t === P || t === R || t === Q || t === M || t === S || t === C || t === T || (t === A && (legacy || RULES.archerShots !== 'far2'))) return false;
     if (t === O && !RULES.ogreNoCapture) return false;
     if (t === G && RULES.guardCaptures === 'any') return false; // a commoner guard mates with a king; a pawn-only guard cannot
     if (t === L && RULES.paladinChecks) return false; // a paladin that may take a king can mate with one
-    if (t !== B && t !== N && t !== V) { others[colorOf(p)]++; continue; }
+    if (t !== B && t !== N && t !== V && t !== A) { others[colorOf(p)]++; continue; }
+    if (t === A) archer = colorOf(p);
     sides |= 1 << colorOf(p);
     pieces++;
     if (t === B) {
@@ -2600,25 +2607,34 @@ export function insufficientMaterial(board: Uint8Array): boolean {
   }
   if (bishops !== pieces && pieces > 1) return false;
   // A guard, a paladin or an ogre can block an escape square, and a Freeze or an Ice Wall can keep
-  // it there (K+N vs K+L, K+N+G vs K). With a minor, it plays on.
+  // it there (K+N vs K+L, K+N+G vs K, K+A vs K+G). With a minor, it plays on.
   if (pieces && (others[WHITE] || others[BLACK])) return false;
 
   const white = powerOf(WHITE), black = powerOf(BLACK);
+  if (RULES.darknessKingStep2 && RULES.darknessKingStepTakes && (white === 'Darkness' || black === 'Darkness')) return false;
+  if (!legacy && !others[WHITE] && !others[BLACK] && (!pieces || archer !== undefined)) {
+    // A king can imprison a Mercy king in a corner. Two Mercy kings cannot check one another.
+    if (!RULES.mercyCaptures && (white === 'Mercy') !== (black === 'Mercy')) return false;
+    if (RULES.deathTouchReach && (white === 'DeathTouch' || black === 'DeathTouch')) {
+      // The public vertical reach cannot mate alone. An Archer can cover the last escape.
+      if (!RULES.deathTouchReachForwardBack || (archer !== undefined && powerOf(archer) === 'DeathTouch')) return false;
+    }
+    return pieces ? 'archer' : 'kings';
+  }
   // These readings change which squares a king can attack, so the usual mate proof no longer holds.
   if (!RULES.mercyCaptures && (white === 'Mercy' || black === 'Mercy')) return false;
   if (RULES.deathTouchReach && (white === 'DeathTouch' || black === 'DeathTouch')) return false;
-  if (RULES.darknessKingStep2 && RULES.darknessKingStepTakes && (white === 'Darkness' || black === 'Darkness')) return false;
   if (bishops > 1) {
     // These moves can change a bishop's square colour. The board alone cannot prove the draw.
     if (white === 'Flight' || black === 'Flight' || anyDeck('Flight') || anyDeck('Curse') || anyDeck('EarthQuake') || anyDeck('EarthQuakeB')) return false;
   }
-  return true;
+  return 'other';
 }
 
 /**
  * Material draw under the active rules; an unspent Strike can still change mating potential, and so
  * can a piece that may still enter: a Salvation card with a returnable piece in the reserve
- * (`lost`; conservative, whatever the piece), or a waiting guard (`waiting`) when guards mate
+ * (`lost`; check a single return to bare kings, otherwise keep the game open), or a waiting guard (`waiting`) when guards mate
  * (`guardCaptures: 'any'`) or, beside a minor, when the reserve lets it enter as a blocker, and so can a Morph or MorphB card while the side has a piece to morph
  * (conservative: any piece but the king), and an unplayed Spawn card of any reading (a new pawn can
  * still promote; conservative: whether or not a square is free now). A card counts while a Mirror may copy it (the opponent
@@ -2628,13 +2644,18 @@ export function insufficientMaterial(board: Uint8Array): boolean {
  * but needs a pawn, and a pawn on the board already keeps the game open (`insufficientMaterial`).
  */
 export function materialDraw(board: Uint8Array, used?: readonly [number, number], lost?: ArrayLike<number>, waiting?: ArrayLike<number>,
-  drawn?: ArrayLike<number>, last?: readonly (CardName | undefined)[]): boolean {
+  drawn?: ArrayLike<number>, last?: readonly (CardName | undefined)[], marked = false, legacy = false): boolean {
   // The board first: it is the cheap test (a pawn or a rook ends it), and the search asks at every node.
-  if (!RULES.insufficientMaterial || !insufficientMaterial(board)) return false;
+  if (!RULES.insufficientMaterial) return false;
+  const ending = deadBoard(board, legacy);
+  if (!ending) return false;
+  // A frozen Archer can block its own king against Death Touch. The mark remains
+  // live between playing the card and moving the king, even though the card is spent.
+  if (ending === 'archer' && marked && (powerOf(WHITE) === 'DeathTouch' || powerOf(BLACK) === 'DeathTouch')) return false;
   if (RULES.guardCaptures === 'any' && !!waiting && (waiting[0] > 0 || waiting[1] > 0)) return false;
   // A guard that may still enter can block a king beside a minor, as one on the board can (`insufficientMaterial`).
-  if (RULES.guardReserve !== 'off' && !!waiting && (waiting[0] > 0 || waiting[1] > 0) && board.some(p => typeOf(p) === B || typeOf(p) === N || typeOf(p) === V)) return false;
-  return !liveCard(board, WHITE, used, drawn, lost, waiting, last) && !liveCard(board, BLACK, used, drawn, lost, waiting, last);
+  if (RULES.guardReserve !== 'off' && !!waiting && (waiting[0] > 0 || waiting[1] > 0) && board.some(p => typeOf(p) === B || typeOf(p) === N || typeOf(p) === V || typeOf(p) === A)) return false;
+  return !liveCard(ending, board, WHITE, used, drawn, lost, waiting, last) && !liveCard(ending, board, BLACK, used, drawn, lost, waiting, last);
 }
 
 const growthCard = (card: CardName | undefined): boolean => card === 'Growth' || card === 'GrowthB';
@@ -2659,10 +2680,10 @@ function reachableDraws(c: Color, used: number, drawn: number, mirrorGrowth: boo
 }
 
 /** Cards that can still introduce mating material. A Mirror may also copy a future opposing Growth. */
-function liveCard(board: Uint8Array, c: Color, used?: readonly [number, number], drawn?: ArrayLike<number>,
+function liveCard(ending: DeadBoard, board: Uint8Array, c: Color, used?: readonly [number, number], drawn?: ArrayLike<number>,
   lost?: ArrayLike<number>, waiting?: ArrayLike<number>, last?: readonly (CardName | undefined)[]): boolean {
   const u = used?.[c] ?? 0, d = drawn?.[c] ?? 0;
-  if (!handOf(c).length) return powerOf(c) === 'Strike' && canSpend(c, u);
+  if (!handOf(c).length) return ending === 'other' && powerOf(c) === 'Strike' && canSpend(c, u);
   const other = (c ^ 1) as Color, theirLast = last?.[other], otherDrawn = drawn?.[other] ?? 0;
   const canCopyGrowth = growthCard(theirLast) || (RULES.piles[c].length > d && inDeck(c, 'Mirror') &&
     reachableDraws(other, used?.[other] ?? 0, otherDrawn, growthCard(last?.[c])) > otherDrawn);
@@ -2670,7 +2691,11 @@ function liveCard(board: Uint8Array, c: Color, used?: readonly [number, number],
   // MirrorB's copy leaves the original playable. For non-draw faces one use already suffices.
   const mayPlay = (card: CardName) => holdsCard(c, u, card, reachable) ||
     (theirLast === card && holdsCard(c, u, 'Mirror', reachable));
-  if (mayPlay('Strike')) return true;
+  if (ending === 'other' && mayPlay('Strike')) return true;
+  if (ending === 'archer' && RULES.deathTouchReach) {
+    if (powerOf(c) === 'DeathTouch' && !(powerOf(other) === 'Darkness' && RULES.darknessKingStep2) && mayPlay('Freeze')) return true;
+    if (powerOf(other) === 'DeathTouch' && mayPlay('GiftRing')) return true;
+  }
   // On a board of same-colour Bishops, two enemy Bishops can flank a
   // square of the other colour. Keep that resource live until it is spent.
   if (mayPlay('CrashLanding')) {
@@ -2681,7 +2706,18 @@ function liveCard(board: Uint8Array, c: Color, used?: readonly [number, number],
     }
     if (own && enemies >= 2) return true;
   }
-  if (lost && mayPlay('Salvation')) for (let t = 1; t < 16; t++) if (returnable(t) && lost[c * 16 + t] > 0) return true;
+  if (lost && mayPlay('Salvation')) for (let t = 1; t < 16; t++) if (returnable(t) && lost[c * 16 + t] > 0) {
+    if (ending !== 'kings') return true;
+    for (let side = 0; side < 2; side++) for (let type = 1; type < 16; type++) {
+      const allowed = side === c && type === t ? 1 : 0;
+      if (returnable(type) && lost[side * 16 + type] > allowed) return true;
+    }
+    // Only one piece can return to bare kings. Check its material with the remaining resources
+    // (including a waiting Guard). No further return is possible, so this never recurses again.
+    const after = board.slice(), home = c === WHITE ? 0 : 56;
+    after[after.indexOf(0, home)] = piece(t as PieceType, c);
+    return !materialDraw(after, used, undefined, waiting, drawn, last);
+  }
   if (mayPlay('Morph') || mayPlay('MorphB')) {
     if ((waiting?.[c] ?? 0) > 0 && RULES.guardReserve !== 'off') return true;
     if (board.some(p => p && colorOf(p) === c && typeOf(p) !== K)) return true;
@@ -2701,7 +2737,7 @@ export function status(pos: Position, legal?: () => Move[]): Status {
   if (findKing(pos.board, pos.turn) < 0) return 'checkmate';
   if (legal ? legal().length === 0 : !hasLegalMove(pos)) return inCheck(pos) ? 'checkmate' : 'stalemate';
   if (RULES.fiftyMove && pos.halfmove >= 100) return 'draw50';
-  if (materialDraw(pos.board, pos.used, pos.lost, pos.waiting, pos.drawn, pos.last)) return 'drawMaterial';
+  if (materialDraw(pos.board, pos.used, pos.lost, pos.waiting, pos.drawn, pos.last, !!pos.marks)) return 'drawMaterial';
   return 'playing';
 }
 

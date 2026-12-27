@@ -74,7 +74,8 @@ export class CardFront {
   show(hand: readonly FrontCard[] | undefined, art: (n: number) => HTMLImageElement | undefined): void {
     if (!hand) { this.canvas.remove(); this.known = ''; this.to = []; return; } const { at, front } = this.lay(hand), { canvas, pen, tick, sword } = this;
     if (front < 0 || !hand[front]) { canvas.remove(); return; } if (canvas.previousSibling !== sword) sword.after(canvas);
-    Object.assign(canvas.style, { position: 'absolute', zIndex: '2', maxWidth: 'none', left: `${parseFloat(sword.style.left) + LEFT}px`, top: `${parseFloat(sword.style.top) + TOP}px`, width: `${ROOM[0]}px`, height: `${ROOM[1]}px`, pointerEvents: 'none', imageRendering: 'pixelated' });
+    const dot = parseFloat(sword.style.width) / sword.width;
+    Object.assign(canvas.style, { position: 'absolute', zIndex: '2', maxWidth: 'none', left: `${parseFloat(sword.style.left) + LEFT * dot}px`, top: `${parseFloat(sword.style.top) + TOP * dot}px`, width: `${ROOM[0] * dot}px`, height: `${ROOM[1] * dot}px`, pointerEvents: 'none', imageRendering: 'pixelated' });
     const x = at[front][0] - WIDE / 2 - LEFT, y = at[front][1] - TALL / 2 - TOP, step = tick < 4 ? GOES[tick] : COMES[tick]; pen.clearRect(0, 0, ...ROOM); plate(pen, x, y, art(front), hand[front].name);
     // The light ends below the letters of the board.
     if (step) { pen.save(); pen.beginPath(); pen.rect(0, 714 - TOP, ROOM[0], ROOM[1]); pen.clip(); pen.drawImage(glow(step), x - 14, y - 14); pen.restore(); imprint(pen, hand[front].name, x + WIDE / 2, y + 105, sizeFor(hand[front].name, 18, 138, 12), 'gold', .5); }

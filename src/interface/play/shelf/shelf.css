@@ -17,3 +17,5 @@
 /* On a phone 585 dots are 390 px. */
 .shelf-clip[data-phone] { width: 585px; height: 1266px; zoom: calc(2 / 3); & > .shelf-clip-art { width: 585px; height: 1266px; } & > .shelf-clip-share { left: 133px; top: 1126px; height: 72px; } & > .shelf-clip-shut { left: 507px; top: 77px; width: 72px; height: 70px; } }
 .shelf-clip > button:focus-visible { outline: 2px solid #ffe7a8; outline-offset: -2px; }
+
+:root[data-hall-fit] dialog.shelf-clip { inset: var(--hall-y) auto auto var(--hall-x); zoom: var(--hall-k); }

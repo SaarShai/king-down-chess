@@ -24,6 +24,7 @@ const spoken = (value: ClockPair['turn'] | ClockPair['match']) => value === 'off
 export const stopAt = (x: number, which: Which, first: number = ROWS[which].first): number => Math.max(0, Math.min(ROWS[which].values.length - 1, Math.round((x - first) / STEP)));
 export const heldAt = (x: number, which: Which, first: number = ROWS[which].first): number => Math.round(Math.max(first, Math.min(first + (ROWS[which].values.length - 1) * STEP, x)));
 
+export const PHONE_CLOCK_KEY = [160, 1119, 265, 82] as const;
 export function clockView({ pair, change, done, draw, phone = false }: { phone?: boolean; pair(): ClockPair; change(next: ClockPair): void; done(): void; draw(): void }): View {
   const held: Partial<Record<Which, number>> = {}, at = (which: Which) => Math.max(0, (ROWS[which].values as readonly string[]).indexOf(pair()[which]));
   const sliders = (Object.keys(ROWS) as Which[]).map(which => {
@@ -46,7 +47,7 @@ export function clockView({ pair, change, done, draw, phone = false }: { phone?:
   const hands = (pen: CanvasRenderingContext2D, picture: Picture, hall: string, from: readonly [number, number]) => HANDS.forEach(({ x, y }, k) => { const dots = sweep(k, frame, picture(hall), from); if (dots) pen.putImageData(dots, x - from[0] - REACH, y - from[1] - REACH); pen.drawImage(picture(PAWN), 213, 0, 27, 31, x - from[0] - 13, y - from[1] - 13, 27, 31); });
   if (phone) return {
     phone, scene: SMALL, pictures: [PAWN], words: [{ text: 'Your clock', as: 'h1', word: { size: 34, tone: 'cream', x: 292, y: 538 } }],
-    keys: [{ id: 'clock', at: [160, 1125, 265, 70], text: 'Done', word: { size: 36, tone: 'sun', x: 292, y: 1159 }, press: done }], parts: sliders,
+    keys: [{ id: 'clock', at: PHONE_CLOCK_KEY, text: 'Done', word: { size: 36, tone: 'sun', x: 292, y: 1159 }, press: done }], parts: sliders,
     paint(pen, _pressed, picture: Picture) {
       start(); hands(pen, picture, SMALL, FROM);
       for (const which of Object.keys(ROWS) as Which[]) {

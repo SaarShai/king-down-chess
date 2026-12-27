@@ -31,10 +31,10 @@ describe('Daylight topics', () => {
   it('names the finish control of the game in the Beast chain rule', () => {
     const beast = { kind: 'piece' as const, type: S as PieceType };
     expect(pieces[S].name).toBe('Beast');
-    expect(helpTopic(beast, rules).detail).toContain(`Tap ${text.finish} to end the chain.`);
+    expect(helpTopic(beast, rules).detail).toContain(`If your king is safe, tap ${text.finish} to stop.`);
     const online = helpTopic(beast, rules, 0, text.send).detail;
-    expect(online).toContain(`Tap ${text.send} to end the chain.`);
-    expect(online.replace(`Tap ${text.send} to end the chain.`, `Tap ${text.finish} to end the chain.`)).toBe(helpTopic(beast, rules).detail);
+    expect(online).toContain(`If your king is safe, tap ${text.send} to stop.`);
+    expect(online.replace(`If your king is safe, tap ${text.send} to stop.`, `If your king is safe, tap ${text.finish} to stop.`)).toBe(helpTopic(beast, rules).detail);
   });
 
   it('reads the live game text when a power changes a piece', () => {

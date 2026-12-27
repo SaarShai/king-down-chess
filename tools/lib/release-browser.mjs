@@ -139,11 +139,11 @@ export function releaseDriver(page, url, touch = false) {
       }
       await waitHome();
     },
-    // One page starts the first match: no second button for a new game, and no choice that this Play would not use.
+    // A first visit offers guided Play and a separate New match, with the switches inside setup.
     async redesignedHome() {
       await play.waitFor();
       return !await page.locator('.shell-nav').count() && !await button(home, 'Gauntlet').count() &&
-        !await button(home, /^New (?:game|match)\b/).isVisible() && !await tile(page, 'powers').isVisible() &&
+        await button(home, /^New (?:game|match)\b/).isVisible() && !await tile(page, 'powers').isVisible() &&
         (await Promise.all(['Play a friend', 'Daily Puzzles', /^Learn\b/, text.settingsLabel]
           .map(name => button(home, name).isVisible()))).every(Boolean);
     },
@@ -189,7 +189,7 @@ export function releaseDriver(page, url, touch = false) {
     async openFriendSetup() {
       await action(button(home, 'Play a friend'));
       await button(setup, panelText.inviteLink).waitFor();
-      return await button(setup, panelText.byName).isVisible() &&
+      return !await button(setup, panelText.byName).isVisible() &&
         (await Promise.all(['Powers', text.cards].map(name => setup.getByRole('switch', { name, exact: true }).isVisible()))).every(Boolean) &&
         !await setup.getByRole('radio', { name: /^(?:Bot|Friend)$/ }).count() &&
         !/Choose cards|shared cards|No powers|In pool|powers (?:&|and) cards/i.test(await setup.innerText());

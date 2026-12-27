@@ -1,4 +1,5 @@
 // The Pixel drawings own the clock. Never use a timer to play a late impact after a skip.
+import { slowLink } from '../slow-link';
 import { getSharedAudioContext, hasSharedAudioContext } from '../audio-context';
 import { isSoundEnabled, onSoundChange, onSpeech, soundOutput, tellEffect } from '../sfx';
 
@@ -13,7 +14,7 @@ interface Take { buffer: AudioBuffer; mark: number }
 interface Sample { db: number; takes: Take[]; last?: number }
 interface Bank { tracks: Index['tracks']; samples: Map<string, Sample> }
 
-export async function decodeMovements(ctx: BaseAudioContext, bytes: ArrayBuffer): Promise<Bank> {
+export async function decodeMovements(ctx: BaseAudioContext, bytes: ArrayBuffer, signal?: AbortSignal): Promise<Bank> {
   const end = 4 + new DataView(bytes).getUint32(0);
   const index: Index = JSON.parse(new TextDecoder().decode(bytes.slice(4, end)));
   const samples = new Map<string, Sample>();
@@ -29,7 +30,10 @@ export async function decodeMovements(ctx: BaseAudioContext, bytes: ArrayBuffer)
         return { bytes: bytes.slice(start, at), mark };
       });
       const decoded: Take[] = [];
-      for (const part of parts) decoded.push({ buffer: await ctx.decodeAudioData(part.bytes), mark: part.mark });
+      for (const part of parts) {
+        signal?.throwIfAborted();
+        decoded.push({ buffer: await ctx.decodeAudioData(part.bytes), mark: part.mark });
+      }
       samples.set(name, { db, takes: decoded });
     }
   }
@@ -40,31 +44,39 @@ export async function decodeMovements(ctx: BaseAudioContext, bytes: ArrayBuffer)
 
 let bank: Bank | undefined, loading: Promise<void> | undefined, retry = 0;
 const audible = () => isSoundEnabled() && !document.hidden;
-let bound = false;
+let bound = false, active: AbortController | undefined;
 export function warmMovements(): Promise<void> | undefined {
-  if (bank || loading || !audible() || !hasSharedAudioContext() || performance.now() < retry) return loading;
+  if (bank || loading || slowLink() || !audible() || !hasSharedAudioContext() || performance.now() < retry) return loading;
   if (!bound) {
     bound = true;
     onSoundChange(on => { if (!on) silence(); });
-    onSpeech(speech);
+    listenForSpeech();
     document.addEventListener('visibilitychange', () => { if (document.hidden) silence(); });
   }
   const ctx = getSharedAudioContext()!;
+  const request = active = new AbortController(), { signal } = request;
+  const timer = setTimeout(() => request.abort(), 15000);
   loading = (async () => {
-    const request = new AbortController(), timer = setTimeout(() => request.abort(), 15000);
     try {
-      const response = await fetch(file, { signal: request.signal });
+      const response = await fetch(file, { signal });
       if (!response.ok) throw Error('Movement sounds unavailable');
-      bank = await decodeMovements(ctx, await response.arrayBuffer());
-    } catch { retry = performance.now() + 30000; }
+      const bytes = await response.arrayBuffer();
+      if (signal.aborted || !audible()) return;
+      const decoded = await decodeMovements(ctx, bytes, signal);
+      if (!signal.aborted && audible()) bank = decoded;
+    } catch { if (active === request) retry = performance.now() + 30000; }
     finally { clearTimeout(timer); }
-  })().finally(() => { loading = undefined; });
+  })().finally(() => {
+    if (active === request) { active = undefined; loading = undefined; }
+  });
   return loading;
 }
 
 const playing = new Set<AudioBufferSourceNode>();
 let generation = 0, speakingUntil = 0;
 function silence() {
+  active?.abort();
+  active = loading = undefined;
   generation++;
   for (const source of playing) source.stop();
   playing.clear();
@@ -86,7 +98,12 @@ function speech(seconds: number) {
   const bus = ctx && buses.get(ctx);
   if (ctx && bus) duck(ctx, bus.gain);
 }
-function output(ctx: AudioContext) {
+let hearsSpeech = false;
+export function listenForSpeech() {
+  if (!hearsSpeech) { onSpeech(speech); hearsSpeech = true; }
+}
+export function movementOutput(ctx: AudioContext) {
+  listenForSpeech();
   let bus = buses.get(ctx);
   if (!bus) {
     bus = ctx.createGain();
@@ -117,7 +134,7 @@ function play(name: string, [ms, sound, db]: Cue, left: number, frame: number, i
     const source = ctx.createBufferSource(), gain = ctx.createGain();
     source.buffer = buffer;
     gain.gain.value = volume;
-    source.connect(gain).connect(output(ctx));
+    source.connect(gain).connect(movementOutput(ctx));
     source.onended = () => { sources.delete(source); playing.delete(source); gain.disconnect(); };
     const start = ctx.currentTime;
     source.start(start, offset / 1000);
@@ -138,7 +155,7 @@ export type EventFilter = (sound: string, ms: number) => boolean;
 export function movementTrack(name: string, filter?: EventFilter) {
   const track = bank?.tracks[name];
   if (!track || !movementReady()) return;
-  const events = track.events.filter(([ms, sound]) => !filter || filter(sound, ms));
+  const events = track.events.filter(([ms, sound]) => sound !== 'card-show' && (!filter || filter(sound, ms)));
   if (!events.length) return;
   // Keep a draw for the entire approach. Re-rolling every frame would favour longer lead-ins.
   const rolls = new Map(events.map(cue => [cue, Math.random()]));
@@ -180,8 +197,7 @@ export function movementTrack(name: string, filter?: EventFilter) {
 
 /** Short phone gesture. The card leaves at the first pose. It either opens or turns into its effect. */
 export function shortCardSound(reveal = false) {
-  const last = reveal ? 'card-show' : 'card-peel';
-  const flight = movementTrack('card-march', cue => cue === 'card-lift' || cue === last);
+  const flight = movementTrack('card-march', cue => cue === 'card-lift' || !reveal && cue === 'card-peel');
   if (!flight) return;
   flight.frame(166.7, 1);
   return () => flight.frame(reveal ? 766.7 : 1050, 1);

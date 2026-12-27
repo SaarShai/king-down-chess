@@ -9,9 +9,10 @@ import type { Refusal } from './reasons';
 import './help.css';
 
 type Anchor = HTMLElement | DOMRectReadOnly;
+interface HelpPanel { element: HTMLElement; close(): void; timeChanged?(): void }
 interface HelpEffects {
   /** The painted choice of the new piece, where the match has it (after/new-piece.ts). Undefined: the sheet comes. */
-  promotion?(choices: ReturnType<typeof promotionChoices>, source: HTMLElement, first: number, pick: (n: number) => void, cancel: () => void): { element: HTMLElement; close(): void } | undefined;
+  promotion?(choices: ReturnType<typeof promotionChoices>, source: HTMLElement, first: number, pick: (n: number) => void, cancel: () => void): HelpPanel | undefined;
   onSheetOpen?: (sheet: HTMLElement) => void;
   onSheetClose?: (sheet: HTMLElement, bounds: DOMRectReadOnly) => void;
   onRefusedTap?: (refusal: Refusal, bounds: DOMRectReadOnly) => void;
@@ -43,7 +44,7 @@ function placeBubble(element: HTMLElement, anchor: Anchor, avoid: readonly DOMRe
 
 /** One help instance per game screen. The caller owns the narrator and turn events. */
 export function createGameHelp({ board, effects }: { board: HTMLElement; player?: Color; finish?: string; effects?: HelpEffects }) {
-  let active: { element: HTMLElement; close(): void } | undefined;
+  let active: HelpPanel | undefined;
   let hints = startHints(false);
   let hint: HTMLElement | undefined;
   let notice: HTMLElement | undefined;
@@ -71,7 +72,7 @@ export function createGameHelp({ board, effects }: { board: HTMLElement; player?
     if (!title) return;
     let time = title.querySelector<HTMLElement>('.daylight-help-time');
     if (!time) { time = document.createElement('span'); time.className = 'daylight-help-time'; time.setAttribute('aria-hidden', 'true'); title.append(time); }
-    if (time.textContent !== face) time.textContent = face;
+    if (time.textContent !== face) { time.textContent = face; active?.timeChanged?.(); }
     time.dataset.low = String(low);
   }
 

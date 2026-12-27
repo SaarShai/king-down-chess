@@ -75,7 +75,7 @@ describe('the result line', () => {
 
   it('names the winner and how; a draw names its rule; a game in play has none', () => {
     expect(resultText('checkmate', mated, null)).toBe('White wins by checkmate.');
-    expect(resultText('checkmate', noKing, null)).toBe('White wins by taking the king.');
+    expect(resultText('checkmate', noKing, null)).toBe('White wins by capturing the king.');
     expect((['stalemate', 'draw50', 'drawRepetition', 'drawMaterial', 'playing'] as Status[]).map(s => resultText(s, mated, null))).toEqual([
       'Draw by stalemate.', 'Draw by the 50-move rule.', 'Draw by repetition.', 'Draw by insufficient material.', '']);
   });
@@ -84,9 +84,9 @@ describe('the result line', () => {
 describe('the end reason of the result dialog', () => {
   it('gives the rule that ended the game before the last moment line', () => {
     expect(endReason('checkmate', mated, null, 'said')).toBe('The king is in check and no legal move escapes it.');
-    expect(endReason('checkmate', noKing, null, 'said')).toBe('The king was taken.');
+    expect(endReason('checkmate', noKing, null, 'said')).toBe('The king was captured.');
     expect((['stalemate', 'draw50', 'drawRepetition', 'drawMaterial'] as Status[]).map(s => endReason(s, mated, null, 'said'))).toEqual([
-      'No legal move, and the king is not in check.', 'Fifty moves with no take and no pawn move.',
+      'No legal move, and the king is not in check.', '100 actions without a capture or pawn move.',
       'The same position came up three times.', 'Neither side has enough material to mate.']);
   });
 

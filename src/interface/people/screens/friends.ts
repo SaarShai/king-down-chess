@@ -139,7 +139,7 @@ function friendDrawing({ model, me, invite, link, options, answered }: Actions) 
   }
   function list(view: FriendsView): HTMLElement[] {
     const failed = view.list === 'failed' ? [node('p', '', friendText.failed), keyed(button(friendText.again, { onPress: () => void model.load() }), 'again')] : [];
-    if (view.any) return [...failed, ...view.friends.length ? view.friends.map(player => friendRow(view, player)) : [node('p', '', friendText.nobody)]];
+    if (view.any) return [...failed, ...view.friends.length ? view.friends.map(player => friendRow(view, player)) : []];
     if (failed.length) return failed;
     if (view.list === 'loading') return Array.from({ length: LOADING_ROWS }, () => node('div', 'people-row friend-row friend-loading'));
     const mine = me();
@@ -195,7 +195,7 @@ function friendDrawing({ model, me, invite, link, options, answered }: Actions) 
     const active = document.activeElement as HTMLElement | null, key = active && page.contains(active) ? active.dataset.focus : undefined, top = box.scrollTop;
     const { answer: result } = view, answers = result.kind === 'player' && 'action' in result, empty = view.list === 'ready' && !view.any;
     // One gold button at a time: the next step.
-    request(view, !answers); toLink.dataset.kind = empty && !view.request && result.kind === 'none' ? 'main' : 'quiet';
+    request(view, !answers); toLink.dataset.kind = !view.request && (empty && result.kind === 'none' || result.kind === 'line' && result.text === friendText.none) ? 'main' : 'quiet';
     head.toggleAttribute('data-empty', empty); edit.toggleAttribute('data-away', !view.friends.length && !view.editing); setButtonState(edit, { label: view.editing ? friendText.done : friendText.edit });
     box.dataset.state = view.any ? view.friends.length ? 'friends' : 'none' : view.list === 'ready' ? 'none' : view.list; box.setAttribute('aria-busy', String(view.list === 'loading'));
     box.replaceChildren(...list(view)); box.scrollTop = top; tabStop();

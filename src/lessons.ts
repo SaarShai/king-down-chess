@@ -36,7 +36,7 @@ export const LESSONS: readonly Lesson[] = [
   {
     name: 'Ogre',
     fen: '7k/8/8/3n4/3O4/8/8/K7 w - - 0 1',
-    task: 'Tap your ogre, then the marked knight. Choose Shove.',
+    task: 'Tap your Ogre, then the marked knight. Choose Push.',
     goal: (_, m) => !!m.shove,
     done: 'The Ogre pushes a neighbour one square away and follows. A push captures nothing. Never push a King.',
   },

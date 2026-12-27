@@ -8,7 +8,6 @@ import { A, G, K, L, M, O, P, S, colorOf, typeOf, type Color, type PieceType, ty
 import { FAIR_BAND_CARDS } from '../../content/cards';
 import { DEAL_CARDS, DOUBLE_KINDS, POOL_KINDS } from '../../match/setup';
 import { swordAsked } from '../../render/lands/bar-asked';
-import { dealAgain, handKey, wonAtOnce } from '../../match/first-turn';
 import type { CardName, KingChoice } from '../../rules/rules';
 import { toFen } from '../../rules/setup';
 import { FIRST_DEAL } from '../../first-deal';
@@ -144,7 +143,7 @@ export function readPanel(value: unknown): PanelMemory | null {
     && Array.isArray(hands) && hands.length === 2 && hands.every(h => Array.isArray(h) && h.length === (hasCards(v.setup) ? 4 : 0) && new Set(h).size === h.length && h.every(c => DEAL_CARDS.includes(c))) && hands[0].join() === hands[1].join();
   // The panel must also apply its normal king choices when an old preview needs a new deal.
   const rules = validDeal && v.sideChoice !== 'random' ? { ...rulesOf(v.setup, kings, hands), ...matchPromotions({ backRank: deal.back }) } : null;
-  const keep = deal && rules && (!hasCards(v.setup) || !wonAtOnce(deal.back, rules));
+  const keep = deal && rules;
   return { setup: v.setup, level: v.level, sideChoice: v.sideChoice === 'dark' ? 'dark' : 'light', options, opponent: v.opponent === 'person' ? 'person' : 'computer',
     section: ['pieces', 'powers', 'cards'].includes(v.section ?? '') ? v.section : null,
     action: v.action === 'link' || v.action === 'name' || v.action === 'friend' ? v.action : undefined,
@@ -236,15 +235,14 @@ export function startingRank(game: Pick<Game, 'backRank'> & Partial<Pick<Game, '
   return (side ? board.slice(0, 8) : board.slice(-8)).toUpperCase();
 }
 
-/** Check the actual board on a manual rematch. A set exercise has no lineup to deal for. */
+/** Bind promotion to the actual board on a manual rematch. A set exercise has no lineup to deal for. */
 export function rulesOn(back: string | Game, ...deal: Parameters<typeof rulesFor>): Partial<Rules> {
   const start = typeof back === 'string' ? back : startingRank(back, 0) && back.positionAfter(0);
   const promotion = matchPromotions(typeof start === 'string' ? { backRank: start } : { fen: toFen(start) });
-  return dealAgain(() => ({ ...rulesFor(...deal), ...promotion }), rules => !!start && hasCards(deal[0]) && wonAtOnce(start, rules), rules => handKey(rules.hands?.[0]));
+  return { ...rulesFor(...deal), ...promotion };
 }
-/** An army for kings and cards that stay, by the same rule. */
-const armyFor = (rules: Partial<Rules>, options: GameOptions, random: () => number): string =>
-  dealAgain(() => dealArmy(options.pool, random, options.seconds), back => !!rules.hands?.[0].length && wonAtOnce(back, rules));
+const armyFor = (options: GameOptions, random: () => number): string =>
+  dealArmy(options.pool, random, options.seconds);
 
 /** The accepted choices: the stored setup, the level of the save, the stored side choice. */
 export interface Choices { setup: GameType; level: Level; sideChoice: SideChoice; options?: GameOptions }
@@ -258,6 +256,8 @@ export interface NewGameDraft extends Choices {
   /** The match so far, for one more try from a turn of a finished match. */
   moves?: readonly string[];
   rules: Partial<Rules>;
+  /** An explicit Shuffle, kept for this preview only. An automatic draw has no save button. */
+  shuffled?: boolean;
   /** A preview of the first position. It is never the live game. */
   game: Game;
 }
@@ -265,7 +265,7 @@ export function createDraft(choices: Choices, random: () => number = Math.random
   const options = botOptions(choices.options ?? DEFAULT_OPTIONS), player = resolveSide(choices.sideChoice);
   back ??= options.lineup?.order;
   const rules = rulesOn(back ?? '', choices.setup, random, options, player);
-  back ??= armyFor(rules, options, random);
+  back ??= armyFor(options, random);
   Object.assign(rules, matchPromotions({ backRank: back }));
   return { ...choices, options, player, back, rules, game: new Game(back, rules) };
 }
@@ -287,22 +287,15 @@ export function changeDraft(draft: NewGameDraft, change: Partial<Choices>, rando
   const orderChanged = now.lineup?.order !== was.lineup?.order, draw = (pool || orderChanged) && !now.lineup;
   if (orderChanged && now.lineup) next.back = now.lineup.order;
   if (deal) next.rules = draw ? rulesFor(next.setup, random, now, next.player) : rulesOn(next.back, next.setup, random, now, next.player);
-  if (draw) next.back = armyFor(next.rules, now, random);
+  if (draw) { next.back = armyFor(now, random); delete next.shuffled; }
   if (draw || orderChanged) next.rules = { ...next.rules, ...matchPromotions({ backRank: next.back }) };
-  if (!deal && orderChanged) return previewOrder(next, next.back, random);
+  if (!deal && orderChanged) return previewOrder(next, next.back);
   if (pool || deal) next.game = new Game(next.back, next.rules);
   return next;
 }
-/** A kept order gets a fresh shared hand only if this one gives immediate mate. Keep the actual kings. */
-function previewOrder(draft: NewGameDraft, back: string, random: () => number): NewGameDraft {
-  let rules: Partial<Rules> = { ...draft.rules, ...matchPromotions({ backRank: back }) };
-  if (hasCards(draft.setup) && wonAtOnce(back, rules)) {
-    const kings = draft.game.rules.kings;
-    rules = dealAgain(() => {
-      const hand = PLAY_CONFIG.dealHand(draft.options.cardPool, { kings }, random);
-      return { ...rulesOf(draft.setup, kings, [hand, hand]), ...matchPromotions({ backRank: back }) };
-    }, candidate => wonAtOnce(back, candidate), candidate => handKey(candidate.hands?.[0]));
-  }
+/** Reordering a lineup keeps both the hand and the kings. */
+function previewOrder(draft: NewGameDraft, back: string): NewGameDraft {
+  const rules = { ...draft.rules, ...matchPromotions({ backRank: back }) };
   return { ...draft, back, rules, game: new Game(back, rules) };
 }
 /** An explicit Random rolls again even when the page already shows Random. */
@@ -310,16 +303,16 @@ export function withLineup(draft: NewGameDraft, choice: BotLineup | undefined, r
   if (!canChooseLineup(draft.options) || draft.fen || draft.moves || draft.game.history.length) return draft;
   const { lineup, ...options } = draft.options;
   if (!choice) {
-    const back = armyFor(draft.rules, options, random);
+    const back = armyFor(options, random);
     const rules = { ...draft.rules, ...matchPromotions({ backRank: back }) };
-    return { ...draft, options, back, rules, game: new Game(back, rules) };
+    return { ...draft, options, back, rules, game: new Game(back, rules), shuffled: true };
   }
   // Swapping a random draw back into place restores Random without drawing again.
   if (lineup?.fromRandom && choice.fromRandom && choice.base === lineup.base && choice.order === lineup.base) {
-    return previewOrder({ ...draft, options }, lineup.base, random);
+    return previewOrder({ ...draft, options }, lineup.base);
   }
   const checked = readLineup(choice);
-  if (!checked || (checked.order !== checked.base && checked.base !== (lineup?.base ?? draft.back))) return draft;
+  if (!checked || ((checked.fromRandom || checked.order !== checked.base) && checked.base !== (lineup?.base ?? draft.back))) return draft;
   return changeDraft(draft, { options: { ...options, lineup: checked } }, random);
 }
 /** A new random king for the Bot (on each New Game entry and on Random king): the deal follows it, so the shown king is the played king. */
@@ -335,7 +328,7 @@ export function quickDraft(candidate: NewGameDraft, custom = customSetupEnabled(
 export function firstArmy(draft: NewGameDraft, first: boolean, random: () => number = Math.random): NewGameDraft {
   if (draft.fen) draft = changeDraft(draft, {}, random);
   const { pool, seconds } = draft.options, whole = poolLetters(pool, seconds) === poolLetters(POOL_KINDS);
-  const back = first && whole ? FIRST_DEAL : draft.back === FIRST_DEAL ? draft.options.lineup?.order ?? armyFor(draft.rules, draft.options, random) : draft.back;
+  const back = first && whole ? FIRST_DEAL : draft.back === FIRST_DEAL ? draft.options.lineup?.order ?? armyFor(draft.options, random) : draft.back;
   if (back === draft.back) return draft;
   const rules = { ...draft.rules, ...matchPromotions({ backRank: back }) };
   return { ...draft, back, rules, game: new Game(back, rules) };

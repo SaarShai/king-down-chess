@@ -1,6 +1,5 @@
 import { SoloClock, newClock } from './solo-clock';
 import { mulberry32 } from '../../lib/math';
-import { wonAtOnce } from '../../match/first-turn';
 import { Arrangement } from './arrange';
 import { rulesOn, type GameOptions, createDraft, DEFAULT_OPTIONS, readPanel, restorePanel, startOf } from './new-game';
 import { nextStep } from './rival/draft';
@@ -68,30 +67,29 @@ function manualStart(game: Game, player: number, moves?: string[]) {
 const manual = { ...DEFAULT_OPTIONS, arrangement: 'manual' as const };
 const choices = { setup: 'cards', sideChoice: 'light', level: 'casual', options: manual } as const;
 
-it('keeps a safe sign-in preview without a Queen but discards a first-turn win before Bot play', () => {
+it('keeps the original cards and lineup even when White has mate on move one', () => {
   const hand = ['Firewall', 'Freeze', 'Control', 'Strike'];
   function restore(back: string, pool = manual.pool) {
     const deal = { back, player: 0, rules: { kings: [null, null], hands: [hand, hand] } };
     const memory = readPanel({ ...choices, options: { ...manual, pool }, deal, section: 'cards', opponent: 'person' })!;
-    if (back === 'LNANQKGB' || back === 'AGKBBNNL') expect(memory.deal).toBeUndefined();
+    expect(memory.deal?.back).toBe(back);
     return restorePanel(memory);
   }
   for (const back of ['AGKBBNNL', 'LNANQKGB', 'ANBRKBNS']) {
     const draft = restore(back);
     expect(draft.options.arrangement).toBe('manual');
-    if (back === 'ANBRKBNS') expect(draft.back).toBe(back);
-    expect(wonAtOnce(draft.back, draft.rules)).toBe(false);
+    expect(draft.back).toBe(back);
+    expect(draft.rules.hands).toEqual([hand, hand]);
   }
   expect(restore('QRNAKBBS')).toMatchObject({ back: 'QRNAKBBS', rules: { hands: [hand, hand] } });
   expect(restore('ARNAKBBS', manual.pool.filter(c => c !== 'Q')).back).toBe('ARNAKBBS');
 });
 
-it('checks fresh cards against both actual starting rows after a manual Ready', () => {
+it('keeps both actual rows and their promotion choices after a manual Ready', () => {
   const last = new Game('AGKBBNNL', createDraft(choices).rules);
   last.load(last.pos);
   const again = botRematch(last, 1, manual, mulberry32(2));
   expect(toFen(again.pos)).toBe(toFen(last.pos));
-  expect(wonAtOnce('AGKBBNNL', again.rules)).toBe(false);
   // Neither mirrored lineup gives mate. Together the two orders let Control win on a7.
   const fen = 'agkbbnln/pppppppp/8/8/8/8/PPPPPPPP/BBNAKGNL w - - 0 1';
   last.load(last.context.fromFen(fen));
@@ -99,7 +97,6 @@ it('checks fresh cards against both actual starting rows after a manual Ready', 
     const next = botRematch(last, seat, manual, mulberry32(2));
     expect(toFen(next.pos)).toBe(fen);
     expect(next.rules.promotionSet).toBe('lineup:BBNAKGNL:AGKBBNLN');
-    expect(wonAtOnce(next.pos, next.rules)).toBe(false);
   }
 });
 

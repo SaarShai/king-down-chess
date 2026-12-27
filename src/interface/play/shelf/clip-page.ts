@@ -1,14 +1,15 @@
+import { fitNow } from '../hall/asked';
 import './shelf.css';
 import { edge } from '../../../render/lands/light';
 import { reducedMotion } from '../fx';
 import { isReady, ready, write } from '../page/letters';
 import { clipWords } from '../texts';
 import { cross, GOLD, NIGHT, rules } from './parts';
-import { canSend, type Box, type Clip, type Cut, cutOf, develop, FPS, Reel, send } from './reel';
+import { canSend, type Box, type Clip, type Cut, dailyCut, cutOf, develop, FPS, Reel, send } from './reel';
 
 /** THE CLIP OF A MATCH: its last two turns on its own board, as Saar approved it on 26 December (second-hand/share-clip: win, loss, daily). No sentence stands over it; only a mate that the player gave says Checkmate.
  * The page is the match itself. The light goes out around the square that the clip shows, the turns play there once, and the device makes the file while they play. Then they play again and again until the player shares the file or leaves.
- * A Daily shows its tempting wrong move, which goes back again (temptation.ts), and no word at all.
+ * A Daily holds the whole unsolved board, without moves or captions.
  * All places are dots of the 718 x 937 screen, or of the 585 x 1266 dots of the phone; one dot of the clip is one dot of the board. */
 export interface ClipHost {
   game: HTMLElement; /** The squares of the last two turns, and those of the last one, on the screen. */ squares: readonly Box[]; last: readonly Box[]; /** The lower edge of the board. */ floor: number;
@@ -21,16 +22,18 @@ export interface ClipHost {
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, css: string, words = '') => { const made = document.createElement(tag); made.className = css; if (words) made.textContent = words; return made; };
 const canvasOf = (wide: number, tall = wide) => { const made = document.createElement('canvas'); made.width = wide; made.height = tall; return made; };
 /** The board rests before the first turn, between two turns, after the last one and on the last picture. */
-const BEAT = { first: 800, turn: 640, last: 420, fall: 1100, end: 2200, round: 300 } as const, EMBER = ['#c8a878', '#9a7746'] as const;
+const BEAT = { first: 800, turn: 640, last: 420, fall: 1100, end: 2200, round: 2200 } as const, EMBER = ['#c8a878', '#9a7746'] as const;
 
 const WINDOW = { wide: 718, tall: 937, dots: 1, x: 359, y: 889, cross: [680, 36] } as const, PHONE = { wide: 585, tall: 1266, dots: 1.5, x: 292, y: 1162, cross: [543, 112] } as const;
 
 export function clipPage(host: ClipHost) {
   const { game } = host, page = node('dialog', 'shelf-clip'), canvas = node('canvas', 'shelf-clip-art'), title = node('h3', 'shelf-clip-title', host.round ? clipWords.daily : clipWords.title), told = node('p', 'shelf-clip-told'), share = node('button', 'shelf-clip-share', clipWords.share), shut = node('button', 'shelf-clip-shut');
-  const { wide, tall, dots, x: middle, y: line, cross: way } = host.phone ? PHONE : WINDOW, onScreen = ({ left, right, top, bottom }: Box): Box => ({ left: left * dots, right: right * dots, top: top * dots, bottom: bottom * dots }); page.toggleAttribute('data-phone', !!host.phone);
+  const { wide, tall, dots: exact, x: middle, y: line, cross: way } = host.phone ? PHONE : WINDOW;
+  const fit = fitNow(), dots = fit ? 1 / fit.k : exact, x = fit?.x ?? 0, y = fit?.y ?? 0;
+  const onScreen = ({ left, right, top, bottom }: Box): Box => ({ left: left * dots - x, right: right * dots - x, top: top * dots - y, bottom: bottom * dots - y }); page.toggleAttribute('data-phone', !!host.phone);
   canvas.width = wide; canvas.height = tall; canvas.ariaHidden = 'true'; title.id = 'shelf-clip-title'; title.tabIndex = -1; told.role = 'status'; page.setAttribute('aria-labelledby', title.id); share.type = shut.type = 'button'; share.ariaDisabled = 'true'; shut.setAttribute('aria-label', clipWords.close);
   page.append(canvas, title, told, share, shut);
-  const pen = canvas.getContext('2d')!, cut: Cut = cutOf(host.squares.map(onScreen), host.last.map(onScreen), host.floor * dots, wide), small = canvasOf(cut.side), eye = small.getContext('2d', { willReadFrequently: true })!, board = canvasOf(wide, tall), stone = board.getContext('2d')!; pen.imageSmoothingEnabled = eye.imageSmoothingEnabled = stone.imageSmoothingEnabled = false;
+  const pen = canvas.getContext('2d')!, cut: Cut = host.round ? dailyCut(host.squares.map(onScreen), host.floor * dots - y, wide) : cutOf(host.squares.map(onScreen), host.last.map(onScreen), host.floor * dots - y, wide), small = canvasOf(cut.side), eye = small.getContext('2d', { willReadFrequently: true })!, board = canvasOf(wide, tall), stone = board.getContext('2d')!; pen.imageSmoothingEnabled = eye.imageSmoothingEnabled = stone.imageSmoothingEnabled = false;
   const letters = new Image(); letters.src = '/ui/lands/shelf/clip.webp';
   /** The name of the game stands in the first corner where it covers no figure: below on the right, as in the approved films, or in another one. When a figure visits every corner, the end of the clip decides. */
   const low = cut.side - 18, free = (ever: boolean) => ([[cut.side - 70, low], [4, low], [cut.side - 70, 5], [4, 5]] as const).find(([x, y]) => !host.taken(ever).map(onScreen).some(({ left, right, top, bottom }) => { const at = (left + right) / 2 - cut.x; return Math.abs(at - x - 33) < 58 && bottom - cut.y > y - 1 && top - 22 - cut.y < y + 14; })), sign = free(true) ?? free(false) ?? [cut.side - 70, low];
@@ -38,7 +41,7 @@ export function clipPage(host: ClipHost) {
   const whole = BEAT.first + host.steps.length * (900 + BEAT.turn) + (host.fall ? BEAT.fall : 0) + (host.round ? BEAT.round : BEAT.end);
   const left = new AbortController(), before = edge.cool; let reel = new Reel(cut.side), clip: Clip | undefined, run = 0, filming = false, gone = false, word = 0, dusk = 0, pressed = '', timer = 0, since = 0;
   /** The board draws in its own time; its canvas can be read only then. */
-  const seen = (from: HTMLCanvasElement) => { const at = from.getBoundingClientRect(); stone.clearRect(0, 0, wide, tall); stone.drawImage(from, at.x * dots, at.y * dots, at.width * dots, at.height * dots); };
+  const seen = (from: HTMLCanvasElement) => { const at = from.getBoundingClientRect(); stone.clearRect(0, 0, wide, tall); stone.drawImage(from, at.x * dots - x, at.y * dots - y, at.width * dots, at.height * dots); };
   function scene(): void {
     const land = game.querySelector<HTMLCanvasElement>('.kd-land'), { x, y, side } = cut; eye.fillStyle = NIGHT; eye.fillRect(0, 0, side, side);
     if (land) eye.drawImage(land, -x, -y, wide, tall); if (dusk) { eye.fillStyle = `rgba(9, 13, 30, ${.5 * dusk})`; eye.fillRect(0, 0, side, side); } eye.drawImage(board, -x, -y);

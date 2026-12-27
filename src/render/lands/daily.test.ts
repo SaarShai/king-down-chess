@@ -10,7 +10,7 @@ import { DAILY_SETS } from '../../puzzles/daily-sets';
 import { setPuzzles } from '../../puzzles/daily';
 import { CAMPAIGN } from '../../puzzles/campaign';
 import { askOf, QUESTION } from './ask';
-import { DAILY_PICTURES, DAILY_PLACES, LESSON_PICTURES, lineOf, rowsOf } from './daily';
+import { dailyOf, DAILY_PICTURES, DAILY_PLACES, LESSON_PICTURES, lineOf, rowsOf } from './daily';
 import { HIS_WINDOW } from './his-hand';
 import { inPool, puzzleSigns } from './pool';
 import type { Dot, Square } from './signs';
@@ -99,4 +99,32 @@ it('asks "Capture or push?" on every scroll with a real Cancel, and the two answ
   for (const answer of ask.answers) expect(widthOf(answer, 24, 'bold')).toBeLessThanOrEqual(106);
   for (const [, , wide] of [DAILY_PLACES.words, PLACES.words, HIS_WINDOW.words, PHONE_HAND.words]) { const room = Math.round(wide * QUESTION) - 12; expect(widthOf(ask.title, wide > 400 ? 26 : 18, 'strong')).toBeLessThanOrEqual(room); expect(widthOf(ask.cancel, 17, 'strong')).toBeLessThanOrEqual(wide - room - 22); expect(wide * (1 - QUESTION)).toBeGreaterThanOrEqual(44); }
   expect(readFileSync(new URL('./sword.css', import.meta.url), 'utf8')).toContain(`calc(var(--s-words-x) + ${`${QUESTION}`.slice(1)} * var(--s-words-w))`);
+});
+
+it('keeps the solved Daily explanation under Checkmate through the fall and until Next puzzle', () => {
+  const line = setPuzzles(28)[1].explanation;
+  const copy: Record<string, string> = {
+    '.task-goal': 'Checkmate', '.task-line': line, '.kd-daily-next-puzzle': 'Next puzzle',
+    '.play-reader .play-quiet-count': 'A turn without a capture or pawn move is a draw.',
+  };
+  for (const falling of [true, false]) {
+    const game = { dataset: { puzzle: 'daily', state: 'result' }, hasAttribute: () => falling, querySelectorAll: () => [],
+      querySelector: (name: string) => copy[name] ? { textContent: copy[name] } : null } as unknown as HTMLElement;
+    const view = dailyOf(game, [])!;
+    expect(rowsOf(view).map(row => row.text).join(' ')).toBe('Checkmate ' + line);
+    expect(view.steps.map(step => step.text)).toEqual(falling ? [] : ['Next puzzle']);
+  }
+});
+
+it('fits every Daily finish on the scroll without losing a word', () => {
+  for (const [n] of DAILY_SETS.entries()) for (const { explanation } of setPuzzles(n + 1)) {
+    const rows = rowsOf({ goal: 'Checkmate', line: explanation, told: '', solved: true });
+    expect(rows.map(row => row.text).join(' ')).toBe('Checkmate ' + explanation);
+    rows.forEach(({ text, size, y }, i) => {
+      expect(widthOf(text, size, 'bold'), text).toBeLessThanOrEqual(493);
+      expect(y, text).toBeGreaterThanOrEqual(758);
+      expect(y, text).toBeLessThanOrEqual(805);
+      if (i) expect(y - rows[i - 1].y, text).toBeGreaterThanOrEqual(size);
+    });
+  }
 });

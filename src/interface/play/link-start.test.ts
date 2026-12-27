@@ -35,7 +35,7 @@ function page() {
     document: { body: { dataset: { page: 'home' } }, querySelector: () => null, addEventListener: (_: string, hear: any) => { clicks.add(hear); }, removeEventListener: (_: string, hear: any) => { clicks.delete(hear); } }, location: { href: 'https://kingdown.test/' }, history: { state: null, replaceState() {} },
     shell: { route: { place: 'play' }, go(next: { place: string }) { this.route = next; } },
     root: { querySelector: (name: string) => name === '.play-home' ? on.home : null, querySelectorAll: () => [], append() {}, replaceChildren() { on.home = null; } },
-    el: () => node(), DraftTurn: class { legal = []; steps = []; position = { board: [], turn: 0 }; }, startOf: () => fresh, fairStart: () => false, firstSquare: () => 0, cpu: () => 1, cards: () => false,
+    el: () => node(), DraftTurn: class { legal = []; steps = []; position = { board: [], turn: 0 }; }, startOf: () => fresh, firstSquare: () => 0, cpu: () => 1, cards: () => false,
     readSave: () => ({ save: null }), gameJSON: () => 'same', readStored: () => ({ save: { skill: 'club' }, resume: { game: match, draft: new at.DraftTurn(), player: 0 } }),
     writer: node({ blocked: false, load() {} }), saves: 0, save() { if (!at.gauntletActive) at.saves++; },
     homeView: home, leaveHome() { at.homeView = undefined; }, scene: true, clearTry() { at.scene = false; }, STAYS: 'stays', SHEETS: 'sheets',

@@ -12,8 +12,8 @@ import { PHONE_HAND } from './sword-phone';
 const here = (name: string) => fileURLToPath(new URL(name, import.meta.url));
 const meet = (a: Box, b: Box) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
 
-it('has both sizes of every new picture of his cards', async () => {
-  for (const card of HIS) { const file = here(`../../../public/ui/lands/hand/his/${card}.webp`); expect(existsSync(file), card).toBe(true); const { width, height } = await sharp(file).metadata(); expect([width, height], card).toEqual([216, 76]); }
+it('has a studio face or a pair of hand crops for every opponent card', async () => {
+  for (const card of HIS) { const file = here(`../../../public/ui/lands/hand/his/${card}.webp`); expect(existsSync(file), card).toBe(true); const { width, height } = await sharp(file).metadata(); expect([[216, 76], [120, 84]], card).toContainEqual([width, height]); }
 });
 
 it('gives a finger 44 pixels on each of his cards, on his power and on the short scroll, clear of each other', () => {

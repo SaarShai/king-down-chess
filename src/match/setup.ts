@@ -8,7 +8,6 @@ import { DEAL_CARDS, DEFAULT_DEAL } from '../content/cards';
 import { POOL, shuffle } from '../rules/setup';
 import { kingLabel, type CardName, type KingChoice, type PowerName } from '../rules/rules';
 import { CANON, gameConfig } from '../rules/game-config';
-import { dealAgain, handKey, wonAtOnce } from './first-turn';
 import type { MatchSetup } from './index';
 
 export { DEAL_CARDS, DEFAULT_DEAL };
@@ -53,16 +52,11 @@ export function validate(o: Options): string | null {
 /** The draw: the army both sides field (8 letters, the king included) and the hand both sides hold. */
 export interface Draw { army: string; hand: CardName[] }
 
-/**
- * Draws the army through `randomBackRank` (or the chess start with Classic) and deals 4 cards, the same for both sides.
- * `kept` is the army that a rematch keeps. A deal that White wins on his first turn is dealt again (first-turn.ts): a new
- * army, or new cards when the army stays. The seats choose their kings and their order later, so neither is in this check.
- */
-export function draw(o: Options, rng: () => number, kept?: string | null): Draw {
+/** Draws the army through `randomBackRank` (or the chess start with Classic) and deals 4 cards, the same for both sides. */
+export function draw(o: Options, rng: () => number): Draw {
   const error = validate(o); if (error) throw new Error(error);
-  const army = () => kept ?? (o.classic ? CANON.classicArmy : MATCH.drawArmy(rng, o.fairy ? countedPool(o) : CANON.chessPool));
-  const hand = () => o.cards ? MATCH.dealHand(o.cardPool, { powers: o.kingPowers }, rng) : [];
-  return dealAgain(() => ({ army: army(), hand: hand() }), d => !!d.hand.length && wonAtOnce(d.army, MATCH.baseRules(undefined, d.hand, undefined, { classic: o.classic, defaults: true })));
+  const army = o.classic ? CANON.classicArmy : MATCH.drawArmy(rng, o.fairy ? countedPool(o) : CANON.chessPool);
+  return { army, hand: o.cards ? MATCH.dealHand(o.cardPool, { powers: o.kingPowers }, rng) : [] };
 }
 
 /** The choices each seat makes before the game: a king and power, and its own order of the army. */
@@ -97,11 +91,18 @@ export function validateChoice(o: Options, d: Draw, c: Choice, admission = setup
   return null;
 }
 
+function shuffledOrder(army: string, admission: SetupAdmission, rng: () => number): string {
+  for (let left = 200; left; left--) {
+    const order = shuffle([...army], rng).join('');
+    if (!arrangementError(order, army, admission)) return order;
+  }
+  return army; // The original row is legal even if the shuffle repeats an invalid order.
+}
+
 /** The seat's choice when it makes none: Spirit/Mercy for White, Shadow/Darkness for Black; a computer arranges at random. */
 export function defaultChoice(o: Options, d: Draw, seat: 0 | 1, rng: () => number, computer: boolean, admission = setupAdmission(o)): Choice {
   const king: KingChoice | null = !o.kingPowers ? null : MATCH.seatKing(seat);
-  let order = d.army;
-  if (admission.arrangement && computer) do order = shuffle([...d.army], rng).join(''); while (arrangementError(order, d.army, admission));
+  const order = admission.arrangement && computer ? shuffledOrder(d.army, admission, rng) : d.army;
   return { king, order };
 }
 
@@ -111,20 +112,4 @@ export function buildSetup(o: Options, d: Draw, seats: readonly [Choice, Choice]
   const [w, b] = seats, kings = `${kingLabel(w.king)},${kingLabel(b.king)}`;
   const match: MatchSetup = w.order === b.order ? { backRank: w.order, kings } : { fen: `${b.order.toLowerCase()}/pppppppp/8/8/8/8/PPPPPPPP/${w.order} w - - 0 1`, kings };
   return { ...match, ...(o.classic ? { classic: true } : {}), ...(d.hand.length ? { hand: [...d.hand] } : {}) };
-}
-
-/**
- * The start of a match once both seats have chosen. Two orders that are fine alone can together let White win on his first
- * turn, so the check runs again on the real start. Both seats keep their order and get new cards. When the chosen
- * cards leave no way out, Black's order is drawn again.
- */
-export function startSetup(o: Options, d: Draw, seats: readonly [Choice, Choice], admission = setupAdmission(o), rng: () => number = Math.random): MatchSetup {
-  const [white, black] = seats, first = buildSetup(o, d, seats, admission);
-  const won = ({ backRank, fen, hand }: MatchSetup) =>
-    wonAtOnce(backRank ?? fen!, MATCH.baseRules([white.king, black.king], [...hand!], undefined, { classic: o.classic, defaults: true }));
-  if (!d.hand.length || !won(first)) return first;
-  const next = dealAgain(() => buildSetup(o, { ...d, hand: MATCH.dealHand(o.cardPool, { powers: o.kingPowers }, rng) }, seats, admission), won, ({ hand }) => handKey(hand));
-  if (!won(next)) return next;
-  const free = { ...admission, arrangement: true };
-  return dealAgain(() => buildSetup(o, d, [white, { ...black, order: defaultChoice(o, d, 1, rng, true, free).order }], free), won);
 }

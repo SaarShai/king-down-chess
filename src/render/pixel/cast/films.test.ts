@@ -10,7 +10,7 @@ const one = (name: string) => all.find(a => a.name === name)!.art, by = (name: s
 const VICTIM: Record<string, string> = { 'beast-2': 'maester', 'beast-3': 'rook', 'paladin-2-rook': 'rook' }, take = (name: string, side = 1, more: Partial<Take> = {}): Take => ({ by: by(name), taken: VICTIM[name] ?? 'pawn', side, ...more });
 /** A captured one `files` to the right and `rows` up the board, on the smallest and on a usual board. */
 const lies = (files: number, rows: number, wide = 69): Ground => ({ x: files * wide, up: rows * 64, square: wide, row: 64 });
-const strikes = all.filter(a => !/-(rise|promote)$/.test(a.name)), captures = strikes.filter(a => a.name !== 'archer') /* she stays on her square */, REACH: Record<string, [number, number][]> = {
+const strikes = all.filter(a => !/-(rise|promote)$/.test(a.name)), captures = strikes.filter(a => !a.name.startsWith('archer')) /* she stays on her square */, REACH: Record<string, [number, number][]> = {
   knight: [[2, 1], [1, 2], [2, -1], [1, -2]], pawn: [[1, 1], [1, -1]], bishop: [[1, 1], [3, 3], [1, -1], [5, -5]], rook: [[1, 0], [5, 0], [0, 3], [0, -4]], paladin: [[1, 0], [0, 1], [1, -1]], 'rook-scoop': [[1, 0]], 'queen-rose': [[1, 0]],
 };
 const reach = (name: string): [number, number][] => REACH[name] ?? [[1, 0], [0, 1], [0, -1], [1, 1], [1, -1]];
@@ -18,7 +18,8 @@ const reach = (name: string): [number, number][] => REACH[name] ?? [[1, 0], [0, 
 it('has a sheet for every film that a figure can need, and no other one', () => { expect(names.sort()).toEqual([...new Set([...Object.values(FILMS_OF).flat(), ...Object.values(RISES)])].sort()); });
 it('has the times that the films have', () => {
   const contact = Object.fromEntries(strikes.map(a => [a.name, new Track(a.art.sheet, 'a').marks.contact]));
-  expect(contact).toEqual({ paladin: 390, 'paladin-2': 633, 'paladin-2-rook': 633, bishop: 366, pawn: 340, knight: 961, rook: 360, 'rook-scoop': 360, 'queen-rose': 380, beast: 500, 'beast-2': 280, 'beast-3': 265, maester: 737, archer: 650 });
+  expect(contact).toEqual({ paladin: 390, 'paladin-2': 633, 'paladin-2-rook': 633, bishop: 366, pawn: 340, knight: 961, rook: 360, 'rook-scoop': 360, 'queen-rose': 380, beast: 500, 'beast-2': 280, 'beast-3': 265, maester: 737, archer: 650,
+    'archer-up': 650, 'archer-down': 650, 'archer-corner-up': 650, 'archer-corner-down': 650 });
 });
 describe.each(all)('the film $name', ({ name, size, art }) => {
   it('is whole and not too heavy', () => { expect(castWhole(art)).toBe(true); expect(size).toBeLessThan(75 * 1024); });
@@ -58,7 +59,7 @@ it('a chain of the Beast goes from one bite into the next one on the square wher
 describe('the shot of the Archer', () => {
   const film = (side = 1, taken = 'pawn') => new Film(one('archer').sheet, { by: 'archer', taken, side }), far = (files: number, rows: number): Ground => ({ x: files * 76, up: rows * 64, square: 76, row: 64 });
   it('is her film in every direction and for everybody, and she stays on her square', () => {
-    for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2], [2, 2], [-2, 2]]) { for (const taken of ['pawn', 'queen']) expect(filmFor('archer', taken, dx, dy, 0, false)).toBe('archer'); expect(twoWays('archer', 'pawn', dx, dy)).toBe(false);
+    for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2], [2, 2], [-2, 2]]) { for (const taken of ['pawn', 'queen']) expect(filmFor('archer', taken, dx, dy, 0, false)).toMatch(/^archer(?:-|$)/); expect(twoWays('archer', 'pawn', dx, dy)).toBe(false);
       const side = dx < 0 ? -1 : 1, f = film(side), g = far(dx, dy); for (let t = 0; t <= f.to; t += 50) { const { x, y, face } = f.winner(t, g); expect([Math.abs(x), y, face]).toEqual([0, 0, side]); } }
     expect(Film.needs(one('archer').sheet)).toBeUndefined();
   });
@@ -70,6 +71,26 @@ describe('the shot of the Archer', () => {
     expect([651, 670, 685, 700, 720].map(t => at(t, 145)!.x)).toEqual([72, 88, 103, 119, 135]); // as in the film, where the Pawn stood 145 dots away
     for (const wide of [138, 152]) { const last = at(733, wide)!; expect([last.of, last.x, last.to]).toEqual(['winner', wide - 10, undefined]); expect(at(733, wide, -1)).toMatchObject({ x: 10 - wide, left: true }); }
     const spark = at(740, 152)!; expect([spark.of, spark.x, spark.y, spark.left]).toEqual(['taken', -10, 36, true]); expect(at(740, 152, -1)).toMatchObject({ x: 10, y: 36, left: false }); // where the bolt came in, on her side expect(at(834, 152)).toBeUndefined(); expect(f.flown).toBeCloseTo(833.33);
+  });
+  it('shoots from the painted glove in all four poses and both reflections', () => {
+    expect(filmFor('archer', 'rook', -2, 0, 0, false)).toBe('archer');
+    for (const [name, dx, dy, x, y] of [
+      ['archer-up', 0, 2, 4, 83], ['archer-down', 0, -2, 0, 9],
+      ['archer-corner-up', 2, 2, 28, 72], ['archer-corner-down', 2, -2, 33, 20],
+    ] as const) for (const side of [1, -1]) {
+      expect(filmFor('archer', 'pawn', dx * side, dy, 0, false)).toBe(name);
+      const f = new Film(one(name).sheet, { by: 'archer', taken: 'pawn', side }), g = far(dx * side, dy);
+      expect(f.by.sheet.clips.a.frames).toHaveLength(62);
+      expect(f.by.end).toBe(1582);
+      expect(f.by.marks).toMatchObject({ release: 650, hit: 733 });
+      const pose = f.winner(650, g);
+      expect([Math.abs(pose.x), pose.y, pose.face]).toEqual([0, 0, dx ? -side : 1]);
+      const a = f.shoots(651, g)!, b = f.shoots(732, g)!, spark = f.shoots(740, g)!;
+      expect(a).toMatchObject({ of: 'winner', x: dx ? x * side : x ? -x : 0, y, way: 0 });
+      expect(b.way).toBe(1);
+      expect(spark.of).toBe('taken');
+      expect([b.x + b.to![0], b.y + b.to![1]]).toEqual([g.x + spark.x || 0, g.up + spark.y]);
+    }
   });
   it('turns the painted bolt to every other way, at the same times: up, down and to the corner', () => {
     for (const [dx, dy] of [[0, 2], [0, -2], [2, 2], [-2, 2]]) { const side = dx < 0 ? -1 : 1, g = far(dx, dy), f = film(side), a = f.shoots(651, g)!, b = f.shoots(733.2, g)!; expect([a.x, a.y]).toEqual([46 * side, 36]); expect(b.way).toBe(1); expect(a.way * Math.hypot(...a.to!)).toBeCloseTo(26); expect([a.cell, b.cell]).toEqual([f.shoots(651, far(2 * side, 0))!.cell, f.shoots(733.2, far(2 * side, 0))!.cell]); // the same drawings as along the row, and its first one 26 dots before her glove

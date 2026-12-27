@@ -6,7 +6,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { GameService } from '../match/service';
-import { DECLINE_DAYS, REQUEST_DAYS } from '../match/store';
+import { DECLINE_DAYS, mutual, requested, REQUEST_DAYS } from '../match/store';
 import { Budget, OutOfTime, STEP_MS } from './budget';
 import { diagnostic } from '../plugin/diagnostics';
 import { deletionMail, type Mail, type Sender } from './mail';
@@ -143,11 +143,15 @@ export async function cleanup(games: GameService, now = new Date(), deadline = I
   // A friend request with no answer, one that was withdrawn, and a "Not now", end on the database clock. A friendship is two follows and stays.
   ['friends', `delete from public.relations r where to_regclass('public.friend_tries') is not null and (r.kind='decline' and r.created_at<=now()-interval '${DECLINE_DAYS} days'
    or r.kind in ('follow','withdrawn') and r.created_at<=now()-interval '${REQUEST_DAYS} days'
-   and not exists(select from public.relations back where back.user_id=r.other_id and back.other_id=r.user_id and back.kind='follow'))`, []],
+   and ${requested('r')} and (r.kind='withdrawn' or not ${mutual('r.user_id','r.other_id')}))`, []],
  ];
  try {
   for (const [name, text, values] of steps) {
-   try { counts[name] = (await pool.query(text, values)).rowCount ?? 0; }
+   try {
+    // During containment keep relationship records intact until the operator reopens contact.
+    if (name === 'friends' && !await games.store.contactOpen(pool)) continue;
+    counts[name] = (await pool.query(text, values)).rowCount ?? 0;
+   }
    catch (error) {
     if (error instanceof OutOfTime) throw error;
     // Before migration 0028 there is no seat table, so there is nothing to clean.

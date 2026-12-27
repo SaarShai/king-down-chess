@@ -1,3 +1,4 @@
+import type { MatchFit } from './fit';
 import './bar.css';
 import { arrange } from './moves';
 import { seatOwn } from './own';
@@ -42,9 +43,9 @@ export function barOf(size: string | undefined): { form?: string; bar?: Bar } {
 }
 
 /** Sets the bar on the table of this match, or takes it away. */
-export function setBar(game: HTMLElement, size: string | undefined, dot: number, origin: { x: number; y: number }): void {
+export function setBar(game: HTMLElement, size: string | undefined, dot: number, origin: { x: number; y: number }, fit?: MatchFit): void {
   // The sword (sword.ts) stands in his window and on a phone of 390 x 844. It keeps the places of the bar without cards and puts a hand between the board and the blade.
-  const sword = swordAsked() && (dot === 1 ? /^718x937(-hand)?$/ : /^585x1266(-hand)?$/).test(size ?? ''), hand = sword && size!.endsWith('-hand'); if (sword) size = size!.replace('-hand', '');
+  const sword = swordAsked() && (!!fit || (dot === 1 ? /^718x937(-hand)?$/ : /^585x1266(-hand)?$/).test(size ?? '')), hand = sword && size!.endsWith('-hand'); if (sword) size = size!.replace('-hand', '');
   const { form, bar } = barOf(size); if (bar && form !== size) game.dataset.broad = ''; else delete game.dataset.broad;
   if (!bar) { if (game.dataset.bar !== undefined) { delete game.dataset.bar; setSword(game); seatOwn(game); arrange(game); for (const name of [...game.style]) if (name.startsWith('--b-')) game.style.removeProperty(name); } return; }
   const put = (name: string, value: number) => { const px = `${+value.toFixed(4)}px`; if (game.style.getPropertyValue(`--b-${name}`) !== px) game.style.setProperty(`--b-${name}`, px); };
@@ -53,5 +54,5 @@ export function setBar(game: HTMLElement, size: string | undefined, dot: number,
   }
   put('gap', bar.gap * dot); put('top', (bar.seat[1] + 6) * dot - origin.y); put('dot', dot);
   if (game.dataset.bar !== form) game.dataset.bar = form!;
-  seatOwn(game, sword ? undefined : { x: bar.seat[0] * dot - origin.x, y: bar.seat[1] * dot - origin.y, dot }); setSword(game, sword ? origin : undefined, hand, dot); arrange(game);
+  seatOwn(game, sword ? undefined : { x: bar.seat[0] * dot - origin.x, y: bar.seat[1] * dot - origin.y, dot }); setSword(game, sword ? origin : undefined, hand, dot, fit); arrange(game);
 }

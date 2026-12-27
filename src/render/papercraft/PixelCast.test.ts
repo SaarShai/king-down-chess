@@ -10,7 +10,7 @@ vi.mock('../pixel/cast/load', () => {
   const frame = (cell: number) => [cell, 0, 0, 200] as const;
   const sheet = { mirror: false, rest: 0, codes: 2, fx: [], cells: [[0, 0, 1, 1, 0], [0, 0, 1, 1, 0]], clips: { stand: { loop: true, frames: [frame(0), frame(1)] } }, marks: {}, colours: { white: ['#000000', '#ffffff'], black: ['#000000', '#102030'] } };
   const own = { ...sheet, clips: { ...sheet.clips, idle: { loop: false, painted: true, frames: [frame(0), ...Array.from({ length: 11 }, () => frame(1))] }, ready: { loop: false, frames: [frame(1)] } } }; // painted: a quiet moment of 2400 ms
-  return { blocksOf: () => [], filmNames: () => [], riseNames: () => ['film/queen-rise', 'film/rook-promote'], castNames: () => ['pawn', 'queen', 'rook', 'bishop', 'ogre'], loadCast: vi.fn(async (name: string) => name === 'queen' ? undefined : { sheet: ['rook', 'bishop', 'ogre'].includes(name) ? own : sheet, width: 1, height: 1, numbers: new Uint8Array([1]) }) };
+  return { blocksOf: () => [], filmNames: () => [], riseNames: (has = (_name: string) => true) => ['film/queen-rise', 'film/rook-promote'].filter(film => has(film.slice(5).split('-')[0])), castNames: () => ['pawn', 'queen', 'rook', 'bishop', 'ogre'], loadCast: vi.fn(async (name: string) => name === 'queen' ? undefined : { sheet: ['rook', 'bishop', 'ogre'].includes(name) ? own : sheet, width: 1, height: 1, numbers: new Uint8Array([1]) }) };
 });
 
 beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal('window', Object.assign(new EventTarget(), { setTimeout, clearTimeout })); vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false, querySelector: () => null })); });
@@ -43,6 +43,17 @@ it('asks for the films in which a Pawn becomes another figure when one has half 
   pawn.square = 44; await vi.advanceTimersByTimeAsync(6000); expect(films()).toHaveLength(2); cast.dispose();
   // A saved match opens with him there: they come at once.
   vi.mocked(loadCast).mockClear(); const again = new PixelCast(h); again.add(pawn); await vi.advanceTimersByTimeAsync(1); expect(films()).toHaveLength(2); again.dispose();
+});
+it('a Queen-free lineup never requests her promotion, even at half way', async () => {
+  const pawn = Object.assign(new One('pawn'), { square: 12 });
+  const h = Object.assign(host([pawn]), { promotes: () => 'lineup:RNAOKBLR:RNAOKBLR' });
+  vi.mocked(loadCast).mockClear();
+  const cast = new PixelCast(h); cast.add(pawn); await vi.advanceTimersByTimeAsync(3000);
+  const asked = () => vi.mocked(loadCast).mock.calls.map(([name]) => name);
+  expect(asked().filter(name => name.includes('queen') || name.includes('promote'))).toEqual([]);
+  pawn.square = 44; await vi.advanceTimersByTimeAsync(3000);
+  expect(asked()).toContain('film/rook-promote'); expect(asked().some(name => name.includes('queen'))).toBe(false);
+  cast.dispose();
 });
 it('asks also for the figures of the lineup that have left the board: a Pawn can still become one', async () => {
   expect(lineupNames('standard')).toEqual([]); expect(lineupNames('lineup:RNAQKBLO:RNAQKBPO')).toEqual(['rook', 'knight', 'archer', 'queen', 'bishop', 'paladin', 'ogre']);

@@ -1,4 +1,4 @@
-import { lessonLine } from '../lesson-words';
+import { lessonLine, lessonWords } from '../lesson-words';
 /**
  * Learn the pieces: the 20 teaching puzzles on the game page. main.ts loads this module only for a `?learn=`
  * link, so the default page has no Learn code, node or storage key.
@@ -263,7 +263,7 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
     playing = null; clearHint();
     const last = isComplete(state) && (!wasComplete || index === TOTAL - 1);
     const missing = host.practice && nextOpeningPuzzle(state, earned) !== null;
-    const view = cheerView(index, last && !missing), goal = game.status === 'checkmate' ? 'Checkmate' : 'Solved';
+    const view = cheerView(index, last && !missing), goal = game.status === 'checkmate' ? lessonWords.solved : 'Solved';
     told = { goal, line: view.line, picture: vignetteSource(CAMPAIGN[index].puzzle) };
     host.solved(`${goal}.`);
     strip?.update(index);

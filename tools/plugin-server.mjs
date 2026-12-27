@@ -169,7 +169,7 @@ export async function configurePlugin(env = process.env, { localDev = false, ser
   } catch (error) { connectorFault(error); }
   // The invite loop counts write only when guest_access.counts_enabled is true (0027, 0028).
   const funnel = createFunnelWriter(pool);
-  const store = new PostgresMatchStore(pool), secret = env.KINGDOWN_INTERNAL_SECRET ?? '', games = new GameService(store, secret, funnel);
+  const store = new PostgresMatchStore(pool, env.KINGDOWN_FRIEND_CONTACT === '1' ? 'account' : 'links'), secret = env.KINGDOWN_INTERNAL_SECRET ?? '', games = new GameService(store, secret, funnel);
   const service = new PluginService(store, secret);
   try {
     if (page && (chatgpt || serveMuse)) consent = { html: renderConsent(await readFile(new URL('./consent.html', import.meta.url), 'utf8'), { ...config, ...page, museClientIds: museAuth ? clients.filter(row => row.resource === museAuth.resource).map(row => row.client_id) : [] }), script: await readFile(new URL('./consent.mjs', import.meta.url), 'utf8'), supabaseOrigin: page.supabaseUrl };
@@ -197,7 +197,7 @@ export async function configurePlugin(env = process.env, { localDev = false, ser
     ...(import.meta.env?.KINGDOWN_ERROR_RECORDER !== false && { recordError: createErrorWriter(pool, typeof __KINGDOWN_BUILD__ === 'string' ? __KINGDOWN_BUILD__ : ''), build: typeof __KINGDOWN_BUILD__ === 'string' ? __KINGDOWN_BUILD__ : '' }),
     localSolo, muse: serveMuse, admit: createAdmission(), funnel,
     currentUser: websiteCurrentUser ?? (page ? createCurrentUserCheck({ supabaseUrl: page.supabaseUrl, publishableKey: page.publishableKey }, fetch, { localLoopback: localOnline }) : undefined),
-    webAccountAccess: createWebAccountAccess(pool),
+    webAccountAccess: createWebAccountAccess(pool, store.contactEnabled === 'account'),
     verify: env.SUPABASE_URL ? sessionVerifier(env.SUPABASE_URL, websiteKeys, { localLoopback: localOnline }) : undefined, operations: localDev && websiteKeys === undefined && !localOnline ? WEB_OPERATIONS : ENABLED_WEB_OPERATIONS });
   // `startedAt`: the request start, before startup work, for the daily job's time budget.
   const handler = async (req, res, startedAt = Date.now()) => {

@@ -9,6 +9,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isIP } from 'node:net';
 import { createRemoteJWKSet, errors, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import { z } from 'zod';
+import { readerLevel } from '../match/readers';
 import { parse, MatchServiceError, SEAT_KEY, type GameService, type GuestActor } from '../match/service';
 import { commandSchema, createSchema, draftSchema, type ClaimReply, type Friend, type GuestReply, type HistoryEntry, type Invite, type InboxEntry, type InvitationPage, type Lobby, type PlayerRecord, type Reply, type View } from '../match/protocol';
 import { optionsSchema } from '../match/setup-schema';
@@ -185,10 +186,19 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
   const [settings, { handle, icon, deletion }] = await Promise.all([service.settings(actor, parse(settingsSchema, input)), service.profile(actor)]);
   return { settings, me: { handle, icon, ...(deletion && { deletion: { run_after: deletion.run_after } }) } };
  };
- const block = async (actor: string, input: z.infer<typeof blockSchema>): Promise<BlockReply> => {
+ // Reopening an invite or retrying a start can return the full board without a separate GET.
+ const unreadable = (view: View, query: URLSearchParams) => view.rules?.promotionSet?.startsWith('lineup:') && !readerLevel(query);
+ async function readableView(query: URLSearchParams, result: Promise<View>): Promise<View> {
+  const view = await result;
+  if (unreadable(view, query)) throw failure('MATCH_INCOMPATIBLE', 409, 'Update King Down to open this match.');
+  return view;
+ }
+ const block = async (actor: string, input: z.infer<typeof blockSchema>, query: URLSearchParams): Promise<BlockReply> => {
   const service = playerService(), { blocked: change, ...target } = input;
   const blocked = await service.block(actor, target, change);
-  return { blocked, ...(change !== undefined && target.game_id && { view: await games.view(actor, target.game_id) }) };
+  if (change === undefined || !target.game_id) return { blocked };
+  const view = await games.view(actor, target.game_id);
+  return unreadable(view, query) ? { blocked } : { blocked, view };
  };
  const link = async (actor: string, id: string, input: unknown): Promise<InviteLink> => { const invite = await games.invite(actor, id, input); return { ...invite, url: `${origin}/j#${invite.token}` }; };
  const routes: Record<string, Route> = {
@@ -211,37 +221,37 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
    return { account_access: 'closed', valid_for_ms: 0, ...museStatus, ...query.get('guest') === '1' && { guest_join: false, guest_counts: false } };
   },
   // A friend game comes with its invitation (part 03, section 4.4); a lost link gets a new one from /invite.
-  'POST /api/games': async (actor, _, body, _query, app): Promise<CreateReply> => {
+  'POST /api/games': async (actor, _, body, query, app): Promise<CreateReply> => {
    const { command_id, ...options } = parse(startSchema, body);
    if (localSolo && !app && options.kind === 'solo') throw failure('NOT_ALLOWED', 403, 'Solo games run on this device.');
    await playerService().toolTry(actor, 'kingdown_create');
-   const { invite, ...view } = await games.create(actor, options.kind === 'friend' && !options.recipient_id && !options.recipient_handle ? { ...options, open_link: true } : options, command_id);
+   const { invite, ...view } = await readableView(query, games.create(actor, options.kind === 'friend' && !options.recipient_id && !options.recipient_handle ? { ...options, open_link: true } : options, command_id, null, readerLevel(query)));
    return { view, ...(invite && { invite: { ...invite, url: `${origin}/j#${invite.token}` } }) };
   },
-  'POST /api/games/find': async (actor, _, body) => { const input = parse(findSchema, body); await playerService().toolTry(actor, 'kingdown_create'); return games.find(actor, input.options, input.colour, input.command_id, input.any_rules, input.mode); },
-  'POST /api/games/:id/accept': (actor, id, body) => games.accept(actor, id, parse(acceptSchema, body)?.rating_policy),
+  'POST /api/games/find': async (actor, _, body, query) => { const input = parse(findSchema, body); await playerService().toolTry(actor, 'kingdown_create'); return readableView(query, games.find(actor, input.options, input.colour, input.command_id, input.any_rules, input.mode, readerLevel(query))); },
+  'POST /api/games/:id/accept': (actor, id, body, query) => readableView(query, games.accept(actor, id, parse(acceptSchema, body)?.rating_policy, readerLevel(query))),
   'POST /api/games/:id/cancel': (actor, id, body) => { parse(emptySchema, body); return games.cancel(actor, id); },
   'GET /api/lobby': async (actor): Promise<LobbyReply> => ({ ...await games.lobby(actor), server_now: new Date().toISOString() }),
-  'GET /api/games/:id': (actor, id, _, query, _app, guest) => {
+  'GET /api/games/:id': async (actor, id, _, query, _app, guest) => {
    const since = query.get('since');
    if (since !== null && !/^\d{1,4}$/.test(since)) throw failure('INVALID_INPUT', 400, 'Invalid revision');
    if (!guest && query.get('seat_only') === '1') return games.hasAccountSeat(actor, id);
-   return games.view(guest ? { guest: guest.guest } : actor, id, since === null ? undefined : Number(since));
+   return readableView(query, games.view(guest ? { guest: guest.guest } : actor, id, since === null ? undefined : Number(since)));
   },
   // A guest has no account counters: the API counts its commands and previews in memory (GUEST_COMMANDS_PER_MINUTE).
   'POST /api/games/:id/preview': async (actor, id, body, _query, _app, guest) => { const input = parse(draftSchema, body); if (!guest) await playerService().toolTry(actor, 'kingdown_computer'); return games.previewDraft(guest ? { guest: guest.guest } : actor, id, input); },
   'POST /api/games/:id/seen': (actor, id, body, _query, _app, guest) => { parse(z.strictObject({}).optional(), body); return games.seen(guest ? { guest: guest.guest } : actor, id); },
-  'POST /api/games/:id/commands': async (actor, id, body, _query, app, guest): Promise<AckReply> => {
+  'POST /api/games/:id/commands': async (actor, id, body, query, app, guest): Promise<AckReply> => {
    const type = (body as { action?: { type?: unknown } } | null)?.action?.type;
    if (guest) {
     if (type === 'rematch') throw failure('ACCOUNT_NEEDED', 403, 'Sign in to play again with this player.');
-    const view = await games.command({ guest: guest.guest }, id, body, 'web'); return { type: 'ack', command_id: (body as { command_id: string }).command_id, revision: view.revision, view };
+    const view = await games.command({ guest: guest.guest }, id, body, 'web', readerLevel(query)); return { type: 'ack', command_id: (body as { command_id: string }).command_id, revision: view.revision, view };
    }
-   if (localSolo && !app && type === 'computer') throw failure('NOT_ALLOWED', 403, 'The computer plays on this device.');
+   if (localSolo && !app && type === 'computer') throw failure('NOT_ALLOWED', 403, 'The Bot plays on this device.');
    if (localSolo && !app && type === 'rematch' && (await games.view(actor, id)).kind === 'solo') throw failure('NOT_ALLOWED', 403, 'Solo games run on this device.');
-   const limit = commandLimit((body as { action?: { type?: unknown; choice?: unknown } } | null)?.action); if (limit) await playerService().toolTry(actor, limit); const view = await games.command(actor, id, body, 'web'); return { type: 'ack', command_id: (body as { command_id: string }).command_id, revision: view.revision, view }; },
+   const limit = commandLimit((body as { action?: { type?: unknown; choice?: unknown } } | null)?.action); if (limit) await playerService().toolTry(actor, limit); const view = await games.command(actor, id, body, 'web', readerLevel(query)); return { type: 'ack', command_id: (body as { command_id: string }).command_id, revision: view.revision, view }; },
   // Guest seats (docs/specs/guest-friend-links). An account has no seat key, so it gets FORBIDDEN on the two guest-only routes.
-  'POST /api/guest/join': (_actor, _id, body, _query, _app, guest) => { if (!guest) throw failure('FORBIDDEN', 403, 'This route is for a guest seat.'); return games.guestJoin(guest.hash, parse(guestJoinSchema, body).token, guest.admit, guest.recoverOnly); },
+  'POST /api/guest/join': (_actor, _id, body, query, _app, guest) => { if (!guest) throw failure('FORBIDDEN', 403, 'This route is for a guest seat.'); return readableView(query, games.guestJoin(guest.hash, parse(guestJoinSchema, body).token, guest.admit, guest.recoverOnly, readerLevel(query))); },
   'GET /api/guest': (_actor, _id, _body, _query, _app, guest): Promise<GuestReply> => { if (!guest) throw failure('FORBIDDEN', 403, 'This route is for a guest seat.'); return games.guest({ id: guest.guest, name: guest.name }); },
   'POST /api/guest/claim': async (actor, _id, body): Promise<ClaimReply> => {
    const input = parse(claimSchema, body);
@@ -255,7 +265,7 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
    if ('token' in key && query.get('resume') === '1') return games.preview(actor, key.token, true);
    return games.preview(actor, 'invite_id' in key ? key : 'token' in key ? key.token : key.code);
   },
-  'POST /api/invites/redeem': (actor, _, body) => { const key = parse(redeemSchema, body); return games.join(actor, 'invite_id' in key ? key : 'token' in key ? key.token : key.code); },
+  'POST /api/invites/redeem': (actor, _, body, query) => { const key = parse(redeemSchema, body); return readableView(query, games.join(actor, 'invite_id' in key ? key : 'token' in key ? key.token : key.code, readerLevel(query))); },
   'GET /api/friends': (actor, _, __, query) => games.friends(actor, parse(friendsSchema, queryInput(query))),
   'POST /api/invites/:id/decline': (actor, id, body) => { parse(emptySchema, body); return games.declineInvite(actor, id); },
   'GET /api/me/games': async (actor, _, __, query): Promise<InboxEntry[] | InvitationsReply> => {
@@ -275,8 +285,8 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
    const blocks = await service.blocks(actor, blocks_after), notices = await accounts.notices(actor, notices_before);
    return { handle, icon, record, ...notices, blocks: blocks.slice(0, 50), next_blocks_after: blocks.length > 50 ? blocks[49].user_id : null, history: history.games, next_before: history.next_before };
   },
-  'GET /api/blocks': (actor, _, __, query) => block(actor, parse(blockReadSchema, queryInput(query))),
-  'POST /api/blocks': (actor, _, body) => block(actor, parse(blockSchema, body)),
+  'GET /api/blocks': (actor, _, __, query) => block(actor, parse(blockReadSchema, queryInput(query)), query),
+  'POST /api/blocks': (actor, _, body, query) => block(actor, parse(blockSchema, body), query),
   'POST /api/me/deletion': actor => accounts.requestDeletion(actor),
   // A sign-in cancels a deletion in the database (0008); the website also calls this after a sign-in.
   'DELETE /api/me/deletion': actor => accounts.cancelDeletion(actor),

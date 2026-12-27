@@ -29,7 +29,7 @@ it.each([
   ['Darkness', '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1', 'e2', 'd3', 'Darkness: pawns can move diagonally.'],
   ['Mercy', '4k3/8/8/8/8/8/8/4K3 w - - 0 1', 'e1', 'e3', 'Mercy: he can move 2 squares.'],
   ['DeathTouch', '4k3/8/8/8/8/8/3n4/4K3 w - - 0 1', 'e1', 'e1', 'Death Touch: he captures from his place.'],
-  ['March', '4k3/8/8/8/8/4P3/8/4K3 w - - 0 1', 'e3', 'e5', 'March: pawns can always move 2 squares.'],
+  ['March', '4k3/8/8/8/8/4P3/8/4K3 w - - 0 1', 'e3', 'e5', 'March: pawns can move 2 empty squares ahead.'],
   ['March', '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1', 'e2', 'e4', ''],
 ] as const)('%s names itself only when the move needs it (%#)', (power, fen, from, to, line) => {
   const game = new Game(undefined, rulesOf('powers', [{ king: 'Shadow', power }, null] as unknown as Parameters<typeof rulesOf>[1], [[], []]));

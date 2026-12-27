@@ -97,6 +97,15 @@
   /* The menu is the button of the still, hung from the upper edge. */
   & .play-opp .play-menu-button { position: absolute; left: var(--s-menu-x) !important; top: var(--s-menu-y) !important; width: var(--s-menu-w) !important; height: var(--s-menu-h) !important; min-width: 0; margin: 0; background: none !important; border: 0 !important; border-image: none !important; box-shadow: none !important; outline: 0; filter: none !important; translate: none !important; transform: none !important; &::before, &::after { content: none !important; } & > * { opacity: 0 !important; } &:focus-visible { outline: 2px solid #ffe7a8 !important; outline-offset: -4px !important; border-radius: 10px; } }
 
+  /* The laptop plate keeps the menu at the top right of the window. */
+  &[data-fit=wide] .play-opp .play-menu-button {
+    left: auto !important; right: calc(12px * var(--s-dot)); top: 0 !important;
+    height: max(44px, calc(72px * var(--s-dot))) !important;
+    background: url('/ui/lands/sword/menu.webp') center top / contain no-repeat !important;
+    image-rendering: pixelated;
+    &:active { background-image: url('/ui/lands/sword/menu-down.webp') !important; }
+  }
+
   /* THE DAILY (daily.ts), and on a phone a lesson too (task-phone.ts): the day and its coins, the goal, the last move and the word on the blade are on the canvas. The parts of the page lie below them for listeners and for the keyboard, and keep their buttons, also when the puzzle is solved. */
   &[data-tasked] {
     & > .kd-giant { display: none; }
@@ -149,11 +158,21 @@
     & :is(.play-detail, .play-result, .play-result-body, .play-result-actions, .result-next, .result-tools) { position: static !important; transform: initial !important; translate: initial !important; filter: none !important; animation: none !important; opacity: 1 !important; visibility: visible !important; background: none !important; border: 0 !important; border-image: none !important; box-shadow: none !important; overflow: visible !important; container: none !important; contain: none !important; &::before, &::after { content: none !important; } }
     & :is(h3, p, .kd-paper-diorama, .play-result-seal, .play-crown) { position: absolute !important; opacity: 0 !important; pointer-events: none; animation: none !important; &, & * { animation: none !important; } }
     & .play-result button { display: none; position: absolute; z-index: 3; min-width: 0; margin: 0 !important; background: none !important; border: 0 !important; border-image: none !important; box-shadow: none !important; outline: 0; filter: none !important; opacity: 1 !important; translate: initial !important; transform: initial !important; scale: initial !important; animation: none !important; transition: none !important; &::before, &::after { content: none !important; } & > * { opacity: 0 !important; } &:focus-visible { outline: 2px solid #ffe7a8 !important; outline-offset: -2px !important; border-radius: 4px; } }
-    & .play-result .play-result-home { display: block; left: var(--s-to-home-x) !important; top: var(--s-to-home-y) !important; width: var(--s-to-home-w) !important; height: var(--s-to-home-h) !important; }
-    & .play-result:has(.play-result-turn) .play-result-review { display: none; }
-    & .play-result :is(.play-result-turn, .play-result:not(:has(.play-result-turn)) .play-result-review) { display: block; left: var(--s-to-past-x) !important; top: var(--s-to-past-y) !important; width: var(--s-to-past-w) !important; height: var(--s-to-past-h) !important; }
-    & .play-result .crown-print { display: block; left: var(--s-to-share-x) !important; top: var(--s-to-share-y) !important; width: var(--s-to-share-w) !important; height: var(--s-to-share-h) !important; }
-    & .play-result .result-next > .kd-button[data-kind=main] { display: block; left: var(--s-to-next-x) !important; top: var(--s-to-next-y) !important; width: var(--s-to-next-w) !important; height: var(--s-to-next-h) !important; }
+    & .play-result[data-online-end] button[data-net=link] {
+      display: block; left: var(--link-left); top: var(--s-to-home-y);
+      width: var(--link-width); height: var(--s-to-home-h);
+    }
+    & .play-result[data-online-end] button[data-net=main] {
+      display: block; left: var(--s-to-next-x); top: var(--s-to-next-y);
+      width: var(--s-to-next-w); height: var(--s-to-next-h);
+    }
+    &:not(:has(.play-result[data-online-end])) {
+      & .play-result .play-result-home { display: block; left: var(--s-to-home-x) !important; top: var(--s-to-home-y) !important; width: var(--s-to-home-w) !important; height: var(--s-to-home-h) !important; }
+      & .play-result:has(.play-result-turn) .play-result-review { display: none; }
+      & .play-result :is(.play-result-turn, .play-result:not(:has(.play-result-turn)) .play-result-review) { display: block; left: var(--s-to-past-x) !important; top: var(--s-to-past-y) !important; width: var(--s-to-past-w) !important; height: var(--s-to-past-h) !important; }
+      & .play-result .play-result-full, & .play-result:not(:has(.play-result-full)) .crown-print { display: block; left: var(--s-to-share-x) !important; top: var(--s-to-share-y) !important; width: var(--s-to-share-w) !important; height: var(--s-to-share-h) !important; }
+      & .play-result .result-next > .kd-button[data-kind=main] { display: block; left: var(--s-to-next-x) !important; top: var(--s-to-next-y) !important; width: var(--s-to-next-w) !important; height: var(--s-to-next-h) !important; }
+    }
   }
 }
 
@@ -167,3 +186,5 @@
 :root:not(#_#_#_#_#_#_#_#_#_):has(.play-game[data-sword][data-ends]:not([data-ends=phone])) dialog.match-replay { left: 8px !important; top: 716px !important; width: 702px !important; height: 216px !important; }
 /* The short page of the Guide about a piece you hold ends at the lower edge of the window: no strip of the sword below it. */
 :root:not(#_#_#_#_#_#_#_#_#_):has(.play-game[data-sword]) .guide-dialog > .field-guide[data-brief] { min-height: 100%; }
+
+.play-game:not([data-ends]) .result-more { display: none !important; }

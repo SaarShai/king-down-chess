@@ -819,3 +819,20 @@ describe('Speed Play clock and the account copy', () => {
     other.sync.stop();
   });
 });
+
+it('keeps lineup promotions out of the old projection and reads the newer game in either direction', async () => {
+  const old = { at: 10, v: save(['d2-d4']) }, cloudCopy = cloud({ saved_game: old });
+  const lineup = { ...save(['e2-e4']), gameAt: 20, rules: { promotionSet: 'lineup:RNBQKBNR:RNBQKBNR' } };
+  const writer = device({ 'kingdown.save': lineup }, cloudCopy);
+  await writer.sync.pull();
+  expect(cloudCopy.row?.saved_game).toEqual(old);
+  expect(cloudCopy.row?.lineup_game).toEqual({ at: 20, v: readLocal(writer.st).saved_game });
+  const reader = device({}, cloudCopy);
+  await reader.sync.pull();
+  expect(readLocal(reader.st).saved_game).toEqual(readLocal(writer.st).saved_game);
+  await cloudCopy.remote.push({ saved_game: { ...old, at: 30 } });
+  await reader.sync.pull();
+  expect(readLocal(reader.st).saved_game).toMatchObject({ moves: ['d2-d4'] });
+  expect(cloudCopy.row?.lineup_game?.at).toBe(20);
+  writer.sync.stop(); reader.sync.stop();
+});

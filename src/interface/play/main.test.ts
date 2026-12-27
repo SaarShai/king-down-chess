@@ -12,6 +12,7 @@ import { armKey, DraftTurn, isDirect } from './turn';
 import { said } from './scroll';
 import { foot, say } from './say';
 import { calmTurn } from './speech';
+import { lessonWords } from '../lesson-words';
 import { readTask } from './task';
 import { hasPowerReply, replyCheck, replyEffect, rivalTurn } from './reply-effect';
 import { mercyCheck, mercyLimit } from './power-refusal';
@@ -295,7 +296,7 @@ it('shows the quiet count of a match only while the player reads nothing else', 
 it('says the goal of a puzzle on its paper: your side or a hint below it, then the reply of the rival, then the solution', () => {
   const task = (over: object) => {
     const scope = {
-      gauntletRun: null, gauntletBoss: { portrait: 'archer-b' }, gauntletPrompt: 'Mate in 2. The Archer shoots over a piece.', puzzleCardRule: '', puzzleCheer: '', puzzleRetry: false, ended: false,
+      lessonWords, gauntletRun: null, gauntletBoss: { portrait: 'archer-b' }, gauntletPrompt: 'Mate in 2. The Archer shoots over a piece.', puzzleCardRule: '', puzzleCheer: '', puzzleRetry: false, ended: false,
       game: { status: 'active' }, player: 1, readTask, scrollTurns: () => [] as object[], rivalName: () => 'Spirit King', screen: { hasAttribute: () => false }, youPlay: () => 'You play Black', paperCount: () => '', ...over,
     };
     bind(['puzzleTask'], scope);
@@ -310,6 +311,7 @@ it('says the goal of a puzzle on its paper: your side or a hint below it, then t
   }
   expect(task({ scrollTurns: () => [{ own: false, words: 'Ogre to f7' }] })).toMatchObject({ line: 'Spirit King: Ogre to f7.' });
   expect(task({ scrollTurns: () => [{ own: false, words: 'Ogre to f7' }], paperCount: () => '1 of 3. Capture again?' }), 'a Beast captures: the goal stays').toEqual({ goal: 'Checkmate in 2', line: '1 of 3. Capture again?', more: '', picture });
+  expect(task({ gauntletPrompt: 'Mate in 1.', game: { inCheck: true }, scrollTurns: () => [{ own: false, words: 'Rook to h8' }] })).toMatchObject({ line: 'Answer the check with checkmate.', replay: true });
   expect(task({ puzzleCardRule: 'Strike: a second move.' }), 'the rule of the card has the place of the words').toMatchObject({ line: 'You play Black', more: '' });
   expect(task({ ended: true, game: { status: 'checkmate' }, puzzleCheer: 'The Archer checks h1.' })).toEqual({ goal: 'Checkmate', line: 'The Archer checks h1.', picture });
   expect(task({ gauntletRun: { task: () => ({ goal: 'Capture the Queen', ask: 'Tap the Archer to shoot.' }) } })).toEqual({ goal: 'Capture the Queen', ask: 'Tap the Archer to shoot.' });
@@ -487,11 +489,12 @@ it('the waiting page keeps an open question on a poll, and draws again when its 
   let link: string | undefined;
   const root = { replaceChildren: vi.fn(), querySelector: () => ({}) };
   const scope = {
+    friendsOn: () => false,
     onlineActive: true, onlineState: undefined, onlineReconnecting: false, board: undefined, arrangement: undefined, arrangementGame: '', shownRevision: 0,
-    people: { linkFor: () => link }, waitingAddress: undefined, waitingMessage: undefined, root, el: node, text: { home: 'Home' }, button: node, shell: {},
+    arrival: undefined, people: { linkFor: () => link }, waitingAddress: undefined, waitingMessage: undefined, root, el: node, text: { home: 'Home' }, button: node, shell: {},
     takeOnlineNotice: () => '', onlineActions: node, safetyShown: () => false, automaticReady: vi.fn(), afterPages: undefined, personText: { offline: '' },
   };
-  bind(['receiveOnline'], scope);
+  bind(['leaveArrival', 'receiveOnline'], scope);
   const receive = () => (scope as unknown as { receiveOnline(state: object): void }).receiveOnline(
     { phase: 'waiting', connection: 'online', view: { game_id: 'a', invite_id: 'new', status: 'waiting' } });
   receive(); receive();
@@ -841,14 +844,26 @@ it('lets you look back while the other player thinks, not while a Bot thinks', (
   expect(runInNewContext(ready, { ...scope, playingAction: {} })).toBe(false);
 });
 
-it('asks for the painted figures of the match that opens before its board stands, and only with the switch', async () => {
-  const node = declarations.find(n => n.type === 'FunctionDeclaration' && n.id?.name === 'warmPainted')!, code = source.slice(node.start, node.end).replace("import('../../render/papercraft/PixelCast')", 'load()');
-  const saved = new Game('RNBQKBNR'), next = new Game('RNBAKBNR'), warm = async (more: object, ...games: (Game | undefined)[]) => {
-    const asked: string[] = [], scope = { boardStyle: 'pixel', pieceView: 'figures', paintedAsked: () => true, reducedMotion: () => false, nameOf: (code: number) => pieces[typeOf(code)]?.name ?? '', load: async () => ({ paintEarly: (name: string) => asked.push(name) }), ...more };
-    runInNewContext(transformSync(file.pathname, code).code, scope); (scope as unknown as { warmPainted(...of: unknown[]): void }).warmPainted(...games); await new Promise(done => setTimeout(done)); return asked;
+it('requests just the figures on the playable board, once each, after the board settles', async () => {
+  const board = readFileSync(new URL('../../render/papercraft/PixelFigures.ts', import.meta.url), 'utf8');
+  const start = board.indexOf('  private enliven()'), end = board.indexOf('\n  }', start);
+  const body = board.slice(start, end + 4).replace('private enliven', 'function enliven').replace("import('./PixelCast')", 'load()');
+  const warm = async (order: string, reducedMotion = false, gone = false) => {
+    const asked: string[] = [], game = new Game(order);
+    const figures = [...game.pos.board].filter(Boolean).map(code => ({ castName: pieces[typeOf(code)].name.toLowerCase() }));
+    const load = async () => ({ paintEarly: (name: string) => asked.push(name), PixelCast: class { add() {} } });
+    runInNewContext(transformSync(file.pathname, body + '\nenliven.call(view);').code,
+      { living: true, load, view: { gone, figures, scene: { reducedMotion } } });
+    await new Promise(resolve => setTimeout(resolve));
+    return asked;
   };
-  expect(await warm({}, saved, next)).toContain('queen'); expect(await warm({}, next)).not.toContain('queen'); // only the saved match has a Queen
-  expect(new Set(await warm({}, saved, next)).size).toBe((await warm({}, saved, next)).length); expect(await warm({}, undefined, saved)).toContain('pawn');
-  for (const off of [{ paintedAsked: () => false }, { reducedMotion: () => true }, { boardStyle: 'paper' }, { pieceView: 'symbols' }]) expect(await warm(off, saved)).toEqual([]);
-  expect(source).toContain('if (paintedAsked()) void code.then(warmPixelSheet).then(() => warmPainted(readStored().resume?.game, next.game), () => {});'); expect(source).toContain('if (boardCode) warmPainted(resumed?.game ?? freshDraft?.game ?? game);');
+  expect(source).not.toContain('paintEarly(');
+  expect(board).toContain('this.settled.then(() => this.enliven())');
+  const saved = await warm('RNBQKBNR');
+  expect(saved).toContain('queen');
+  expect(saved).toContain('pawn');
+  expect(new Set(saved).size).toBe(saved.length);
+  expect(await warm('RNBAKBNR')).not.toContain('queen');
+  expect(await warm('RNBQKBNR', true)).toEqual([]);
+  expect(await warm('RNBQKBNR', false, true)).toEqual([]);
 });

@@ -35,7 +35,8 @@ export function readLineup(value: unknown): BotLineup | undefined {
   if (!value || typeof value !== 'object') return;
   const { base, order, fromRandom } = value as Partial<BotLineup>;
   if (!quickOrder(base) || typeof order !== 'string' || order.length !== 8 || orderError(base, order)) return;
-  if (fromRandom === true) return order !== base ? { base, order, fromRandom } : undefined;
+  // A player can keep an entire Shuffle without first swapping two pieces.
+  if (fromRandom === true) return { base, order, fromRandom };
   if (fromRandom !== undefined || !SET_LINEUPS.some(item => item.order === base)) return;
   return { base, order };
 }

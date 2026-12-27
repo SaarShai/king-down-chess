@@ -13,6 +13,13 @@ export function cutOf(squares: readonly Box[], last: readonly Box[], floor: numb
   const need = Math.max(right - left, bottom - top), side = SIDES.find(side => side >= need) ?? SIDES[2]; if (need > side && last !== squares) return { side, ...corner(last, side, floor, wide) };
   return { side, ...corner(squares, side, floor, wide) };
 }
+/** A Daily needs all eight ranks, even when the board is larger than a match highlight. */
+export function dailyCut(squares: readonly Box[], floor: number, wide: number): Cut {
+  const span = Math.max(...squares.map(box => box.right)) - Math.min(...squares.map(box => box.left));
+  const height = floor - Math.min(...squares.map(box => box.top));
+  const side = Math.min(wide, Math.floor(floor), Math.ceil(Math.max(span + 2 * ROOM, height + HEAD)));
+  return { side, x: corner(squares, side, floor, wide).x, y: Math.round(floor) - side };
+}
 function corner(squares: readonly Box[], side: number, floor: number, wide: number): { x: number; y: number } {
   const middle = (a: number, b: number, most: number) => Math.max(0, Math.min(most - side, Math.round((a + b - side) / 2)));
   return { x: middle(Math.min(...squares.map(box => box.left)), Math.max(...squares.map(box => box.right)), wide), y: middle(Math.min(...squares.map(box => box.top)) - HEAD + ROOM, Math.max(...squares.map(box => box.bottom)) + ROOM, Math.round(floor)) };

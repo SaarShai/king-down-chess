@@ -10,7 +10,7 @@ import { DEFS as LEG_DEFS, LEG, arrowHead, arrowLine, badge, glow, occupied, rai
 import { DIR, likeSquares, type Ability, type Dir, type PaintOn, type PieceDesign, type When, type Zone } from './model';
 import type { Scene, ScenePiece } from './scene';
 import { esc } from './text';
-import { BODY, blockOf, whenWords, type Group } from './vocab';
+import { BODY, blockOf, whenWords, type Group } from './display-words';
 import { KIND, type Why } from './why';
 
 /** The colours that the legend does not hold (marks.js:73-86): the stone greys of a refused mark, the wax red of a stamp, the chalk, the diagram's squares, the frost. */
@@ -44,7 +44,7 @@ const SIGILS: Record<Ability['a'] | 'quill' | 'moon' | 'near' | 'card' | 'lock' 
 
 /** The hover names (marks.js:145-151): the square labels and the key. */
 export const NAMES = {
-  move: 'Move', take: 'Take only', both: 'Move or take', shot: 'Shot: takes from here', moveshot: 'Move or shot',
+  move: 'Move', take: 'Capture only', both: 'Move or capture', shot: 'Shot from here', moveshot: 'Move or shot',
   line: 'Line', arch: 'Passes over', cond: 'Only sometimes', asleep: 'Asleep here', push: 'Pushes', swap: 'Swaps',
   blocked: 'Refused', 'blocked-move': 'Refused', removed: 'Removed too', threat: 'Can hit this piece', tstop: 'Threat stopped', becomes: 'Becomes',
 };

@@ -34,6 +34,16 @@
   /* On a phone two pixels are one dot, so 585 dots are 390 px. The second stone is no part of the painting: a first visit has none. */
   &[data-phone] {
     zoom: calc(2 / 3);
+    /* The words and pressed stone keep their painted coordinates inside the larger target. */
+    & [data-stone]:is([data-stone=sign], [data-stone=line]) {
+      --extra: max(0px, 44.1px / var(--hall-k, .6666667) - var(--h));
+      --above: calc(var(--extra) / 2);
+      top: calc(var(--y) - var(--above)); height: calc(var(--h) + var(--extra));
+      background-position-y: calc(var(--above) - var(--y)) !important;
+      & > .hall-word { top: var(--above); }
+      /* Only three dots separate the lineup stone from Play. */
+      &[data-stone=line] { --above: min(3px, var(--extra) / 2); }
+    }
     & > .horizon { left: 100px; top: 90px; width: 385px; height: 310px; }
     & [data-stone=line]:not(:active, [aria-busy=true]) { background: var(--place-words) calc(-1 * var(--x)) calc(-1 * var(--y)) / var(--wide) var(--sheet) no-repeat; }
     & .home-start > :is(.home-note, .home-status):not(:empty) { left: 40px; bottom: 410px; width: 505px; }

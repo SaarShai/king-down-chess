@@ -21,8 +21,8 @@ export function ceremonyMoveLabel(pos: Position, move: Move, pieceName: (type: P
       : `${piece} moves with ${power}`;
   }
   if (move.swap) return `${piece} swaps`;
-  if (move.shove) return `${piece} shoves ${pieceName(typeOf(pos.board[move.shove.from]))}`;
-  if (move.captures.length) return `${piece} ${typeOf(pos.board[move.from]) === A && move.from === move.to ? 'shoots' : 'takes'} ${pieceName(typeOf(pos.board[move.captures[0]]))}`;
+  if (move.shove) return `${piece} pushes ${pieceName(typeOf(pos.board[move.shove.from]))}`;
+  if (move.captures.length) return `${piece} ${typeOf(pos.board[move.from]) === A && move.from === move.to ? 'shoots' : 'captures'} ${pieceName(typeOf(pos.board[move.captures[0]]))}`;
   if (move.promo) return `${piece} becomes ${pieceName(move.promo)}`;
   return `${piece} moves`;
 }

@@ -26,7 +26,7 @@ export function light({ scene }: Stage, actors: Actor[], king: KingName | undefi
     call.append(image, name, caption);
   } else {
     image.src = cell ? '/ui/pixel-art/crest-triumph.webp' : '/ui/crown/triumph.webp';
-    name.textContent = 'Your whole army';
+    name.textContent = 'All your pieces';
     call.classList.add('kd-muster-army');
     call.append(image, name);
   }

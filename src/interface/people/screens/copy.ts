@@ -16,6 +16,7 @@ export const signInText = {
   again: 'Sign in again',
   line: 'Your match stays with your account. Others see your player name and picture, never your sign-in photo.',
   againLine: 'Sign in to open your match. An unsent turn stays on this device.',
+  wayName: (way: Way) => way === 'email' ? 'Email' : WAY_NAMES[way],
   way: (way: Way) => way === 'apple' ? 'Sign in with Apple' : `Continue with ${WAY_NAMES[way]}`,
   opening: (way: Way) => `Opening ${WAY_NAMES[way]}…`,
   loading: 'One moment…',
@@ -60,12 +61,13 @@ export const recoveryText = {
   back: 'Home',
 } as const;
 
+const noMatch = 'No match here. Share an invite link.';
 export const personText = {
   offline: 'You are offline.',
   title: 'Play a friend', game: 'Match', time: '3 days a turn. Both get the same lineup.',
   again: 'Recent players', invite: 'Send invite', link: 'Get invite link', making: 'Preparing your match…',
   byName: 'Invite by name',
-  field: 'Friend’s name', known: 'Players you know', hint: 'Type the full player name.', none: 'No player has this name. Check the spelling.', self: 'This is your own name. Enter the name of a friend.',
+  field: 'Friend’s name', known: 'Players you know', hint: 'Type the full player name.', none: noMatch, self: 'This is your own name. Enter the name of a friend.',
   linkField: 'Link', copyLink: 'Copy this link and send it to your friend.',
   // The iOS share sheet can put text and a URL in separate clipboard items. Keep one pasteable message.
   share: (you: string, link: string) => `${you || 'A friend'} invites you to play King Down.\n${link}`,
@@ -77,30 +79,29 @@ export const personText = {
   openInvites: 'You have 10 open invites. Cancel one from Home first.',
   inviteLimit: (name: string) => `You sent ${name} 2 invites. Cancel one, or wait.`,
   gameLimit: (count: number, name: string) => `You have ${count} matches with ${name}. Finish one of them first.`,
-  closed: (name: string) => `${name} does not take invites now.`,
   tooMany: 'Too many tries. Try again later.',
 } as const;
 /** Friends (docs/specs/friends/README.md). The words are "friends" only. No line says that a player has not answered: they may have said "Not now". */
 export const friendText = {
   choose: 'Choose a friend', list: 'Your friends', edit: 'Edit', done: 'Done',
   myName: (name: string) => `Your player name is ${name}.`,
-  field: 'Friend’s player name', search: 'Search', searching: 'Searching…', hint: 'Type the full player name.',
-  none: 'No player has this full name. Check the spelling.', self: 'That is you.', blocked: 'You blocked this player.',
-  already: (name: string) => `${name} is your friend already.`, nobody: 'None of your friends has this name.',
+  field: 'Friend’s player name', search: 'Search', searching: 'Searching…', hint: 'Filter friends and past opponents.',
+  none: noMatch,
+  already: (name: string) => `${name} is your friend already.`,
   add: 'Add friend', remove: 'Remove', removed: 'Removed', gone: 'Blocked', friends: 'Friends',
   requests: 'Friend requests', asks: 'wants to be friends', accept: 'Accept', notNow: 'Not now', next: 'Next request',
   now: (name: string) => `${name} is your friend now.`,
   // The page says "you asked", never "no answer yet". `sent` is the word on the button of a match card after the press.
   asked: (name: string) => `You asked ${name} to be friends. They must accept first.`, sent: 'Asked',
   // One line for a player who refuses, who blocks and who is gone.
-  cannot: (name: string) => `You cannot add ${name} now.`,
+  cannot: (_name: string) => noMatch,
   failed: 'Could not load your friends.', again: 'Try again', offline: 'No connection. Try again.', silent: 'No answer yet. Try again.',
   ended: 'If you are friends, that ends too.', unread: 'Not loaded. Try again.', invites: 'Invites and friend requests',
 } as const;
 const friendNews = /^(?:\S+ is your friend now|You asked \S+ to be friends\. They must accept first|You cannot add \S+ now)\.$/;
 /** A sent invite or link: Home shows it as a short status line, not as a note that stays (main.ts toast). */
 export const passingNote = (message: string) => message === personText.linkCopied || message === personText.linkReady
-  || message === personText.noNextGame || message === 'Invite declined.' || friendNews.test(message) || /^Invite sent\. .+ can accept on Home\.$/.test(message);
+  || message === personText.noNextGame || /^Invite (?:declined|already accepted|expired|cancelled)\.$/.test(message) || friendNews.test(message) || /^Invite sent\. .+ can accept on Home\.$/.test(message);
 /** "{result}, {when}" of a Play again row, for example "You win, 2 days ago". */
 export function againLine(name: string, result: 'won' | 'lost' | 'drawn' | null, ago: number | null): string {
   const words = result === 'won' ? 'You win' : result === 'lost' ? `${name} wins` : result === 'drawn' ? 'Draw' : '';

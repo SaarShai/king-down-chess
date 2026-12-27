@@ -134,7 +134,7 @@ it('Play again: 3 rows at most, Invite with the chosen game, and the quiet name 
   } finally { await fresh.close(); }
 });
 
-it('Invite by name: Players you know, a search only from 2 letters, "No player has this name. Check the spelling.", the own name, and the line of a refused invite', async () => {
+it('Invite by name: Players you know, a search only from 2 letters, "No match here. Share an invite link.", the own name, and the line of a refused invite', async () => {
   const page = await open('person');
   try {
     await poll(() => sheet(page).getByRole('button', { name: 'Invite by name' }).count()).toBe(1);
@@ -148,7 +148,7 @@ it('Invite by name: Players you know, a search only from 2 letters, "No player h
     await poll(() => calls(page)).toContain('find:da');
     await poll(() => sheet(page).locator('.people-row').count()).toBe(2);
     await field.fill('zz');
-    await poll(() => sheet(page).getByRole('status').textContent()).toBe('No player has this name. Check the spelling.');
+    await poll(() => sheet(page).getByRole('status').textContent()).toBe('No match here. Share an invite link.');
     await field.fill('Alex');
     await poll(() => sheet(page).getByRole('status').textContent()).toBe("This is your own name. Enter the name of a friend.");
     await field.fill('');
@@ -511,7 +511,7 @@ it('the name field stays in place while known players and search results change'
     await poll(() => sheet(page).locator('.people-row').count()).toBe(2);
     expect(await field.boundingBox()).toEqual(before);
     await field.fill('zz');
-    await poll(() => sheet(page).getByRole('status').textContent()).toBe('No player has this name. Check the spelling.');
+    await poll(() => sheet(page).getByRole('status').textContent()).toBe('No match here. Share an invite link.');
     expect(await field.boundingBox()).toEqual(before);
   } finally { await page.close(); }
 });

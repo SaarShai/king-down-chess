@@ -29,7 +29,7 @@ const card = (key: string, headline: string, detail: string, watchOut: string, o
 
 export const examples = [
   piece('P', 'Step 1 ahead or 2 from the start row. Capture diagonally ahead.',
-    'From its starting rank a pawn can move two squares on a clear path. ' + newPromotionText,
+    'From its starting row a pawn can move two squares on a clear path. ' + newPromotionText,
     'A pawn captures straight ahead only with Darkness.', 'b2', 'd3',
     '7k/8/8/8/4p3/3P4/8/K7', 'd3xe4', 'The pawn captures on e4.',
     '7k/8/8/8/3p4/3P4/8/K7', 'd4'),
@@ -59,7 +59,7 @@ export const examples = [
     '7k/8/8/8/3p4/2K5/8/8', 'Kc3xd4', 'The King captures the undefended pawn.',
     '7k/8/3r4/8/3p4/2K5/8/8', 'd4'),
 
-  card('IceWall', 'Shield a piece from capture and Curse. Move or end your turn.',
+  card('IceWall', 'Shield your piece from capture and Curse next turn. You can still move.',
     'Choose a piece other than your King. It can still move. You can make a move or end your turn.',
     'You cannot use Ice Wall to get out of check.', 'a1', 'a4',
     '4k3/8/8/8/R7/8/2b5/4K3', ['!W:a4', '--'], ['The Rook is protected. White can still move.', 'The Bishop cannot capture the Rook this turn.'],
@@ -69,7 +69,7 @@ export const examples = [
     'You cannot capture on the first move either.', 'a1', 'a1',
     '7k/8/8/r3r3/8/8/8/R5K1', ['Ra1-a4!H', 'Ra4-d4'], ['The Rook may move again.', 'Two moves let the Rook turn a corner.'],
     '7k/8/8/r3r3/n7/8/8/R5K1', 'a4'),
-  card('March', 'Move one pawn off its start row two empty squares straight ahead.',
+  card('March', 'Move a pawn two empty squares ahead. It must have left its starting row.',
     'Both squares must be empty. A pawn can promote on the second square.',
     'March cannot jump over a piece.', 'c2', 'e3',
     '7k/8/8/8/8/4P3/8/K7', ['e3-e5!M'], ['The pawn moves two squares from e3.'],
@@ -90,7 +90,7 @@ export const examples = [
     '4k3/8/8/3p4/2N5/4B3/5P2/4K3', ['!Q:d4'], ['The Knight and pawn move. The blocked Bishop stays.'],
     '4k3/8/8/8/8/4B3/5P2/4K3', 'f2'),
   card('FireStarter', 'Capture like a Queen on their first row.',
-    'Any piece except a pawn, a Guard, the King, a Queen or a Paladin. Use a clear straight or diagonal line.',
+    'No pawns, Guards or kings. If the piece can already capture there, save the card.',
     'The usual blockers still stop the capture.', 'a4', 'a4',
     '4r2k/8/8/8/R7/8/8/6K1', ['Ra4xe8!T'], ['The Rook captures on the enemy’s first row.'],
     '4r2k/8/2p5/8/R7/8/8/6K1', 'c6'),

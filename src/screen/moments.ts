@@ -16,7 +16,7 @@ export function resultText(status: Status, pos: Position, resigned: Color | null
   if (resigned != null) return `${resigned ? 'Black' : 'White'} resigns — ${resigned ? 'White' : 'Black'} wins.`;
   return {
     playing: '',
-    checkmate: `${pos.turn ? 'White' : 'Black'} wins ${findKing(pos.board, pos.turn) < 0 ? 'by taking the king' : 'by checkmate'}.`,
+    checkmate: `${pos.turn ? 'White' : 'Black'} wins ${findKing(pos.board, pos.turn) < 0 ? 'by capturing the king' : 'by checkmate'}.`,
     stalemate: 'Draw by stalemate.',
     draw50: 'Draw by the 50-move rule.',
     drawRepetition: 'Draw by repetition.',
@@ -26,9 +26,9 @@ export function resultText(status: Status, pos: Position, resigned: Color | null
 
 /** Why the game ended, for the result dialog; `said` (the last moment line) when no rule ended it. */
 export function endReason(status: Status, pos: Position, resigned: Color | null, said: string): string {
-  return (status === 'checkmate' ? (findKing(pos.board, pos.turn) < 0 ? 'The king was taken.' : 'The king is in check and no legal move escapes it.') : '')
+  return (status === 'checkmate' ? (findKing(pos.board, pos.turn) < 0 ? 'The king was captured.' : 'The king is in check and no legal move escapes it.') : '')
     || (status === 'stalemate' ? 'No legal move, and the king is not in check.' : '')
-    || (status === 'draw50' ? 'Fifty moves with no take and no pawn move.' : '')
+    || (status === 'draw50' ? '100 actions without a capture or pawn move.' : '')
     || (status === 'drawRepetition' ? 'The same position came up three times.' : '')
     || (status === 'drawMaterial' ? 'Neither side has enough material to mate.' : '')
     || (resigned != null ? `${resigned ? 'Black' : 'White'} resigns.` : '')

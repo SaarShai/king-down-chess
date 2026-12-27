@@ -22,7 +22,7 @@ function accountSession(session: Session | null): AccountSession | null {
   return typeof userId === 'string' && userId && typeof accessToken === 'string' && accessToken ? { userId, accessToken } : null;
 }
 
-export function connect(storageKey: string, { manualCallback = false, apple = false }: { manualCallback?: boolean; apple?: boolean } = {}) {
+export function connect(storageKey: string, { manualCallback = false, apple = false, github = false }: { manualCallback?: boolean; apple?: boolean; github?: boolean } = {}) {
   const useApple = () => apple && appleSignInEnabled(import.meta.env);
   // PKCE: the sign-in page sends back a one-time code; this browser exchanges it with a verifier it kept.
   const { url, publishableKey } = publicAccountConfig(import.meta.env);
@@ -74,7 +74,7 @@ export function connect(storageKey: string, { manualCallback = false, apple = fa
     if (expected) await signOutSession(expected);
   };
   return {
-    providers: async () => (await availableProviders(url, publishableKey, { apple: useApple() })).filter(option => !inApp || option === 'email' || option === 'apple'),
+    providers: async () => (await availableProviders(url, publishableKey, { apple: useApple(), github })).filter(option => !inApp || option === 'email' || option === 'apple'),
     /** Called with the session now and on every change (null when signed out). */
     onSession(cb: (s: Session | null) => void): () => void {
       let active = true;
@@ -138,7 +138,7 @@ export function connect(storageKey: string, { manualCallback = false, apple = fa
       return session;
     },
     async signIn(provider: Provider): Promise<void> {
-      if (provider === 'apple') throw new Error('Use the new sign-in page');
+      if (provider === 'apple' && (inApp || !useApple())) throw new Error('Use the new sign-in page');
       const { error } = await sb.auth.signInWithOAuth({ provider, options: { redirectTo: location.origin + location.pathname } });
       if (error) throw error;
     },
@@ -172,13 +172,13 @@ export function connect(storageKey: string, { manualCallback = false, apple = fa
       return {
         userId,
         async pull() {
-          const { data, error } = await sb.from('user_data').select('settings, lessons, saved_game').eq('user_id', userId).maybeSingle();
+          const { data, error } = await sb.from('user_data').select('settings, lessons, saved_game, lineup_game').eq('user_id', userId).maybeSingle();
           if (error) throw error;
           return data as Row | null;
         },
         async push(row) {
           // The reply is the row as kept: the database keeps a section only when the one sent is newer.
-          const { data, error } = await sb.from('user_data').upsert({ user_id: userId, ...row }).select('settings, lessons, saved_game').single();
+          const { data, error } = await sb.from('user_data').upsert({ user_id: userId, ...row }).select('settings, lessons, saved_game, lineup_game').single();
           if (error) throw error;
           return data as Row | null;
         },

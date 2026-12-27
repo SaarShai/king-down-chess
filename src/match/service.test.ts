@@ -17,6 +17,18 @@ beforeEach(() => {
  receipt.mockResolvedValue(false);
  vi.mocked(loadMatch).mockResolvedValue({apply,close,exportSave} as unknown as LocalMatch);
 });
+it.each([0, 1] as const)('swaps seat %i in a solo rematch and keeps the lineup and level', async previous => {
+ const players = [seat(0, previous === 0 ? actor : null), seat(1, previous === 1 ? actor : null)];
+ const options = { ...DEFAULT_OPTIONS, arrangement: false }, draw = 'AGKBBNNL';
+ load.mockResolvedValueOnce({ id, players, options, draw, setup: {}, created_by: actor, status: 'finished', kind: 'solo', revision: 8, level: 'club' });
+ const stop = new Error('next deal');
+ const deal = vi.spyOn(service as unknown as { newGame(...args: unknown[]): Promise<unknown> }, 'newGame').mockRejectedValue(stop);
+ try {
+  await expect(service.command(actor, id, { command_id: 'again', expected_revision: 8, action: { type: 'rematch', choice: 'offer' } }, 'chatgpt')).rejects.toBe(stop);
+  expect(deal).toHaveBeenCalledWith(actor, { kind: 'solo', colour: previous === 0 ? 'black' : 'white', options, level: 'club' }, 0, undefined, draw);
+ } finally { deal.mockRestore(); }
+});
+
 describe('game service failure boundaries', () => {
  it('checks draft authority, revision, implementation and prefix bounds before opening a worker', async () => {
   const engine = 'sha256:' + 'a'.repeat(64), game = { id, kind:'solo', status:'playing', turn:0, revision:0, engine_fingerprint:engine, state:JSON.stringify({engine}), snapshot:{turn:0,status:'playing',revision:0}, players:[seat(0,actor),seat(1,null)] };
@@ -195,6 +207,7 @@ describe('game service failure boundaries', () => {
   const queries: { sql: string; params: unknown[] }[] = [];
   const pool = { query: vi.fn(async (sql: string, params: unknown[]) => {
    queries.push({ sql, params });
+   if (sql.includes(' as allowed')) return { rows: [{ allowed: true }] };
    if (sql.includes('from public.game_players me')) return { rows: [{ game_id: id, rating_policy: 'casual', kind: 'friend', speed: 'daily', status: 'playing', seat: 0, action: 'ready', turn: 0, revision: 1, deadline_at: null, updated_at: new Date(0), options: DEFAULT_OPTIONS, level: 'club', created_at: new Date(0), move: 1, invite_id: null, open_until: null, op_user: peer, op_computer: false, op_seen: null, op_handle: 'dana', op_icon: 'frost', op_avatar: pic }] };
    if (sql.includes('from public.game_invites i join public.games')) return { rows: [{ invite_id: 'a'.repeat(64), game_id: id, revision: 0, recipient_id: peer, direction: 'outgoing', state: 'open', expires_at: new Date(1000), options: DEFAULT_OPTIONS, user_id: peer, player_id: peer, handle: 'dana', icon: 'frost', avatar: pic, cursor_at: '2026-11-14T00:00:00.000000Z' }] };
    if (sql.includes(' as contact,')) return { rows: [{ contact: true, presets: true, online: false, avatar: pic }] };

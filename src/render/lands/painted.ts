@@ -1,9 +1,11 @@
+import { fitting, PAINT_LIMIT, matchFit, type MatchFit } from './fit';
+import { LAPTOP, type Panorama } from './wide';
 import { lookOf } from './look';
 import type { LandName } from './pick';
 import { barAsked, swordAsked } from './bar-asked';
 
 /** Boards that a painter drew whole: the place, the 64 squares, the frame and its letters. Saar approved all six on 26 December. A trial beside `?land=`: `&boards=new`.
- * Each picture is drawn for one window, one dot for one pixel of a figure, with the squares where the camera of the match puts them. A window without its own drawing keeps the land it has. */
+ * These are source dimensions. fit.ts maps the phone and window cameras to them. */
 const SIZES: readonly string[] = ['718x937', '585x1266', '540x960'];
 /** The wide places are rough stand-ins that are not in the repository, so they need a word of their own: `&bar=c&wide=rough`. */
 const wideAsked = () => barAsked() && new URLSearchParams(globalThis.location?.search ?? '').get('wide') === 'rough';
@@ -20,9 +22,8 @@ export const hasPainting = (name: LandName, cols: number, rows: number): boolean
 
 /** In a window with drawings the table stays dark until its place hangs there, so nobody sees another board first and nothing jumps (lands.css, [data-drawings]). */
 if (asked && typeof document !== 'undefined') {
-  // The bar has no table of today to fall back on: its table stays dark longer, for a first visit on a slow line.
-  if (barAsked()) document.documentElement.style.setProperty('--kd-dark', '12s');
-  const note = () => document.documentElement.toggleAttribute('data-drawings', SIZES.includes([innerWidth, innerHeight].map(side => Math.ceil(side * devicePixelRatio / 2)).join('x')));
+  if (barAsked()) document.documentElement.style.setProperty('--kd-dark', fitting() ? `${PAINT_LIMIT}ms` : '12s');
+  const note = () => document.documentElement.toggleAttribute('data-drawings', fitting() ? !!matchFit(innerWidth, innerHeight, devicePixelRatio) : SIZES.includes([innerWidth, innerHeight].map(side => Math.ceil(side * devicePixelRatio / 2)).join('x')));
   note(); addEventListener('resize', note);
 }
 
@@ -35,8 +36,10 @@ export interface Painting {
   edged: boolean;
   /** One dot in CSS pixels, and the row of the upper edge of the frame: the King opposite stands behind it. */
   dot: number; edge: number;
+  fit?: MatchFit;
   /** The place with what stands in its lower corners: both stay when the board of a winner comes. */
-  view: HTMLCanvasElement; squares: Sheet;
+  panorama?: Panorama;
+  view: HTMLCanvasElement | HTMLImageElement; squares: Sheet;
   /** The frame, and the letters for White and for Black. */
   frame: HTMLCanvasElement; rim: Sheet; letters: Sheet; turned: Sheet;
   /** The frame before a large King: what of it rises beside him, a chain or a post, stands behind him and is not in here. */
@@ -52,30 +55,43 @@ export const wall: {
   bare?: boolean;
 } = {};
 
-const lay = (images: HTMLImageElement[], drop = 0): [HTMLCanvasElement, Sheet] => {
-  const canvas = document.createElement('canvas'), { naturalWidth: width, naturalHeight: height } = images[0]; canvas.width = width; canvas.height = height;
-  const pen = canvas.getContext('2d', { willReadFrequently: true })!; for (const image of images) pen.drawImage(image, 0, drop);
+const lay = (images: HTMLImageElement[], drop = 0, laptop = false): [HTMLCanvasElement, Sheet] => {
+  const canvas = document.createElement('canvas');
+  const width = canvas.width = laptop ? 718 : images[0].naturalWidth;
+  const height = canvas.height = laptop ? 937 : images[0].naturalHeight;
+  const pen = canvas.getContext('2d', { willReadFrequently: true })!; for (const image of images) pen.drawImage(image, laptop ? -LAPTOP.left : 0, laptop ? -LAPTOP.top : drop);
   return [canvas, { width, height, data: new Uint8Array(pen.getImageData(0, 0, width, height).data.buffer) }];
 };
 const pictures = new Map<string, Promise<HTMLImageElement>>();
-const picture = (file: string) => pictures.get(file) ?? pictures.set(file, new Promise((done, fail) => {
+const picture = (file: string) => pictures.get(file) ?? pictures.set(file, new Promise<HTMLImageElement>((done, fail) => {
   const image = new Image();
-  image.onload = () => done(image); image.onerror = fault => { pictures.delete(file); fail(fault); };
+  image.onload = () => done(image); image.onerror = fail;
   image.src = `/ui/lands/boards/${file}.webp`;
-})).get(file)!;
+}).then(async image => { await image.decode?.(); return image; }).catch(error => { pictures.delete(file); throw error; })).get(file)!;
 
 /** The new edge of the board (approved 26 December) takes the place of the frame and of what stands in the lower corners. Its picture is drawn where the lower board stands, so it never moves. */
 const edged = (cols: number, rows: number, drop: number | undefined) => lowerAsked() && swordAsked() && (cols === 718 && rows === 937 && drop === 42 || cols === 585 && rows === 1266 && !drop);
 const layers = (lower: string, edge: boolean) => [`${lower}view`, 'squares', edge ? 'edge' : 'frame', 'letters', 'letters-black', ...edge ? [] : [`${lower}front`]];
 const lowerOf = (name: LandName, cols: number, rows: number, drop: number | undefined) => drop && drop === LOWER[name]?.[`${cols}x${rows}`] ? 'lower-' : ''; // a winner brings only his frame and his squares, and they only move
+function filesOf(name: LandName, cols: number, rows: number, drop: number, wide: boolean) {
+  const folder = `${name}/${cols}x${rows}`;
+  if (wide) return [`${name}/laptop/view`, `${folder}/squares`, `${name}/laptop/edge`, `${folder}/letters`, `${folder}/letters-black`, `${name}/laptop/mantle`];
+  return layers(lowerOf(name, cols, rows, drop), edged(cols, rows, drop)).map(layer => `${folder}/${layer}`);
+}
 /** Asks for the pictures before the board does. */
-export function readyPainting(name: LandName, cols: number, rows: number): void { const drop = lowerAsked() ? LOWER[name]?.[`${cols}x${rows}`] : 0; for (const layer of layers(lowerOf(name, cols, rows, drop), edged(cols, rows, drop))) void picture(`${name}/${cols}x${rows}/${layer}`).then(image => image.decode?.()).catch(() => {}); }
-export async function openPainting(name: LandName, cols: number, rows: number, dot: number, drop = 0): Promise<Painting> {
-  const lower = lowerOf(name, cols, rows, drop), own = edged(cols, rows, drop);
-  const [view, squares, frame, letters, turned, front] = await Promise.all(layers(lower, own).map(async layer => { const image = await picture(`${name}/${cols}x${rows}/${layer}`); await image.decode?.(); return image; }));
-  const [whole, rim] = lay([frame], own ? 0 : drop); let edge = 0;
+export function readyPainting(name: LandName, cols: number, rows: number, wide = false): Promise<HTMLImageElement[]> {
+  const drop = lowerAsked() ? LOWER[name]?.[`${cols}x${rows}`] ?? 0 : 0;
+  return Promise.all(filesOf(name, cols, rows, drop, wide).map(picture));
+}
+export async function openPainting(name: LandName, cols: number, rows: number, dot: number, drop = 0, wide = false): Promise<Painting> {
+  const own = edged(cols, rows, drop);
+  const [view, squares, frame, letters, turned, front] = await Promise.all(filesOf(name, cols, rows, drop, wide).map(picture));
+  const [whole, rim] = lay([frame], own ? 0 : drop, wide); let edge = 0;
   while (edge < rows - 1 && rim.data[(edge * cols + (cols >> 1)) * 4 + 3] < 128) edge++;
-  return { name, cols, rows, drop, edged: own, dot, edge, front: FRONTS[name], view: lay(own || swordAsked() && drop && cols === 718 && rows === 937 ? [view] : [view, front])[0], frame: whole, rim, squares: lay([squares], drop)[1], letters: lay([letters], drop)[1], turned: lay([turned], drop)[1] };
+  const panorama = wide ? { edge: frame, mantle: front } : undefined;
+  const place = wide || own || swordAsked() && drop && cols === 718 && rows === 937 ? view : lay([view, front])[0];
+  return { name, cols, rows, drop, edged: own, dot, edge, front: FRONTS[name], view: place, panorama,
+    frame: whole, rim, squares: lay([squares], drop)[1], letters: lay([letters], drop)[1], turned: lay([turned], drop)[1] };
 }
 
 const chance = (x: number, y: number) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };

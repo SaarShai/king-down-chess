@@ -10,11 +10,11 @@ Play on an 8×8 chessboard. Move one piece per turn unless a power or card chang
 - **Stalemate:** If you are safe and have no legal action, the game is drawn. A playable free mark counts as an action.
 - **Repetition:** The third occurrence of the same position is a draw. The board, side to move, marks, available powers and cards, pending actions, eligible returns and relevant castling and en passant rights count.
 - **Fifty moves:** Draw after 100 counted actions without a capture or pawn move. Pushing or swapping a pawn resets the count. A free mark does not advance it.
-- **Material:** The game draws when it can rule out every possible mate. Bare kings, a lone bishop or knight against a bare king, and bishops confined to one colour are examples in Classic. Guards and Paladins cannot mate on their own, but can block escapes beside a minor piece. Powers and returns can keep the game alive.
+- **Material:** The game draws when it can rule out every possible mate. Bare kings, a lone bishop or knight against a bare king, and bishops confined to one colour are examples in Classic. Guards and Paladins cannot mate on their own, but can block escapes beside a minor piece. In King Down, bare kings or a lone Archer against a bare king draw immediately unless a power, card or return still allows mate. For example, Death Touch and an Archer can mate. A pawn still on the board can promote.
 - **Online:** Resigning loses. Against another person you may offer a draw up to three times. An accepted offer draws. Filling the game history also draws at a turn boundary. Daily gives three days per move: setup or opening expiry can end an unstarted game; a later timeout loses.
 - **When the Bot gives up** the match ends immediately and you win. A clearly beaten Bot can resign from his tenth turn.
-- **Solo Speed Play:** Only your clock runs, after both opening turns. On the match page with the sword, which is on trial, the time of a quick turn runs from your first turn on. Another lineup before the first move fills it again. The time of the whole match keeps its free opening turns. It rests while the Bot plays, a dialog or the Bot’s cards are open, or the page is hidden.
-  - **Whole match:** Choose 3+3, 5+5 or 15+10. Minutes + seconds per turn after your first. You lose one second after zero.
+- **Solo Speed Play:** Only your clock runs. Quick turns count from your first turn. Another lineup before the first move fills it again. The time of the whole match keeps its free opening turns. Your time runs while you choose a promotion. It rests while the Bot plays, another dialog or the Bot’s cards are open, or the page is hidden.
+  - **Whole match:** Choose 3+3, 5+5 or 15+10. Minutes + seconds per turn after your first. At zero you have one second before you lose.
   - **Quick turns:** Choose 30 or 15 seconds for each turn. Every turn starts with all of it, and a Beast chain or Haste is one turn. At zero the move that stands on the board is played, as if you had pressed End turn. If the promotion choice is open, the pawn becomes a Queen when available. Otherwise it becomes the most valuable piece offered by the Bot’s values. A Beast that must capture again does so. With no move or free mark on the board, you lose one second after zero.
   - **Both at once** (only on the new Home, which is on trial): Each time runs as it does alone, over the same thinking time. The one that runs out first counts. At zero of the turn, your turn ends as above. At zero of the match, you lose.
 
@@ -39,7 +39,9 @@ Each side starts with eight pawns on its second rank. Draw seven pieces from the
 
 On a first visit, **New match** opens full setup. Powers and Cards can each be switched on immediately. **Play** starts the Archer and Beast exercises and one short battle with pieces only. The battle counts in the score. Win or skip it to play a full match. After a loss, retry or go to the full match. The teaching lineup is QRNAKBBS, which includes the Archer and Beast. This lineup waits until the player has made a turn with it: a match that is left before that does not count. Later random lineups use the ordinary draw. A Queen can appear or be absent. A rematch keeps the lineup, swaps the colours and deals the cards again, with the Bot and with a friend. Rematch and Retry use the same time limit as the game you just played. With king powers, each player in a Bot match also keeps their king; two friends choose again.
 
-When White could give checkmate on his first turn in a match with cards, the cards are dealt again. The check runs on the deal and once more on the two lineups that players arrange. If the chosen cards leave no way out, Black's own lineup is drawn again. Against the Bot, only the Bot's lineup changes. A saved preview is checked again before play. Active matches keep their positions.
+White can win on the first turn, even with a card. Both players keep the original deal.
+
+You can shuffle or swap pieces before your first move against the Bot. Press the bookmark beside the name to save the lineup on this device. Press again to remove it. Press the name to see up to four saved lineups, then the eight set ones. Press a row to load it, or use the arrows. The pen lets you rename a saved lineup in up to 20 characters. The bookmark in the list removes a lineup and offers Undo. In **Settings**, open **Lineups** to save your current choice or choose a starting lineup. Both sides still get the same pieces. A saved lineup keeps the original deal and must pass the current rules. Matches with friends and ranked matches keep their own draws.
 
 In new Bot matches, Friendly adjusts to your starting lineup. With a Queen he plays carefully for three turns, then misses more chances, especially with powers. The first match without powers or cards keeps its gentler opening. On that same lineup, Friendly also keeps his earlier play when White has Mercy or Holy Light against Darkness without cards. A saved match keeps the Bot it started with.
 
@@ -76,7 +78,7 @@ In new full matches, Fierce goes after your king when he leads by five pawns or 
 
 The king (K), queen (Q), rook (R), bishop (B), knight (N) and pawn (P) move as in chess unless a power or card says otherwise.
 
-**Promotion in a new lineup match.** On the last row a pawn becomes any piece from your lineup, except the king. Choose from the types that started on your first row, once each in their starting order. You can choose a type even if all its pieces remain on the board or all have been captured. No starting Queen means no Queen. The new piece starts fresh. The opposite-colour rule for Bishops applies only at setup.
+**Promotion in a new lineup match.** On the last row, your pawn can become any lineup piece except the king. Choose from the types that started on your first row, once each in their starting order. You can choose a type even if all its pieces remain on the board or all have been captured. A Guard or any other new piece in the lineup is a choice. No starting Queen means no Queen. The new piece starts fresh. The opposite-colour rule for Bishops applies only at setup.
 
 The same choice applies on a capture, during Haste, with March or with Darkness. Only a Beast makes a Beast chain. A pawn that becomes a Beast can use its capture rules from then on. Morph still offers a Knight or Bishop.
 
@@ -88,7 +90,7 @@ The same choice applies on a capture, during Haste, with March or with Darkness.
 | Learn, Daily puzzle, Gauntlet puzzle, first short battle, exercise or standalone position without a lineup | Queen, Rook, Bishop or Knight |
 | Continue, undo, retry from a move, replay, shared game or an existing Gauntlet run | The original rule and original choices |
 
-New matches use the starting lineup. Earlier matches keep the four chess choices. Two people keep the four choices until compatible pages and the iPhone app can read lineup promotions.
+New matches use each player’s starting lineup. When two people play online, both pages or apps must support this rule. Otherwise each pawn has the four chess choices. Existing games keep their original choices.
 
 | Piece | Move | Capture and special rules |
 | --- | --- | --- |
@@ -128,7 +130,7 @@ The [power trials](gameplay/DECISIONS.md) leave this table and all card deals un
 
 Both players see the same four cards. Each player can use each of their copies once, at most one card per turn. A card takes the place of your move, except the free marks Freeze, Ice Wall and Firewall. A custom deck must contain at least four cards. With powers and cards together, only always-on powers are available.
 
-The cards Freeze, Ice Wall, Strike, Haste, Flight, Sacrifice and Leap have the effects in §4, once per card. **March** gives one pawn the two-square step only from outside its starting rank. An always-on March leaves no extra March card move. When four alternatives remain, Play skips March for a March king; Match skips it with powers enabled.
+The cards Freeze, Ice Wall, Strike, Haste, Flight, Sacrifice and Leap have the effects in §4, once per card. The limits in that table apply to powers. Freeze, Sacrifice and Ice Wall each have one use per match as a power. Leap has three. **March** gives one pawn the two-square step only from outside its starting rank. An always-on March leaves no extra March card move. When four alternatives remain, Play skips March for a March king; Match skips it with powers enabled.
 
 | Card | Effect |
 | --- | --- |
@@ -157,11 +159,11 @@ Gift Ring gives a friendly piece to the opponent on its square. The gift and ene
 ## 6. Daily Puzzles
 
 Everyone sees the same three puzzles on the same local date. A wrong move goes back, and the game says “Not this move.” Try as often as you like.
-The result names each puzzle that you solved on the first try.
+The result names each puzzle that you solved on the first try. A shared clip shows the last puzzle as it started. Your moves and the answer stay hidden.
 
 At midnight, a new set opens. If you are playing, finish your set or leave it for later.
 After your first match, exercise or Daily, a dot on Daily shows when three new puzzles are ready. Opening the set clears the dot.
-Open **Earlier sets** from the start or result to continue with the same seals.
+Open **Earlier sets** from the start or result to continue with the same seals. If the puzzle order changes in an update, a started set keeps its original puzzles.
 Finish the Daily to add its date to your streak. If midnight passes during play, that finish still counts for the date you started.
 Playing from Earlier sets never changes your streak. Home ticks only the set for the current date.
 

@@ -4,6 +4,7 @@ import type { Page, View } from '../page/frame';
 import { fit, widthOf, write, type Tone } from '../page/letters';
 import { chevron, diamond, fill } from '../field-guide/draw';
 import { text } from '../texts';
+import { openLineupList } from '../lineup-list';
 import { phoneHall } from './asked';
 
 /** SETTINGS IN THE HALL: the ledge under the great clockwork, as Saar approved it on 26 December (settings-cogs). He took the choice of the motion speed away, so the game follows the device there.
@@ -26,6 +27,10 @@ function clockwork(phone: boolean): HTMLElement[] {
 }
 /** `read`: the settings as they are now. `account` answers undefined over a match: his own pages and the shelf of the past matches wait at Home. */
 export function settingsPage(read: () => Settings, account: () => Account | undefined, words: (href: string) => void): { first(): View; open(page: Page): void; refresh(): void } {
+  const lineups = () => {
+    const { lineup, lineupChanged } = read();
+    if (lineupChanged) openLineupList(lineup, lineupChanged);
+  };
   let page: Page | undefined; const phone = phoneHall(), film = clockwork(phone), /** The door of Sign in may stand on this page as its next step. */
     show = () => { if (page?.element.querySelector('[data-key=figures]')) void page.swap(view()); };
   const view = (): View => {
@@ -36,10 +41,10 @@ export function settingsPage(read: () => Settings, account: () => Account | unde
       { id: 'pause', text: text.thinkPause, on: now.thinkPause, set: now.setThinkPause },
     ];
     const look: Row[] = [{ id: 'coords', text: text.coordinates, on: now.coords, set: now.setCoords }, ...now.danger === undefined ? [] : [{ id: 'danger', text: 'Danger marks', on: now.danger, set: now.setDanger } satisfies Row]];
-    if (phone) return onPhone(now, own, look, rows, film, words, () => page?.back(), show, view => { if (read().pieceView === view) return; now.setPieceView(view); show(); });
+    if (phone) return onPhone(now, own, look, rows, film, words, () => page?.back(), lineups, show, view => { if (read().pieceView === view) return; now.setPieceView(view); show(); });
     // Five rows are the approved measure. One more makes all of them a little closer.
     const step = rows.length > 5 ? Math.floor(176 / (rows.length - 1)) : 44, places: (Row & { y: number; h: number; size: 18 | 20 })[] = [
-      ...look.map((row, i) => ({ ...row, y: 561 + 46 * i, h: 46, size: 20 as const })),
+      ...look.map((row, i) => ({ ...row, y: 574 + 44 * i, h: 44, size: 20 as const })),
       ...rows.map((row, i) => ({ ...row, y: 695 + i * step, h: step, size: 18 as const })),
     ];
     const views = [['figures', text.figures, 452], ['symbols', text.symbols, 560]] as const, links = aboutLinks(), spots = [174, 296, 420, 544];
@@ -47,23 +52,27 @@ export function settingsPage(read: () => Settings, account: () => Account | unde
       scene: `${FOLDER}settings.webp`, pictures: [CONTROLS], parts: film,
       words: [
         { text: text.settings, as: 'h1', word: { size: 34, x: 42, y: 45, anchor: 0, tone: SNOW, edge: EDGE } }, ...own ? [{ text: own.name, as: 'h2' as const, word: { size: 20 as const, x: LEFT, y: 421, anchor: 0 as const, tone: SNOW, edge: EDGE } }] : [],
-        { text: 'Appearance', as: 'h2', word: { size: 16, air: 1, x: LEFT, y: 477, anchor: 0, tone: DIM, edge: EDGE } }, { text: text.pieceView, word: { size: 20, x: LEFT, y: 516, anchor: 0, tone: SILVER, edge: EDGE } }, { text: 'Sound & Motion', as: 'h2', word: { size: 16, air: 1, x: LEFT, y: 661, anchor: 0, tone: DIM, edge: EDGE } },
+        ...now.lineupChanged ? [] : [{ text: 'Appearance', as: 'h2' as const, word: { size: 16 as const, x: LEFT, y: 481, anchor: 0 as const, tone: DIM } }],
+        { text: text.pieceView, word: { size: 20, x: LEFT, y: 531, anchor: 0, tone: SILVER, edge: EDGE } }, { text: 'Sound & Motion', as: 'h2', word: { size: 16, air: 1, x: LEFT, y: 661, anchor: 0, tone: DIM, edge: EDGE } },
       ],
       keys: [
         { id: 'close', at: [642, 16, 60, 60], text: 'Close settings', press: () => page?.back() },
         ...own ? [{ id: 'account', at: [441, 397, 177, 50] as const, text: own.word, word: { size: 18, x: 528, y: 419, tone: ['#ffeea8', '#f0c25c'] as const, edge: EDGE }, press: () => own.press() }] : [],
         ...own?.own ? [{ id: 'own', at: [96, 397, 330, 50] as const, text: own.name, press: own.own }] : [],
-        ...views.map(([value, word, x]) => ({ id: value, at: [x - 54, 492, 108, 46] as const, text: word, name: `${text.pieceView}: ${word}`, marks: { 'aria-pressed': String(now.pieceView === value) }, word: now.pieceView === value ? { size: 16, air: 1, x: x + 5, y: 512, tone: GOLD, edge: EDGE } : { size: 16, face: 'regular' as const, x, y: 515, tone: '#a6bad6' as const, edge: EDGE }, press: () => { if (read().pieceView === value) return; now.setPieceView(value); show(); } })),
+        ...now.lineupChanged ? [{ id: 'lineups', at: [96, 447, 526, 66] as const, text: 'Lineups', word: { x: LEFT, y: 481, size: 20 as const, anchor: 0 as const, tone: SILVER, edge: EDGE }, press: lineups }] : [],
+        ...views.map(([value, word, x]) => ({ id: value, at: [x - 54, 513, 108, 40] as const, text: word, name: `${text.pieceView}: ${word}`, marks: { 'aria-pressed': String(now.pieceView === value) }, word: now.pieceView === value ? { size: 16, air: 1, x: x + 5, y: 527, tone: GOLD, edge: EDGE } : { size: 16, face: 'regular' as const, x, y: 530, tone: '#a6bad6' as const, edge: EDGE }, press: () => { if (read().pieceView === value) return; now.setPieceView(value); show(); } })),
         ...places.map(({ id, text: word, on, set, y, h, size }) => ({ id, at: [96, y - Math.floor(h / 2), 526, h] as const, text: word, marks: { role: 'switch', 'aria-checked': String(on) }, word: { size, x: LEFT, y, anchor: 0 as const, tone: SILVER, edge: EDGE }, press: () => { set(!on); show(); } })),
         ...links.map(({ name, href }, i) => ({ id: name, at: [spots[i] - 56, 886, 112, 44] as const, text: name, marks: { role: 'link' }, word: { size: 16, face: 'regular' as const, x: spots[i], y: 909, tone: DIM, edge: EDGE }, press: () => words(href) })),
       ],
       paint(pen, pressed, picture) {
         const controls = picture(CONTROLS), line = (y: number, tone: string, spot = false) => { fill(pen, tone, LEFT, y, 511, 1); fill(pen, EDGE, LEFT, y + 1, 511, 1); if (spot) { diamond(pen, EDGE, 359, y, 4); diamond(pen, '#f0c25c', 359, y, 3); fill(pen, GOLD, 359, y - 2, 1, 2); } };
-        line(457, RULE, true); line(538, THIN); line(584, THIN); line(639, RULE, true); rows.forEach((_, i) => { if (i) line(695 + i * step - Math.floor(step / 2), THIN); }); line(891, '#212e48');
+        line(451, THIN); line(508, RULE, true); line(553, THIN); line(597, THIN); line(641, RULE, true);
+        if (now.lineupChanged) chevron(pen, 600, 481, 1, 7, SILVER, EDGE);
+        rows.forEach((_, i) => { if (i) line(695 + i * step - Math.floor(step / 2), THIN); }); line(891, '#212e48');
         if (own) pen.drawImage(controls, 0, 0, 176, 46, 441, 400 + (pressed === 'account' ? 2 : 0), 176, 46);
         if (own?.own) chevron(pen, Math.round(LEFT + widthOf(own.name, 20)) + 16 + (pressed === 'own' ? 2 : 0), 421, 1, 5, '#f0c25c', EDGE, 2);
-        fill(pen, EDGE, 397, 497, 219, 37); fill(pen, RULE, 398, 498, 217, 35); fill(pen, '#0c111c', 399, 499, 215, 33);
-        for (const [value, word, x] of views) if (now.pieceView === value) { const l = x - 53, half = Math.ceil((widthOf(word, 16) + word.length * .75) / 2); fill(pen, '#b8822c', l, 499, 107, 33); fill(pen, '#212e48', l + 2, 501, 103, 29); fill(pen, '#f0c25c', l + 2, 501, 103, 1); fill(pen, '#f0c25c', x + 5 - half, 525, 2 * half, 1); diamond(pen, EDGE, x - half - 3, 515, 4); diamond(pen, '#f0c25c', x - half - 3, 515, 3); fill(pen, GOLD, x - half - 3, 513, 1, 2); }
+        fill(pen, EDGE, 397, 512, 219, 37); fill(pen, RULE, 398, 513, 217, 35); fill(pen, '#0c111c', 399, 514, 215, 33);
+        for (const [value, word, x] of views) if (now.pieceView === value) { const l = x - 53, half = Math.ceil((widthOf(word, 16) + word.length * .75) / 2); fill(pen, '#b8822c', l, 514, 107, 33); fill(pen, '#212e48', l + 2, 516, 103, 29); fill(pen, '#f0c25c', l + 2, 516, 103, 1); fill(pen, '#f0c25c', x + 5 - half, 540, 2 * half, 1); diamond(pen, EDGE, x - half - 3, 530, 4); diamond(pen, '#f0c25c', x - half - 3, 530, 3); fill(pen, GOLD, x - half - 3, 528, 1, 2); }
         for (const { id, on, y } of places) pen.drawImage(controls, on ? 180 : 250, 0, 67, 31, 549, y - 15 + (pressed === id ? 1 : 0), 67, 31);
       },
     };
@@ -73,26 +82,29 @@ export function settingsPage(read: () => Settings, account: () => Account | unde
 
 
 const SIGNS = '/ui/lands/sword/cloth/phone/signs.webp';
-function onPhone(now: Settings, own: Account | undefined, look: readonly Row[], rows: readonly Row[], film: readonly HTMLElement[], words: (href: string) => void, back: () => void, show: () => void, choose: (view: Settings['pieceView']) => void): View {
+function onPhone(now: Settings, own: Account | undefined, look: readonly Row[], rows: readonly Row[], film: readonly HTMLElement[], words: (href: string) => void, back: () => void, lineups: () => void, show: () => void, choose: (view: Settings['pieceView']) => void): View {
   // Five rows are the measure of the picture. The sixth (a phone that can vibrate) makes all of them a little closer.
-  const close = rows.length > 5, step = close ? 66 : 70, first = close ? 540 : 544, low = close ? 1193 : 1180, second = first + look.length * step + (close ? 50 : 58), names: Tone = 'cream';
+  const close = rows.length > 5, step = close ? 66 : 70, first = close ? 546 : 552, low = close ? 1193 : 1180, second = first + look.length * step + (close ? 50 : 58), names: Tone = 'cream';
   const places = [...look.map((row, i) => ({ ...row, y: first + step * (i + 1) })), ...rows.map((row, i) => ({ ...row, y: second + (close ? 74 : 82) + step * i }))], line = (text: string, x: number, y: number, size: number, tone: Tone, face: 'bold' | 'regular' = 'bold') => ({ text, word: { size, face, tone, edge: '#0d0918', x, y, anchor: 0 as const } });
   const views = [['figures', text.figures, 318, [255, 126]], ['symbols', text.symbols, 451, [386, 130]]] as const, account = fit(own?.name ?? '', 24, 230);
   return {
     phone: true, scene: `${FOLDER}phone/settings.webp`, pictures: [SIGNS], parts: film,
-    words: [{ ...line(text.settings, 28, 112, 36, names), as: 'h1' }, ...own ? [{ ...line(own.name, 73, 421, account.size, names), as: 'h2' as const }] : [], { ...line('Appearance', 73, 493, 24, 'mist', 'regular'), as: 'h2' }, line(text.pieceView, 73, first, 24, names), { ...line('Sound & Motion', 73, second + 30, 24, 'mist', 'regular'), as: 'h2' }],
+    words: [{ ...line(text.settings, 28, 112, 36, names), as: 'h1' }, ...own ? [{ ...line(own.name, 73, 394, account.size, names), as: 'h2' as const }] : [], ...now.lineupChanged ? [] : [line('Appearance', 73, 469, 24, 'mist', 'regular')], line(text.pieceView, 73, first, 24, names), { ...line('Sound & Motion', 73, second + 30, 24, 'mist', 'regular'), as: 'h2' }],
     keys: [
       { id: 'close', at: [507, 77, 72, 70], text: 'Close settings', press: back },
-      ...own?.own ? [{ id: 'own', at: [66, 387, 268, 68] as const, text: own.name, press: own.own }] : [],
-      ...own ? [{ id: 'account', at: own.own ? [340, 387, 179, 68] as const : [66, 387, 453, 68] as const, text: own.word, name: own.own || own.name === 'Account' ? own.word : `${own.name}, ${own.word}`, word: { size: 28, x: 431, y: 421, tone: 'sun' as const }, press: () => own.press() }] : [],
+      ...own?.own ? [{ id: 'own', at: [66, 360, 268, 68] as const, text: own.name, press: own.own }] : [],
+      ...own ? [{ id: 'account', at: own.own ? [340, 360, 179, 68] as const : [66, 360, 453, 68] as const, text: own.word, name: own.own || own.name === 'Account' ? own.word : `${own.name}, ${own.word}`, word: { size: 28, x: 431, y: 394, tone: 'sun' as const }, press: () => own.press() }] : [],
+      ...now.lineupChanged ? [{ id: 'lineups', at: [66, 428, 453, 82] as const, text: 'Lineups', word: { x: 73, y: 469, size: 24 as const, anchor: 0 as const, tone: names }, press: lineups }] : [],
       ...views.map(([value, word, x, [left, wide]]) => { const on = now.pieceView === value; return { id: value, at: [left, first - 33, wide, 66] as const, text: word, name: `${text.pieceView}: ${word}`, marks: { 'aria-pressed': String(on) }, word: { size: 24, face: on ? 'bold' as const : 'regular' as const, x, y: first, tone: on ? 'sun' as const : 'mist' as const }, press: () => choose(value) }; }),
       ...places.map(({ id, text: word, on, set, y }) => ({ id, at: [66, y - step / 2, 453, step] as const, text: word, marks: { role: 'switch', 'aria-checked': String(on) }, press: () => { set(!on); show(); } })),
       ...aboutLinks().map(({ name, href }, i) => ({ id: name, at: [46 + 124 * i, low - 34, 120, 68] as const, text: name, marks: { role: 'link' }, word: { size: 24, face: 'regular' as const, x: 106 + 124 * i, y: low, tone: 'mist' as const }, press: () => words(href) })),
     ],
     paint(pen, pressed, picture) {
-      const signs = picture(SIGNS); for (const y of [464, second]) { fill(pen, '#827260', 75, y, 435, 1); diamond(pen, '#ffcc63', 292, y, 4); }
-      if (own) pen.drawImage(signs, 134, 0, 24, 28, 493, 409 + (pressed === 'account' ? 2 : 0), 24, 28);
-      if (own?.own) chevron(pen, 73 + widthOf(own.name, account.size) + 16 + (pressed === 'own' ? 2 : 0), 421, 1, 6, '#ffcc63', '#0d0918', 2);
+      const signs = picture(SIGNS);
+      if (now.lineupChanged) chevron(pen, 503, 469, 1, 10, SILVER, EDGE, 4);
+      for (const y of [508, second]) { fill(pen, '#827260', 75, y, 435, 1); diamond(pen, '#ffcc63', 292, y, 4); }
+      if (own) pen.drawImage(signs, 134, 0, 24, 28, 493, 382 + (pressed === 'account' ? 2 : 0), 24, 28);
+      if (own?.own) chevron(pen, 73 + widthOf(own.name, account.size) + 16 + (pressed === 'own' ? 2 : 0), 394, 1, 6, '#ffcc63', '#0d0918', 2);
       for (const [value, word, x] of views) if (now.pieceView === value) { const wide = widthOf(word, 24); fill(pen, '#fbc656', x - (wide >> 1), first + 19, wide + 1, 2); }
       for (const { id, text: word, on, y } of places) { const dip = pressed === id ? 2 : 0; write(pen, word, { size: fit(word, 24, 360).size, tone: names, x: 73, y: y + dip, anchor: 0 }); pen.drawImage(signs, on ? 0 : 67, 0, 67, 31, 446, y - 15 + dip, 67, 31); }
     },
