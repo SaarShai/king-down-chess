@@ -47,7 +47,7 @@ const due = (skill: SkillName, searchMs = SEARCH_MS) => paceWaitMs(botPaceMs(ski
 it('saves the Think pause setting under its own key, apart from Motion speed', () => {
   expect(PACE_KEY).toBe('kingdown.think-pause');
   expect(source).toContain("let thinkPause = stored(PACE_KEY, ['off', 'on']) === 'on';");
-  expect(source).toContain("setThinkPause: on => { thinkPause = on; store(PACE_KEY, on ? 'on' : 'off'); }");
+  expect(source).toContain("setThinkPause: toggle(on => { thinkPause = on; store(PACE_KEY, on ? 'on' : 'off'); })");
   // No default-on rule is left: a real player gets no pause until the setting or the link asks for it.
   expect(source).not.toContain('navigator.webdriver');
 });

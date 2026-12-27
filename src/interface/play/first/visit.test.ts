@@ -30,7 +30,7 @@ function device() {
   vi.stubGlobal('navigator', {});
   return async () => {
     const root = { dataset: {}, replaceChildren() {}, hasChildNodes: () => true };
-    vi.stubGlobal('document', { querySelector: () => root });
+    vi.stubGlobal('document', { querySelector: () => root, documentElement: { toggleAttribute: vi.fn() } });
     await startPlatform();
     return openingAtPlay();
   };

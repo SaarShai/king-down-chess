@@ -904,8 +904,8 @@ it('keeps previous Home backgrounds, trial faces and king films out of the first
 
 it('caches only the movement bank and selected king packs after use', () => {
   const { bundle, files } = fixture();
-  const used = ['audio/pixel-v1.bin', 'ui/lands/kings/shadow/loom.pack', 'ui/lands/kings/waiting/shadow-lose-b.pack'];
-  const other = ['audio/private.bin', 'ui/lands/kings/shadow/other.pack', 'ui/lands/kings/waiting/missing.pack'];
+  const used = ['audio/board/button-c.wav', 'audio/pixel-v1.bin', 'ui/lands/kings/shadow/loom.pack', 'ui/lands/kings/waiting/shadow-lose-b.pack'];
+  const other = ['audio/board/nested/a.wav', 'audio/board/a.mp3', 'audio/private.bin', 'ui/lands/kings/shadow/other.pack', 'ui/lands/kings/waiting/missing.pack'];
   const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, ...used, ...other]);
   for (const name of used) expect(allowlist).toContain(name);
   for (const name of other) expect(allowlist).not.toContain(name);

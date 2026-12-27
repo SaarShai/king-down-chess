@@ -102,24 +102,26 @@ async function checkStreamedRook(browser, device) {
     await ready(page);
     await page.waitForFunction(() => { const image = window.rookSheet(); return image?.naturalWidth > 0 && !image.complete; });
     const checkLetters = async () => assert.equal((await state(page)).letters.filter(({ letter }) => letter === 'R').length, 4);
-    const rook = square(page, 'a1', R);
-    const redraw = async () => {
+    // Change selection each time. Repeated taps on one Rook can leave the same frame on screen.
+    const redraw = async name => {
+      const rook = square(page, name, R);
       const { frame } = await state(page);
       await rook.click();
+      await rook.and(page.locator('[aria-selected="true"]')).waitFor();
       await page.waitForFunction(({ board, frame }) => document.querySelector(board).frame > frame, { board, frame });
     };
-    await redraw();
+    await redraw('a1');
     assert.equal(await page.evaluate(() => window.incompleteRookDraws), 0, 'never draw an incomplete sheet into a sprite');
     await checkLetters();
     await page.screenshot({ path: join(out, 'desktop-stream-rook-partial.png') });
 
     releaseSheet();
     await page.waitForFunction(() => window.rookSheet()?.complete);
-    await redraw();
+    await redraw('h1');
     await checkLetters();
     releaseStills();
     await page.waitForFunction(() => window.rookDecodes >= 2);
-    await redraw();
+    await redraw('a1');
     await checkLetters();
     await page.evaluate(() => window.releaseRookDecode());
     await page.waitForFunction(board => {

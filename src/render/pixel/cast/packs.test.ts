@@ -3,6 +3,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CastPlayer, Reel, type PaintedMarks } from './clips';
 import { castArt, castWhole } from './load';
+import { walkOf } from '../walk-takes';
+import { P, O, G, B, A, N, M, S, L, R } from '../../../rules/engine';
 import { Actor, meeting, type Clips, type Encounter, type Meetings } from './meet';
 import table from './meetings.json';
 
@@ -59,6 +61,17 @@ it('gives a Paladin who gives himself up his fall without a blow', () => {
   const sheet = sheets.get('paladin')!, player = new CastPlayer(sheet), reel = new Reel(sheet.clips.leave); player.fall(1, 700); expect(player.pose()).toMatchObject({ cell: reel.cell(0), white: false }); run(player, 690); expect(player.falling).toBe(true); run(player, 60); expect(player.falling).toBe(false);
 });
 
+it('matches the selected step recordings to the footfalls on the shipped sheets', () => {
+  for (const code of [P, O, G, B, A, N, M, S, L, R]) {
+    const walk = walkOf(code)!;
+    for (const [i, count] of walk.plants.entries()) {
+      if (!count) continue;
+      const action = walks.find(({ name, clip }) => name === walk.name && marksOf(name, clip).squares === i + 1 && !marksOf(name, clip).run);
+      expect(action, walk.name + ' at ' + (i + 1)).toBeDefined();
+      expect(marksOf(walk.name, action!.clip).plant).toHaveLength(count);
+    }
+  }
+});
 describe.each(walks)('the painted walk $clip of the $name', ({ name, clip }) => {
   const sheet = sheets.get(name)!, marks = marksOf(name, clip), reel = new Reel(sheet.clips[clip], marks), squares = marks.squares!, arrive = marks.arrive!;
   /** Where his foot is, in dots of the painter, from his first square. */

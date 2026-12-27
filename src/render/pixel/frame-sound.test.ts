@@ -1,4 +1,4 @@
-import { A, B, G, K, M, N, O, P, R, piece } from '../../rules/engine';
+import { A, B, G, K, L, M, N, O, P, R, S, piece } from '../../rules/engine';
 import { walkPlan, takes, walkOf } from './walk-takes';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -118,7 +118,7 @@ it('plays the selected four takes at their original pitch, including the last tw
   expect(sounds.beginWalk(P, move, false)).toBe(false);
   expect(sounds.tread('pawn')).toBe(false);
   expect(sounds.beginWalk(P, { ...move, captures: [20] }, true)).toBe(false);
-  expect(sounds.beginWalk(R, move, true)).toBe(false);
+  expect(sounds.beginWalk(R, { ...move, captures: [20] }, true)).toBe(false);
   expect(sounds.beginWalk(piece(P, 1), { from: 48, to: 32, captures: [] }, true)).toBe(true);
   sounds.tread('pawn', 4);
   expect(calls.slice(6).map(c => c.name)).toEqual([3, 4, 1, 2].map(i => 'walk-pawn-a-' + i));
@@ -188,5 +188,40 @@ it('times each King to the walking film, including the glides and Shadow’s las
   expect(calls[8].when - calls[7].when).toBeCloseTo(2.5 / 60);
   expect(sounds.beginWalk(K, { ...move, captures: [12] }, true, 'frost')).toBe(false);
   expect(sounds.beginWalk(K, move, false, 'mud')).toBe(false);
+  sounds.stop();
+});
+
+it('keeps the Beast’s two landings distinct from the Paladin’s five steps', async () => {
+  const sounds = new FrameSounds(), move = { from: 10, to: 28, captures: [] };
+  for (const code of [L, S]) {
+    for (const cue of takes(walkOf(code)!)) {
+      expect(readFileSync('public/audio/board/' + cue + '.wav').toString('ascii', 0, 4)).toBe('RIFF');
+      await prepareCue(cue);
+    }
+  }
+  expect(sounds.beginWalk(S, move, true)).toBe(true);
+  sounds.tread('beast', 3);
+  expect(calls.map(c => c.name)).toEqual(['walk-beast-a-3', 'walk-beast-a-4']);
+  expect(walkPlan(S, move)!.next(0).gain).toBeCloseTo(10 ** ((6.629048 - 4.2) / 20));
+  expect(sounds.beginWalk(piece(L, 1), move, true)).toBe(true);
+  sounds.tread('paladin', 5);
+  expect(calls.slice(2).map(c => c.name)).toEqual([2, 3, 4, 1, 2].map(i => 'walk-paladin-a-' + i));
+  sounds.stop();
+});
+
+it('uses C for a walking Rook and replaces it with the separate run when that gait starts', async () => {
+  const sounds = new FrameSounds(), move = { from: 0, to: 16, captures: [] };
+  for (const cue of [...takes(walkOf(R)!), 'run-step-1', 'run-step-2', 'run-step-3', 'run-step-4'] as const) {
+    expect(readFileSync('public/audio/board/' + cue + '.wav').toString('ascii', 0, 4)).toBe('RIFF');
+    await prepareCue(cue);
+  }
+  expect(sounds.beginWalk(R, move, true)).toBe(true);
+  sounds.beginRun();
+  expect(sounds.tread('rook')).toBe(false);
+  expect(sounds.footfall()).toBe(true);
+  expect(sounds.beginWalk(R, move, true)).toBe(true);
+  sounds.tread('rook', 5);
+  expect(calls.map(c => c.name)).toEqual(['run-step-1', ...[4, 1, 2, 3, 4].map(i => 'walk-rook-c-' + i)]);
+  expect(walkPlan(R, move)!.next(4).gain).toBeCloseTo(10 ** (8.647578 / 20));
   sounds.stop();
 });

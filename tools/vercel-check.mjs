@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import pg from 'pg';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { FILMS } from '../src/render/lands/giant-films.ts';
 import { ENGINES } from './plugin-runtime-build.mjs';
 import { isCharacterRuntimePublic, isCharacterRuntimeStartup } from './lib/character-runtime-public.mjs';
 import { privateRuntimeData, validateManifest, validateRuntimeImage } from './lib/character-runtime-guard.mjs';
@@ -82,7 +83,7 @@ try {
     for (const [path, text] of Object.entries(files)) assert.equal(await readFile(join(runtimeDir, path), 'utf8'), text, `The runtime part is the published manifest: ${path}`);
   }
   const immutable = config.routes.find(route => route.src === '^/character-runtime/assets/[a-f0-9]{64}\\.webp$');
-  assert.equal(config.routes.find(route => route.src === '^/audio/armour/[\\w-]+\\.wav$')?.headers?.['Content-Type'], 'audio/wav', 'The character sounds serve as audio/wav');
+  assert.equal(config.routes.find(route => route.src === '^/audio/(?:armour|board)/[\\w-]+\\.wav$')?.headers?.['Content-Type'], 'audio/wav', 'The character and board sounds serve as audio/wav');
   assert.equal(config.routes.find(route => route.src === '^/audio/(?:foley|crowd|cast|music)/[\\w-]+\\.mp3$')?.headers?.['Content-Type'], 'audio/mpeg', 'The foley, crowd, voice and music files serve as audio/mpeg');
   assert.match(immutable?.headers?.['Cache-Control'] ?? '', /max-age=31536000.*immutable/);
   const worker = await readFile(join(tree, 'static/sw.js'), 'utf8');
@@ -113,9 +114,13 @@ try {
     'interface/dusk.webp', 'interface/dusk-phone.webp', 'interface/title.svg', 'interface/pass.webp', 'interface/pass-small.webp',
     'interface/computer-king-1-96.webp', 'interface/computer-king-2-96.webp', 'interface/computer-king-3-96.webp',
   ];
+  // The current sound bank and the enabled King films load only when the match calls for them.
+  const matchMedia = new Set(['audio/pixel-v1.bin', ...FILMS.filter(([, , on]) => on)
+    .map(([king, , , file]) => `ui/lands/kings/${file ? 'waiting/' + file : king + '/loom'}.pack`)]);
   let installBytes = 0;
   for (const file of allowlist) {
-    assert(typeof file === 'string' && (fixedPublicFiles.includes(file) || isCharacterRuntimeStartup(file) || /^(?:assets\/(?:[\w-]+\/)*[\w-]+\.(?:js|css|wasm|webp|png|svg|woff2)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|audio\/armour\/[\w-]+\.wav|audio\/(?:foley|crowd|cast|music)\/[\w-]+\.mp3|manifest\.webmanifest)$/.test(file)), `Public build file: ${file}`);
+    assert(typeof file === 'string' && (fixedPublicFiles.includes(file) || matchMedia.has(file) || isCharacterRuntimeStartup(file) || /^(?:assets\/(?:[\w-]+\/)*[\w-]+\.(?:js|css|wasm|webp|png|svg|woff2)|ui\/[\w/-]+\.(?:webp|png|svg)|fonts\/[\w-]+\.woff2|icons\/[\w-]+\.png|audio\/(?:armour|board)\/[\w-]+\.wav|audio\/(?:foley|crowd|cast|music)\/[\w-]+\.mp3|manifest\.webmanifest)$/.test(file)), `Public build file: ${file}`);
+    if (matchMedia.has(file)) assert(!precache.includes(file), `Match media loads on demand: ${file}`);
     assert(!file.startsWith('ui/workshop/') || !precache.includes(file), `Custom-piece art loads on first use: ${file}`);
     const info = await exists(join(tree, 'static', file === './' ? home : file));
     assert(info?.isFile(), `Offline file exists: ${file}`);

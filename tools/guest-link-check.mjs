@@ -214,7 +214,8 @@ try {
         return [...range.getClientRects()].filter(line => line.width > 0 && line.top < own.bottom - 1);
       });
       const onMove = move.filter(line => Math.min(time.right, line.right) - Math.max(time.left, line.left) > 1 && Math.min(time.bottom, line.bottom) - Math.max(time.top, line.top) > 1).length;
-      const covered = [...document.querySelectorAll('.play-board, .play-own button, .play-turn button')].filter(node => {
+      // The host includes empty space below the tilted board. Check all the actual squares, including both outer files.
+      const covered = [...document.querySelectorAll('.play-square, .play-own button, .play-turn button')].filter(node => {
         const other = node.getBoundingClientRect();
         return node.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && Math.min(edge.right, other.right) - Math.max(edge.left, other.left) > 1 && Math.min(edge.bottom, other.bottom) - Math.max(edge.top, other.top) > 1;
       }).map(node => node.className);
@@ -223,13 +224,33 @@ try {
       const answers = [...detail.querySelectorAll('.online-actions .kd-button')].filter(seen), foot = answers.filter(node => node.getBoundingClientRect().top >= edge.bottom - 1);
       const loose = foot.filter(node => {
         const own = node.getBoundingClientRect(), range = document.createRange(); range.selectNodeContents(node);
-        const text = range.getBoundingClientRect(), others = [document.querySelector('.play-board'), reader, ...answers.filter(other => other !== node)].filter(Boolean);
-        return text.left < own.left || text.right > own.right || text.top < own.top || text.bottom > own.bottom || own.left < 0 || own.right > innerWidth || own.bottom > innerHeight || others.some(other => meet(own, other.getBoundingClientRect()));
+        const text = range.getBoundingClientRect(), others = [...document.querySelectorAll('.play-square'), reader, ...answers.filter(other => other !== node)];
+        // On the sword the DOM label is transparent. The visible answer and its hit area must share the same place.
+        const x = own.left + own.width / 2, y = own.top + own.height / 2;
+        const blade = node.closest('[data-sword]')?.querySelector('.kd-sword');
+        const area = blade?.getBoundingClientRect();
+        const fits = area && !seen(node.querySelector('[data-button-label]'))
+          ? seen(blade) && x >= area.left && x <= area.right && y >= area.top && y <= area.bottom
+          : text.left >= own.left && text.right <= own.right && text.top >= own.top && text.bottom <= own.bottom;
+        return !fits || !node.contains(document.elementFromPoint(x, y)) || own.left < 0 || own.right > innerWidth || own.bottom > innerHeight || others.some(other => meet(own, other.getBoundingClientRect()));
       }).map(node => node.textContent.trim());
       const leaves = [...detail.querySelectorAll('*')].filter(node => !node.children.length && node.textContent.trim() && node.getClientRects().length && !foot.some(button => button.contains(node)))
         .map(node => ({ text: node.textContent.trim().slice(0, 40), ...box(node) }));
-      const text = line.querySelector('p'), cut = !!text && text.scrollWidth > text.clientWidth + 1;
-      const out = { reader: r, both, onMove, time: time ? clock.textContent.trim() : null, move: move.length, moves: moves.length, said: said.length, foot: foot.length, loose, covered, screen: innerHeight, cut, line: getComputedStyle(line).display === 'none' ? 0 : Math.round(line.getBoundingClientRect().height),
+      const text = line.querySelector('p:not([hidden]), [data-guest=keep-action] [data-button-label]');
+      const cut = !text || (() => {
+        const range = document.createRange(); range.selectNodeContents(text);
+        const ink = range.getBoundingClientRect(), cell = (text.closest('button') ?? text).getBoundingClientRect();
+        return !seen(text) || ink.width <= 0 || ink.left < cell.left - 1 || ink.right > cell.right + 1 || ink.top < cell.top - 1 || ink.bottom > cell.bottom + 1;
+      })();
+      const controls = [...line.querySelectorAll('button')];
+      const usable = controls.every(button => {
+        const r = button.getBoundingClientRect();
+        return seen(button) && r.width >= 44 && r.height >= 44 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight
+          && button.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))
+          && ![...document.querySelectorAll('.play-square'), ...controls.filter(other => other !== button), ...time ? [clock] : []]
+            .some(other => meet(r, other.getBoundingClientRect()));
+      });
+      const out = { reader: r, usable, reminder: seen(line), both, onMove, time: time ? clock.textContent.trim() : null, move: move.length, moves: moves.length, said: said.length, foot: foot.length, loose, covered, screen: innerHeight, cut, line: getComputedStyle(line).display === 'none' ? 0 : Math.round(line.getBoundingClientRect().height),
         overflow: detail.scrollHeight - detail.clientHeight, outside: leaves.filter(leaf => leaf.top < r.top - 1 || leaf.bottom > r.bottom + 1),
         buttons: Math.max(0, ...[...detail.querySelectorAll('.kd-button')].map(node => box(node).bottom)) };
       return out;
@@ -240,14 +261,15 @@ try {
       assert.equal(got.line, 0, `${at}: the keep line hides while the reader shows an offer`);
       assert(got.buttons > 0 && got.buttons <= got.screen, `${at}: the offer buttons stand on the screen`);
     } else {
+      assert(got.reminder && got.usable, `${at}: the reminder is visible and its controls take a tap`);
       assert(got.line > 0 && got.line <= 24, `${at}: the keep line is one row`);
       assert(!got.cut, `${at}: the line shows its whole text`);
       assert(got.reader.bottom <= got.screen, `${at}: the reader ends on the screen`);
       assert.deepEqual(got.covered, [], `${at}: the reader covers nothing`);
     }
     assert(!got.both, `${at}: only one of your last move and the words shows`);
-    assert(!got.time || got.move > 0, `${at}: your last move shows beside your time`);
-    assert(got.moves + got.said > 0, `${at}: your last move or the words show`);
+    assert(!got.time || got.move > 0 || got.reminder, `${at}: your last move or the reminder shows beside your time`);
+    assert(got.moves + got.said > 0 || got.reminder, `${at}: the scroll shows a move, a message or the reminder`);
     assert.equal(got.onMove, 0, `${at}: your time stands on no word of your last move`);
     assert(got.overflow <= 1, `${at}: the detail shows all its words`);
     assert.deepEqual(got.outside, [], `${at}: each text of the detail lies in the reader, or on its own answer at the foot`);
@@ -374,16 +396,20 @@ try {
     assert.equal(JSON.parse(await page.evaluate(() => localStorage.getItem('kingdown.funnel.v1') ?? 'null')) !== null, true, 'The landing kept its count list');
     // A (Light) moves first through the API; then the guest's first move on the board.
     await accountMove(A, game.id);
+    const board = () => page.locator('.play-square').evaluateAll(cells => cells.map(cell => {
+      const { x, y, width, height } = cell.getBoundingClientRect();
+      return [x, y, width, height];
+    }));
+    await page.locator('.play-game[data-state="ready"]').waitFor();
+    const beforeKeep = await board();
     row.first = await boardMove(page, game.id, guestView);
     const keep = page.locator('.guest-keep[data-guest="keep"]');
     await keep.waitFor();
     assert.equal(await words(keep.locator('p')), 'This match is only in this browser.');
     assert.equal(await words(keep.locator('[data-guest="keep-action"]')), 'Keep this match');
-    const [line, boardBox] = [await keep.boundingBox(), await page.locator('.play-board-host').boundingBox()];
-    assert(line && boardBox, 'The keep line and the board have boxes');
-    const across = Math.min(line.x + line.width, boardBox.x + boardBox.width) - Math.max(line.x, boardBox.x);
-    const down = Math.min(line.y + line.height, boardBox.y + boardBox.height) - Math.max(line.y, boardBox.y);
-    assert(!(across > 1 && down > 1), `The keep line does not cover the board (line ${JSON.stringify(line)}, board ${JSON.stringify(boardBox)})`);
+    assert.deepEqual(await board(), beforeKeep, 'The reminder leaves all 64 squares in place');
+    await keep.getByRole('button', { name: 'Keep this match', exact: true }).click({ trial: true });
+    assert(await keep.locator('p').isHidden(), 'Only the action is printed on the scroll');
     // A card or power panel floats over the board: the keep line is not in it.
     const floating = await page.evaluate(() => {
       const reader = document.querySelector('.play-reader'), keepLine = reader?.querySelector(':scope > .guest-keep');
@@ -424,6 +450,7 @@ try {
     assert.equal(new URL(page.url()).hash, `#online=${game.id}`, 'The reload opens the same game');
     assert.deepEqual(await storedSeat(page), seat, 'The reload keeps the seat key');
     await keep.waitFor();
+    await keep.getByRole('button', { name: 'Keep this match', exact: true }).click({ trial: true });
     // Offline, then online: A moves while the device is offline; the page shows that move after the outage, and a turn goes through.
     row.second = await boardMove(page, game.id, guestView);
     await page.locator('.play-game[data-state="thinking"]').waitFor();

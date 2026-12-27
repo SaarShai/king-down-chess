@@ -1,4 +1,4 @@
-import { P, O, G, B, A, N, M, K, colorOf, typeOf, type Move } from '../../rules/engine';
+import { P, O, G, B, A, N, M, S, L, R, K, colorOf, typeOf, type Move } from '../../rules/engine';
 
 // Four step takes per piece. First take for White one/two squares, then Black one/two.
 // Counts include any final foot contact as the piece settles after arrival.
@@ -10,12 +10,17 @@ const walks = {
   [A]: { name: 'archer', gain: -4.920387, plants: [4, 6, 8, 10, 12, 14, 16], first: [3, 3, 1, 1] },
   [N]: { name: 'knight', gain: 4.452850, plants: [3, 3, 3, 3, 3, 3, 3], first: [4, 4, 2, 2] },
   [M]: { name: 'maester', gain: 1.811927, plants: [3, 5, 7, 9, 11, 13, 15], first: [4, 4, 2, 2] },
+  [S]: { name: 'beast', gain: 6.629048, plants: [2, 2, 2, 2, 2, 2, 2], first: [1, 3, 3, 1] },
+  [L]: { name: 'paladin', gain: 2.968166, plants: [3, 5, 7, 9, 11, 13, 15], first: [4, 4, 2, 2] },
+  [R]: { name: 'rook', gain: 8.647578, plants: [3, 5, 7, 9, 11, 13, 15], first: [4, 4, 2, 2] },
 } as const;
 type Walk = typeof walks[keyof typeof walks];
 type KingCue = `walk-king-a-${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`;
-export type WalkCue = KingCue | `walk-${Walk['name']}-a-${1 | 2 | 3 | 4}`;
+type Take = 1 | 2 | 3 | 4;
+export type WalkCue = KingCue | `walk-${Exclude<Walk['name'], 'rook'>}-a-${Take}` | `walk-rook-c-${Take}`;
 export const walkOf = (code: number): Walk | undefined => walks[typeOf(code) as keyof typeof walks];
-export const takes = (walk: Walk): WalkCue[] => ([1, 2, 3, 4] as const).map<WalkCue>(i => `walk-${walk.name}-a-${i}`);
+export const takes = (walk: Walk): WalkCue[] => ([1, 2, 3, 4] as const).map<WalkCue>(i =>
+  walk.name === 'rook' ? `walk-rook-c-${i}` : `walk-${walk.name}-a-${i}`);
 
 // King walks use the original 225 ms movement. Frame at 60 Hz, take, dB and pan.
 // Three Kings glide, so a footfall alone cannot mark all these sounds.
@@ -49,7 +54,8 @@ export function walkPlan(code: number, move: Move, king?: string) {
   const clips = takes(walk);
   return { timed: false as const, name: walk.name, clips, next: (i: number) => {
     const middle = walk.name === 'guard' ? (i % 2 ? -9.4 : -4) : walk.name === 'knight' ? -3.8 : (i % 2 ? -3.4 : -2);
-    const db = i === count - 1 ? 0 : i === 0 ? -1.2 : middle;
+    const start = walk.name === 'beast' ? -4.2 : -1.2;
+    const db = i === count - 1 ? 0 : i === 0 ? start : middle;
     // The leap returns to its first take on landing (4, 3, 4 or 2, 1, 2).
     const shift = walk.name === 'knight' && distance > 1 && i > 0 ? 2 : 0;
     return { cue: clips[(first - 1 + i + shift) % 4], gain: 10 ** ((walk.gain + db) / 20), pan: span * (2 * i / Math.max(1, count - 1) - 1) };

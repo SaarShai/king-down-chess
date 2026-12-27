@@ -19,6 +19,7 @@ export async function switchesStandAlone(where, at) {
   assert.equal(await where.getByRole('button', { name: /^(?:Basic|Both|Add powers.*|Add cards|Powers (?:and|&) cards)$/i }).count(), 0, `${at}: no button for two choices, and none for no choice`);
   for (const [name, want] of [['Powers', 'true,false'], ['Cards', 'true,true'], ['Powers', 'false,true'], ['Cards', 'false,false'], ['Cards', 'false,true'], ['Powers', 'true,true'], ['Cards', 'true,false'], ['Powers', 'false,false']]) {
     await where.getByRole('switch', { name, exact: true }).click();
+    await where.getByRole('switch', { name, exact: true }).and(where.locator(`[aria-checked="${want.split(',')[name === 'Powers' ? 0 : 1]}"]`)).waitFor({ timeout: 3000 });
     assert.equal(await states(where), want, `${at}: ${name} changes only itself (powers, cards)`);
   }
 }
@@ -40,9 +41,14 @@ export async function checkDaylightSetup(browser, origin) {
     await play(page).waitFor();
     assert.equal(await play(page).getAttribute('aria-label'), 'Play the Archer exercise');
     assert.equal(await home(page).locator('.home-tile:visible, .home-plate:visible').count(), 0, 'a first visit has no switches and no plates');
-    // A match later the choices stand on Home, and both switches are off until the player turns them on.
+    // Check the new hall before exercising the previous Home's inline controls.
+    await home(page).locator('[data-stone=line]').click();
+    const sheet = page.locator('dialog.look-page[open]');
+    await switchesStandAlone(sheet, 'Hall');
+    await page.keyboard.press('Escape');
+    await sheet.waitFor({ state: 'hidden' });
     await page.evaluate(marks => { for (const [key, value] of Object.entries(marks)) localStorage.setItem(key, value); }, RETURNING);
-    await page.reload();
+    await page.goto(origin + '/next.html?look=before');
     await showSetup(page);
     assert.equal(await page.locator('dialog[open]').count(), 0, 'the choices of a match open no sheet');
     assert.equal(await home(page).getByRole('radiogroup', { name: 'Your side' }).count(), 0);
@@ -67,7 +73,9 @@ export async function checkDaylightSetup(browser, origin) {
       const first = await plate(page, seat).getAttribute('aria-label') ?? '', words = await plate(page, seat).innerText();
       await turn(page, 'cards', true);
       assert.equal(await states(home(page)), 'true,true', `${seat}: Cards goes on with the Frost King on the seat, and Powers stays on`);
-      assert.match(await plate(page, seat).innerText(), /cards/i, `${seat}: the plate says that this king stands here for the cards`);
+      // Crowns replaces the rival with the first eligible King on the road. Only our seat uses a stand-in.
+      if (seat === 'other') assert.match(await plate(page, seat).getAttribute('aria-label'), /Earth King, March/, 'the first eligible rival plays with Cards');
+      else assert.match(await plate(page, seat).innerText(), /cards/i, `${seat}: the plate says that this king stands here for the cards`);
       assert.doesNotMatch(await plate(page, seat).getAttribute('aria-label') + await plate(page, seat).innerText(), /Frost/, `${seat}: a king who can play with cards took the place`);
       assert.equal(await play(page).getAttribute('aria-disabled') ?? 'false', 'false', 'Play never waits for another king');
       await turn(page, 'cards', false);
@@ -105,7 +113,7 @@ export async function checkDaylightSetup(browser, origin) {
     await switchesStandAlone(setupTable(page), 'Friend');
     await page.goBack(); await setupTable(page).waitFor({ state: 'detached' });
     // ?custom=1 exposes the full power-user customizers unchanged.
-    await page.goto(origin + '/next.html?custom=1');
+    await page.goto(origin + '/next.html?custom=1&look=before');
     await openCustomSetup(page);
     const setup = setupTable(page);
     await setup.getByRole('button', { name: 'Start match', exact: true }).waitFor();
@@ -126,6 +134,10 @@ export async function checkDaylightSetup(browser, origin) {
     const unknown = await shadow.getAttribute('src');
     await setup.locator('[data-king="Frost"]').click();
     assert.equal(await shadow.getAttribute('src'), unknown);
+    await page.keyboard.press('Escape');
+    // Isolate Frost's fallback. A random rival who also needs replacing gives a different two-King notice.
+    await setup.locator('[data-focus="opponent"]').click();
+    await setup.getByRole('button', { name: 'Earth', exact: true }).click();
     await page.keyboard.press('Escape');
     // The Cards box opens the card pool; the popup switch turns cards on.
     await setup.getByRole('button', { name: 'Edit cards', exact: true }).click();
@@ -189,7 +201,7 @@ export async function checkDaylightSave(browser, origin) {
       if (path === '/api/me/record') return json({ handle: 'tester', icon: null, record: {}, blocks: [], history: [], next_before: null, next_blocks_after: null });
       return route.fulfill({ status: 404, contentType: 'application/json', body: '{}' });
     });
-    await page.goto(origin + '/next.html');
+    await page.goto(origin + '/next.html?look=before');
     await home(page).locator(RESUME).waitFor();
     const kept = async at => assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), save, at);
     // New match shows the choices on Home and touches nothing; Play asks before the saved match goes.

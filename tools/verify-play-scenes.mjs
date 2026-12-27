@@ -124,7 +124,7 @@ async function checkBoardInput() {
         const view = await (await send(path.replace(/\/\w+$/, ''), { method: 'GET' })).json();
         if (path.endsWith('/preview')) return json({ revision: view.revision, legal: [] });
         await new Promise(done => { window.answerTurn = done; });
-        return json(window.sentView = { ...view, revision: view.revision + 1, turn: 1, action: 'waiting', draw_offer: null, fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1' });
+        return json(window.sentView = { ...view, revision: view.revision + 1, turn: 1, action: 'waiting', draw_offer: null, fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b - - 0 1 l', history: { initial_fen: view.fen, actions: ['e2-e4'] } });
       } });
     });
     await openScene(page, 'online-your-move');
@@ -139,6 +139,8 @@ async function checkBoardInput() {
     assert.equal(await page.locator('.play-game[data-confirming]').count(), 1, 'The turn waits for its answer');
     await page.evaluate(() => window.answerTurn());
     await page.waitForFunction(() => !document.querySelector('.play-game[data-confirming]'));
+    await page.locator('.play-game[data-state="thinking"]').waitFor();
+    await square('e4 White Pawn').waitFor();
     assert.match(await focus(), /^[a-h][1-8] /, 'Send gives the focus back to the board');
     assertNoErrors(errors);
   } finally { await page.close(); }

@@ -60,7 +60,7 @@ export function createPluginServer({ service, actorId, resourceHtml, publicOrigi
       if (!parsed.success) {
         const issue = parsed.error.issues[0], field = issue?.path.join('.');
         // Our own refine messages are fixed text (setup.ts), so they never echo input.
-        const reason = issue?.code === 'custom' ? ` ${issue.message}` : '';
+        const reason = issue?.code === 'custom' ? ` ${issue.message.replace('Fairy pieces', 'New pieces')}` : '';
         return { isError: true, content: text(field ? `Invalid input: check ${field}.${reason}` : 'Invalid input: check the tool fields.'), _meta: { code: 'INVALID_INPUT' } };
       }
       const args = parsed.data;

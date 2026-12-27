@@ -3,7 +3,9 @@ import { CHECK_SITE_ENV, env, launch, sheetRests, shot } from './lib/checks.mjs'
 import { openFriendSetup, setupTable } from './lib/daylight-home-check.mjs';
 import { AGAIN, DOUBLE_TAP, EARLIER, guideFromScroll, LOOK_BACK, NOW, pickLevel, play, resign, returning, showSetup, tile } from './lib/screen-names.mjs';
 
-const url = new URL('/next.html', env('PLAYABLE_URL'));
+const site = new URL('/next.html', env('PLAYABLE_URL'));
+// The inline tiles, saved rows, Settings sheet and classic replay belong to the earlier Home.
+const url = new URL('?look=before', site);
 const fake = CHECK_SITE_ENV.VITE_SUPABASE_URL;
 const button = (where, name) => where.getByRole('button', { name, exact: true });
 const home = page => page.locator('.play-home:not(.shell-departing)');
@@ -21,12 +23,12 @@ const openGuide = async (page, section) => {
   await home(page).locator('.home-learn').click();
   await learnMap(page).waitFor();
   await button(learnMap(page), section).click();
-  await page.waitForURL('**/next.html#guide');
+  await page.waitForURL(u => u.pathname === '/next.html' && u.hash === '#guide');
 };
 const guideSection = (book, name) => button(book.getByRole('toolbar', { name: 'Guide sections', exact: true }), name);
-const settingsOrder = ['pieces', 'coords', 'danger', 'sound', 'music', 'voices', 'vibration', 'motion', 'pause'];
+const settingsOrder = ['pieces', 'coords', 'danger', 'sound', 'music', 'voices', 'vibration', 'pause'];
 // The menu of a match: five settings in sight, and the rest under More settings.
-const menuOrder = ['sound', 'music', 'voices', 'danger', 'motion', 'pieces', 'coords', 'vibration', 'pause'];
+const menuOrder = ['sound', 'music', 'voices', 'danger', 'pieces', 'coords', 'vibration', 'pause'];
 const soloSave = JSON.stringify({ back: 'RNBQKBNR', fen: '', moves: ['e2-e4', 'e7-e5'], white: 'human', black: 'ai', rules: { kings: [null, null], hands: [[], []] }, pace: 'off' });
 // White plays a2-a3; Black then mates with Qd8-h4.
 const mateSave = JSON.stringify({ back: '', fen: 'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR w KQkq - 0 3', moves: [], white: 'human', black: 'ai', skill: 'club', pace: 'normal', sound: false, rules: { kings: [null, null], hands: [[], []] } });
@@ -95,7 +97,10 @@ async function testSite(context, providerReturn) {
   let waiting;
   await context.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname;
-    if (path === '/api/me/settings') return json(route, { settings: {}, me: { handle: 'tester', icon: null } }, settingsStatus);
+    if (path === '/api/status') {
+      return json(route, { account_access: 'open', valid_for_ms: 5000 });
+    }
+    if (path === '/api/me/settings') return json(route, { settings: {}, me: { handle: providerReturn === 'needs-name' ? null : 'tester', icon: null } }, settingsStatus);
     if (path === '/api/me/games') return json(route, { games: [], invitations: [] });
     if (path === '/api/me/record') return json(route, { handle: 'tester', icon: null, record: {}, blocks: [], history: [] });
     if (waiting && path === '/api/games/' + waiting.game_id && route.request().method() === 'GET') return json(route, waiting);
@@ -152,6 +157,22 @@ for (const channel of ['webkit', 'chromium']) {
     } finally { await context.close(); }
   }
   try {
+    await run('The hall returns from the setup sheet and Learn', async page => {
+      await returning(page);
+      await page.goto(site.href);
+      await showSetup(page);
+      const dialog = page.locator('dialog.look-page[open]');
+      await oneDialog(page, dialog);
+      await page.keyboard.press('Escape');
+      await noDialog(page);
+      await home(page).locator('.home-learn').click();
+      await dialog.locator('[data-key="seal-1"]').waitFor();
+      assert.equal(new URL(page.url()).hash, '#learn');
+      await page.goBack();
+      await noDialog(page);
+      await play(page).waitFor();
+    }, { reducedMotion: 'reduce' });
+
     await run('Home has room for all actions', async page => {
       await returning(page);
       await page.goto(url.href);
@@ -209,10 +230,10 @@ for (const channel of ['webkit', 'chromium']) {
         await shot(page, `learn-${width}x${height}`, { animations: 'disabled' });
       }
       await button(learnMap(page), 'Pieces').click();
-      await page.waitForURL('**/next.html#guide');
+      await page.waitForURL(u => u.pathname === '/next.html' && u.hash === '#guide');
       for (const [width, height] of sizes) {
         await page.setViewportSize({ width, height });
-        await room(page.locator(BOOK), ['Home', 'Watch the intro', 'Pieces', 'Kings', 'Cards'], { width, height }, false);
+        await room(page.locator(BOOK), ['Learn', 'Watch the intro', 'Pieces', 'Kings', 'Cards', 'Rules'], { width, height }, false);
         await shot(page, `guide-${width}x${height}`, { animations: 'disabled' });
       }
     }, { reducedMotion: 'reduce' });
@@ -234,7 +255,8 @@ for (const channel of ['webkit', 'chromium']) {
       await book.getByRole('heading', { level: 2, name: 'Freeze', exact: true }).waitFor();
       await noDialog(page);
       if (phone) { await button(book, 'All cards').click(); await book.locator('.fg-spread[data-card="list"]').waitFor(); }
-      await button(book, 'Home').click();
+      await button(book, 'Learn').click();
+      await button(learnMap(page), 'Home').click();
       await home(page).waitFor();
       await focusIs(home(page).locator('.home-learn')); // the control that opened the way to the Guide
       await openSettings(page);
@@ -480,29 +502,38 @@ for (const channel of ['webkit', 'chromium']) {
         await openSettings(page);
         await signIn(account(page)).click();
         await button(sheet(page), 'Continue with Google').click();
-        if (providerReturn === 'ok') await button(account(page), 'Sign out').waitFor();
-        else await account(page).getByText('Sign-in did not finish. Try again.').waitFor();
-        await oneDialog(page, settings(page));
+        // The provider returns to the site default. A refused sign-in must show a visible retry message.
+        const returned = page.getByRole('dialog', { name: 'Settings', exact: true });
+        if (providerReturn === 'ok') await button(returned, /(?:^|, )Account$/).waitFor();
+        else await returned.getByText('Sign-in did not finish. Try again.').waitFor();
+        await oneDialog(page, returned);
         assert.equal(authPaths.includes('/auth/v1/token'), providerReturn === 'ok');
         assert.equal(new URL(page.url()).hash, '#play');
+        if (providerReturn === 'ok') {
+          await button(returned, /(?:^|, )Account$/).click();
+          await button(page.getByRole('dialog'), 'Sign out').waitFor();
+        }
       }, { providerReturn, reducedMotion: 'reduce' });
 
       await run(`friend provider return ${providerReturn}`, async page => {
         await page.goto(url.href);
         await openFriendSetup(page);
         const setup = setupTable(page);
-        await button(setup, 'Invite by name').click();
+        // This release uses links. An account without a name must see its name before making a link.
+        assert.equal(await button(setup, 'Invite by name').count(), 0);
+        await button(setup, 'Get invite link').click();
         await button(setup, 'Continue with Google').click();
-        if (providerReturn === 'ok') await setup.getByRole('textbox', { name: 'Friend’s name' }).waitFor();
+        if (providerReturn === 'ok') await setup.getByRole('button', { name: /^Play as / }).waitFor();
         else {
           await home(page).getByText('Sign-in did not finish. Try again.').waitFor();
           assert.equal(await setup.getByRole('textbox', { name: 'Friend’s name' }).count(), 0);
+          assert.equal(await setup.getByRole('button', { name: /^Play as / }).count(), 0);
           assert.equal(await button(setup, 'Continue with Google').count(), 0);
         }
         await oneDialog(page, setup);
         assert.equal(await setup.locator('.setup-table').getAttribute('data-opponent'), 'person');
         assert.notEqual(new URL(page.url()).hash, '#person');
-      }, { providerReturn, reducedMotion: 'reduce' });
+      }, { providerReturn: providerReturn === 'ok' ? 'needs-name' : 'fail', reducedMotion: 'reduce' });
     }
     await run('friend provider return sends the pending link', async page => {
       await page.addInitScript(() => {

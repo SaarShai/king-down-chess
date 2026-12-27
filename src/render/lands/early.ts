@@ -31,12 +31,19 @@ export function warmTable(rival: string, seats: Seats): void {
 
 // Request every layer while the renderer starts. Only the renderer can
 // release the deadline, after it has fitted the pictures to this table.
-export function prepareTable(game: HTMLElement, rival: string): void {
+export async function prepareTable(game: HTMLElement, rival: string): Promise<boolean> {
   const fit = matchFit(...windowSize(), devicePixelRatio), asked = landAsked();
   const name = asked === 'rival' ? ownLand(game) || landOf(rival) : asked;
-  if (!fit || !name || !hasPainting(name, fit.cols, fit.rows)) return;
-  void tablePictures(game, fit.cols === 585, rival).catch(() => {});
-  void readyPainting(name, fit.cols, fit.rows, fit.wide).catch(() => {});
+  if (!fit || !name || !hasPainting(name, fit.cols, fit.rows)) return true;
+  const table = tablePictures(game, fit.cols === 585, rival);
+  try {
+    await Promise.all([table, readyPainting(name, fit.cols, fit.rows, fit.wide)]);
+    return true;
+  } catch {
+    // A new king can need a picture missing from an otherwise warm offline cache.
+    // A resize may already have requested a replacement table.
+    return parts.get(game)?.ready !== table;
+  }
 }
 
 /** The pictures of a match on a painted board, asked for as soon as the King opposite is known. The board itself asks for them only when it stands, seconds later on a slow first visit; so long the table was dark or, worse, the table of today. */
@@ -47,7 +54,7 @@ function bring(): void {
   if (!name || !rival) return;
   const [w, h] = windowSize(), fit = fitting() && matchFit(w, h, devicePixelRatio);
   const [cols, rows] = fit ? [fit.cols, fit.rows] : [w, h].map(side => Math.ceil(side * devicePixelRatio / 2)), key = `${name}-${rival}-${cols}x${rows}`;
-  if (game && fit) { if (!parts.has(game)) prepareTable(game, rival); return; }
+  if (game && fit) { if (!parts.has(game)) void prepareTable(game, rival); return; }
   if (key === known || !hasPainting(name, cols, rows)) return;
   known = key; void readyPainting(name, cols, rows).catch(() => {}); if (swordAsked()) readyGiant(rival);
 }

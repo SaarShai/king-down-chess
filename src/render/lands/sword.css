@@ -13,7 +13,6 @@
     --t-first-x: var(--s-words-x) !important; --t-first-y: var(--s-words-y) !important; --t-first-w: var(--s-words-w) !important; --t-first-h: var(--s-words-h) !important;
     --t-medal-x: var(--s-foe-x) !important; --t-medal-y: var(--s-foe-y) !important; --t-medal-w: var(--s-foe-w) !important;
     --b-name-x: var(--s-name-x); --b-name-y: var(--s-name-y); --b-name-w: var(--s-name-w); --b-name-h: var(--s-name-h);
-    --b-keep-x: calc(var(--s-list-x) + 26px); --b-keep-y: calc(var(--s-words-y) - 44px); --b-keep-w: calc(var(--s-list-w) - 52px); --b-keep-h: 26px;
 
     /* A button is its word on the canvas: no plate, no frame, no second word. */
     & > :is(.play-turn, .scroll-foot) .kd-button, & > .play-reader .online-actions > .kd-button, & > .play-own > .play-power, & .play-opp .play-power {
@@ -50,11 +49,25 @@
     & > .past-veil { height: 100%; }
     & > .play-reader:not([data-floating=true]) { --rod: 1px; --say: min(1rem, 16px); --name: min(1rem, 16px); padding: 1px 2px; background: none !important;
       &:not([data-fit='0']) { --say: min(.875rem, 14px); --name: min(.875rem, 14px); } & .play-narrator > .play-art { display: none !important; } & .play-narr-tools { right: 0; top: 50%; translate: 0 -50%; } & .play-narr-copy { padding-inline-end: 0; } &:has(.play-clip) .play-narr-copy { padding-inline-end: 30px; } &:has(.play-clip) .play-headline { padding: 0; } }
+    /* A draw offer beside the clock can wrap to two lines on the short scroll. */
+    &[data-notice='2'] > .play-reader:not([data-floating=true]) .online-status .play-turn-state {
+      min-block-size: 0; font-size: min(var(--name), var(--s-words-h) / 2) !important; line-height: min(1.12em, var(--s-words-h) / 2) !important;
+    }
     /* The words are set on the canvas (sword.ts). They stay here for listeners, and the film sign stays a button. */
     &[data-lettered] > .play-reader:not([data-floating=true]) .play-narrator :is(.play-narr-copy, .play-narr-copy *, .play-clip), &[data-lettered] > .play-foot { opacity: 0 !important; animation: none !important; transition: none !important; }
     &[data-lettered] > .scroll-foot[data-mode=rest] > .foot-first { visibility: hidden; }
     &[data-quiet] > .play-reader:not([data-floating=true]) { visibility: hidden; & * { visibility: hidden; } }
     &[data-quiet] > .play-reader:not([data-floating=true]) .online-actions > .kd-button { visibility: inherit; }
+    /* The same patch of parchment that carries the two moves. Leave Look back in place. */
+    &[data-keep] > .play-reader:not([data-floating=true]) {
+      visibility: inherit;
+      & > .guest-keep.guest-on-scroll {
+        left: calc(var(--s-moves-x) - var(--s-words-x)); top: calc(var(--s-moves-y) - var(--s-words-y) + var(--s-moves-h) / 2 - 10px);
+        width: var(--s-moves-w); height: 20px; background: none; padding: 0; gap: 0;
+        &, & * { visibility: inherit; }
+      }
+    }
+    &:not([data-keep]) > .play-reader > .guest-on-scroll { display: none; }
     /* AN EXERCISE: the goal and what to do now stand on the left of this scroll, its drawing at the right end. Nothing lies on the words, and no line moves another. */
     &[data-seal]:has(> .first-chain > span):not(:has(> .finish-cast)) {
       --draw: 124px;

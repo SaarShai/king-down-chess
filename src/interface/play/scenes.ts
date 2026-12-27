@@ -15,7 +15,7 @@ import { panelText, text } from './texts';
 type Step = string | { control: string };
 interface Scene { save?: object; /** One match is over: Home shows its switches and plates. */ played?: boolean; online?: object; games?: Record<string, object>; invitations?: object[]; steps?: Step[]; top?: boolean; ready: string; readyText?: string }
 // White to move; the opponent's queen mates on h4 (the "fool's mate").
-const LOST = 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3';
+const LOST = 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w - - 1 3';
 const SOLO = { back: 'RNBQKBNR', fen: '', moves: ['e2-e4', 'e7-e5'], white: 'human', black: 'ai', rules: { kings: [null, null], hands: [[], []] }, pace: 'off' };
 const HAND = ['IceWall', 'Haste', 'Salvation', 'MirrorB'] as const;
 const SOLO_BOTH = { ...SOLO, sound: false, rules: rulesOf('both',
@@ -26,12 +26,14 @@ const SOLO_POWERS = { ...SOLO, sound: false, rules: rulesOf('powers',
 // The longest card names in one hand.
 const LONG_HAND = { ...SOLO, sound: false, rules: rulesOf('both',
   [{ king: 'Spirit', power: 'HolyLight' }, { king: 'Mud', power: 'March' }], [['Salvation', 'EarthQuake', 'FireStarter', 'IceWall'], [...HAND]]) };
-const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
-// An active online game with the opponent to move: name, turn and time, power and four cards.
-const THEIR_MOVE = { status: 'playing', turn: 1, action: 'waiting', in_check: false, fen: START, rules: SOLO_BOTH.rules,
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1';
+// The online reader checks the wire position against the replay. These rules have no castling rights.
+const YOUR_MOVE = { status: 'playing', turn: 0, action: 'ready', engine_fingerprint: PAGE_ENGINE, in_check: false, fen: START, rules: SOLO_BOTH.rules,
   kings: SOLO_BOTH.rules.kings, hands: SOLO_BOTH.rules.hands, history: { initial_fen: START, actions: [] },
   deadline_at: new Date(Date.now() + 2.5 * 86_400_000).toISOString(),
   opponent: { handle: 'test-b', icon: 'frost', avatar: null, computer: false, deleted: false, last_seen_ms: 0 } };
+const THEIR_MOVE = { ...YOUR_MOVE, turn: 1, action: 'waiting',
+  fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b - - 0 1 l', history: { initial_fen: START, actions: ['e2-e4'] } };
 const BOARD = '.play-game:has(.play-grid:not([inert])):has(.play-own .play-power)';
 const WITH_HAND = `${BOARD}:has(.play-hand > .play-card:nth-child(4):last-child)`;
 const knight = { control: '.play-square[data-square="6"]' };
@@ -67,12 +69,12 @@ const SCENES: Record<string, Scene> = {
   // The server gave a badge for this match: its statue lands on the way Home (shelf/matches.ts).
   'online-win-badge': { online: { ...LOSS, result: { winner: 0, reason: 'resignation' }, outcome: { rating_before: null, rating: null, provisional: false, badges: [{ badge: 'stranger_match', earned_at: new Date().toISOString() }] }, opponent: THEIR_MOVE.opponent }, ready: '.play-result' },
   'online-win-wait': { online: { ...LOSS, result: { winner: 0, reason: 'resignation' }, rematch_offer: 0, opponent: THEIR_MOVE.opponent }, ready: '.play-result' },
-  'online-draw-offer': { online: { ...THEIR_MOVE, turn: 0, action: 'ready', draw_offer: 1, engine_fingerprint: PAGE_ENGINE }, ready: '.play-game[data-online-action="true"]' },
+  'online-draw-offer': { online: { ...YOUR_MOVE, draw_offer: 1 }, ready: '.play-game[data-online-action="true"]' },
   // The opponent's move time ends: Claim win.
   'online-end': { online: { ...THEIR_MOVE, abort_open: true, deadline_at: new Date(Date.now() - 60_000).toISOString() }, ready: '.online-actions[data-claim=end]' },
   'online-claim': { online: { ...THEIR_MOVE, deadline_at: new Date(Date.now() - 60_000).toISOString() }, ready: '.online-status .online-actions .kd-button' },
   // The opponent takes a pawn, and it is your turn.
-  'online-captured': { online: { ...THEIR_MOVE, turn: 0, action: 'ready', fen: 'rnbqkbnr/ppp1pppp/8/8/4p3/P7/1PPP1PPP/RNBQKBNR w - - 0 3 lP',
+  'online-captured': { online: { ...YOUR_MOVE, fen: 'rnbqkbnr/ppp1pppp/8/8/4p3/P7/1PPP1PPP/RNBQKBNR w - - 0 3 lP',
     history: { initial_fen: START, actions: ['e2-e4', 'd7-d5', 'a2-a3', 'd5xe4'] } },
     ready: '.play-game:has(.play-hand > .play-card:nth-child(4):last-child) .play-reader .turn-clock' },
   'solo-result': { save: SOLO, steps: [resume, text.menu, text.resign, text.resign], ready: '.play-result' },
@@ -94,11 +96,11 @@ const SCENES: Record<string, Scene> = {
   // The Bot takes a pawn.
   'solo-captured': { save: { ...SOLO_BOTH, moves: ['e2-e4', 'd7-d5', 'a2-a3', 'd5xe4'] }, steps: [resume],
     ready: `${WITH_HAND}[data-state="ready"] ${FOOT}`, readyText: TURN },
-  'online-your-move': { online: { ...THEIR_MOVE, turn: 0, action: 'ready', engine_fingerprint: PAGE_ENGINE },
+  'online-your-move': { online: YOUR_MOVE,
     ready: '.play-game:has(.play-hand > .play-card:nth-child(4):last-child) .play-reader .turn-clock' },
   'online-their-move': { online: THEIR_MOVE, ready: '.play-game[data-online]:has(.play-hand > .play-card:nth-child(4):last-child) .match-scroll' },
   // You wait, and another game waits for you.
-  'online-next-game': { online: THEIR_MOVE, games: { [ROW_A]: { ...THEIR_MOVE, game_id: ROW_A, turn: 0, action: 'ready', opponent: { ...THEIR_MOVE.opponent, handle: 'midnight-rook-42' } } },
+  'online-next-game': { online: THEIR_MOVE, games: { [ROW_A]: { ...YOUR_MOVE, game_id: ROW_A, opponent: { ...THEIR_MOVE.opponent, handle: 'midnight-rook-42' } } },
     ready: '.play-next-game:not([hidden])' },
   'solo-piece-reader': { save: SOLO_BOTH, steps: [resume, knight],
     ready: `${WITH_HAND} .play-reader:has(.learn-short) .play-title`, readyText: 'Knight' },
@@ -127,7 +129,7 @@ const SCENES: Record<string, Scene> = {
     })),
     ready: '.play-home .home-strip[data-count="7"]',
   },
-  'home-games': { games: { [ROW_0]: { ...THEIR_MOVE, game_id: ROW_0, turn: 0, action: 'ready' }, [ROW_A]: { ...THEIR_MOVE, game_id: ROW_A, opponent: { ...THEIR_MOVE.opponent, handle: 'midnight-rook-42' } },
+  'home-games': { games: { [ROW_0]: { ...YOUR_MOVE, game_id: ROW_0 }, [ROW_A]: { ...THEIR_MOVE, game_id: ROW_A, opponent: { ...THEIR_MOVE.opponent, handle: 'midnight-rook-42' } },
     [ROW_B]: { ...THEIR_MOVE, game_id: ROW_B, opponent: { ...THEIR_MOVE.opponent, handle: 'swift-guard-86' } } },
     ready: `.play-home .home-strip[data-count="3"] .home-resume[data-game="${ROW_B}"]` },
   // Ticket 17, with a saved computer game: the saved game, the claim game and the "Their move" game are cards in the strip.

@@ -27,6 +27,20 @@ const file = new URL('./main.ts', import.meta.url);
 const source = readFileSync(file, 'utf8');
 const declarations = parseSync(file.pathname, source).program.body;
 
+it.each(['retry', 'signed-in'])('uses the Settings sheet with a visible account note only for a failed return (%s)', status => {
+  const openSettings = vi.fn(), announce = vi.fn(), sourceButton = {};
+  const branch = source.slice(source.indexOf("if (returned.status !== 'none' && returned.route?.screen === 'you')"),
+    source.indexOf("} else if (returned.status === 'signed-in')")) + '}';
+  const message = 'Sign-in did not finish. Try again.';
+  runInNewContext(branch, { returned: { status, route: { screen: 'you' } }, accountNote: '', signInRetry: message,
+    shell: { go: vi.fn() }, homeSettingsButton: () => sourceButton, openSettings, announce });
+  const [button, plainly = false] = openSettings.mock.calls[0];
+  expect(button).toBe(sourceButton);
+  expect(plainly).toBe(status === 'retry');
+  if (status === 'retry') expect(announce).toHaveBeenCalledWith(message);
+  else expect(announce).not.toHaveBeenCalled();
+});
+
 it.each([
   { state: 'Your turn', news: undefined, title: 'Checkmate wins.' },
   { state: 'Your turn.', news: undefined, title: 'Checkmate wins.' },
@@ -374,6 +388,7 @@ it('limits letter shortcuts to the board, hand and turn controls and leaves edit
 
 it('stores Sound off from an exercise, Learn or the Daily at the player\'s own level; a Gauntlet battle keeps it for the visit', () => {
   const store = vi.fn(), scope = {
+    performance,
     gauntletActive: true, gauntletPrompt: 'Checkmate in 1' as string | null, gauntletKeep: { level: 'casual' }, onlineActive: false,
     level: 'club', SKILLS: { casual: 'casual', club: 'club' }, readSave: () => ({ save: null }), prefs: () => ({ sound: false, skill: 'club' }),
     shell: { route: { place: 'game' } }, writer: { settings: store }, styles: { choice: 'pixel' }, arena: {}, soundBound: true,

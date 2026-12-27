@@ -94,9 +94,9 @@ export function vercelRoutes(site, { chatgpt = CHATGPT_PLUGIN, muse = MUSE_CONNE
     routes.push({ src: '^/assets/.+$', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }, continue: true });
     routes.push({ src: '^/character-runtime/assets/[a-f0-9]{64}\\.webp$', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }, continue: true });
     routes.push({ src: '^/character-runtime/(?:index\\.json|parts/[^/]+\\.json)$', headers: { 'Cache-Control': 'no-cache' }, continue: true });
-    // The character sounds and the foley files: one type each, which tools/deploy-live-check.mjs expects. The plugin
+    // Character and board effects use WAV. The foley uses MP3, as tools/deploy-live-check.mjs expects. The plugin
     // widget does not inline the foley files; it plays the synth sounds.
-    routes.push({ src: '^/audio/armour/[\\w-]+\\.wav$', headers: { 'Content-Type': 'audio/wav' }, continue: true });
+    routes.push({ src: '^/audio/(?:armour|board)/[\\w-]+\\.wav$', headers: { 'Content-Type': 'audio/wav' }, continue: true });
     routes.push({ src: '^/audio/(?:foley|crowd|cast|music)/[\\w-]+\\.mp3$', headers: { 'Content-Type': 'audio/mpeg' }, continue: true });
     const challenge = resolve(site, '.well-known/openai-apps-challenge');
     if (chatgpt && existsSync(challenge)) {

@@ -132,8 +132,8 @@ try {
 
   for (const [query, archer, beast, promotionText] of [
     ['', /2 squares away on a forward diagonal/, /any square next to it/, /queen, rook, bishop or knight/],
-    ['?rules=2017', /1 square orthogonally/, /straight ahead/, /any piece but a king/],
-    ['?rules=2021', /ahead or back/, /either forward diagonal/, /any piece but a king/],
+    ['?rules=2017', /1 square orthogonally/, /straight ahead/, /any piece except a king or Ogre\./],
+    ['?rules=2021', /ahead or back/, /either forward diagonal/, /any piece except a king or Ogre\./],
   ]) {
     await seed('7k/8/8/8/4A3/8/P7/K7 w - - 0 1', {}, query);
     await pressMenu(page, 'Guide');

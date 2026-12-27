@@ -1065,7 +1065,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     ms = Math.min(TIMING.walkMax, Math.max(opts?.overrideMs != null ? 0 : TIMING.walkMin, ms)) * (stepPace ?? factor());
     // A painted walk brings its own time: he stands on the square when the painter says so, and settles after it. A power or a card keeps its clock.
     const running = !!(opts?.quiet && motionOn() && stepPace == null && pixels?.runRook(card.piece, opts.quiet));
-    if (running && options.armourSounds !== false) frames.warmRun();
+    if (running && options.armourSounds !== false) frames.beginRun();
     const own = opts?.overrideMs == null && stepPace == null && !opts?.lift ? pixels?.paces(card.piece, from, to, running) : undefined; if (own) ms = own * factor();
     if (!motionOn()) ms = 0;
     await turnToward(card, facing, bank, fromFacing);

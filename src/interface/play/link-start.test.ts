@@ -31,7 +31,7 @@ function page() {
   const at: any = {
     starting: 0, generation: 0, gauntletActive: false, gauntletPrompt: null, gauntletOpen: 0, gauntletRun: null, gauntletKeep: null, openingPractice: undefined,
     liveGame: false, inMemory: () => at.liveGame, onlineActive: false, trySpotlight: null, thinking: false, ended: false, setup: 'pieces', level: 'club', player: 0, coords: true, inApp: false, swordAsked: () => false,
-    boardStyle: 'pixel', pieceView: 'figures', cursor: 0, board: undefined, boardCode: undefined, screen: undefined, game: newGame(), draft: soft,
+    matchArt: Promise.resolve(undefined), boardStyle: 'pixel', pieceView: 'figures', cursor: 0, board: undefined, boardCode: undefined, screen: undefined, game: newGame(), draft: soft,
     document: { body: { dataset: { page: 'home' } }, querySelector: () => null, addEventListener: (_: string, hear: any) => { clicks.add(hear); }, removeEventListener: (_: string, hear: any) => { clicks.delete(hear); } }, location: { href: 'https://kingdown.test/' }, history: { state: null, replaceState() {} },
     shell: { route: { place: 'play' }, go(next: { place: string }) { this.route = next; } },
     root: { querySelector: (name: string) => name === '.play-home' ? on.home : null, querySelectorAll: () => [], append() {}, replaceChildren() { on.home = null; } },
@@ -69,6 +69,24 @@ function page() {
 }
 
 const steps = ['puzzleCode', 'boardCode', 'pictures'] as const;
+
+it('keeps the quick clock paused until the king picker uncovers a usable board', async () => {
+  const p = page(), board = gate(), uncovered = gate();
+  const met = { open: vi.fn(() => uncovered.wait) };
+  Object.assign(p.at, { boardPainted: () => board.wait, boardNow: () => 123, fitting: () => true });
+  const started = p.real.start(undefined, undefined, {
+    game: newGame(), setup: 'pieces', level: 'casual', sideChoice: 'light', options: { speed: 'turn15' }, player: 0,
+  }, { met });
+  p.boardCode.open(); await settle(); p.pictures.open(); await settle();
+  expect(p.at.clock).toBeTruthy();
+  expect(met.open).not.toHaveBeenCalled();
+  expect(p.at.enteredAt).toBeUndefined();
+  board.open(); await settle();
+  expect(met.open).toHaveBeenCalledOnce();
+  expect(p.at.enteredAt).toBeUndefined();
+  uncovered.open(); await started;
+  expect(p.at.enteredAt).toBe(123);
+});
 for (const [first, second] of [['puzzleCode', 'boardCode'], ['boardCode', 'puzzleCode']] as const) for (const tap of ['Continue', 'Play'] as const) {
   it.each([0, 1, 2])(`${tap} on Home wins over a link that still loads: ${first} first, tap after %i of 3 loads`, async loaded => {
     const p = page(), order = [first, second, steps[2]];

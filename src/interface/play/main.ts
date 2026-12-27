@@ -786,7 +786,8 @@ async function loadPeople() {
     if (returned.status !== 'none' && returned.route?.screen === 'you') {
       accountNote = returned.status === 'retry' ? signInRetry : '';
       shell.go({ place: 'play' }, true, true);
-      openSettings(homeSettingsButton() ?? root);
+      // Only the sheet has a visible account note above the retry button.
+      openSettings(homeSettingsButton() ?? root, !!accountNote);
       if (accountNote) announce(accountNote);
     } else if (returned.status === 'signed-in') {
       const route = returned.route;
@@ -872,13 +873,12 @@ function playBot() {
 let keepNote: { game: string; line: string } | undefined;
 const keepClosed: string[] = [];
 function closedKeeps(): string[] { try { return [...keepClosed, ...closedKeepLines(localStorage)]; } catch { return keepClosed; } }
-// The line is one row at the top of the reader. The layout gives the reader this row for the whole guest game (and while
-// the saved line shows), so the board does not move at move 1 or at Close.
+// The website uses the existing scroll. Earlier layouts reserve the same space for the whole guest match.
 const KEEP_ROW = 22;
 let keepRow = 0;
 function keepRoom(): number {
   const id = onlineActive ? onlineState?.view?.game_id : undefined;
-  return id && people && (people.guestGame === id || keepNote?.game === id) ? KEEP_ROW : 0;
+  return id && people && (people.guestGame === id || keepNote?.game === id) && (!swordAsked() || forcedColours()) ? KEEP_ROW : 0;
 }
 /** One quiet line above the reading area: after the guest's first move, or the answer of a claim. It never covers the board. */
 function placeKeepLine() {
@@ -891,18 +891,32 @@ function placeKeepLine() {
   }
   const note = id && keepNote?.game === id ? keepNote.line : undefined;
   const wanted = onlineActive && view && people && reading !== 'result' && reader?.isConnected && (note || people.guestGame === id && keepLineShown(view, onlineState?.game, closedKeeps()));
+  // Rules, offers and review take priority. The quiet scroll gets the reminder back when they close.
+  const onScroll = !!wanted && swordAsked() && onTable() && !forcedColours();
+  screen.toggleAttribute('data-keep', onScroll && screen.dataset.says === 'scroll'
+    && !scroll?.looking && !scroll?.open && !draft.length && !draft.armed && !choice.length && !ended);
   // Each poll draws the page again: the same line stays, so focus and a tap in progress stay on its controls.
   const mark = wanted ? `${id}|${note ?? 'keep'}` : '';
   if (shown && shown.dataset.mark === mark) return;
   shown?.remove();
   if (!wanted || !id) return;
   const line = el('div', 'guest-keep'); line.dataset.guest = note ? 'note' : 'keep'; line.dataset.mark = mark;
-  line.append(el('p', '', note ?? guestText.keep));
-  if (!note) { const keep: HTMLButtonElement = button(guestText.keepAction, { onPress: () => keepGame(keep) }); keep.dataset.guest = 'keep-action'; keep.classList.add('text-button'); line.append(keep); }
+  const explanation = el('p', '', note ?? guestText.keep);
+  if (onScroll) {
+    line.classList.add('guest-on-scroll');
+    explanation.hidden = !note;
+  }
+  line.append(explanation);
+  if (!note) {
+    const keep: HTMLButtonElement = button(guestText.keepAction, { onPress: () => keepGame(keep) });
+    if (onScroll) { explanation.id = 'guest-keep-why'; keep.setAttribute('aria-describedby', explanation.id); }
+    keep.dataset.guest = 'keep-action'; keep.classList.add('text-button'); line.append(keep);
+  }
   const close = closeX(note ? 'Close this note' : 'Close this reminder', () => {
     if (note) keepNote = undefined;
     else { keepClosed.push(id); try { closeKeepLine(localStorage, id); } catch { /* The page list keeps the close. */ } }
     line.remove();
+    screen.removeAttribute('data-keep');
     if (keepRoom() !== keepRow) layout();
     cells[cursor]?.focus({ preventScroll: true });
   });
@@ -2193,10 +2207,8 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   else root.replaceChildren(screen);
   if (boardStyle === 'pixel' && fitting()) {
     const table = screen, rival = (game.rules.kings[cpu()]?.king ?? PLAIN_KINGS[cpu()]).toLowerCase();
-    startPainting(table, keepPlain, keepPlain ? undefined : matchArt?.then(art => {
-      if (table.isConnected) art?.prepareTable(table, rival);
-      return !!art;
-    }));
+    startPainting(table, keepPlain, keepPlain ? undefined : matchArt?.then(art =>
+      art && table.isConnected ? art.prepareTable(table, rival) : false));
   }
   const onArtError = () => { if (host === boardHost && document.body.dataset.page === 'game') artFailed(generation); };
   const mounted = boardStyle, view = keep ?? boardCode!.mountBoard(host, square => { if (!pieceHeld(square) && (!onlyMovers || draft.options(square).length)) tap(square); }, {
@@ -2324,7 +2336,12 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     if (!fault) await boardPainted(own);
     letLight(own);
   }
-  void met?.open();
+  // A custom match can bypass the Home cover. Keep the kings over a dark
+  // board and leave the solo clock stopped until its first usable frame.
+  if ((met || clock) && !inLight && !fault && own === generation && mounted === 'pixel' && fitting()) await boardPainted(own);
+  if (own !== generation) return;
+  if (met) await met.open();
+  if (own !== generation) return;
   const press = arrives && own === generation && !fault ? await armiesArrive(own, arrival) : void delete screen.dataset.waits;
   if (own === generation && !onlineActive && !ended) enteredAt = boardNow();
   if (own === generation && fault) focusFault();
@@ -4092,12 +4109,15 @@ function renderReader(actions?: HTMLElement, looking?: number) {
     }
     finishActions(actions);
     block.dataset.onlineEnd = '';
-    const more = button('More', { onPress: () => {
-      const open = more.ariaExpanded !== 'true';
-      more.ariaExpanded = String(open);
-      setButtonState(more, { label: open ? 'Back' : 'More' });
-    } });
-    more.classList.add('result-more'); more.ariaExpanded = 'false'; actions.append(more);
+    // Only the painted scroll splits a long list of actions across two pages.
+    if (swordAsked()) {
+      const more = button('More', { onPress: () => {
+        const open = more.ariaExpanded !== 'true';
+        more.ariaExpanded = String(open);
+        setButtonState(more, { label: open ? 'Back' : 'More' });
+      } });
+      more.classList.add('result-more'); more.ariaExpanded = 'false'; actions.append(more);
+    }
     block.append(body, actions); detail.append(block); void document.fonts.ready.then(fitResult); return;
   }
   if (reading === 'result') {

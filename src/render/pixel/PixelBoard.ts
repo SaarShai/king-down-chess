@@ -372,7 +372,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     const hops = leap ? 1 : Math.max(1, Math.round(far)); a.front = leap;
     // A painted walk brings its own time and its own height.
     const player = far > .3 ? alive(a) : undefined, running = !!quiet && runs.choose(a.code, quiet, player);
-    if (running && !calm() && options.armourSounds !== false) frames.warmRun();
+    if (running && !calm() && options.armourSounds !== false) frames.beginRun();
     const painted = act ? undefined : player?.paces(Math.max(1, Math.round(far)), running), ms = (painted ?? (leap ? 300 + 40 * far : 130 + 95 * far)) * fast * (gait.fast ?? 1), ground = !!painted || !leap || Math.round(far) <= 1, long = painted ? ms : Math.min(ms, 620); a.player = player; a.pose = undefined;
     if (score?.power?.startsWith('haste') || score?.power === 'mercy') score.stride?.(long);
     let last = 0; if (act && player?.act(act, long)) return run(long, own, (t, elapsed) => { player.update(elapsed - last); last = elapsed; const u = ease(t); a.x = from.x + (to.x - from.x) * u; a.y = from.y + (to.y - from.y) * u; a.pose = t < 1 ? player.pose() : undefined; a.lift = Math.round(12 * Math.sin(Math.PI * u)); if (t === 1) { a.lift = 0; a.front = false; } });

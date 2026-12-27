@@ -361,10 +361,24 @@ try {
     await context.close();
   }
 
-  // 2. The phone: puzzle 1 by real clicks, then a three-day gap and a return to the original date.
+  // The painted Daily sheet on a phone starts the same first puzzle as the plain page.
   {
     const { context, page } = await open({ width: 375, height: 667 }, at(0));
     await page.goto(`${origin}/?daily=1`);
+    const sheet = page.getByRole('dialog', { name: 'Daily', exact: true });
+    await sheet.getByRole('heading', { name: 'Daily Puzzles', exact: true }).waitFor();
+    await sheet.getByRole('button', { name: 'Start', exact: true }).click();
+    await puzzleOn(page, 0);
+    await matchScreen(page);
+    assert.equal(await flipped(page), true, 'Black starts at the bottom in the hall');
+    await context.close();
+  }
+
+  // Fixtures measuring the plain Start page and Chronicle request that Home explicitly.
+  // 2. The phone: puzzle 1 by real clicks, then a three-day gap and a return to the original date.
+  {
+    const { context, page } = await open({ width: 375, height: 667 }, at(0));
+    await page.goto(`${origin}/?home=plain&daily=1`);
     await page.locator('.kd-daily-start').waitFor();
     await page.getByRole('button', { name: 'Start', exact: true }).click();
     await puzzleOn(page, 0);
@@ -441,7 +455,7 @@ try {
   // 3. The desktop: the whole set, the Chronicle, the share PNG, and the next date.
   {
     const { context, page } = await open({ width: 1280, height: 800 }, at(0), { noShare: true });
-    await page.goto(`${origin}/?daily=1`);
+    await page.goto(`${origin}/?home=plain&daily=1`);
     await page.locator('.kd-daily-start').waitFor();
     await shot(page, '01-start-folio-1280.png');
     await noFaults(page, 'the Start folio at 1280');
@@ -547,7 +561,7 @@ try {
     assert.deepEqual(await stored(page).then(s => [s.activeSetNumber, s.puzzleIndex, s.results, s.completedSetNumber]), [2, 0, [], 1]);
     note('At 00:05 on the next day, Daily #2 opens with Start');
     await settle(page);
-    await page.goto(`${origin}/?puzzles=1`);
+    await page.goto(`${origin}/?home=plain&puzzles=1`);
     await page.locator('.kd-daily-start').waitFor();
     assert.match(await page.locator('.kd-daily-start .kd-daily-day').textContent(), /\b1 Dec/);
     note('?puzzles=1 opens the same run');
@@ -566,7 +580,7 @@ try {
     const { context, page } = await open({ width: 390, height: 844 }, at(0), { seed: completed, phone: true });
     const readers = [];
     page.on('request', request => { if (/\/daily-save-[^/]+\.js$/.test(request.url())) readers.push(request.url()); });
-    await page.goto(`${origin}/`);
+    await page.goto(`${origin}/?home=plain`);
     await page.locator('.home-daily-tick').waitFor({ state: 'attached' });
     // A first install waits for a board, or for 30 s with no board (at-rest.ts): this Home has none.
     await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 45_000 });
@@ -581,13 +595,13 @@ try {
   // 4. A 390x844 phone: the Start folio, a wrong move and a solve, with the layout checks at each step.
   {
     const { context, page } = await open({ width: 390, height: 844 }, at(0), { phone: true });
-    await page.goto(`${origin}/`);
+    await page.goto(`${origin}/?home=plain`);
     await startBotMatch(page);
     await gameReady(page);
     await move(page, 'e2', 'e4');
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('kingdown.save'))?.moves?.length > 0);
     await settle(page);
-    await page.goto(`${origin}/?puzzles=1`);
+    await page.goto(`${origin}/?home=plain&puzzles=1`);
     const localSave = await page.evaluate(() => localStorage.getItem('kingdown.save'));
     assert.ok(localSave, 'the device has a local game to preserve');
     await page.locator('.kd-daily-start').waitFor();
@@ -656,7 +670,7 @@ try {
   // 5. A 390x844 phone with its text at 150%.
   {
     const { context, page } = await open({ width: 390, height: 844 }, at(0), { phone: true, text: 1.5 });
-    await page.goto(`${origin}/?daily=1`);
+    await page.goto(`${origin}/?home=plain&daily=1`);
     await page.locator('.kd-daily-start').waitFor();
     await noFaults(page, 'the Start folio at 390, text 150%', { fit: true });
     await page.getByRole('button', { name: 'Start', exact: true }).click();
@@ -671,7 +685,7 @@ try {
     await context.close();
     // The smallest phone: 375x667 with the text at 150% (Home went off this screen before the fix).
     const seeded = await open({ width: 375, height: 667 }, at(0), { phone: true, text: 1.5, seed: completed });
-    await seeded.page.goto(`${origin}/?daily=1`);
+    await seeded.page.goto(`${origin}/?home=plain&daily=1`);
     await seeded.page.locator('.kd-daily-chronicle').waitFor();
     await noFaults(seeded.page, 'the Chronicle at 375x667, text 150%', { fit: true });
     await shot(seeded.page, '09-chronicle-phone-375-text150.png');
@@ -683,7 +697,7 @@ try {
   {
     const saved = JSON.stringify({ ...JSON.parse(completed), activeSetNumber: 23, puzzleIndex: 2, results: ['retry', 'clean'] });
     const { context, page } = await open({ width: 320, height: 568 }, at(23), { phone: true, text: 1.5, seed: saved });
-    await page.goto(`${origin}/?daily=1`);
+    await page.goto(`${origin}/?home=plain&daily=1`);
     const folio = page.locator('.kd-daily-scrim .kd-gauntlet-folio');
     const fits = async screen => {
       await page.evaluate(() => document.fonts.ready);
@@ -707,7 +721,7 @@ try {
   if (safari) {
     try {
       const fresh = await open({ width: 390, height: 844 }, at(0), { use: safari, noShare: true });
-      await fresh.page.goto(`${origin}/?daily=1`);
+      await fresh.page.goto(`${origin}/?home=plain&daily=1`);
       await fresh.page.locator('.kd-daily-start').waitFor();
       await noFaults(fresh.page, 'the Start folio in WebKit');
       await fresh.page.getByRole('button', { name: 'Start', exact: true }).click();
@@ -716,7 +730,7 @@ try {
       await assertSilent(fresh.page, 'step 6, WebKit puzzle 1');
       await fresh.context.close();
       const { context, page } = await open({ width: 390, height: 844 }, at(0), { use: safari, noShare: true, seed: completed });
-      await page.goto(`${origin}/?daily=1`);
+      await page.goto(`${origin}/?home=plain&daily=1`);
       await page.locator('.kd-daily-chronicle').waitFor();
       await noFaults(page, 'the Chronicle in WebKit', { fit: true });
       await shot(page, '10-chronicle-webkit-390.png');
@@ -819,7 +833,7 @@ try {
   // 9. Set 7, the Crown in three turns: Black, the Shadow King's Death Touch, and the countdown after each Bot reply.
   {
     const { context, page } = await open({ width: 390, height: 844 }, at(6), { phone: true, seed: seedAt(7, 2) });
-    await page.goto(`${origin}/?daily=1`);
+    await page.goto(`${origin}/?home=plain&daily=1`);
     await page.getByRole('button', { name: 'Continue · Puzzle 3', exact: true }).click();
     await puzzleOn(page, 2, 'Checkmate in 3');
     assert.equal(await flipped(page), true, 'the Black Crown turns the board');
@@ -857,7 +871,7 @@ try {
   {
     const seed = seedAt(1, 1);
     const { context, page } = await open({ width: 390, height: 844 }, at(0), { phone: true, seed });
-    await page.goto(`${origin}/?daily=1&set=2`);
+    await page.goto(`${origin}/?home=plain&daily=1&set=2`);
     await page.locator('.kd-daily-start').waitFor();
     assert.match(await page.locator('.kd-daily-start .kd-daily-day').textContent(), /\b1 Dec/);
     await page.getByRole('button', { name: 'Start', exact: true }).click();

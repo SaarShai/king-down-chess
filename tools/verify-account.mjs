@@ -75,11 +75,11 @@ async function open({ query = '', stored = null, row = null, down = false, phone
       return json(200, server.row ? [server.row] : []);
     }
     if (url.pathname === '/rest/v1/user_data' && req.method() === 'POST') {
-      // Like the database (0001_accounts.sql): a section is kept only when the one sent is newer; the reply is the row as kept.
+      // Like the database after 0039: a section is kept only when the one sent is newer; the reply is the row as kept.
       const sent = JSON.parse(req.postData()), next = { ...server.row };
-      for (const s of ['settings', 'lessons', 'saved_game']) if (sent[s] && !(next[s]?.at >= sent[s].at)) next[s] = sent[s];
+      for (const s of ['settings', 'lessons', 'saved_game', 'lineup_game']) if (sent[s] && !(next[s]?.at >= sent[s].at)) next[s] = sent[s];
       server.row = next;
-      return json(201, { settings: next.settings ?? null, lessons: next.lessons ?? null, saved_game: next.saved_game ?? null });
+      return json(201, { settings: next.settings ?? null, lessons: next.lessons ?? null, saved_game: next.saved_game ?? null, lineup_game: next.lineup_game ?? null });
     }
     return json(404, { message: 'not in the fake server' });
   });
@@ -165,10 +165,11 @@ try {
     assert.ok(up, 'the local data went up');
     const body = JSON.parse(up.body);
     assert.equal(body.user_id, UID);
-    assert.deepEqual(Object.keys(body).sort(), ['saved_game', 'settings', 'user_id']);
+    assert.deepEqual(Object.keys(body).sort(), ['lineup_game', 'settings', 'user_id']);
+    assert.match(body.lineup_game.v.rules.promotionSet, /^lineup:/);
     assert.match(up.headers.prefer, /resolution=merge-duplicates/);
     assert.match(up.headers.prefer, /return=representation/, 'asks for the row as kept');
-    assert.equal(up.url.searchParams.get('select'), 'settings,lessons,saved_game');
+    assert.equal(up.url.searchParams.get('select'), 'settings,lessons,saved_game,lineup_game');
     assert.equal(up.headers.apikey, KEY);
     await close();
   }

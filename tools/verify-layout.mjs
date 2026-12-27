@@ -87,46 +87,62 @@ try {
         return { verdict: box(card.querySelector('.play-result-body')), places, emblems: emblems.length + crown,
           parts: [...emblems, ...content].map(node => ({ label: node.textContent.trim() || 'emblem', visible: node.checkVisibility(), box: box(node) })) };
       });
-      const inside = (box, edge) => box.top >= edge.top - 1 && box.bottom <= edge.bottom + 1 && box.left >= edge.left - 1 && box.right <= edge.right + 1;
       await shot(page, `${mode}-${look}-${width}x${height}`);
-      // The words of the result stand on the scroll above the board (owner, 25 December), and nothing of it covers a square.
-      const { verdict, places } = layout, board = await squares(page), slack = look === 'pixel' ? 1 : 4, clear = box => box.bottom <= board.top + slack || box.top >= board.bottom - slack || box.left >= board.right - 1 || box.right <= board.left + 1;
-      if (height > width && look === 'pixel') check(verdict.bottom <= board.top + 1 && verdict.top >= -1, `${look} ${width}×${height}: the result stands above the board: ${JSON.stringify([verdict, board])}`);
-      check(clear(verdict), `${look} ${width}×${height}: the words of the result cover no square`);
-      for (const { label, box } of places) check(clear(box) && box.height >= 44, `${look} ${width}×${height}: ${label} covers no square and has 44 px: ${JSON.stringify(box)}`);
-      check(layout.emblems <= 1, `${look} ${width}×${height}: at most one emblem`);
-      // One gold button for the first crown; Home at the left; everything else on the paper below.
-      check(places.filter(({ place }) => place === 'gold').map(({ label }) => label).join() === FIRST_CROWN, `${look} ${width}×${height}: one gold button, ${FIRST_CROWN}`);
-      check(places.filter(({ place }) => place === 'left').map(({ label }) => label).join() === 'Home', `${look} ${width}×${height}: Home stands at the left`);
-      {
-        const drift = await card.evaluate(card => {
-          const middle = selector => {
-            const box = card.querySelector(selector).getBoundingClientRect();
-            return box.left + box.width / 2;
-          };
-          // On a low scroll the crown stands beside the title: then the two together share the middle.
-          const title = card.querySelector('h3').getBoundingClientRect(), crown = card.querySelector('.play-result-body > .kd-paper-diorama')?.getBoundingClientRect();
-          const beside = crown?.width && crown.right <= title.left + 1 && crown.top < title.bottom && crown.bottom > title.top;
-          return Math.abs(middle('.play-result-cause') - (beside ? (crown.left + title.right) / 2 : middle('h3')));
-        });
-        check(drift < 1, `${look} ${width}×${height}: the title and the reason share one middle`);
+      const painted = await page.locator('.play-game[data-ends]').count() === 1;
+      if (width === 375 && height === 812 || width === 1280 && height === 800) assert(painted, 'the website shows the painted result on phone and desktop');
+      const expected = ['Home', LOOK_BACK, 'Share', FIRST_CROWN];
+      if (!painted) expected.push('Play again');
+      assert.deepEqual(layout.places.map(p => p.label).sort(), expected.sort(), `${width}×${height} first win`);
+      if (painted) {
+        // The canvas carries the banner. The transparent title and cause remain for screen readers.
+        await page.locator('.play-game[data-ends] > canvas.kd-sword:visible').first().waitFor();
+        assert.match(await card.locator('.play-result-cause').textContent(), /Rook gave checkmate/);
+        assert(await card.getByRole('button').evaluateAll(nodes => nodes.every(node => {
+          const box = node.getBoundingClientRect();
+          return node.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+        })), `${width}×${height}: each painted action receives a tap at its centre`);
+        await noOverlap(page, '.play-result button');
+        await insideViewport(page, '.play-result button');
+        await noSidewaysScroll(page);
+        for (const { label, box } of layout.places) check(Math.min(box.width, box.height) >= 44, `${width}×${height}: ${label} has a 44 px target`);
+      } else {
+        const inside = (box, edge) => box.top >= edge.top - 1 && box.bottom <= edge.bottom + 1 && box.left >= edge.left - 1 && box.right <= edge.right + 1;
+        // The words of the result stand on the scroll above the board (owner, 25 December), and nothing of it covers a square.
+        const { verdict, places } = layout, board = await squares(page), slack = look === 'pixel' ? 1 : 4, clear = box => box.bottom <= board.top + slack || box.top >= board.bottom - slack || box.left >= board.right - 1 || box.right <= board.left + 1;
+        if (height > width && look === 'pixel') check(verdict.bottom <= board.top + 1 && verdict.top >= -1, `${look} ${width}×${height}: the result stands above the board: ${JSON.stringify([verdict, board])}`);
+        check(clear(verdict), `${look} ${width}×${height}: the words of the result cover no square`);
+        for (const { label, box } of places) check(clear(box) && box.height >= 44, `${look} ${width}×${height}: ${label} covers no square and has 44 px: ${JSON.stringify(box)}`);
+        check(layout.emblems <= 1, `${look} ${width}×${height}: at most one emblem`);
+        // One gold button for the first crown; Home at the left; everything else on the paper below.
+        check(places.filter(({ place }) => place === 'gold').map(({ label }) => label).join() === FIRST_CROWN, `${look} ${width}×${height}: one gold button, ${FIRST_CROWN}`);
+        check(places.filter(({ place }) => place === 'left').map(({ label }) => label).join() === 'Home', `${look} ${width}×${height}: Home stands at the left`);
+        {
+          const drift = await card.evaluate(card => {
+            const middle = selector => {
+              const box = card.querySelector(selector).getBoundingClientRect();
+              return box.left + box.width / 2;
+            };
+            // On a low scroll the crown stands beside the title: then the two together share the middle.
+            const title = card.querySelector('h3').getBoundingClientRect(), crown = card.querySelector('.play-result-body > .kd-paper-diorama')?.getBoundingClientRect();
+            const beside = crown?.width && crown.right <= title.left + 1 && crown.top < title.bottom && crown.bottom > title.top;
+            return Math.abs(middle('.play-result-cause') - (beside ? (crown.left + title.right) / 2 : middle('h3')));
+          });
+          check(drift < 1, `${look} ${width}×${height}: the title and the reason share one middle`);
+        }
+        const screen = { top: 0, left: 0, right: width, bottom: height };
+        for (const part of layout.parts) check(part.visible && inside(part.box, screen), `${look} ${width}×${height}: ${part.label} fits on the screen`);
+        const cut = await page.evaluate(cutText);
+        check(!cut.length, `${look} ${width}×${height}: ${cut.join(', ')}`);
+        // Two lines of large letters stood over the edges of the gold plate on a tablet on its side (26 December).
+        check(await button(card, FIRST_CROWN).evaluate(node => {
+          const words = document.createRange(); words.selectNodeContents(node.querySelector('[data-button-label]'));
+          const text = words.getBoundingClientRect(), plate = node.getBoundingClientRect();
+          return text.top >= plate.top && text.bottom <= plate.bottom && text.left >= plate.left && text.right <= plate.right;
+        }), `${look} ${width}×${height}: ${FIRST_CROWN} stands inside its button`);
+        await noOverlap(page, '.play-result :is(h3, .play-result-cause, .rival-score, .crown-print, .play-result-actions button)');
+        await insideViewport(page, '.play-result');
+        await noSidewaysScroll(page);
       }
-      const screen = { top: 0, left: 0, right: width, bottom: height };
-      for (const part of layout.parts) check(part.visible && inside(part.box, screen), `${look} ${width}×${height}: ${part.label} fits on the screen`);
-      const names = await card.getByRole('button').evaluateAll(nodes => nodes.map(node => node.querySelector('[data-button-label]')?.firstChild?.textContent.trim() ?? node.textContent.trim()));
-      // This first win makes one offer, king powers. Another kind of match starts on Home.
-      assert.deepEqual(names.sort(), ['Home', LOOK_BACK, 'Share', FIRST_CROWN].sort(), `${width}×${height} first win`);
-      const cut = await page.evaluate(cutText);
-      check(!cut.length, `${look} ${width}×${height}: ${cut.join(', ')}`);
-      // Two lines of large letters stood over the edges of the gold plate on a tablet on its side (26 December).
-      check(await button(card, FIRST_CROWN).evaluate(node => {
-        const words = document.createRange(); words.selectNodeContents(node.querySelector('[data-button-label]'));
-        const text = words.getBoundingClientRect(), plate = node.getBoundingClientRect();
-        return text.top >= plate.top && text.bottom <= plate.bottom && text.left >= plate.left && text.right <= plate.right;
-      }), `${look} ${width}×${height}: ${FIRST_CROWN} stands inside its button`);
-      await noOverlap(page, '.play-result :is(h3, .play-result-cause, .rival-score, .crown-print, .play-result-actions button)');
-      await insideViewport(page, '.play-result');
-      await noSidewaysScroll(page);
       const saved = await page.evaluate(() => localStorage.getItem('kingdown.save'));
       assert.equal(await page.evaluate(() => window.resultBlob), undefined);
       await share.click();
@@ -143,38 +159,55 @@ try {
       assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved);
       await button(card, LOOK_BACK).click();
       await page.waitForTimeout(DOUBLE_TAP); // a control of the review can stand where Look back stood: until then the press is a double tap
-      const review = page.locator('dialog.match-replay[open]');
-      const replay = button(review, 'Watch the fall');
-      await replay.waitFor();
-      const controls = '.match-replay :is(button,.match-caption,.match-track)';
-      const play = button(review, 'Play from start');
-      check(await play.evaluate(node => {
-        const label = node.querySelector('[data-button-label]');
-        return node.scrollWidth <= node.clientWidth && label.scrollWidth <= label.clientWidth;
-      }), `${look} ${width}×${height}: Play from start fits beside the step buttons`);
-      // After a match the slider and Play stay (owner, round 10). They use the space beside or below the board and leave every square in sight.
-      const panel = await review.boundingBox(), grid = await squares(page);
-      check(width > height ? panel.x >= grid.x + grid.width - 1 : panel.y >= grid.y + grid.height - 1, `${look} ${width}×${height}: the review leaves the board in sight: ${JSON.stringify([panel, grid])}`);
-      check(panel.width >= (width > height ? Math.min(340, width - grid.x - grid.width) - 56 : Math.min(560, width) - 24), /* beside the board: less the frames of the board and of the panel */ `${look} ${width}×${height}: the review uses the width that it has: ${panel.width}`);
-      await insideViewport(page, controls);
-      await noOverlap(page, controls);
-      assert.ok((await replay.boundingBox()).height >= 44, 'the replay button keeps a full touch target');
-      await button(review, 'Previous step').click();
-      await replay.click();
-      const still = review.locator('.crown-exit[data-still] canvas');
-      await still.waitFor();
-      assert.equal(await page.locator('.crown-ending').count(), 0, 'the replay respects reduced motion');
-      assert.deepEqual(await still.evaluate(c => [c.width, c.height]), height > width ? [1080, 1350] : [1200, 630]);
-      await page.keyboard.press('Escape');
-      await replay.waitFor();
-      assert.equal(await review.locator('.match-slider').inputValue(), '0', 'Escape keeps the selected step');
-      assert.ok(await replay.evaluate(el => document.activeElement === el), 'the button gets focus back');
-      await replay.click();
-      await still.waitFor();
-      await page.touchscreen.tap(25, 25);
-      await replay.waitFor();
-      assert.equal(await review.locator('.match-slider').inputValue(), '0', 'a tap returns to the same step');
-      await button(review, 'Back to result').click();
+      if (painted) {
+        const review = page.locator('dialog.after-look[open]');
+        await review.locator('canvas.after-look-art').waitFor();
+        const moves = button(review, 'Moves');
+        await moves.click();
+        assert.equal(await moves.getAttribute('aria-pressed'), 'true');
+        await moves.click();
+        assert.equal(await moves.getAttribute('aria-pressed'), 'false');
+        await button(review, 'Back to the match').click();
+        await review.waitFor({ state: 'hidden' });
+      } else {
+        const review = page.locator('dialog.match-replay[open]');
+        const replay = button(review, 'Watch the fall');
+        await replay.waitFor();
+        const controls = '.match-replay :is(button,.match-caption,.match-track)';
+        const play = button(review, 'Play from start');
+        check(await play.evaluate(node => {
+          const label = node.querySelector('[data-button-label]'), words = document.createRange();
+          words.selectNodeContents(label);
+          // The type can overhang its inline span. Its ink must stay inside the actual button.
+          const text = words.getBoundingClientRect(), plate = node.getBoundingClientRect();
+          return node.scrollWidth <= node.clientWidth && text.left >= plate.left && text.right <= plate.right
+            && text.top >= plate.top && text.bottom <= plate.bottom
+            && (getComputedStyle(label).overflowX === 'visible' || label.scrollWidth <= label.clientWidth);
+        }), `${look} ${width}×${height}: Play from start fits beside the step buttons`);
+        // After a match the slider and Play stay (owner, round 10). They use the space beside or below the board and leave every square in sight.
+        const panel = await review.boundingBox(), grid = await squares(page);
+        check(width > height ? panel.x >= grid.x + grid.width - 1 : panel.y >= grid.y + grid.height - 1, `${look} ${width}×${height}: the review leaves the board in sight: ${JSON.stringify([panel, grid])}`);
+        check(panel.width >= (width > height ? Math.min(340, width - grid.x - grid.width) - 56 : Math.min(560, width) - 24), /* beside the board: less the frames of the board and of the panel */ `${look} ${width}×${height}: the review uses the width that it has: ${panel.width}`);
+        await insideViewport(page, controls);
+        await noOverlap(page, controls);
+        assert.ok((await replay.boundingBox()).height >= 44, 'the replay button keeps a full touch target');
+        await button(review, 'Previous step').click();
+        await replay.click();
+        const still = review.locator('.crown-exit[data-still] canvas');
+        await still.waitFor();
+        assert.equal(await page.locator('.crown-ending').count(), 0, 'the replay respects reduced motion');
+        assert.deepEqual(await still.evaluate(c => [c.width, c.height]), height > width ? [1080, 1350] : [1200, 630]);
+        await page.keyboard.press('Escape');
+        await replay.waitFor();
+        assert.equal(await review.locator('.match-slider').inputValue(), '0', 'Escape keeps the selected step');
+        assert.ok(await replay.evaluate(el => document.activeElement === el), 'the button gets focus back');
+        await replay.click();
+        await still.waitFor();
+        await page.touchscreen.tap(25, 25);
+        await replay.waitFor();
+        assert.equal(await review.locator('.match-slider').inputValue(), '0', 'a tap returns to the same step');
+        await button(review, 'Back to result').click();
+      }
       await card.waitFor();
       assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved);
       // It leaves with the board of Look back. Paper keeps its own result, with the Menu in its corner.

@@ -460,10 +460,14 @@ try {
       assert.equal(await page.locator('.home-practice, .home-guide').count(), 0, 'Learn is the one door to the exercises and the Guide');
       // Learn opens the map while an opening puzzle is still to do.
       await page.locator('.home-learn').click();
-      await page.locator('.kd-learn-map').waitFor({ timeout: 15_000 });
+      const map = page.getByRole('dialog', { name: 'Learn', exact: true });
+      await map.locator('[data-key="seal-1"]').waitFor({ timeout: 15_000 });
+      assert.match(await map.locator('[data-key="seal-1"]').getAttribute('aria-label'), /Capture the Queen, next/);
+      assert.match(await map.locator('[data-key="seal-2"]').getAttribute('aria-label'), /locked/);
       assert.equal(new URL(page.url()).hash, '#learn');
       await page.goBack();
-      await page.waitForFunction(() => document.querySelector('.play-home') && !document.querySelector('[class*="kd-learn"]'));
+      await map.waitFor({ state: 'hidden' });
+      await page.locator('.home-quick').waitFor();
       // PLAY opens the first shot on the match board for a new player. The player takes it back and leaves.
       await page.locator('.home-quick').click();
       await exerciseOn(page, 'shot');
@@ -496,10 +500,11 @@ try {
   }
   assert.deepEqual(errors, [], 'the default page has no console or page error');
 
+  // Fixtures measuring the plain course map and saved-game rows request that Home explicitly.
   // 2. The phone.
   {
     const { context, page } = await open({ width: 375, height: 667 });
-    await page.goto(`${origin}/?learn=1&hints=on`);
+    await page.goto(`${origin}/?home=plain&learn=1&hints=on`);
     await page.locator('.kd-learn-map').waitFor();
     const map = await page.evaluate(() => {
       const r = document.querySelector('.kd-learn-map').getBoundingClientRect(), scrim = document.querySelector('.kd-learn-scrim');
@@ -558,7 +563,7 @@ try {
   {
     // A direct link still opens the original campaign board for hints and wrong moves.
     const { context, page } = await open({ width: 375, height: 667 });
-    await page.goto(`${origin}/?learn=2&hints=on`);
+    await page.goto(`${origin}/?home=plain&learn=2&hints=on`);
     await puzzleOn(page, 1);
     // The natural wrong try (the campaign trap): the Beast stops one capture early, and the board gives no clue.
     for (const s of ['d4', 'e5', 'f6', 'end']) await step(page, s);
@@ -611,7 +616,7 @@ try {
   // 4. The desktop: all 22 puzzles to the end screen.
   {
     const { context, page } = await open({ width: 1280, height: 800 });
-    await page.goto(`${origin}/?learn=1&hints=on`);
+    await page.goto(`${origin}/?home=plain&learn=1&hints=on`);
     await page.locator('.kd-learn-map').waitFor();
     await shot(page, '06-map-1280.png');
     await page.getByRole('button', { name: 'Start', exact: true }).click();
@@ -672,7 +677,7 @@ try {
   // 6. Home, browser history and the saved local game.
   {
     const { context, page } = await open({ width: 390, height: 844 }, { seed: archerSave });
-    await page.goto(`${origin}/`);
+    await page.goto(`${origin}/?home=plain`);
     await startBotMatch(page);
     await gameReady(page);
     for (const action of ['e2', 'e4', 'end']) await step(page, action);
@@ -747,7 +752,7 @@ try {
 
     await settle(page);
     const homeUrl = page.url();
-    await page.goto(`${origin}/?learn=19`);
+    await page.goto(`${origin}/?home=plain&learn=19`);
     await puzzleOn(page, 18);
     await page.goBack();
     assert.equal(page.url(), homeUrl, 'Back from an untouched direct board reaches the previous page');
@@ -769,7 +774,7 @@ try {
     const gate = new Promise(done => { release = done; });
     // The board code is the board-api chunk (loadBoardCode in main.ts); the Learn and Daily code does not need it.
     await page.route(/\/assets\/board-api-[^/]*\.js$/, async route => { held++; await gate; await route.continue(); });
-    await page.goto(`${origin}/?learn=1`);
+    await page.goto(`${origin}/?home=plain&learn=1`);
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await page.locator('.kd-learn-hud').waitFor({ state: 'attached' });
     assert.equal(await page.locator('.kd-learn-hud').isVisible(), false, 'the strip does not lie over Home while the board loads');
@@ -824,7 +829,7 @@ try {
       const set = Storage.prototype.setItem;
       Storage.prototype.setItem = function (k, value) { if (k === 'kingdown.save' && window.__refuseSave) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError'); return set.call(this, k, value); };
     });
-    await page.goto(`${origin}/`);
+    await page.goto(`${origin}/?home=plain`);
     await startBotMatch(page);
     await gameReady(page);
     await page.evaluate(() => { window.__refuseSave = true; });

@@ -65,7 +65,10 @@ export async function pickLevel(page, level) {
 /** Reloads this page as that player and starts the match that Home shows. */
 export async function startBotMatch(page) {
   await page.evaluate(marks => { for (const [key, value] of Object.entries(marks)) if (localStorage.getItem(key) === null) localStorage.setItem(key, value); }, RETURNING);
-  await page.reload(); await showSetup(page); await play(page).click();
+  await page.reload(); await showSetup(page);
+  const start = page.locator('dialog.look-page[open] [data-key="play"]');
+  if (await start.isVisible()) await start.click();
+  else await play(page).click();
 }
 
 /** What a match has. The two scrolls show the last move of each side, or the list of all moves. */

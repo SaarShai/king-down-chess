@@ -286,7 +286,7 @@ export default defineConfig(({ command }) => {
   worker: { format: 'es', rolldownOptions: { output: { entryFileNames: chunk => 'assets/' + chunk.name.replaceAll('.', '-') + '-[hash].js' } } },
   // The old screens and the new interface. The fixture page and the painted moments demo are test pages.
   // The letters and the large kings of the pixel interface stay files: a page then loads only those that it shows.
-  build: { copyPublicDir: false, target: buildTarget, assetsInlineLimit: file => /\/interface\/pixel\/(?:fonts\/|art\/(?:hero|versus)-)/.test(file) ? false : undefined,
+  build: { copyPublicDir: false, target: buildTarget, assetsInlineLimit: file => /\/interface\/pixel\/(?:fonts\/|art\/(?:hero|versus)-)|\/render\/onepixel\/fonts\//.test(file) ? false : undefined,
     rollupOptions: { output: { manualChunks(id) {
       // Keep a single extension on the shared Three.js chunk when the preview lens splits out.
       if (id.endsWith('/three/build/three.core.js')) return 'three-core';

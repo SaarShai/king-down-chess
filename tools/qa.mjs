@@ -120,7 +120,8 @@ await paladinCase('paladin ?rules=2017: dies on the pawn capture', `?rules=2017&
 
 // The 2021 preset through the real UI: its archer may not step diagonally (`archerMove='fwdBack'`),
 // where the shipped archer may. One position, two clicks, opposite results.
-const ARCHER_FEN = '7k/8/8/8/3A4/8/8/K7 w - - 0 1';
+// Keep a pawn away from the tested squares so a bare King does not trigger a material draw.
+const ARCHER_FEN = '7k/7p/8/8/3A4/8/8/K7 w - - 0 1';
 await caseFn('default archer steps diagonally', `?fen=${encodeURIComponent(ARCHER_FEN)}`, async (page, errors) => {
   await clickSq(page, 'd4');
   await clickSq(page, 'e5');

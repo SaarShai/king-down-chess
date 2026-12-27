@@ -191,7 +191,7 @@ function look(game: HTMLElement, pressed: string, phone = false, lowSky = false,
     name: above && words(clock?.querySelector('.play-clock-time')) || (NAMES[king] ?? ''), metal: !above || !clock ? 'silver' : clock.dataset.low === 'true' ? 'hot' : clock.dataset.running === 'false' && tray === 'wait' ? 'cold' : 'silver',
     power: words(power?.querySelector('[data-button-label]')), live: can(power), uses: notches.length, left: notches.filter(notch => notch.dataset.used !== 'true').length, rests: side !== 'own',
     list: list && !over, words: speaks, back: speaks || strip || more || back === 'past' ? '' : back === 'rest' && !over ? 'on' : moves.length ? 'off' : '', open: !!one('.match-scroll .scroll-toggle:not(:disabled)'),
-    more, moves: speaks || more ? [] : moves, slots, foe, his: clip, hisLive: can(his), pressed,
+    more, moves: speaks || more || game.hasAttribute('data-keep') ? [] : moves, slots, foe, his: clip, hisLive: can(his), pressed,
   };
 }
 
@@ -228,7 +228,7 @@ class Sword {
     this.canvas.className = 'kd-sword'; this.canvas.ariaHidden = 'true'; this.canvas.width = wide; this.canvas.height = tall; Object.assign(this.canvas.style, { left: `${-origin.x}px`, top: `${-origin.y}px`, width: `${wide * dot}px`, height: `${tall * dot}px` });
     this.seat.className = 'kd-opposite'; this.seat.ariaHidden = 'true'; this.seat.width = 240; this.seat.height = 340; Object.assign(this.seat.style, { left: `${-origin.x}px`, top: `${-origin.y}px`, width: `${240 * dot}px`, height: `${340 * dot}px` });
     this.clocks = new Clocks(game, picture); this.his = new HisHand(this.phone && !this.lowSky, () => this.again()); this.watch = new MutationObserver(this.draw);
-    this.watch.observe(game, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['data-look-past', 'data-live-reply', 'data-tray', 'data-armed', 'data-says', 'data-back', 'data-scroll-open', 'data-looking', 'data-state', 'data-moment', 'data-notice', 'data-loss', 'aria-current', 'aria-expanded', 'aria-disabled', 'disabled', 'hidden', 'data-spent', 'data-not-now', 'data-used', 'data-check', 'src', 'aria-pressed', 'data-carried', 'data-giant', 'data-low', 'data-running', 'data-reading', 'data-outcome', 'data-lineup', 'data-finale', 'data-answer'] });
+    this.watch.observe(game, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['data-keep', 'data-look-past', 'data-live-reply', 'data-tray', 'data-armed', 'data-says', 'data-back', 'data-scroll-open', 'data-looking', 'data-state', 'data-moment', 'data-notice', 'data-loss', 'aria-current', 'aria-expanded', 'aria-disabled', 'disabled', 'hidden', 'data-spent', 'data-not-now', 'data-used', 'data-check', 'src', 'aria-pressed', 'data-carried', 'data-giant', 'data-low', 'data-running', 'data-reading', 'data-outcome', 'data-lineup', 'data-finale', 'data-answer'] });
     this.page.observe(document.body, { childList: true });
     game.addEventListener('pointerdown', this.down); for (const end of ['pointerup', 'pointercancel', 'pointerleave'] as const) game.addEventListener(end, this.up);
   }

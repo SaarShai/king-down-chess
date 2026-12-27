@@ -58,10 +58,13 @@ it('routes only the site API boundary to the one MCP function for every method',
       expect(new RegExp(rule.src).test(path), path).toBe(false);
     }
     expect(routes).toContainEqual({ src: '^/internal/.+$', dest: '/internal' });
-    // Every character sound, and only those, serves as audio/wav.
+    // Character and board WAV files keep their content type on the public site.
     const sound = routes.filter(route => route.headers?.['Content-Type'] === 'audio/wav');
-    expect(sound).toEqual([{ src: '^/audio/armour/[\\w-]+\\.wav$', headers: { 'Content-Type': 'audio/wav' }, continue: true }]);
-    for (const file of readdirSync('public/audio/armour')) expect(new RegExp(sound[0].src).test(`/audio/armour/${file}`), file).toBe(true);
+    expect(sound).toEqual([{ src: '^/audio/(?:armour|board)/[\\w-]+\\.wav$', headers: { 'Content-Type': 'audio/wav' }, continue: true }]);
+    for (const folder of ['armour', 'board']) {
+      for (const file of readdirSync(`public/audio/${folder}`)) expect(new RegExp(sound[0].src).test(`/audio/${folder}/${file}`), file).toBe(true);
+    }
+    for (const path of ['/audio/board/a.mp3', '/audio/board/nested/a.wav']) expect(new RegExp(sound[0].src).test(path)).toBe(false);
     expect(new RegExp(sound[0].src).test('/audio/other/a.wav')).toBe(false);
     // Every effect, crowd, voice and music file, and only those, serves as audio/mpeg.
     const foley = routes.filter(route => route.headers?.['Content-Type'] === 'audio/mpeg');
@@ -165,7 +168,7 @@ it('gives the host routes of the time before the page route table, with and with
     { src: '^/assets/.+$', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }, continue: true },
     { src: '^/character-runtime/assets/[a-f0-9]{64}\\.webp$', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }, continue: true },
     { src: '^/character-runtime/(?:index\\.json|parts/[^/]+\\.json)$', headers: { 'Cache-Control': 'no-cache' }, continue: true },
-    { src: '^/audio/armour/[\\w-]+\\.wav$', headers: { 'Content-Type': 'audio/wav' }, continue: true },
+    { src: '^/audio/(?:armour|board)/[\\w-]+\\.wav$', headers: { 'Content-Type': 'audio/wav' }, continue: true },
     { src: '^/audio/(?:foley|crowd|cast|music)/[\\w-]+\\.mp3$', headers: { 'Content-Type': 'audio/mpeg' }, continue: true },
     { src: '^/internal/.+$', dest: '/internal' }, { src: '^/api(?:/.*)?$', dest: '/mcp' },
   ];

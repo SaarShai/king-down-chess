@@ -337,5 +337,6 @@ where p.guest_id is not null group by g.status;
 ## Saved solo games on older apps
 
 - `0039_lineup_saves.sql` moves any existing lineup save into its own column. Old readers still select only `settings, lessons, saved_game`. The new sync client compares both game times and shows the newer one.
-  For the release with links only, apply 0039 directly after 0032 before deploying this client. Omit 0038. Keep both the Friends page and named contact disabled. Invitation links require an open account service. The isolated database test in `tools/plugin-db/links.db.test.ts` exercises the two save readers, the link and the contact gate without 0038.
+  Apply 0039 on staging before deploying this client there. Test invitation links and saves with both readers.
+  Apply 0039 on production before deploying this client there. For the release with links only, apply 0039 directly after 0032 in each place. Omit 0038. Keep both the Friends page and named contact disabled. Invitation links require an open account service. The isolated database test in `tools/plugin-db/links.db.test.ts` exercises the two save readers, the link and the contact gate without 0038.
   If 0038 is already present on a test database, leave it in place. Keep both columns on rollback. Never copy a lineup game back to the older column.

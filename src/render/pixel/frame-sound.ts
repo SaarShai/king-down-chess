@@ -108,6 +108,7 @@ export class FrameSounds {
     const walk = walkOf(code);
     const clips = walk ? takes(walk) : kingWalk(code, king)?.clips;
     if (clips) for (const cue of clips) void prepareCue(cue);
+    if (walk?.name === 'rook') this.warmRun();
   }
   beginWalk(code: number, move: Move, enabled: boolean, king?: string) {
     this.walk = undefined;
@@ -142,7 +143,12 @@ export class FrameSounds {
     }
     return true;
   }
-  warmRun() { for (const cue of runs) void prepareCue(cue); }
+  // The renderer chooses the gait only once it knows which drawings have arrived.
+  beginRun() {
+    this.walk = undefined;
+    this.warmRun();
+  }
+  private warmRun() { for (const cue of runs) void prepareCue(cue); }
   footfall() { return this.play(runs[this.step++ % runs.length]); }
   warmGift() { for (const cue of gifts) void prepareCue(cue); }
   gift(hitMs: number) {

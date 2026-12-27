@@ -112,6 +112,7 @@
       background: none; border: 0; border-image: none; box-shadow: none; color: #1c131c; font: 700 min(1.05rem, 18px)/1.05 var(--font-reading);
       & .table-icon { display: block; flex: none; color: #1c131c; }
       & > [data-button-label] { white-space: normal; font: inherit; }
+      &.play-result-home > [data-button-label] { white-space: nowrap; }
       &:active { background: #7a4a2c2e; }
       /* Every button of this row has a sign: a puzzle, or the next Bot. */
       &:is(.play-result-puzzle, .play-result-try, .play-result-turn):not(:has(.table-icon))::before { content: ''; flex: none; display: block; position: static; width: calc(11 * var(--u)); height: calc(11 * var(--u)); margin: 0; background: currentColor; -webkit-mask: var(--sign) 50% / contain no-repeat; mask: var(--sign) 50% / contain no-repeat; }

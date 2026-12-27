@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { openFriendSetup, setupTable } from './daylight-home-check.mjs';
-import { home, NEW_MATCH, play } from './screen-names.mjs';
+import { home, NEW_MATCH, play, returning } from './screen-names.mjs';
 import { env, trapErrors, assertNoErrors, sheetRests, shot } from './checks.mjs';
 
 export async function checkSigninSpeed({ browser, origin, accountOrigin, actors, tokens, tool, setAccountRequest }) {
@@ -83,11 +82,15 @@ export async function checkSigninSpeed({ browser, origin, accountOrigin, actors,
         await page.locator('[data-account-play]:visible').first().click();
         await page.waitForURL(origin + '/play/');
       } else if (entry === 'daylight') {
+        await returning(page);
         await page.goto(origin + '/next.html');
         if (mode === 'sign-in') {
-          await openFriendSetup(page);
-          requests.length = 0; start = Date.now(); // as for home: the time starts at the tap that asks for the account
-          await setupTable(page).getByRole('button', { name: 'Invite by name', exact: true }).click();
+          await home(page).getByRole('button', { name: 'Settings', exact: true }).click();
+          const signIn = page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Sign in', exact: true });
+          await signIn.waitFor();
+          await sheetRests(page);
+          requests.length = 0; start = Date.now(); // measure from the tap asking for the account
+          await signIn.click();
         }
       } else await page.goto(origin + '/play/');
       if (mode === 'sign-in') {
@@ -98,9 +101,21 @@ export async function checkSigninSpeed({ browser, origin, accountOrigin, actors,
         await provider.click();
       }
       if (entry === 'daylight') {
-        await page.locator(`.play-home [data-game="${game.game_id}"]`).waitFor({ timeout: 20_000 });
-        if (mode === 'sign-in') await setupTable(page).getByRole('textbox', { name: 'Friend’s name' }).waitFor(); // the return resumes Invite by name
-        else { await play(page).waitFor(); await home(page).locator(NEW_MATCH).locator('visible=true').waitFor(); } // Play, and Change match beside the list
+        if (mode === 'sign-in') {
+          const settings = page.getByRole('dialog', { name: 'Settings' });
+          // A returned game can put Settings over either the hall or the plain list.
+          const account = settings.locator('[data-key="account"]').and(settings.getByRole('button', { name: /(?:^|, )Account$/ }));
+          await account.or(settings.getByRole('button', { name: 'Sign out', exact: true })).first().waitFor();
+          await page.keyboard.press('Escape');
+          await settings.waitFor({ state: 'hidden' });
+        }
+        await play(page).waitFor();
+        const games = home(page).locator('[data-stone="line"]', { hasText: 'Your games' });
+        const row = home(page).locator(`[data-game="${game.game_id}"]`);
+        await games.or(row).locator('visible=true').first().waitFor({ timeout: 20_000 });
+        if (await games.isVisible()) await games.click();
+        await row.waitFor({ timeout: 20_000 });
+        await home(page).locator(NEW_MATCH).locator('visible=true').waitFor();
       } else {
         await page.locator(`#games-list [data-game-id="${game.game_id}"]`).waitFor({ timeout: 20_000 });
         await page.locator('[data-screen="play"]:not([hidden]) #setup-start:not(:disabled)').waitFor({ timeout: 5000 });

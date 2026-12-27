@@ -106,8 +106,24 @@
     &[data-form=compact][data-layout=wide]:not([data-notice='0']) > .play-reader:not([data-floating=true]) .online-actions > .kd-button { font-size: clamp(16px, var(--t-end-w) / 9.5, min(1.1rem, 17.6px)); padding-inline: 4px; & ~ .kd-button { font-size: clamp(14px, var(--t-undo-w) / 6.5, min(1rem, 16px)); line-height: 1.1; white-space: normal; } }
     &[data-notice='2'] > .play-turn > .play-turn-buttons > .play-wait-home { visibility: hidden; }
 
-    /* The line that offers a guest to keep the match has its own row over the foot. */
+    /* Earlier layouts reserve a row above the foot. */
     & > .play-reader:not([data-floating=true]) > .guest-keep { position: absolute; left: calc(var(--t-wait-x) - var(--t-log-x)); top: calc(var(--t-wait-y) - var(--t-log-y)); width: var(--t-wait-w); visibility: visible; pointer-events: auto; color: #ffe7a8; }
+    /* Website guests can keep the match from the scroll without shifting the board or the foot. */
+    &:not([data-keep]) > .play-reader > .guest-on-scroll { display: none; }
+    &[data-keep] {
+      & > .match-scroll > :is(.scroll-head, .scroll-toggle) { display: none; }
+      & > .play-reader:not([data-floating=true]) > .guest-on-scroll {
+        left: 0; top: calc(50% - 10px); width: 100%; margin: 0; gap: 0; justify-content: center; color: #33170e;
+        & p { text-align: center; white-space: normal; text-wrap: balance; line-height: 16px; }
+        & .kd-button { height: 44px; padding: 0; color: #33170e; background: none; border: 0; box-shadow: none; }
+        & .kd-button::after { content: none; }
+        & .kd-button.kd-x { width: 44px; min-inline-size: 44px; }
+        & .kd-button[data-guest=keep-action] { flex: 1; white-space: nowrap; }
+        & .kd-button:focus-visible { outline: 2px solid #7c1a0d; outline-offset: -4px; }
+      }
+      /* Match the space for the turn clock at the end of a move (scroll.css). */
+      &[data-time]:not([data-sword]) > .play-reader > .guest-on-scroll { width: calc(100% - 148px); }
+    }
   }
 } }
 /* Pixel: letters on whole steps of the drawn font (pixel/dress.ts snaps them). */

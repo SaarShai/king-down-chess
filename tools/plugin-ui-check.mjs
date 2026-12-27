@@ -2824,7 +2824,7 @@ try {
   }
   await frame.locator('#over #retry').click();
   await page.waitForFunction(id=>window.harnessView.game_id===id,rematchGame); await idleBoard();
-  assert.equal(await page.evaluate(()=>window.harnessView.seat),ended.seat,'Play again keeps the player colour');
+  assert.equal(await page.evaluate(()=>window.harnessView.seat),1-ended.seat,'Play again exchanges the player colours');
   const rematchSent = await page.evaluate(n=>window.harnessCalls.slice(n),rematchCalls);
   assert.equal(rematchSent.find(c=>c.name==='kingdown_rematch').arguments.choice,'offer','Solo rematch offers, never accepts');
   assert.deepEqual(rematchSent.filter(c=>c.name==='kingdown_rematch').map(c=>c.arguments.command_id),[pendingRematch.args.command_id,pendingRematch.args.command_id],'A lost rematch reply retries the same command');
@@ -3092,7 +3092,7 @@ try {
   const scaledPart = mode === 'fixture' && part === 'board';
   const scaled = [], used = new Set(), scaleStart = Date.now();
   let scaleMs = 0;
-  // At 320x568 the 100% Home fails fits() ("Your games" is under the composer), so that size runs the 150% pass alone.
+  // The narrow Home stacks its actions. Check their reach at both text sizes.
   for (const [width,height] of [[390,844],[400,900],[1440,900],...(scaledPart ? [[320,568]] : [])]) {
     await freshHost();
     await page.setViewportSize({width,height});
@@ -3104,7 +3104,7 @@ try {
         window.harnessNextView = route ? { ...base, status: route[0], kind: route[1], options: route[2], ...(screen === 'end' ? { result: { winner: 0, reason: 'resign' } } : {}) } : undefined;
         window.harnessWidgetState = { modelContent: {}, privateContent: { screen, sheet: undefined, board_id: window.harnessWidgetState.privateContent.board_id, pending: undefined } };
       }, {screen,base:routeBase,route});
-      await remount(screen); if (width > 320) await fits(screen,width);
+      await remount(screen); if (width > 320 || screen === 'home') await fits(screen,width);
       assert.deepEqual(await page.evaluate(() => window.harnessCalls.findLast(c => c.name === 'kingdown_get').arguments), { board_id: routeBoard }, 'A mount reads with the board ID alone');
       assert.equal(await page.evaluate(() => window.harnessCalls.filter(c => c.name === 'kingdown_settings').length), settingsReads + 1, 'Each mount reads server settings and me');
       assert.deepEqual(await page.evaluate(() => Object.keys(window.harnessWidgetState.privateContent).sort()), ['board_id','pending','screen','sheet']);
@@ -3562,7 +3562,8 @@ try {
       await seedBoard(`picks&fen=${encodeURIComponent(fen)}`);
       const calls = await page.evaluate(()=>window.harnessCalls.filter(c=>c.name==='kingdown_move').length);
       await clickSquare(from&7,from>>3); await clickSquare(target&7,target>>3);
-      assert.equal(await frame.locator('#status').textContent(),`Select again to ${action}.`);
+      const prompt = `Select again to ${action === 'shove' ? 'push' : action}.`;
+      assert.equal(await frame.locator('#status').textContent(),prompt);
       assert.equal(await frame.locator('#undo').getAttribute('aria-disabled'),'true','The first tap adds no draft step');
       // The status changes before the canvas paints its new marks.
       await boardBox();
@@ -3572,7 +3573,7 @@ try {
       assert.equal(await frame.locator('#undo').getAttribute('aria-disabled'),'true','A tap elsewhere plays no move');
       const box=await boardBox(), point=sq=>({x:box.x+(32+((sq&7)+.5)*112)*box.width/960,y:box.y+(96+(7-(sq>>3)+.5)*112)*box.width/960}), a=point(from), b=point(target);
       await page.mouse.move(a.x,a.y); await page.mouse.down(); await page.mouse.move(b.x,b.y,{steps:8}); await page.mouse.up();
-      assert.equal(await frame.locator('#status').textContent(),`Select again to ${action}.`,'A drag shows the same preview');
+      assert.equal(await frame.locator('#status').textContent(),prompt,'A drag shows the same preview');
       assert.equal(await frame.locator('#undo').getAttribute('aria-disabled'),'true','A drag adds no draft step');
       await clickSquare(target&7,target>>3); await boardBox();
       assert.equal(await frame.locator('#undo').getAttribute('aria-disabled'),'false','A second tap adds the draft step');
