@@ -83,8 +83,8 @@ footer a:hover { color: white; text-decoration-thickness: 2px }
   .gold { font: 700 20px/24px Title24, serif }
 }
 @media (max-width: 899px), (max-aspect-ratio: 1/1) {
-  :root { --primary: 60px; --top: 24px; --gutter: 16px; --foot: 56px }
-  main { grid-template-columns: minmax(0, 1fr); align-content: center; gap: 12px }
+  :root { --primary: 60px; --top: 30px; --gutter: 16px; --foot: 56px }
+  main { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px }
   .cinema {
     --edge: 12px;
     --corner: 28px;
@@ -93,21 +93,19 @@ footer a:hover { color: white; text-decoration-thickness: 2px }
   .controls { bottom: 4px; right: 4px }
   .entry { max-width: clamp(310px, 68vw, 412px) }
   h1 { width: 150px; aspect-ratio: 423 / 240 }
-  header p { margin: 2px -10px 20px; font: 18px/23px Text18, sans-serif }
+  header p { margin: 2px -10px 16px; font: 18px/23px Text18, sans-serif }
   .gold { gap: 8px; font: 700 clamp(16px, 5.2vw, 20px)/24px Title24, serif; padding: 6px 12px 10px }
   footer { gap: 0 16px; font: 17px/22px Text18, sans-serif }
 }
-/* Below the frame on small screens, so the controls never cover a piece. */
+/* Keep 44px touch targets with smaller marks inside the film. */
 @container (max-width: 640px) {
-  .controls { bottom: calc(-1 * var(--edge) - 48px); right: calc(-1 * var(--edge)); gap: 0 }
-  .controls button { background: transparent }
-  .sound svg { width: 28px; height: 28px }
-}
-@media (max-width: 359px) {
-  h1 { width: 104px }
+  .controls { gap: 0; right: 0; bottom: 0 }
+  .controls button { background-clip: content-box; padding: 6px }
+  .sound svg { width: 24px; height: 24px }
+  .playback::before { width: 14px; height: 14px }
 }
 @media (max-width: 899px) and (max-height: 750px) {
-  :root { --primary: 54px; --top: 16px }
+  :root { --primary: 54px; --top: 26px }
   main { gap: 8px }
   h1 { width: 112px }
   header p { margin-bottom: 10px }

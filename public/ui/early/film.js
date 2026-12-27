@@ -114,7 +114,9 @@ if (entry) {
   document.addEventListener('visibilitychange', () => { if (document.hidden) video.pause(); });
   controls.hidden = false;
   refresh();
-  poster.decode().catch(() => {}).then(() => {
+  const rim = new Image();
+  rim.src = new URL('frame.webp', document.currentScript.src).href;
+  Promise.all([rim.decode(), poster.decode(), document.fonts.ready]).then(() => {
     if (!motion.matches && !navigator.connection?.saveData && !started && !document.hidden) start();
-  });
+  }).catch(() => { /* Leave manual playback available if the frame or poster failed. */ });
 })();
