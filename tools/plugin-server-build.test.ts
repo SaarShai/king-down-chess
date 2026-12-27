@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import viteConfig from '../vite.config';
 import { siteRoute } from './lib/site-route.mjs';
 import { buildPluginServer, JOIN_PAGE, vercelRoutes } from './plugin-server-build.mjs';
@@ -259,12 +259,23 @@ it('writes the search files of each stage', async () => {
   } finally { rmSync(site, { recursive: true, force: true }); }
 });
 
-it('routes each path in the Vite preview of a launch tree as the host does', () => {
+type PreviewPlugin = { configurePreviewServer(server: unknown): void };
+describe('Vite preview', () => {
+  let plugin: PreviewPlugin;
+  // Constructing the config scans the source tree. Give startup its own budget, keeping the route test at 5 s.
+  beforeAll(() => {
+    const config = viteConfig({ command: 'serve', mode: 'development' });
+    plugin = config.plugins!.find(entry => entry && 'name' in entry && entry.name === 'solo-launch-preview') as PreviewPlugin;
+  }, 30_000);
+
+  it('routes each path in the Vite preview of a launch tree as the host does', () => checkPreviewRoutes(plugin));
+});
+
+function checkPreviewRoutes(plugin: PreviewPlugin) {
   const site = mkdtempSync(join(tmpdir(), 'preview-routes-'));
   try {
     for (const file of ['solo-launch.json', 'index.html', 'next.html', 'privacy.html', 'archer.html', 'early.html']) writeFileSync(join(site, file), file);
     mkdirSync(join(site, 'assets')); writeFileSync(join(site, 'assets/main.js'), '');
-    const plugin = (viteConfig({ command: 'serve', mode: 'development' }) as any).plugins.find((entry: any) => entry?.name === 'solo-launch-preview');
     let middleware: any;
     plugin.configurePreviewServer({ config: { root: site, build: { outDir: '.' } }, middlewares: { use: (handler: any) => { middleware = handler; } } });
     /** The answer of the preview in the form of a host route: a page that it serves, or the 404 page. */
@@ -292,7 +303,7 @@ it('routes each path in the Vite preview of a launch tree as the host does', () 
       expect(preview(path), path).toEqual(page ? { dest, ...(status && { status }) } : { dest: '/next.html', status: 404 });
     }
   } finally { rmSync(site, { recursive: true, force: true }); }
-});
+}
 
 // The host side of universal links (docs/IOS.md): a website change that breaks it breaks invite links for the installed app.
 it('keeps the association file in a parked site build and serves JSON before the fallback', async () => {

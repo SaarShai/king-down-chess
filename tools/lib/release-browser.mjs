@@ -227,8 +227,10 @@ export function releaseDriver(page, url, touch = false) {
     async skipToMatch() {
       await action(skip);
       const toMatch = button(page, 'Skip to a full match');
-      // The press waits until the entrance has left the board.
-      await action(toMatch);
+      await toMatch.waitFor();
+      // A press during the entrance only dismisses it. Keep the readiness check on the tap itself.
+      const battle = page.locator('.play-game[data-state=ready]:not(:has([data-mustering], .kd-muster))');
+      await action(toMatch.and(battle.locator('.battle-skip')));
       await square('e2 White Pawn').waitFor();
       return !await skip.count() && !await toMatch.count() && await grid.getByRole('gridcell').count() === 64;
     },

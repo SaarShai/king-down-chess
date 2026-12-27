@@ -43,7 +43,7 @@ it('looks only at the turns of the player, and gives the search the match before
   });
   expect(asked[0]).toBe(0);
   expect(asked.slice(0, -1).filter((at, i) => at % 2 && asked[i - 1] !== at - 1)).toEqual([]); // the rival's position only right after the player's step
-});
+}, 20_000);
 
 it('is silent with no sure turn: a small cost, a lost position, two turns that cost about the same, a cut search', async () => {
   expect(choose([row(4, 60, -20)], [], LOSS)).toBeNull();

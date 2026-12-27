@@ -418,7 +418,7 @@ try {
       options: { fairy: true, pool: ['Q', 'O', 'L', 'R', 'B', 'N', 'A', 'G', 'M', 'S'], arrangement: false, classic: false, cards: true, cardPool: ['Freeze', 'IceWall', 'March', 'MorphP'], kingPowers: true } }))._meta.view;
     await tool(0, 'kingdown_choose', { game_id: solo.game_id, command_id: randomUUID(), expected_revision: solo.revision, order: solo.draw, king: { king: 'Mud', power: 'March' }, ready: true });
     const refused = await http(0, `/api/games/${solo.game_id}/commands`, { command_id: randomUUID(), expected_revision: solo.revision + 1, action: { type: 'computer' } }, 403);
-    assert.deepEqual([refused.code, refused.message], ['NOT_ALLOWED', 'The computer plays on this device.'], 'The launch server refuses a computer call from the website');
+    assert.deepEqual([refused.code, refused.message], ['NOT_ALLOWED', 'The Bot plays on this device.'], 'The launch server refuses a computer call from the website');
     // The local board syncs a signed-in save with the account project, so the hand-over runs in its own tab, where the
     // fake account project answers locally (answerCheckHost in tools/lib/checks.mjs).
     const tab = await browser.newContext({ viewport: { width: 1100, height: 1000 } });

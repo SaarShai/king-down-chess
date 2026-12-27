@@ -212,6 +212,8 @@ const handTop = page => page.locator('.play-own').evaluate(n => Math.round(n.get
 // The words of a notice stand on your scroll, beside your time; its controls stand at the foot, in the places of Undo and End turn.
 // Each word shows whole on the paper and off the time. Each control holds its words, takes a press, and covers nothing. Returns the faults.
 const noticeFaults = async page => {
+  // An attached notice can still sit behind the board's loading curtain.
+  await page.waitForFunction(() => document.querySelector('.online-status')?.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
   await page.waitForTimeout(700); // the words and the controls slide to their places
   return page.evaluate(() => {
     const faults = [], reader = document.querySelector('.play-reader'), detail = reader?.querySelector(':scope > .play-detail');
@@ -849,7 +851,7 @@ const cases = {
     if (!['320x568', '360x640', '390x844', '667x375'].includes(size)) return 'skip';
     const portrait = size === '320x568' || size === '360x640', answer = { view: onlineView({ draw_offer: 1 }) };
     let release; const held = new Promise(done => { release = done; }), blocks = [];
-    await page.route('**/api/blocks', async route => { blocks.push(route.request().postDataJSON()); await held; return route.fulfill({ json: { blocked: true } }); });
+    await page.route(url => url.pathname === '/api/blocks', async route => { blocks.push(route.request().postDataJSON()); await held; return route.fulfill({ json: { blocked: true } }); });
     await openOnline(page, context, answer);
     const decline = page.locator('.play-game').getByRole('button', { name: /^Decline(?: draw)?$/ });
     await decline.waitFor();

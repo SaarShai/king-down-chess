@@ -696,8 +696,12 @@ try {
     assert.equal(new URL(page.url()).hash, '#learn');
     await page.locator('.kd-learn-map').getByRole('button', { name: 'Pieces', exact: true }).click();
     await page.locator('.field-guide').waitFor();
-    // The Guide's button says Home, and Back does the same. Learn then opens one map.
+    // The Guide came from Learn. Back returns to that map (shell.ts). Leave it for Home before reopening Learn.
     await page.goBack();
+    await page.locator('.kd-learn-map').waitFor();
+    assert.equal(new URL(page.url()).hash, '#learn');
+    assert.equal(await page.locator('.kd-learn-scrim').count(), 1, 'Back from the Guide returns to one Learn map');
+    await page.locator('.kd-learn-map').getByRole('button', { name: 'Home', exact: true }).click();
     await page.waitForFunction(() => document.body.dataset.page === 'home' && !document.querySelector('.field-guide') && !document.querySelector('[class*="kd-learn"]'));
     await page.locator('.home-learn').click();
     await page.locator('.kd-learn-map').waitFor();

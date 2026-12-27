@@ -148,16 +148,38 @@ try {
     const [from, to] = lan.split('-');
     // On a restored phone the renderer can refit its camera without a window
     // resize. The tap targets and the artwork must agree on both outer files.
-    await page.waitForFunction(() => {
+    const alignment = diagnostic => {
       const host = document.querySelector('.play-board-host');
-      if (host?.dataset.engine !== 'papercraft') return !!host;
-      const cells = document.querySelectorAll('.play-grid .play-square');
-      return cells.length === 64 && window.__kdPaperBoard && [...cells].every(cell => {
-        const { x, y } = window.__kdPaperBoard.screenOf(Number(cell.dataset.square));
-        const r = cell.getBoundingClientRect();
-        return Math.abs(r.left + r.width / 2 - x) < 1 && Math.abs(r.top + r.height / 2 - y) < 1;
+      const cells = [...document.querySelectorAll('.play-grid .play-square')], paper = window.__kdPaperBoard;
+      const info = { viewport: [innerWidth, innerHeight], engine: host?.dataset.engine, host: !!host, cells: cells.length,
+        projected: document.querySelector('.play-grid')?.hasAttribute('data-projected'), probe: !!paper };
+      if (info.engine !== 'papercraft') return diagnostic || host ? info : false;
+      if (!paper || cells.length !== 64) return diagnostic ? info : false;
+      const deltas = cells.map(cell => {
+        const square = Number(cell.dataset.square), r = cell.getBoundingClientRect();
+        const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        const live = paper.screenOf(square);
+        const delta = { square, dx: x - live.x, dy: y - live.y };
+        if (diagnostic) {
+          // Compare with the resting camera too, so a moving board and a stale grid look different in the log.
+          const rest = paper.screenOf(square, 0, undefined, true);
+          return { ...delta, restDx: x - rest.x, restDy: y - rest.y };
+        }
+        return delta;
       });
-    }, null, { timeout: 3000 * STEP });
+      const maxDx = Math.max(...deltas.map(d => Math.abs(d.dx))), maxDy = Math.max(...deltas.map(d => Math.abs(d.dy)));
+      // Still strictly under one CSS pixel on BOTH axes for ALL 64 live centres. Resting deltas never pass the gate.
+      if (diagnostic) return { ...info, maxDx, maxDy, deltas };
+      return maxDx < 1 && maxDy < 1 && { ...info, maxDx, maxDy };
+    };
+    try {
+      const aligned = await page.waitForFunction(alignment, false, { timeout: 3000 * STEP });
+      console.log('Guest board alignment (CSS px)', await aligned.jsonValue());
+      await aligned.dispose();
+    } catch (error) {
+      console.error('Guest board after timeout (CSS px)', JSON.stringify(await page.evaluate(alignment, true).catch(() => null)));
+      throw error;
+    }
     const touch = await page.evaluate(() => navigator.maxTouchPoints > 0);
     for (const square of [from, to]) {
       const cell = page.locator(`.play-square[data-square="${squareIndex(square)}"]`);
