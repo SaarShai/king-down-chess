@@ -120,7 +120,7 @@ try {
     assert.deepEqual(calls(server), [], 'signed out, nothing goes to the server before Account opens');
     assert.deepEqual(server.scripts, [], 'the Supabase client is not loaded before Account opens');
     await signedOutSettings(page);
-    assert.deepEqual(await accountButtons(page), ['Continue with Google', 'Continue with GitHub', 'Continue with Facebook']);
+    assert.deepEqual(await accountButtons(page), ['Continue with Google', 'Continue with GitHub']);
     assert.match(await page.locator('#account-body').innerText(), /Sign in to save your games on every device/);
     assert.deepEqual(await page.locator('#account a').evaluateAll(as => as.map(a => a.getAttribute('href'))), ['/privacy.html', '/terms.html']);
     if (phone) assert.deepEqual(await small(page), [], 'account controls are at least 44 px');
@@ -132,7 +132,7 @@ try {
   {
     const { page, close } = await open({ github: false });
     await signedOutSettings(page);
-    assert.deepEqual(await accountButtons(page), ['Continue with Google', 'Continue with Facebook']);
+    assert.deepEqual(await accountButtons(page), ['Continue with Google']);
     await close();
   }
   ok('Signed-out choices follow the enabled providers. Links and 44 px targets fit. Account loads only public settings on opening.');

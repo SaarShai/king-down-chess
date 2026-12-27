@@ -5,6 +5,12 @@
 **Try** permits a test, not a rule change. **Ship** adopts the stated rule, method or content choice.
 Neither is a release receipt. A merge does not tell us which build a player has.
 
+## KD-2026-12-27-PUZZLE-REVIEW
+
+**27 December 2026 · Saar (reported by the lead) · Try.** “work to get the puzzles collection for launch after it has been reviewed and updated based on the reviews.”
+
+**Replaces:** The earlier [puzzle order](https://github.com/SaarShai/king-down-chess/blob/thousand/tonight-a/src/puzzles/daily-sets.ts) and explanations for unstarted sets. The 27 December set stays in place. A started set keeps its original boards, seals, first tries and streak. [Saved progress checks](https://github.com/SaarShai/king-down-chess/blob/thousand/tonight-a/src/puzzles/daily-history.test.ts).
+
 ## KD-2026-12-27-SAVE-LINEUPS
 
 **27 December 2026 · Saar (reported by the lead) · Ship.** “we should add an option for players to 'save' a lineup that they selected for a game (in the settings menu, also as a unobtrusive and intuitive button in the screen where the player sorts the lineup before the game).”

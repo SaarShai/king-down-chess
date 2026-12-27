@@ -249,3 +249,40 @@ it('an unchecked return is refused on the new interface too', async () => {
   const t=tab('/next.html?code=one-use-code&sb_flow_id='+otherFlow); t.host.entryPath='/next.html'; t.put();
   expect(await consumeSignInReturn(t.host)).toEqual({status:'retry'}); expect(t.client.finishAccountSignIn).not.toHaveBeenCalled();
 });
+
+describe('early account sign-up', () => {
+  it('uses the game callback, consumes the tab record once and returns a fixed page', async () => {
+    const t = tab('/early'); t.host.entryPath = '/next.html';
+    await beginAccountSignIn('google', '/early', t.host);
+    expect(t.client.startAccountSignIn).toHaveBeenCalledWith('google', { entryPath: '/next.html' });
+    expect(JSON.parse(t.records.get(key)!)).toEqual(record({ target: '/early' }));
+    const reply = origin + callback().replace('/play/', '/next.html');
+    t.host.location.href = reply;
+    t.client.finishAccountSignIn.mockResolvedValueOnce(session);
+    expect(await consumeSignInReturn(t.host)).toEqual({ status: 'signed-in', session, route: { screen: 'early' } });
+    expect(t.host.location.href).toBe(origin + '/next.html');
+    t.host.location.href = reply;
+    expect(await consumeSignInReturn(t.host)).toEqual({ status: 'retry' });
+    expect(t.client.finishAccountSignIn).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps cancellations, expired replies and crossed flows out of the account', async () => {
+    for (const query of ['error=access_denied', 'code=x&sb_flow_id=' + otherFlow, 'code=x&sb_flow_id=' + flow]) {
+      const t = tab('/next.html?' + query); t.host.entryPath = '/next.html';
+      t.put(record({ target: '/early', created: query.endsWith(flow) ? 0 : 1_000_000 }));
+      expect(await consumeSignInReturn(t.host)).toMatchObject({ status: 'retry', route: { screen: 'early' } });
+      expect(t.records.has(key)).toBe(false);
+      expect(t.client.finishAccountSignIn).not.toHaveBeenCalled();
+    }
+  });
+
+  it('refuses the old entry and untrusted destinations', async () => {
+    const t = tab('/play/');
+    await expect(beginAccountSignIn('google', '/early', t.host)).rejects.toThrow();
+    t.host.entryPath = '/next.html';
+    for (const path of ['/early?to=other', '/early#next', '//early', '/early/']) {
+      await expect(beginAccountSignIn('google', path, t.host)).rejects.toThrow();
+    }
+    expect(t.client.startAccountSignIn).not.toHaveBeenCalled();
+  });
+});

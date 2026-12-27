@@ -3,7 +3,7 @@ import type { Game } from '../../game';
 import { DAILY_SETS } from '../../puzzles/daily-sets';
 import { judgeTurn, puzzleGame } from '../../puzzles/play';
 import { NEW_PACK } from '../../puzzles/new-pack';
-import { SEASON_1, seasonPuzzle } from '../../puzzles/season-1';
+import { DAILY_NEW, SEASON_1, seasonPuzzle } from '../../puzzles/season-1';
 import { SCENES } from '../finish/scenes';
 import { oneHop } from '../play/first/hop';
 import { tryGame } from '../play/try-piece';
@@ -95,7 +95,7 @@ it('each wrong first turn of the launch days gets a true reason: the answer that
 });
 
 it('says that the answer gives check: that is why your Queen cannot run', () => {
-  const p = NEW_PACK.find(x => x.id === 'bodyguards')!, game = puzzleGame(p);
+  const p = [...NEW_PACK, ...DAILY_NEW].find(x => x.id === 'bodyguards')!, game = puzzleGame(p);
   expect(game.playLan(['Qh5-h8'])).toBe(1);
   expect(wrongReason(game, 'save-queen', 2)).toBe('Their Archer goes to g2 with check. Then your Queen is lost.');
 });

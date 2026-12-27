@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DAILY_PUZZLES_KEY, firstState, isComplete, isDailyPuzzleState, loadDailyPuzzles, recordMiss, recordSolve, saveDailyPuzzles, setPuzzles, type DailyPuzzleState } from './daily';
+import { DAILY_SETS, LAUNCH_SETS } from './daily-sets';
+import { SEASON_1_SETS } from './season-1';
 import { dailyHistory } from './daily-history';
 import { dailySetKey } from './daily-storage';
 
@@ -14,6 +16,41 @@ function memory() {
 }
 
 describe('the Daily history on this device', () => {
+  it('keeps every prior trio, missed turn, seal and streak across exchanges', () => {
+    for (const [index, trio] of DAILY_SETS.entries()) {
+      if (trio === LAUNCH_SETS[index]) continue;
+      const n = index + 1, date = on(n);
+      for (const order of [undefined, 'launch', 'review'] as const) {
+        const sets = order === 'review' ? DAILY_SETS : order === 'launch' ? LAUNCH_SETS : SEASON_1_SETS;
+        const store = memory();
+        let state: DailyPuzzleState = { ...firstState(n), order };
+        for (let seal = 0; seal < 3; seal++) {
+          state = recordMiss(state);
+          dailyHistory(store).save(state, false);
+          const resumed = dailyHistory(store).earlier(n);
+          expect(resumed).toEqual(state);
+          expect(setPuzzles(resumed).map(p => p.id)).toEqual(sets[index]);
+          state = recordSolve(resumed, date, true);
+        }
+        dailyHistory(store).save(state, false);
+        expect(dailyHistory(store).earlier(n)).toMatchObject({ streak: 0, results: ['retry', 'retry', 'retry'] });
+        expect(dailyHistory(store).solved(n)).toBe(true);
+        expect(setPuzzles(dailyHistory(store).earlier(n)).map(p => p.id)).toEqual(sets[index]);
+      }
+      const store = memory(), history = dailyHistory(store);
+      if (n > 1) history.save(finish(history.open(on(n - 1))));
+      const state = history.open(date);
+      expect(state.order).toBe('review');
+      expect(setPuzzles(state).map(p => p.id)).toEqual(trio);
+      history.save(recordSolve(state, date));
+      expect(loadDailyPuzzles(store)?.results).toEqual([]);
+      history.save(finish(dailyHistory(store).open(date)));
+      expect(dailyHistory(store).open(date).order).toBe('review');
+      expect(dailyHistory(store).open(on(n + 1)).streak).toBe(n > 1 ? 2 : 1);
+      expect(loadDailyPuzzles(store)?.results).toEqual(['clean', 'clean', 'clean']);
+    }
+  });
+
   it('keeps the original trio and streak for a started set when the launch order changes', () => {
     const store = memory(), date = on(28);
     const old = recordSolve({ ...firstState(), activeSetNumber: 28, completedSetNumber: 27, completedOnDate: '2026-12-26', streak: 27 }, date);

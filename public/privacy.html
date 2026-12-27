@@ -40,13 +40,13 @@
 <p>You can play without signing in. Then the game keeps your settings, lessons and saved games only in your own browser (local storage), or on your device in the app. Fault reports can go to us as described below.</p>
 
 <h2>When you sign in</h2>
-<p>You can sign in with Google, GitHub or a code that we send to your email address. In the ChatGPT app, you sign in with Google or GitHub. Facebook sign-in is not available in ChatGPT. On the website, it is hidden unless the address includes <code>?facebook=1</code>. With an email code, we get only your email address and an account number. Google, GitHub or Facebook sends:</p>
+<p>On kingdown.dev, you can sign in with Google, GitHub or an email code. You can also use Apple where the sign-in screen offers it. Facebook sign-in is unavailable. The sign-in page for the ChatGPT app offers Google. With an email code, we get only your email address and an account number. Google or GitHub sends us the following information.</p>
 <ul>
   <li>your name and profile picture,</li>
   <li>your email address,</li>
   <li>an account number that the service gives us for you.</li>
 </ul>
-<p>The game does not copy the provider name or photo to a new profile. You choose a handle and a preset picture. We never see or store your password, and we ask for no other permissions.</p>
+<p>Apple sends no picture, and can send a private relay address in place of your email address. The game does not copy the provider name or photo to a new profile. You choose a handle and a preset picture. We never see or store your password, and we ask for no other permissions.</p>
 
 <h2>What the game stores for your account</h2>
 <ul>
@@ -77,7 +77,7 @@
 <p>Only to run the game: to sign you in, keep your progress, match you with other players, show ratings, and fix problems. We show no ads, we do not sell or rent your data, and we use no third-party tracking or advertising tools.</p>
 
 <h2>Where it is kept</h2>
-<p>Accounts and game data are stored with Supabase (servers in the United States). The website itself is served by Vercel. Resend delivers the sign-in code emails and the email that confirms an account deletion, so it receives your email address. All three process data for us only to provide their service. Sign-in goes through Google or GitHub under their own privacy policies. The hidden website Facebook option uses Meta's privacy policy.</p>
+<p>Accounts and game data are stored with Supabase (servers in the United States). The website itself is served by Vercel. Resend delivers the sign-in code emails and the email that confirms an account deletion, so it receives your email address. All three process data for us only to provide their service. Google, Apple and GitHub each handle sign-in under their own privacy policy.</p>
 <p>Like most websites, our servers keep short technical logs. Vercel records each request to kingdown.dev, with its time, address (URL), result and your IP address. Supabase records each sign-in, with its time and your IP address. When a game action fails, our server logs the time, the tool name and an error code, but not your moves or your messages. We use these logs only to keep the game running, find faults and stop abuse. Vercel keeps them for 1 day. Supabase keeps them for the log period of our Supabase plan, at most 90 days.</p>
 <p id="fault-reports">To find and fix faults, the website sends fault reports to our server. A report holds the fault type and name, and an approved code message with private values removed (at most 300 characters). Variable values use a fixed mark. Other messages use one fixed text. No code location is sent or stored. The report holds the route path with IDs removed. Other paths use one fixed text. It includes the current build commit (other builds use one fixed text), browser family and major version, phone or desktop size class, and fault group code. Server faults hold the fault name, approved message and route, without code file locations or browser details. We store these reports, their counts and their first and last times in Supabase for 30 days. Reports are not linked to your account. They hold no account number, IP address, full browser string, moves, player messages or game IDs. They hold no URL query or fragment. We use no third-party tracking tool.</p>
 <p>When you play King Down in ChatGPT, OpenAI receives what the app sends to ChatGPT. That is a short summary for the chat (for example, whose move it is, or your rating), and the board data that ChatGPT shows in the King Down board (the position, the moves, and your and your opponent's handles and pictures). OpenAI handles this data under its own privacy policy. We do not receive your ChatGPT conversation.</p>

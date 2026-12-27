@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { findModelNames as findNames } from '../../../tools/lib/model-names.mjs';
 import { firstState, recordMiss, recordSolve, setPuzzles, type DailyPuzzleState } from '../../puzzles/daily';
 import { DAILY_SETS } from '../../puzzles/daily-sets';
+import { DAILY_NEW, SEASON_1 } from '../../puzzles/season-1';
 import { judgeTurn, puzzleGame } from '../../puzzles/play';
 import { isPuzzleLink, puzzlePrompt } from './controller';
 import { puzzleChronicleView, puzzleStartView, sealName, sealNodes } from './screens';
@@ -69,7 +70,8 @@ describe('the screens', () => {
     expect(view.streak).toBe('1-day streak');
   });
   it('"Get a draw this turn": one turn, and its right answer ends the game in a draw', () => {
-    const saves = DAILY_SETS.flatMap((_, i) => setPuzzles(i + 1)).filter(p => p.goal === 'only-save');
+    // Include old saves and their direct links even when the current set has a different goal.
+    const saves = [...SEASON_1, ...DAILY_NEW].filter(p => p.goal === 'only-save');
     expect(saves).toHaveLength(12);
     for (const p of saves) {
       const game = puzzleGame(p), solver = game.pos.turn;

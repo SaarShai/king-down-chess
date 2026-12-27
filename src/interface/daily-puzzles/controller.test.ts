@@ -175,17 +175,17 @@ describe('the run on the game page', () => {
   });
 
   it.each([
-    [14, 1, ['Sf8-g7']],
+    [14, 1, ['Ae7-e8']],
     [1, 3, ['Sf6-g6', 'Sg6-g7']],
-    [10, 2, ['Mc8-b8']],
+    [10, 2, ['Lf6xb6']],
     [83, 2, ['Od4-c4']],
     [62, 2, ['Sb3-b2']],
     [5, 2, ['Ab6*d6']],
     [1, 3, ['Sf6-e6']],
     [34, 3, ['a7-a8=Q']],
     [28, 2, ['Ag6*e8']],
-    [30, 2, ['Ke1-f1']],
-    [29, 2, ['Ka8-a7']],
+    [30, 2, ['Kc2-b3']],
+    [29, 2, ['Of5-g6']],
     [38, 3, ['Sa4-b4']],
   ] as const)('set %i puzzle %i takes back only the wrong turn and gives no reason', async (set, index, moves) => {
     location.href = `https://kingdown.dev/?daily=1&set=${set}&puzzle=${index}`;
@@ -202,6 +202,10 @@ describe('the run on the game page', () => {
   });
 
   it.each([
+    ['the-better-host', 'Sf8-g7'],
+    ['the-smallest-debt', 'Mc8-b8'],
+    ['a-clear-invitation', 'Ke1-f1'],
+    ['the-sleeping-house', 'Ka8-a7'],
     ['the-empty-berth', 'Sa4-a5'],
     ['all-sales-final', 'Rf6-f7'],
     ['the-house-special', 'Sf4xe5'],
@@ -682,7 +686,9 @@ describe('a Daily left open across local midnight', () => {
     other.save(recordMiss(other.open(new Date())));
     solve(h.boards[0], 0);
     run.turnDone(h.boards[0]);
-    expect(saved()).toMatchObject({ activeSetNumber: 2, missed: true });
+    // The dated save holds the miss. The older tab only knows the original trio.
+    expect(dailyHistory().read(2)).toMatchObject({ activeSetNumber: 2, order: 'review', missed: true });
+    expect(saved()).toMatchObject({ activeSetNumber: 2, missed: false, results: [] });
     expect(dailyHistory().read(1)?.results).toEqual(['clean']);
     run.leave();
   });

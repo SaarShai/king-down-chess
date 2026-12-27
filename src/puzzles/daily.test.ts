@@ -3,7 +3,7 @@ import {
   DAILY_PUZZLES_KEY, dailyShareText, dayKey, firstState, isComplete, isDailyPuzzleState, loadDailyPuzzles,
   openState, recordMiss, recordSolve, saveDailyPuzzles, setPuzzles, type DailyPuzzleState,
 } from './daily';
-import { DAILY_SETS, TOO_PLAIN } from './daily-sets';
+import { DAILY_SETS, LAUNCH_SETS, REVIEW_EXCHANGES, TOO_PLAIN } from './daily-sets';
 import { ALL_PUZZLES } from './index';
 import { judgeTurn, puzzleGame, solutionTurns } from './play';
 import { DAILY_NEW, SEASON_1, SEASON_1_RESERVE, SEASON_1_SETS, seasonPuzzle } from './season-1';
@@ -25,9 +25,9 @@ const memory = () => { const m = new Map<string, string>(); return { getItem: (k
 describe('daily sets: the table', () => {
   it('has the 83 sets of Season 1, and each puzzle is in one set only', () => {
     // The certified sets with the order of the first two weeks: the same puzzles, each on the same seal, and nine new ones in place of nine plain ones.
-    for (const seal of [0, 1, 2]) expect(DAILY_SETS.map(set => set[seal]).sort()).toEqual(SEASON_1_SETS.map(set => TOO_PLAIN[set[seal]] ?? set[seal]).sort());
-    const moved = DAILY_SETS.flatMap((set, i) => set.join() === SEASON_1_SETS[i].join() ? [] : [i + 1]);
-    expect(Math.min(...moved), 'no set of today or before changes').toBe(27);
+    for (const seal of [0, 1, 2]) expect(LAUNCH_SETS.map(set => set[seal]).sort()).toEqual(SEASON_1_SETS.map(set => TOO_PLAIN[set[seal]] ?? set[seal]).sort());
+    const moved = LAUNCH_SETS.flatMap((set, i) => set.join() === SEASON_1_SETS[i].join() ? [] : [i + 1]);
+    expect(Math.min(...moved), 'the first launch reorder stays at set 27').toBe(27);
     for (const [i, set] of DAILY_SETS.slice(26, 35).entries()) {
       // Two kings without a power count as none.
       for (const id of set) expect({ kings: [null, null], ...seasonPuzzle(id)!.rules }, `set ${i + 27}: ${id} has no card or power`).toEqual({ kings: [null, null] });
@@ -39,9 +39,24 @@ describe('daily sets: the table', () => {
     expect(ids).toHaveLength(249);
     expect(new Set(ids).size).toBe(249);
     for (const id of ids) expect(seasonPuzzle(id), id).toBeDefined();
-    // Out of the table: the reserve and the nine plain ones, which a link still opens.
-    expect(SEASON_1.filter(p => !ids.includes(p.id)).map(p => p.id).sort()).toEqual([SEASON_1_RESERVE.id, ...Object.keys(TOO_PLAIN)].sort());
-    expect(DAILY_NEW.map(p => p.id).sort()).toEqual(Object.values(TOO_PLAIN).sort());
+    // Every retired board is still available to old saves and direct links.
+    const removed = { ...TOO_PLAIN, ...REVIEW_EXCHANGES };
+    expect(SEASON_1.filter(p => !ids.includes(p.id)).map(p => p.id).sort()).toEqual([SEASON_1_RESERVE.id, ...Object.keys(removed)].sort());
+    expect(DAILY_NEW.map(p => p.id).sort()).toEqual(Object.values(removed).sort());
+  });
+
+  it('exchanges only the same difficulty and leaves the launch day intact', () => {
+    expect(DAILY_SETS[27]).toBe(LAUNCH_SETS[27]);
+    expect(new Set(Object.values(REVIEW_EXCHANGES)).size).toBe(Object.keys(REVIEW_EXCHANGES).length);
+    for (const [n, before] of LAUNCH_SETS.entries()) {
+      for (const [seal, id] of before.entries()) {
+        const next = DAILY_SETS[n][seal];
+        expect(next).toBe(REVIEW_EXCHANGES[id] ?? id);
+        if (next === id) continue;
+        expect(seasonPuzzle(next)!.difficulty).toBe(seasonPuzzle(id)!.difficulty);
+        expect(seasonPuzzle(next)!.difficulty).toBe(seal + 1);
+      }
+    }
   });
 
   it('holds no Learn puzzle and no puzzle of the old table', () => {

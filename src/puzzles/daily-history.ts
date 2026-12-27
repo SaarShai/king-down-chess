@@ -112,10 +112,12 @@ export function dailyHistory(store: DailyStore | null = dailyStore()) {
     if (!saved || !active || !captured) return;
     // The old reader needs the date and streak for rollback. It can show a finished
     // result, but applying an unfinished launch index would skip a different puzzle.
-    if (!saved.order || isComplete(saved)) saveDailyPuzzles(saved, store);
-    else if (other?.activeSetNumber !== s.activeSetNumber) {
+    if (!saved.order || isComplete(saved)) {
+      // Older readers understand the three seals but cannot read a new order marker.
+      saveDailyPuzzles(saved.order === 'review' ? { ...saved, order: undefined } : saved, store);
+    } else if (other?.activeSetNumber !== s.activeSetNumber) {
       const { completedSetNumber, completedOnDate, streak } = saved;
-      saveDailyPuzzles({ ...firstState(), activeSetNumber: s.activeSetNumber, completedSetNumber, completedOnDate, streak }, store);
+      saveDailyPuzzles({ ...firstState(s.activeSetNumber), order: undefined, completedSetNumber, completedOnDate, streak }, store);
     }
   }
 

@@ -71,7 +71,7 @@ function message(words: string, providers: readonly ('google' | 'github')[] = []
 }
 message('Loading your games…');
 let client: Promise<import('../account/client').Client> | undefined;
-const getClient = () => client ??= import('../account/client').then(({ connect }) => connect(AUTH_KEY, { manualCallback: true }));
+const getClient = () => client ??= import('../account/client').then(({ connect }) => connect(AUTH_KEY, { manualCallback: true, github: true }));
 const signInHost: SignInHost = { location, history, storage: sessionStorage, now: Date.now, client: getClient };
 async function signInMessage(words: string) {
   message('Checking sign-in options…');

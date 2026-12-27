@@ -22,9 +22,9 @@ describe('Settings → Account', () => {
     expect(html).toContain('href="https://kingdown.dev/terms.html"');
   });
 
-  it('shows only reported services, without any query parameters', () => {
-    expect(buttons(accountHtml(null, ['apple', 'google', 'github', 'facebook']))).toEqual(['Sign in with Apple', 'Continue with Google', 'Continue with GitHub', 'Continue with Facebook']);
-    expect(buttons(accountHtml(null, ['facebook']))).toEqual(['Continue with Facebook']);
+  it('shows GitHub without a query and keeps Facebook hidden', () => {
+    expect(buttons(accountHtml(null, ['apple', 'google', 'github', 'facebook']))).toEqual(['Sign in with Apple', 'Continue with Google', 'Continue with GitHub']);
+    expect(buttons(accountHtml(null, ['facebook']))).toEqual([]);
     expect(buttons(accountHtml(null, ['github']))).toEqual(['Continue with GitHub']);
   });
 

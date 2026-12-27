@@ -1,6 +1,6 @@
 -- INSTALLATION TEMPLATE ONLY: do not include in automatic game migrations.
 -- Contract: https://supabase.com/docs/guides/auth/auth-hooks/before-user-created-hook
--- Players sign up with Google, GitHub, Facebook or an email code. This hook refuses every other sign-up: phone,
+-- Players sign up with Google, Apple, Facebook, GitHub or an email code. This hook refuses every other sign-up: phone,
 -- anonymous and unknown. The Auth API cannot tell a code sign-up from a password sign-up here, so a password account
 -- can be made through the API. It gets no session: public.kingdown_access_token_hook (oauth-audience-hook.sql) refuses
 -- a password session for each address not in kingdown_auth.password_accounts (approval D8 a, the review account), also
@@ -26,10 +26,10 @@ declare
   provider text := event -> 'user' -> 'app_metadata' ->> 'provider';
   address text := lower(event -> 'user' ->> 'email');
 begin
-  if provider in ('google', 'github', 'facebook') or provider = 'email' and address like '_%@_%' then
+  if provider in ('google', 'apple', 'facebook', 'github') or provider = 'email' and address like '_%@_%' then
     return '{}'::jsonb;
   end if;
-  return jsonb_build_object('error', jsonb_build_object('http_code', 403, 'message', 'Sign up with Google, GitHub or email.'));
+  return jsonb_build_object('error', jsonb_build_object('http_code', 403, 'message', 'Sign up with Google, Apple, Facebook, GitHub or email.'));
 end;
 $$;
 revoke execute on function public.kingdown_before_user_created(jsonb) from public, anon, authenticated;

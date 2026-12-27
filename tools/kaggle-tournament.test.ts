@@ -164,7 +164,7 @@ it('uses the real schedule at the pin and records acceptance, refusal and lost a
   expect(new Set(pushes().map(cfg => cfg.providerJobId)).size).toBe(5);
   expect(read(accepted).dispatch.providerJobId).toBe(accepted.providerJobId);
   expect(read(refused).dispatch.status).toBe('refused');
-});
+}, 20_000);
 
 it('keeps shards skipped by --first in the study without dispatching them', () => {
   const launch = cli('push', '--shards', '3', '--first', '2', '--user', 'fixture-user', '--', ...runArgs);

@@ -34,7 +34,7 @@ await withReleaseSite(origin, async url => {
         ok('Settings opens', await driver.openSettings());
         await picture('3-settings');
         ok('Sign in from Settings offers Google', await driver.openSignIn());
-        ok('no Facebook without ?facebook=1', !await driver.hasFacebook());
+        ok('Facebook stays hidden', !await driver.hasFacebook());
         await picture('2-signin');
         ok('Not now returns to Settings', await driver.closeSignIn());
         await driver.closeSettings();

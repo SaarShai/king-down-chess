@@ -58,6 +58,13 @@ const IDEAS: Readonly<Record<string, readonly string[]>> = {
   'ordinary-clothes': ['promote to a smaller piece'],
   'the-last-waltz': ['wait for his move', 'leave him one move'],
 
+  'mind-the-draught': ['uncover a check and shield the rook'],
+  'a-firm-footing': ['make the pusher replace the blocker'],
+  'behind-the-guard': ['hide behind the Guard to survive a check'],
+  'fresh-air': ['clear the Queen file while guarding the Archer'],
+  'the-great-giveaway': ['force two captures for stalemate'],
+  'places-please': ['force a King reply with double check', 'shoot the Queen'],
+
   // Also check the displaced puzzles if they return to these dates.
   'the-abrupt-farewell': ['open a line', 'Paladin disappears'],
   'the-balance-due': ['pin with a card', 'block a check', 'promote with March'],
@@ -156,16 +163,6 @@ describe('the Daily of the first two weeks', () => {
     // No perfect order found with the card-free opening, fixed launch day and certified climbs.
     // Keep one clear day wherever possible. Compare exact pairs so a new repeat cannot use an old exemption.
     expect(repeats).toEqual([
-      // A check to escape as White, then a choice of two captures as Black. This keeps the two a8 draws apart.
-      [27, 29, 'last-witness', 'the-sleeping-house', 'hold the draw', 'Paladin disappears'],
-      // Wait for an Ogre with a Maester, then for a rook with an Ogre that can shove.
-      [27, 29, 'the-alternate-ending', 'wide-of-the-mark', 'wait for his move'],
-      // Keep launch fixed. The Maester opens a rook file instead of preparing another Archer check.
-      [28, 30, 'an-open-landing', 'a-clear-invitation', 'give the King a square'],
-      // The first Ogre can push a blocker. The second needs the square vacated by an Archer.
-      [29, 31, 'wide-of-the-mark', 'gently-does-it', 'wait for his move'],
-      // One Maester clears a file, the other trades with a knight. The trade separates the two Archer flights.
-      [30, 32, 'a-clear-invitation', 'the-courtesy-seat', 'give the King a square'],
       // Offer a knight to divert an Ogre, then an Archer to clear the Beast’s landing.
       [31, 33, 'the-empty-hook', 'a-smaller-portion', 'offer a piece'],
       // A trade gives h5. The next flight comes from an Archer move that sets up an Ogre.

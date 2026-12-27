@@ -4,7 +4,7 @@
  * A wrong move goes back and costs nothing (25 December 2026). The end praises each puzzle solved at the first try.
  */
 import { dailyNumber, dateOfSet, dayKey } from './daily-calendar';
-import { DAILY_SETS } from './daily-sets';
+import { DAILY_SETS, LAUNCH_SETS } from './daily-sets';
 import { isComplete, type DailyPuzzleState, type SealResult } from './daily-save';
 import { SEASON_1_SETS, seasonPuzzle } from './season-1';
 import type { TacticPuzzle } from './types';
@@ -18,8 +18,14 @@ export const SEAL_NUMERALS = ['I', 'II', 'III'] as const;
 export { dayKey } from './daily-calendar';
 
 const setIndex = (n: number) => (Math.max(1, n) - 1) % DAILY_SETS.length;
+function orderFor(n: number): Pick<DailyPuzzleState, 'order'> {
+  const i = setIndex(n);
+  if (DAILY_SETS[i] !== LAUNCH_SETS[i]) return { order: 'review' };
+  return LAUNCH_SETS[i] === SEASON_1_SETS[i] ? {} : { order: 'launch' };
+}
+
 export const firstState = (activeSetNumber = 1): DailyPuzzleState => ({
-  ...(DAILY_SETS[setIndex(activeSetNumber)] !== SEASON_1_SETS[setIndex(activeSetNumber)] && { order: 'launch' as const }),
+  ...orderFor(activeSetNumber),
   version: 1, activeSetNumber, puzzleIndex: 0, results: [], missed: false, heartsLeft: 2,
   completedSetNumber: null, completedOnDate: null, streak: 0,
 });
@@ -55,8 +61,9 @@ export function recordSolve(s: DailyPuzzleState, now: Date, earlier = false): Da
 
 /** The three puzzles of set `n`. After the last set of the table, the table starts again. */
 export function setPuzzles(set: number | DailyPuzzleState): [TacticPuzzle, TacticPuzzle, TacticPuzzle] {
-  const ids = typeof set === 'number' ? DAILY_SETS[setIndex(set)]
-    : (set.order ? DAILY_SETS : SEASON_1_SETS)[setIndex(set.activeSetNumber)];
+  const sets = typeof set === 'number' || set.order === 'review' ? DAILY_SETS
+    : set.order === 'launch' ? LAUNCH_SETS : SEASON_1_SETS;
+  const ids = sets[setIndex(typeof set === 'number' ? set : set.activeSetNumber)];
   return ids.map(id => {
     const p = seasonPuzzle(id);
     if (!p) throw new Error(`no puzzle ${id}`);

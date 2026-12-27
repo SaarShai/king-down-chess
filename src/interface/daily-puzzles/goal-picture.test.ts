@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { DAILY_SETS } from '../../puzzles/daily-sets';
+import { DAILY_SETS, LAUNCH_SETS } from '../../puzzles/daily-sets';
 import { NEW_PACK } from '../../puzzles/new-pack';
 import { DAILY_NEW, SEASON_1, seasonPuzzle } from '../../puzzles/season-1';
 import { goalPicture, sealPictures } from './goal-picture';
@@ -37,7 +37,8 @@ describe('the pictures of a Daily puzzle', () => {
     const days = DAILY_SETS.map(set => sealPictures(set.map(puzzle)).map(name));
     expect(days[27], '27 December').toEqual(['maester-w', 'knight-b', 'king-shadow-b']);
     // The first and the third puzzle have a King; the first gives him up, for the third has nobody else.
-    expect(days[79], '17 February').toEqual(['pawn-b', 'back', 'king-spirit-w']);
+    expect(sealPictures(LAUNCH_SETS[79].map(puzzle)).map(name), '17 February, earlier save').toEqual(['pawn-b', 'back', 'king-spirit-w']);
+    expect(days[79], '17 February').toEqual(['pawn-b', 'queen-b', 'king-spirit-w']);
     for (const [i, day] of days.entries()) {
       expect(new Set(day.map(picture => picture.replace(/-.*/, ''))).size, `set ${i + 1}: ${day}`).toBe(3);
       expect(day, `set ${i + 1}`).not.toEqual(days[i - 1]);

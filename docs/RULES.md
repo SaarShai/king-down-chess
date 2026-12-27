@@ -163,7 +163,7 @@ The result names each puzzle that you solved on the first try. A shared clip sho
 
 At midnight, a new set opens. If you are playing, finish your set or leave it for later.
 After your first match, exercise or Daily, a dot on Daily shows when three new puzzles are ready. Opening the set clears the dot.
-Open **Earlier sets** from the start or result to continue with the same seals. If the puzzle order changes in an update, a started set keeps its original puzzles.
+Open **Earlier sets** from the start or result to continue with the same seals. If an update replaces a puzzle, a set you started keeps its original boards, seals and first tries.
 Finish the Daily to add its date to your streak. If midnight passes during play, that finish still counts for the date you started.
 Playing from Earlier sets never changes your streak. Home ticks only the set for the current date.
 

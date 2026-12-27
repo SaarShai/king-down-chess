@@ -2,10 +2,9 @@
 // the publish copy before publication. A page of the old build that is still starting at the switch, or
 // that loads a lazy chunk later, then gets its own file and not a 404 (release review 2026-10-25, P2).
 // The walk starts at the live / and /sw.js. It follows each quoted assets path in the text files that it
-// reads. It adds only names that the build does not have, and it changes no file of the build. It keeps
-// one build back: a file that the live build kept from its own previous build is not kept again.
-// assets/kept-files.json names the kept files. When the live page is the page of this build (a rerun,
-// for example after a failed live check), the walk also reads that live list and keeps its files again.
+// reads. It adds only names that the build does not have, and it changes no file of the build.
+// Also follow the live assets/kept-files.json across distinct builds and reruns. Open tabs can
+// still need lazy chunks after several releases. Only a 404 means there is no list to inherit.
 // Each live file under /assets/ must match its own reply: its length when the reply gives a Content-Length, and
 // its MD5 when the ETag holds one (the host's ETag is the MD5 of the bytes). A reply with neither stops the step,
 // so that a cut or changed file never goes into the upload (handover review 2026-12-23, N0).
@@ -79,16 +78,15 @@ export async function runKeepAssets(args, { env = process.env, output = console,
     const home = existsSync(join(folder, 'solo-launch.json')) ? 'next.html' : 'index.html';
     const rerun = roots['/'].equals(readFileSync(join(folder, home)));
     let listed = 'no live list';
-    if (rerun) {
-      const { status, type, bytes } = await get(`/assets/${list}`);
-      if (status === 200 && type === 'application/json') {
-        let names;
-        try { names = JSON.parse(bytes.toString('utf8')); } catch { /* checked below */ }
-        if (!Array.isArray(names) || names.some(file => typeof file !== 'string' || !new RegExp(`^${name}$`).test(file))) fault(1, `/assets/${list}: the live list is not a list of content names`);
-        queue.push(...names);
-        listed = `the live list names ${names.length}`;
-      } else if (status !== 404) fault(1, `GET /assets/${list}: expected JSON with HTTP 200, or HTTP 404, got HTTP ${status} ${type || 'no content type'}`);
-    }
+    const manifest = await get(`/assets/${list}`);
+    if (manifest.status === 200 && manifest.type === 'application/json') {
+      let names;
+      try { names = JSON.parse(manifest.bytes.toString('utf8')); } catch { /* checked below */ }
+      const contentName = new RegExp(`^${name}$`);
+      if (!Array.isArray(names) || names.some(file => typeof file !== 'string' || !contentName.test(file))) fault(1, `/assets/${list}: the live list is not a list of content names`);
+      for (const file of names) queue.push(file);
+      listed = `the live list names ${names.length}`;
+    } else if (manifest.status !== 404) fault(1, `GET /assets/${list}: expected JSON with HTTP 200, or HTTP 404, got HTTP ${manifest.status} ${manifest.type || 'no content type'}`);
     while (queue.length) {
       const level = [...new Set(queue.splice(0))].filter(file => !live.has(file));
       for (const file of level) live.set(file, null);

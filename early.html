@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e101d">
+  <meta name="referrer" content="no-referrer">
+  <title>King Down — Sign up for tonight</title>
+  <meta name="description" content="Chess, like it was never meant to be played. Sign up for King Down. The gates open tonight.">
+  <link rel="icon" href="/icons/crown-192.png">
+  <link rel="preload" as="image" fetchpriority="high" href="/ui/early/frame.webp">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/ui/early/kd-text-18-regular.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/ui/early/kd-text-24-regular.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/ui/early/kd-title-24-bold.woff2">
+  <link rel="preload" as="image" fetchpriority="high" media="(max-width: 600px) and (orientation: portrait)" href="/ui/early/portrait.webp">
+  <link rel="preload" as="image" fetchpriority="high" media="(max-width: 600px) and (orientation: landscape)" href="/ui/early/phone.webp">
+  <link rel="preload" as="image" fetchpriority="high" media="(width > 600px)" href="/ui/early/desktop.webp">
+  <link rel="stylesheet" href="/ui/early/page.css">
+  <script defer fetchpriority="low" src="/ui/early/film.js"></script>
+</head>
+<body>
+  <main>
+    <div class="cinema" data-film="/ui/early/desktop.mp4" data-portrait="/ui/early/portrait.mp4" data-sound="/ui/early/sound.m4a">
+      <picture>
+        <source media="(max-width: 600px) and (orientation: portrait)" srcset="/ui/early/portrait.webp">
+        <source media="(max-width: 600px)" srcset="/ui/early/phone.webp">
+        <img src="/ui/early/desktop.webp" width="1920" height="1080" alt="Two kings face each other across an icy chessboard." fetchpriority="high">
+      </picture>
+      <video aria-label="King Down trailer" muted playsinline preload="none" hidden></video>
+      <div class="controls" hidden>
+        <button class="playback" aria-label="Play trailer"></button>
+        <button class="sound" aria-label="Trailer sound" aria-pressed="false">
+          <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges">
+            <path d="M1 6h3V5h1V4h1V3h1V2h1v12H7v-1H6v-1H5v-1H4v-1H1z"/>
+            <path class="cross" d="M10 5h1v1h-1zM11 6h1v1h-1zM12 7h1v2h-1zM13 9h1v1h-1zM14 10h1v1h-1zM14 5h1v1h-1zM13 6h1v1h-1zM11 9h1v1h-1zM10 10h1v1h-1z"/>
+            <path class="waves" d="M10 5h1v1h1v4h-1v1h-1v-1h1V6h-1zM12 3h1v1h1v1h1v6h-1v1h-1v1h-1v-1h1v-1h1V5h-1V4h-1z"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+    <div class="entry">
+      <header>
+        <h1><picture>
+          <source media="(max-width: 600px) and (orientation: portrait)" srcset="/ui/early/eclipse.webp">
+          <source media="(max-width: 899px), (max-aspect-ratio: 1/1)" srcset="/ui/early/crown.webp">
+          <img src="/ui/early/eclipse.webp" width="396" height="68" alt="King Down" fetchpriority="high">
+        </picture></h1>
+      </header>
+      <div class="gate" data-signup="on" data-apple="on" data-facebook="off" data-entry="/src/early/account.ts">
+        <p id="welcome" role="status" tabindex="-1">The gates open tonight.</p>
+        <div id="ways" aria-busy="true">
+          <p id="checking" role="status">Checking sign-up options…</p>
+          <div id="options">
+            <button id="google" aria-label="Sign up with Google" title="Sign up with Google" disabled>
+              <span>Sign up with Google</span>
+            </button>
+            <button id="apple" aria-label="Continue with Apple" title="Continue with Apple" disabled>
+              <span>Continue with Apple</span>
+            </button>
+            <button id="facebook" aria-label="Continue with Facebook" title="Continue with Facebook" disabled>
+              <span>Continue with Facebook</span>
+            </button>
+            <button id="github" aria-label="Continue with GitHub" title="Continue with GitHub" disabled>
+              <span>Continue with GitHub</span>
+            </button>
+            <button id="email" aria-label="Sign up with email" title="Sign up with email" aria-haspopup="dialog" disabled>
+              <span>Sign up with email</span>
+            </button>
+          </div>
+          <p id="embedded" hidden>Google needs a browser. Use email here.</p>
+          <button id="reload" class="quiet" hidden>Try again</button>
+        </div>
+        <p class="status" id="notice" role="status"></p>
+        <noscript>Turn on JavaScript to sign up.</noscript>
+      </div>
+    </div>
+  </main>
+  <footer>
+    <p>Saar Shai makes King Down.</p>
+    <a href="/privacy.html">Privacy</a>
+    <a href="/support.html">Support</a>
+  </footer>
+  <dialog aria-labelledby="by-email">
+    <h2 id="by-email">Sign up by email</h2>
+    <p class="status" id="message" role="status"></p>
+    <button class="quiet" id="close">Back</button>
+  </dialog>
+</body>
+</html>

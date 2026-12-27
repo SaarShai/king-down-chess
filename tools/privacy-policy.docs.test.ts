@@ -16,6 +16,12 @@ const pages: { file: string; counters: string; deletion: string; friends?: strin
 describe.each(pages)('$file', ({ file, counters, deletion, friends }) => {
 const policy = readFileSync(file, 'utf8'), text = policy.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
 
+test('the policy describes ordinary GitHub access and the unavailable Facebook option', () => {
+ expect(text).toContain('sign in with Google, GitHub or an email code');
+ expect(text).toContain('Facebook sign-in is unavailable.');
+ expect(text).not.toMatch(/\?(?:github|facebook)=1/);
+});
+
 test('the policy gives each cleanup period of the daily job', () => {
  const job = readFileSync('src/online/jobs.ts', 'utf8').match(/export async function cleanup[\s\S]*?\n}/)![0];
  const periods = [...new Set([...job.matchAll(/interval '(\d+ (?:days|months))'/g)].map(match => match[1]))].sort();

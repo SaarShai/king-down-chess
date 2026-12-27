@@ -6,9 +6,9 @@
  * The first two weeks have an order of their own (sets 28 to 41: 27 December 2026 to 9 January 2027). A new player
  * has met no card and no king power, so sets 27 to 35 hold neither. The first day and the day after start with a mate
  * in one. From set 27 through 41, neighbouring days change every seal and never reuse the same trio in any order.
- * Nine sets hold a new puzzle (daily-new.json) in place of one that needs no thought (TOO_PLAIN).
+ * Keep the original launch order available to a player who has started one of its sets.
  * We aim to leave two full days between tactics. The exceptions are listed by puzzle in launch-order.test.ts.
- * A puzzle only changes places with one of the same seal, so each set keeps its climb. No set up to set 26 moves.
+ * An exchange keeps the same seal. The launch day itself never changes.
  */
 import { SEASON_1_SETS } from './season-1';
 
@@ -68,5 +68,41 @@ const REPLACED: Readonly<Record<number, readonly [string, string, string]>> = {
   83: ['the-letterbox', 'room-for-two', 'separate-rooms'],
 };
 
-export const DAILY_SETS: readonly (readonly [string, string, string])[] =
+export const LAUNCH_SETS: readonly (readonly [string, string, string])[] =
   SEASON_1_SETS.map((set, i) => REPLACED[i + 1] ?? set);
+
+/** Each entry replaces one board in an unstarted set. Old saves still refer to their own trios. */
+export const REVIEW_EXCHANGES: Readonly<Record<string, string>> = {
+  'same-address': 'back-for-breakfast',
+  'the-smallest-debt': 'starters-first',
+  'the-better-host': 'on-tiptoe',
+  'in-safe-hands': 'pushy-neighbours',
+  'settlement-date': 'next-stop-checkmate',
+  'one-more-course': 'all-you-can-eat',
+  'next-door': 'the-right-door',
+  'in-passing': 'change-of-guard',
+  'the-sleeping-house': 'mind-the-draught',
+  'wide-of-the-mark': 'a-firm-footing',
+  'a-clear-invitation': 'behind-the-guard',
+  'one-extra-beat': 'fresh-air',
+  'the-late-arrival': 'the-great-giveaway',
+  'the-whole-file': 'places-please',
+  'the-wrong-table': 'bodyguards',
+  'a-change-of-post': 'keep-the-change',
+  'the-small-circle': 'nothing-in-my-hands',
+  'the-closing-bell': 'a-kick-upstairs',
+  'an-open-letter': 'team-lift',
+  'the-green-room': 'both-hands-empty',
+  'the-return-post': 'no-way-out',
+  'the-far-table': 'a-light-starter',
+  'a-longer-journey': 'tucked-in',
+  'the-small-stage': 'not-today',
+  'the-better-address': 'mutual-friends',
+  'the-second-verse': 'the-small-appetite',
+};
+
+export const DAILY_SETS: typeof LAUNCH_SETS = LAUNCH_SETS.map(set => {
+  if (!set.some(id => REVIEW_EXCHANGES[id])) return set;
+  const [first, second, third] = set.map(id => REVIEW_EXCHANGES[id] ?? id);
+  return [first, second, third];
+});

@@ -43,10 +43,11 @@ export function accountHtml(user: User | null, available: readonly SignInOption[
   const links = `<p class="account-links"><a href="${apiOrigin}/privacy.html" target="_blank" rel="noopener">Privacy</a>`
     + `<a href="${apiOrigin}/terms.html" target="_blank" rel="noopener">Terms</a></p>`;
   if (!user) {
+    const ways = webWays(available);
     return '<p>' + (socialBrowser() && available.includes('email') ? browserHint : 'Sign in to save your games on every device.') + '</p>'
-      + PROVIDERS.filter(([p]) => available.includes(p))
+      + PROVIDERS.filter(([p]) => ways.includes(p))
         .map(([p, name]) => `<button type="button" data-provider="${p}">${LOGO[p]}<span>${p === 'apple' ? 'Sign in with' : 'Continue with'} ${name}</span></button>`).join('')
-      + `<small>${available.includes('email') ? 'With an email code, we get only your email address and an account number. Google, GitHub and Facebook also send your name and picture.' : 'We get only your name, picture, email address and an account number.'} Other players never see your email.</small>`
+      + `<small>${available.includes('email') ? 'With an email code, we get only your email address and an account number. Google and GitHub also send your name and picture.' : 'We get only your name, picture, email address and an account number.'} Other players never see your email.</small>`
       + links;
   }
   const via = user.provider === 'email' ? 'email' : PROVIDERS.find(([p]) => p === user.provider)?.[1];

@@ -286,7 +286,7 @@ it('The email code: the code step stays after a reload, a wrong code has its lin
 it('Sign-in failure has one close button and can retry; a suspended account has its line', async () => {
   const page = await open('sign-in');
   try {
-    await poll(() => sheet(page).locator('.people-ways .kd-button').count()).toBe(4);
+    await poll(() => sheet(page).locator('.people-ways .kd-button').count()).toBe(3);
     await fail(page, 'ways', 'network'); await fail(page, 'ways', 'network'); await press(page, 'Not now');
     await page.getByRole('button', { name: 'Play a friend' }).click();
     await poll(() => title(page).textContent()).toBe('Sign-in does not work now');
@@ -390,7 +390,7 @@ it('late recent rows keep the visible action in the same place', async () => {
   }
 });
 
-// The demo host can offer email, GitHub, Google and Facebook. "subset" answers with two of them; "fail" rejects twice.
+// The demo host reports Facebook too. It stays hidden. "subset" answers with two of them; "fail" rejects twice.
 for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1280, height: 800 }, { width: 1440, height: 900 }]) {
   it(`provider responses keep the sign-in controls stable on success and on failure at ${size.width}x${size.height}`, async () => {
     for (const [name, query] of [['equal', ''], ['subset', '?ways=google,email'], ['fail', '']] as const) {
@@ -428,8 +428,8 @@ for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { 
           expect.soft(await notNow.evaluate(control => control === document.activeElement), `${at}: focus on Not now`).toBe(true);
           expect.soft(await body(), `${at}: scroll`).toBe(scrollBefore);
           // A way that the host can offer but the service does not report takes no focus and has no role.
-          expect.soft(await sheet(page).locator('.people-ways button').count(), `${at}: ways`).toBe(name === 'subset' ? 2 : 4);
-          expect.soft(await sheet(page).getByRole('button', { name: /^Continue with / }).count(), `${at}: way buttons`).toBe(name === 'subset' ? 2 : 4);
+          expect.soft(await sheet(page).locator('.people-ways button').count(), `${at}: ways`).toBe(name === 'subset' ? 2 : 3);
+          expect.soft(await sheet(page).getByRole('button', { name: /^Continue with / }).count(), `${at}: way buttons`).toBe(name === 'subset' ? 2 : 3);
         }
         expect(page.errors).toEqual([]);
       } finally { await page.close(); }
@@ -862,7 +862,7 @@ it('Sign in again sends the kept turn; the sign-in sheet says why the last sign-
     const page = await open(state);
     try {
       await poll(() => sheet(page).locator('.people-status').textContent()).toBe(line);
-      await poll(() => sheet(page).locator('.people-ways .kd-button').count()).toBe(4);
+      await poll(() => sheet(page).locator('.people-ways .kd-button').count()).toBe(3);
     } finally { await page.close(); }
   }
   const down = await open('down');

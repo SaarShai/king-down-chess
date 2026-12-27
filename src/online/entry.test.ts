@@ -195,6 +195,7 @@ it.each(['empty', 'failed'])('keeps retry and local play available when provider
 it('shows provider buttons after a fresh access proof succeeds', async () => {
   vi.mocked(readWebAccountAccess).mockResolvedValue({ enabled: true, expiresAt: 5000 });
   await import('./entry');
+  expect(connect).toHaveBeenCalledWith(expect.any(String), { manualCallback: true, github: true });
   expect(body.querySelectorAll('button').map(button => button.textContent)).toEqual(['Continue with Google', 'Continue with GitHub']);
   expect(reload).not.toHaveBeenCalled();
 });

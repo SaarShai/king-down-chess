@@ -6,7 +6,8 @@ export function socialBrowser(agent = globalThis.navigator?.userAgent ?? ''): bo
 }
 
 export function webWays(enabled: readonly SignInOption[], embedded = socialBrowser()): SignInOption[] {
-  if (!embedded) return [...enabled];
-  return (['email', 'apple', 'facebook', 'github'] as const).filter(way => enabled.includes(way));
+  // The service can advertise Facebook while its app is still limited to developers.
+  if (!embedded) return enabled.filter(way => way !== 'facebook');
+  return (['email', 'apple', 'github'] as const).filter(way => enabled.includes(way));
 }
 export const browserHint = 'Google needs a browser. Use email here.';
