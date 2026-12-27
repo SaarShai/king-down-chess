@@ -1,3 +1,4 @@
+import { earlyReturn, finishEarly } from '../early/return';
 import { installErrorRecorder } from '../diagnostics/browser';
 // The recorder starts before the interface module graph loads, so the platform is a dynamic import.
 installErrorRecorder();
@@ -32,8 +33,12 @@ window.addEventListener('unhandledrejection', event => {
 try {
   // public/browser-support.js sets this flag before the page loads its modules.
   if ((window as Window & { kingdownSupported?: boolean }).kingdownSupported !== false) {
-    const { startPlatform } = await import('./platform');
-    await startPlatform();
+    if (earlyReturn(location.href, { getItem: key => sessionStorage.getItem(key) })) {
+      await finishEarly();
+    } else {
+      const { startPlatform } = await import('./platform');
+      await startPlatform();
+    }
     boot.kdBooted = true;
   }
 } catch { boot.kdBootFault?.(); }

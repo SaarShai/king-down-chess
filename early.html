@@ -23,7 +23,7 @@
     </header>
     <div class="cinema" data-film="">
       <picture>
-        <source media="(max-aspect-ratio: 1/1)" srcset="/ui/early/challenge.webp">
+        <source media="(max-aspect-ratio: 10/19)" srcset="/ui/early/challenge.webp">
         <img src="/ui/early/duel.webp" width="960" height="336" alt="A little Pawn raises a spear against the Shadow King on a chessboard under an eclipse." fetchpriority="high">
       </picture>
       <video aria-label="King Down trailer" muted playsinline preload="none" hidden></video>
@@ -33,7 +33,7 @@
       </div>
     </div>
     <div class="gate" data-signup="off">
-      <p id="welcome" tabindex="-1">The gates open tonight.</p>
+      <p id="welcome" role="status" tabindex="-1">The gates open tonight.</p>
       <div id="ways">
         <button class="gold" id="google" disabled>Sign up with Google</button>
         <button class="quiet" id="email" aria-haspopup="dialog" disabled>Use email instead</button>

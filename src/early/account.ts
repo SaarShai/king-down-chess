@@ -1,3 +1,4 @@
+import { offerName } from './return';
 import type { Client } from '../account/client';
 import { emailCodeForm, forgetEmailCode } from '../account/email-code';
 import { AUTH_KEY } from '../account/session';
@@ -61,7 +62,15 @@ window.addEventListener('pageshow', event => {
 
 const form = emailCodeForm(async () => {
   cancelAccountSignIn(host());
-  return client();
+  const auth = await client();
+  return {
+    sendEmailCode: auth.sendEmailCode,
+    verifyEmailCode: async (address, code) => {
+      const current = await auth.verifyEmailCode(address, code);
+      offerName(current.userId);
+      return current;
+    },
+  };
 }, words => {
   message.textContent = words;
   back.textContent = words === limited ? 'Use Google instead' : 'Back';
