@@ -1,3 +1,4 @@
+import { earlyReturn, finishEarly } from '../early/return';
 import { installErrorRecorder } from '../diagnostics/browser';
 // The recorder starts before the interface module graph loads, so the platform is a dynamic import.
 installErrorRecorder();
@@ -30,8 +31,12 @@ window.addEventListener('unhandledrejection', event => {
   showRecovery();
 });
 try {
+  // An early signup also finishes in a browser that is too old for the game.
+  if (earlyReturn(location.href, { getItem: key => sessionStorage.getItem(key) })) {
+    await finishEarly();
+    boot.kdBooted = true;
   // public/browser-support.js sets this flag before the page loads its modules.
-  if ((window as Window & { kingdownSupported?: boolean }).kingdownSupported !== false) {
+  } else if ((window as Window & { kingdownSupported?: boolean }).kingdownSupported !== false) {
     const { startPlatform } = await import('./platform');
     await startPlatform();
     boot.kdBooted = true;

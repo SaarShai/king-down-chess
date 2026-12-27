@@ -69,11 +69,11 @@ export function vercelRoutes(site, { chatgpt = CHATGPT_PLUGIN, muse = MUSE_CONNE
   // The list holds pages and search files only, so the API, the functions, OAuth, .well-known and sw.js stay on the host.
   // A staging build has no such route and no noindex header: with that header on each answer, the host put its
   // feedback script into next.html, and the alias check of tools/release/staging.py failed. Staging closes robots.txt (searchFiles).
-  if (site && !staging) routes.push({ src: '^/((?:|next\\.html|index\\.html|play(?:/.*)?|g/[^/]+/?|j/?|(?:terms|privacy|support|delete-data)\\.html|robots\\.txt|sitemap\\.xml))$',
+  if (site && !staging) routes.push({ src: '^/((?:|next\\.html|index\\.html|early(?:\\.html)?|play(?:/.*)?|g/[^/]+/?|j/?|(?:terms|privacy|support|delete-data)\\.html|robots\\.txt|sitemap\\.xml))$',
     has: [{ type: 'host', value: 'www.kingdown.dev' }], methods: ['GET', 'HEAD'], status: 308, headers: { Location: 'https://kingdown.dev/$1' } });
   if (site) {
     // Put the page rule before page rewrites. Connector documents come from functions.
-    routes.push({ src: '^/(?:|play(?:/.*)?|g/[^/]+/?|j/?|[^/]+\\.html)$', headers, continue: true });
+    routes.push({ src: '^/(?:|early|play(?:/.*)?|g/[^/]+/?|j/?|[^/]+\\.html)$', headers, continue: true });
     routes.push({ src: '^/(?:assets|audio|character-runtime|fonts|icons|interface|ui)/|^/[^/]+\\.(?:js|css|webmanifest|txt|xml|jpg|png|svg|ico)$',
       headers: SITE_HEADERS, continue: true });
   }
@@ -102,6 +102,7 @@ export function vercelRoutes(site, { chatgpt = CHATGPT_PLUGIN, muse = MUSE_CONNE
     routes.push({ src: '^/(?:play(?:/.*)?|g/[^/]+/?|j/?)$', dest: '/index.html' });
   }
   if (site && existsSync(resolve(site, 'solo-launch.json'))) {
+    if (existsSync(resolve(site, 'early.html'))) routes.push({ src: '^/early$', dest: '/early.html' });
     routes.push({ src: '^/$', dest: '/next.html' });
     routes.push({ handle: 'filesystem' });
     routes.push({ src: '^/.*$', dest: '/next.html', status: 404, headers });
