@@ -57,6 +57,26 @@ for (const failure of ['failed', 'pending']) test(`a ${failure} board layer rele
   }, true);
 });
 
+test('both Ogre answers on the sword stage a move in compact and tall layouts', async () => {
+  await visit(360, 640, async (page, url) => {
+    await page.goto(url + '&daily=1&id=the-back-pew');
+    const button = name => page.getByRole('button', { name, exact: true });
+    for (const [width, height] of [[360, 640], [360, 660], [375, 667], [390, 664], [390, 700], [390, 750], [360, 740], [375, 740], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      for (const answer of ['Push', 'Capture']) {
+        await page.locator('.play-square[data-square="42"]').click(); // c6
+        await page.locator('.play-square[data-square="49"]').click(); // b7
+        await page.locator('.play-game[data-asked]').waitFor();
+        assert.ok(await button(answer).isVisible(), `${answer} at ${width}×${height}`);
+        await button(answer).click();
+        await page.locator('.play-game[data-state=draft]').waitFor();
+        await button('Undo').click();
+        await page.locator('.play-game[data-state=ready]').waitFor();
+      }
+    }
+  });
+});
+
 for (const width of [718, 375]) test(`one press chooses a card after a piece at ${width}px`, async () => {
   await visit(width, width === 718 ? 937 : 667, async (page, url) => {
     await setup(page, url);
