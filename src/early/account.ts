@@ -73,13 +73,15 @@ const form = emailCodeForm(async () => {
   };
 }, words => {
   message.textContent = words;
-  back.textContent = words === limited ? 'Use Google instead' : 'Back';
-}, () => session(true), limited);
+  if (words === limited) {
+    dialog.close();
+    google.focus();
+    notice.textContent = limited;
+    message.textContent = '';
+  }
+}, () => session(true), { limit: limited, send: 'Send me a code' });
 dialog.querySelector('h2')!.after(form);
-back.onclick = () => {
-  dialog.close();
-  if (message.textContent === limited) google.click();
-};
+back.onclick = () => dialog.close();
 email.onclick = () => {
   notice.textContent = '';
   if (!open) {

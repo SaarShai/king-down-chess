@@ -8,9 +8,10 @@
   <title>King Down — Sign up for tonight</title>
   <meta name="description" content="Chess, like it was never meant to be played. Sign up for King Down. The gates open tonight.">
   <link rel="icon" href="/icons/crown-192.png">
+  <link rel="preload" as="image" fetchpriority="high" media="(max-aspect-ratio: 10/19)" href="/ui/early/challenge.webp">
+  <link rel="preload" as="image" fetchpriority="high" media="(aspect-ratio > 10/19)" href="/ui/early/duel.webp">
   <link rel="stylesheet" href="/ui/early/page.css">
-  <script defer src="/ui/early/film.js"></script>
-  <script type="module" src="/src/early/account.ts"></script>
+  <script defer fetchpriority="low" src="/ui/early/film.js"></script>
 </head>
 <body>
   <main>
@@ -32,7 +33,7 @@
         <button class="sound" aria-pressed="false">Sound off</button>
       </div>
     </div>
-    <div class="gate" data-signup="off">
+    <div class="gate" data-signup="off" data-entry="/src/early/account.ts">
       <p id="welcome" role="status" tabindex="-1">The gates open tonight.</p>
       <div id="ways">
         <button class="gold" id="google" disabled>Sign up with Google</button>
@@ -43,12 +44,12 @@
     </div>
   </main>
   <section class="cast" aria-label="Six new pieces. Choose one to see its move.">
-    <button data-duration="1582" data-pose="15" aria-label="Archer, draw her bow"><span><img alt="" loading="lazy" src="/ui/early/archer.webp"></span>Archer</button>
-    <button data-duration="1055" data-pose="19" aria-label="Beast, bite"><span><img alt="" loading="lazy" src="/ui/early/beast.webp"></span>Beast</button>
-    <button data-duration="733" data-pose="14" aria-label="Guard, strike with his shield"><span><img alt="" loading="lazy" src="/ui/early/guard.webp"></span>Guard</button>
-    <button data-duration="981" data-pose="16" aria-label="Maester, attack"><span><img alt="" loading="lazy" src="/ui/early/maester.webp"></span>Maester</button>
-    <button data-duration="1159" data-pose="13" aria-label="Ogre, push"><span><img alt="" loading="lazy" src="/ui/early/ogre.webp"></span>Ogre</button>
-    <button data-duration="1220" data-pose="19" aria-label="Paladin, swing his hammer"><span><img alt="" loading="lazy" src="/ui/early/paladin.webp"></span>Paladin</button>
+    <button data-duration="1582" data-pose="15" aria-label="Archer, draw her bow"><span><img alt="" loading="lazy" data-src="/ui/early/archer.webp"></span>Archer</button>
+    <button data-duration="1055" data-pose="19" aria-label="Beast, bite"><span><img alt="" loading="lazy" data-src="/ui/early/beast.webp"></span>Beast</button>
+    <button data-duration="733" data-pose="14" aria-label="Guard, strike with his shield"><span><img alt="" loading="lazy" data-src="/ui/early/guard.webp"></span>Guard</button>
+    <button data-duration="981" data-pose="16" aria-label="Maester, attack"><span><img alt="" loading="lazy" data-src="/ui/early/maester.webp"></span>Maester</button>
+    <button data-duration="1159" data-pose="13" aria-label="Ogre, push"><span><img alt="" loading="lazy" data-src="/ui/early/ogre.webp"></span>Ogre</button>
+    <button data-duration="1220" data-pose="19" aria-label="Paladin, swing his hammer"><span><img alt="" loading="lazy" data-src="/ui/early/paladin.webp"></span>Paladin</button>
   </section>
   <footer>
     <p>Saar Shai makes King Down.</p>

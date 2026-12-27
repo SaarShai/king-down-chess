@@ -21,7 +21,7 @@ const failure = (error: unknown, sending: boolean): string => {
 };
 
 /** Sign-in with a code sent by email: the address first, then the code. A new address makes a new account. */
-export function emailCodeForm(client: () => Promise<Pick<Client, 'sendEmailCode' | 'verifyEmailCode'>>, say: (words: string) => void, signedIn: () => void = () => {}, sendLimit?: string): HTMLFormElement {
+export function emailCodeForm(client: () => Promise<Pick<Client, 'sendEmailCode' | 'verifyEmailCode'>>, say: (words: string) => void, signedIn: () => void = () => {}, copy?: { limit: string; send: string }): HTMLFormElement {
   const form = document.createElement('form'); form.className = 'email-code';
   const emailLabel = document.createElement('label'); emailLabel.textContent = 'Email';
   const email = document.createElement('input'); email.type = 'email'; email.name = 'email'; email.autocomplete = 'email'; email.required = true; emailLabel.append(email);
@@ -36,7 +36,7 @@ export function emailCodeForm(client: () => Promise<Pick<Client, 'sendEmailCode'
     emailLabel.hidden = !!sentTo; codeLabel.hidden = !sentTo; again.hidden = !sentTo;
     email.required = !sentTo; code.required = !!sentTo;
     codeWords.textContent = `Code sent to ${sentTo}`;
-    submit.textContent = sentTo ? 'Sign in' : 'Email me a sign-in code';
+    submit.textContent = sentTo ? 'Sign in' : copy?.send ?? 'Email me a sign-in code';
   };
   const busy = (on: boolean): void => { pending = on; for (const control of [email, code, submit, again]) control.disabled = on; };
   again.onclick = () => { sentTo = ''; code.value = ''; say(''); show(); email.focus(); };
@@ -56,8 +56,8 @@ export function emailCodeForm(client: () => Promise<Pick<Client, 'sendEmailCode'
         code.value = ''; forgetEmailCode(); say(''); signedIn();
       }
     } catch (error) {
-      const limited = sending && sendLimit && (error as { status?: number } | null)?.status === 429;
-      say(limited ? sendLimit : failure(error, sending));
+      const limited = sending && copy && (error as { status?: number } | null)?.status === 429;
+      say(limited ? copy.limit : failure(error, sending));
       if (sending && lastSent) { sentTo = lastSent; show(); }
     }
     finally { busy(false); }

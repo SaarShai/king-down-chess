@@ -23,7 +23,7 @@ h1 picture { aspect-ratio: 396/68 }
 picture, img { display: block; width: 100%; height: 100% }
 header p, .gate > p:first-child { font: 24px/30px Text24, sans-serif; text-wrap: balance }
 header p { margin: 10px 0 1svh }
-.cinema { position: relative; width: 100%; height: min(35vw, 82svh - 285px); overflow: hidden }
+.cinema { position: relative; width: 100%; height: min(35vw, 82svh - 270px); overflow: hidden }
 .cinema img { object-fit: cover; object-position: center 54% }
 .cinema::after { content: ''; position: absolute; bottom: -3px; left: 0; width: 100%; height: 10px; background: url(beam.webp) center top / 96px auto }
 .gate { padding: clamp(12px, 2.6svh, 40px) 12px 0; color: #ffe3a1; width: 100%; min-height: 180px }
@@ -71,17 +71,17 @@ video { position: absolute; inset: 0; width: 100%; height: 100%; background: #0e
 @media (max-width: 800px) { .cast { grid-template-columns: repeat(3, 1fr); max-width: 552px } }
 
 @media (min-aspect-ratio: 8/5) {
-  .cinema { width: min(100%, (82svh - 285px) * 2.87) }
+  .cinema { width: min(100%, (82svh - 270px) * 3.10) }
 }
 @media (max-aspect-ratio: 1/1) {
   h1 { width: min(74vw, 34svh) }
   h1::before { display: none }
   h1 picture { aspect-ratio: 423/240 }
   header p { margin: 12px 0 2svh }
-  .cinema { height: min(65vw, 44svh, 76svh - 270px) }
+  .cinema { height: min(65vw, 44svh, 76svh - 248px) }
 }
 @media (max-aspect-ratio: 10/19) {
-  .cinema { height: min(94vw, 44svh) }
+  .cinema { height: min(94vw, 44svh, 76svh - 242px) }
 }
 @media (max-width: 700px), (max-height: 800px) {
   header p { font: 18px/24px Text18, sans-serif }
@@ -97,17 +97,18 @@ video { position: absolute; inset: 0; width: 100%; height: 100%; background: #0e
 }
 @media (max-height: 800px) and (aspect-ratio > 1/1) {
   h1 { width: min(48vw, 58svh) }
-  .cinema { width: min(100%, (84svh - 234px) * 2.86); height: min(35vw, 84svh - 234px) }
+  .cinema { width: min(100%, (84svh - 234px) * 3.06); height: min(35vw, 84svh - 234px) }
 }
 @media (max-height: 560px) {
   main { grid-template-columns: 44% 56%; padding: 12px max(8px, env(safe-area-inset-right)) 12px max(8px, env(safe-area-inset-left)) }
-  .cinema { grid-column: 1; grid-row: 1/3; width: 100%; height: min(78svh, 37vw); align-self: center }
+  .cinema { grid-column: 1; grid-row: 1/3; width: 100%; height: min(78svh, 28vw); align-self: center }
   h1 { width: min(38vw, 58svh) }
   header p { margin-block: 6px; text-wrap: balance }
   .gold { min-height: 52px; padding-inline: 14px }
 }
 @media (min-width: 1600px) and (min-height: 1000px) {
-  .gate { min-height: 238px }
+  .cinema { height: min(35vw, 82svh - 292px); width: min(100%, (82svh - 292px) * 3.10) }
+  .gate { min-height: 212px }
   .gold { min-height: 84px; width: 480px }
   .quiet { font: 24px/30px Text24, sans-serif }
 }

@@ -1,3 +1,13 @@
+// Load signup after the image, with a time limit for a stalled connection.
+const entry = document.querySelector('[data-entry]')?.dataset.entry;
+if (entry) {
+  const image = document.querySelector('.cinema img');
+  const timeout = new Promise(resolve => setTimeout(resolve, 2500));
+  Promise.race([image.decode().catch(() => {}), timeout]).then(() => import(entry)).catch(() => {
+    document.querySelector('#notice').textContent = 'Sign-up could not load. Reload the page to try again.';
+  });
+}
+
 // The poster owns the space, even if the trailer is slow or cannot play.
 (() => {
   const frame = document.querySelector('.cinema');
@@ -41,10 +51,20 @@
   controls.hidden = false;
   film.muted = true;
   quiet();
-  if (!motion.matches && !navigator.connection?.saveData) start();
+  frame.querySelector('img').decode().catch(() => {}).then(() => {
+    if (!motion.matches && !navigator.connection?.saveData && !film.hasAttribute('src') && !document.hidden) start();
+  });
 })();
 
 // Each button plays a single action. In reduced motion, show its contact pose.
+const cast = new IntersectionObserver(entries => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    const img = entry.target;
+    img.src = img.dataset.src;
+    cast.unobserve(img);
+  }
+});
 const poses = Array.from({ length: 40 }, (_, i) => ({
   transform: 'translate(' + -(i % 8) * 12.5 + '%, ' + -Math.floor(i / 8) * 20 + '%)',
   easing: 'steps(1, end)',
@@ -52,6 +72,7 @@ const poses = Array.from({ length: 40 }, (_, i) => ({
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 for (const button of document.querySelectorAll('.cast button')) {
   const img = button.querySelector('img');
+  cast.observe(img);
   let action;
   button.onclick = () => {
     action?.cancel();
