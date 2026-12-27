@@ -9,7 +9,9 @@ const MAX_AGE_MS = 600_000;
 const FLOW = /^[A-Za-z0-9_-]{8,64}$/;
 const CALLBACK_FIELDS = ['code', 'sb_flow_id', 'error', 'error_code', 'error_description', 'state', 'access_token', 'refresh_token', 'provider_token', 'provider_refresh_token', 'expires_in', 'expires_at', 'token_type', 'type'];
 export const YOU_SIGN_IN = '/next.html#you';
-type SignInRoute = AccountEntryRoute | { screen: 'you' };
+export const EARLY_SIGN_IN = '/early';
+type PageReturn = { screen: 'you' } | { screen: 'early' };
+type SignInRoute = AccountEntryRoute | PageReturn;
 
 export type SignInHost = {
   /** The new interface opts in. The old account entry keeps its route and provider set. */
@@ -22,6 +24,7 @@ export type SignInHost = {
 };
 
 function targetRoute(target: unknown, origin: string, entryPath?: SignInHost['entryPath']): SignInRoute | undefined {
+  if (target === EARLY_SIGN_IN) return entryPath ? { screen: 'early' } : undefined;
   if (target === YOU_SIGN_IN) return entryPath ? { screen: 'you' } : undefined;
   if (typeof target !== 'string' || !target.startsWith('/') || target.startsWith('//') || target.length > 400 || /[\\\s]/.test(target)) return;
   const path = target.split(/[?#]/)[0];
@@ -33,6 +36,7 @@ function targetRoute(target: unknown, origin: string, entryPath?: SignInHost['en
 }
 
 export function signInPath(route: SignInRoute, entryPath?: '/next.html'): string {
+  if (route.screen === 'early') return EARLY_SIGN_IN;
   if (route.screen === 'you') return YOU_SIGN_IN;
   if (!entryPath) return accountPath(route);
   if (route.screen === 'game') return `${entryPath}#online=${route.gameId}`;
@@ -54,13 +58,13 @@ export async function beginAccountSignIn(provider: Provider, target: string, hos
   const { url, flowId } = await (await host.client()).startAccountSignIn(provider, ...(host.entryPath ? [{ entryPath: host.entryPath }] : []));
   const created = host.now();
   if (starting.get(host) !== attempt || !FLOW.test(flowId) || !Number.isFinite(created)) throw new TypeError('Sign-in did not start');
-  host.storage.setItem(FLOW_KEY, JSON.stringify({ flow: flowId, target: route.screen === 'you' ? YOU_SIGN_IN : accountPath(route), created, claimSeatId }));
+  host.storage.setItem(FLOW_KEY, JSON.stringify({ flow: flowId, target: signInPath(route), created, claimSeatId }));
   try { host.location.assign(url); } catch (error) { cancelAccountSignIn(host); throw error; }
 }
 
 export type SignInReturn =
   | { status: 'none' }
-  | { status: 'retry'; reason?: 'expired'; route?: { screen: 'you' } }
+  | { status: 'retry'; reason?: 'expired'; route?: PageReturn }
   | { status: 'signed-in'; session: AccountSession; route: SignInRoute; claimSeatId?: string };
 
 export async function consumeSignInReturn(host: SignInHost): Promise<SignInReturn> {
@@ -82,13 +86,14 @@ export async function consumeSignInReturn(host: SignInHost): Promise<SignInRetur
     if (!Number.isFinite(age) || age < 0 || !route) return retry;
     if ('claimSeatId' in record && (!host.entryPath || !['game', 'new-friend'].includes(route.screen)
       || typeof record.claimSeatId !== 'string' || !/^guest-[0-9a-f-]{36}$/.test(record.claimSeatId))) return retry;
-    if (route.screen === 'you') retry = { ...retry, route };
+    if (route.screen === 'you' || route.screen === 'early') retry = { ...retry, route };
     if (query.getAll('code').length !== 1 || !query.get('code') || query.getAll('sb_flow_id').length !== 1
       || query.get('sb_flow_id') !== record.flow || CALLBACK_FIELDS.some(key => fragment.has(key))
       || CALLBACK_FIELDS.some(key => key !== 'code' && key !== 'sb_flow_id' && query.has(key))) return retry;
     if (age > MAX_AGE_MS) return { ...retry, reason: 'expired' };
     const session = await (await host.client()).finishAccountSignIn(query.get('code')!, record.flow);
-    host.history.replaceState(host.history.state, '', signInPath(route, host.entryPath));
+    // The early page needs a real navigation. Its host replaces the cleared callback.
+    if (route.screen !== 'early') host.history.replaceState(host.history.state, '', signInPath(route, host.entryPath));
     return { status: 'signed-in', session, route, ...(record.claimSeatId && { claimSeatId: record.claimSeatId }) };
   } catch { return retry; }
 }

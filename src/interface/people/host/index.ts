@@ -8,7 +8,7 @@ import type { InvitationRow, View } from '../../../match/protocol';
 import { DEFAULT_OPTIONS } from '../../../match/setup';
 import { DEFAULT_OPTIONS as PANEL_OPTIONS, singleKinds, type GameOptions } from '../../play/new-game';
 import { onlineClient, OnlineError } from '../../../online/client';
-import { beginAccountSignIn, cancelAccountSignIn, consumeSignInReturn, YOU_SIGN_IN, type SignInHost as ReturnHost } from '../../../online/sign-in';
+import { beginAccountSignIn, cancelAccountSignIn, consumeSignInReturn, EARLY_SIGN_IN, YOU_SIGN_IN, type SignInHost as ReturnHost } from '../../../online/sign-in';
 import { appleSignInEnabled } from '../../../account/apple';
 import { availableProviders, type Provider } from '../../../account/providers';
 import { publicAccountConfig } from '../../../account/public-config';
@@ -507,6 +507,11 @@ export function onlineHost(options: HostOptions) {
     },
     async init() {
       const returned = await consumeSignInReturn(returnHost);
+      // Only a return started by the early page takes this path. Never forward a provider query.
+      if (returned.status !== 'none' && returned.route?.screen === 'early') {
+        location.replace(returned.status === 'signed-in' ? EARLY_SIGN_IN : EARLY_SIGN_IN + '#retry');
+        return { status: 'none' } as const;
+      }
       // No stored session: the local home does not load the account library.
       let stored = false; try { stored = !!storage.getItem(AUTH_KEY); } catch { /* Local play works with blocked storage. */ }
       if (returned.status !== 'retry' && (stored || returned.status === 'signed-in')) await signIn();
