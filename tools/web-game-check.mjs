@@ -196,24 +196,30 @@ try {
   await page.locator('#menu-sheet [data-power="Haste"]').click();
   await page.locator('#setup-done').click();
   // Keep the real invitation and shorten only its UI deadline to exercise expiry without a seven-day wait.
+  // Creation carries the reader version in a query, which a glob ending at /games misses.
+  const gamePath = url => url.pathname === '/api/games';
+  let shortDeadline;
   const shortInvite = async route => {
+    if (route.request().method() !== 'POST') return route.fallback();
     const response = await route.fetch(), body = await response.json();
     assert(body.invite);
-    body.invite.expires_at = new Date(await page.evaluate(() => Date.now()) + 60_000).toISOString();
+    shortDeadline = new Date(await page.evaluate(() => Date.now()) + 60_000).toISOString();
+    body.invite.expires_at = shortDeadline;
     await route.fulfill({ response, json: body });
   };
-  await page.route('**/api/games', shortInvite);
-  const created = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/games');
+  await page.route(gamePath, shortInvite);
+  const created = page.waitForResponse(response => response.request().method() === 'POST' && gamePath(new URL(response.url())));
   await page.locator('#setup-start').click();
   const startResponse = await created; assert.equal(startResponse.status(), 201);
   const start = await startResponse.json(); let gameId = start.view.game_id;
   const view = async seat => (await tool(seat, 'kingdown_get', { game_id: gameId }))._meta.view;
+  assert(shortDeadline && start.invite.expires_at === shortDeadline, 'The displayed invitation has the short deadline');
   assert.equal(start.view.options.arrangement, false); assert.equal(start.view.options.kingPowers, true);
   // Code tiles are parked (docs/PARKED.md): the friend screen shows the invite link; its key is the token or the code.
   const linkKey = async () => { await page.locator('#friend-link').filter({ hasText: /\/j#/ }).waitFor(); return (await page.locator('#friend-link').innerText()).trim().split('#')[1]; };
   const keyBody = key => key.length === 43 ? { token: key } : { code: key };
   let code = await linkKey();
-  await page.unroute('**/api/games', shortInvite);
+  await page.unroute(gamePath, shortInvite);
   // Expire the displayed link first. A database expiry while its client deadline is still in the future
   // looks like a replacement to a poll. The rotation check below covers a real replacement separately.
   await page.clock.fastForward(60_001);

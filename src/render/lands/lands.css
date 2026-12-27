@@ -60,6 +60,8 @@
       &[data-form=compact] { --bust-full: var(--bust-king-low, 56px); --bust-down: 3px; }
       /* The scroll of a puzzle always lies there and counts the steps. So he stands higher, with his face above it. */
       &[data-puzzle] { --bust-sky: var(--t-foe-y); --bust-face: round(max(2px, var(--t-foe-y) - var(--bust-tall) * .62), var(--one, 1px)); }
+      /* End the plain lesson strip at the board frame, above the heads on rank 8. Keep Hint clear of Menu. */
+      &[data-puzzle=learn]:not([data-sword]) { --t-foe-y: max(var(--t-menu-y) + 49px, var(--board-y) - var(--t-foe-h)) !important; }
       /* The time of a friend takes one or two more lines: they grow up into the sky, not down under his scroll. */
       &[data-online][data-form=tall] .play-opponent-group > strong { justify-content: flex-end; }
       &:not([data-says=theirs]) .foe-scroll { --bust-from: max(var(--t-foe-x), var(--bust-x) + var(--bust-tall) - 2px); left: var(--bust-from); width: calc(var(--t-foe-x) + var(--t-foe-w) - var(--bust-from)); }

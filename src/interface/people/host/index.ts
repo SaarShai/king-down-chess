@@ -661,6 +661,8 @@ export function onlineHost(options: HostOptions) {
       return address;
     },
     preview: async key => {
+      // The landing opens after init. With no account, a preview cannot be sent, so leave the sign-in client unloaded.
+      if (!session) throw new OnlineError('UNAUTHENTICATED', 401, 'Sign in to play online');
       const mark = epoch;
       const result = await api.preview(key, undefined, true);
       if (epoch !== mark) throw new ObsoleteAction();

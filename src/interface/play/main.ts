@@ -2025,6 +2025,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   addPower(cpu(), opponentGroup); rivalGroup = cards(cpu()) ? addRivalCards(opponentGroup) : null; hisHand = cards(cpu()) && swordAsked() ? addHisHand(opponentGroup) : [];
   menuButton = button(text.menu, { icon: 'more', iconOnly: true, onPress: () => openMenuDialog() });
   menuButton.classList.add('play-menu-button');
+  menuButton.setAttribute('aria-label', text.menu);
   menuButton.setAttribute('aria-haspopup', 'dialog');
   opponent.append(menuButton);
   // Your strip: your power and the four cards, or your king when the game has no powers.

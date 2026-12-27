@@ -716,6 +716,14 @@ it('the person card reads the join switch once on a page; off and the iOS app ke
   expect(await app.readGuestJoin()).toBe(false); expect(app.guestJoin).toBe(false);
 });
 
+it('opens a signed-out invitation without loading the account client or sending a preview', async () => {
+  const t = await setup(), auth = vi.fn(t.options.auth!), host = t.onlineHost({ ...t.options, auth });
+  await host.init();
+  await expect(host.host.preview({ token: t.link.token })).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+  expect(auth).not.toHaveBeenCalled();
+  expect(t.calls.some(call => call.path === '/api/invites/preview')).toBe(false);
+});
+
 it('the landing beacon follows the counts switch: both switches off send nothing, as on main', async () => {
   const t = await setup(), host = t.onlineHost(t.options);
   t.control.guestOn = false;

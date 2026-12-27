@@ -6,14 +6,25 @@ import { button } from './ui/kit.js';
 import { whenAtRest } from './at-rest';
 import { HOME_KEY, hallAsked, readyHall } from './play/hall/asked';
 import { newVersionPictures } from './new-version';
+import { AUTH_KEY, SIGN_IN_FLOW_KEY } from '../account/session';
 
 import { RETURN_NOTICE, OLD_LINK_TITLE } from '../content/launch';
 export { RETURN_NOTICE };
 export const NOTICE_KEY = 'kingdown.solo-launch-seen';
+// /early and the sign-in client can leave these records before the first visit to the game.
+const openingKeys = new Set([
+  HOME_KEY, 'kingdown.early-name', 'kingdown.early-probe', SIGN_IN_FLOW_KEY, 'kingdown.email-code',
+  AUTH_KEY, `${AUTH_KEY}-user`, `${AUTH_KEY}-closed-sessions`, `${AUTH_KEY}-code-verifier`, `${AUTH_KEY}-flows-code-verifier`,
+]);
 /** Read the old keys without changing their data. A fresh player also gets the seen mark. The Home of this opening is written before this (next.html): it tells nothing of an earlier visit. */
 export function returningPlayer(store: Pick<Storage, 'length' | 'key' | 'getItem'>): boolean {
   if (store.getItem(NOTICE_KEY) !== null) return false;
-  for (let i = 0; i < store.length; i++) { const key = store.key(i); if (key !== HOME_KEY && key?.startsWith('kingdown.')) return true; }
+  for (let i = 0; i < store.length; i++) {
+    const key = store.key(i);
+    if (!key?.startsWith('kingdown.') || openingKeys.has(key)) continue;
+    if (key.startsWith(`${AUTH_KEY}-flow-`) && key.endsWith('-code-verifier')) continue;
+    return true;
+  }
   return false;
 }
 export function launchRoute(url: URL): 'home' | 'old-link' | 'missing' {

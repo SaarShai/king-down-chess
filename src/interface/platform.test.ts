@@ -19,6 +19,18 @@ it('shows the exact notice to a returning player once and leaves old bytes intac
   expect(returningPlayer(storage({ unrelated: 'value' }))).toBe(false);
   expect(returningPlayer(storage({ 'kingdown.home-place': 'c' }))).toBe(false); // written by next.html at the first visit
 });
+const signup = {
+  'kingdown.home-place': 'c', 'kingdown.early-name': 'new', 'kingdown.early-probe': '1',
+  'kingdown.account-signin': 'pending', 'kingdown.email-code': 'pending', 'kingdown.auth': 'session',
+  'kingdown.auth-user': 'new', 'kingdown.auth-closed-sessions': '[]', 'kingdown.auth-code-verifier': 'pending',
+  'kingdown.auth-flows-code-verifier': 'pending', 'kingdown.auth-flow-example-code-verifier': 'pending',
+};
+it('opens Home without Welcome back when only early signup and sign-in records exist', () => {
+  expect(returningPlayer(storage(signup))).toBe(false);
+});
+it('still welcomes a player with an old match alongside the signup records', () => {
+  expect(returningPlayer(storage({ ...signup, 'kingdown.save': 'old game' }))).toBe(true);
+});
 it.each(['army', 'fen', 'moves', 'design'])('identifies the old %s game link before a new game loads', key => {
   expect(launchRoute(new URL(`https://game.test/?${key}=old`))).toBe('old-link');
 });

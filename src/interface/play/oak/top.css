@@ -14,6 +14,8 @@
     & > :is(.play-opp, .play-own, .play-turn, .play-reader) { -webkit-user-select: none; user-select: none; }
     & > :is(.play-opp, .play-own, .play-turn) { position: absolute; inset: 0; width: auto; height: auto; max-height: none; margin: 0; padding: 0; display: block; overflow: visible; clip-path: none; translate: none; transform: none; pointer-events: none; }
     & > .play-opp { z-index: 2; } & > .play-own { z-index: 3; } & > .play-turn { z-index: 6; }
+    /* The empty margin above rank 8 must not intercept the bottom of Hint on the plain strip. */
+    &[data-puzzle=learn]:not([data-sword]) > .play-opp:has(.task-run .kd-learn-hint) { z-index: 7 !important; }
 
     /* THE RIVAL */
     & > .play-opp > .play-menu-button { position: absolute; left: var(--t-menu-x); top: var(--t-menu-y); margin: 0; pointer-events: auto; }

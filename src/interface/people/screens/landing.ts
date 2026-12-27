@@ -94,11 +94,11 @@ export function landingPage(host: LandingHost, fragment: string, inviteFriend?: 
     }
     // The switch read runs beside the preview; a failed read is "off" (the page as on main).
     const enabled = checked !== undefined ? Promise.resolve(checked) : host.guest && !host.me() ? host.guest.enabled(key).catch(() => false) : Promise.resolve(false);
-    // The page does not wait for a slow switch read: it draws the page of main, and an "on" that comes later draws the offer.
+    // Start the grace period alongside the session read. A late "on" can still add the offer.
+    const timely = inTime(enabled, SWITCH_GRACE_MS, undefined);
     const offered = async () => {
-      let late = false;
-      const on = await inTime(enabled, SWITCH_GRACE_MS, undefined);
-      if (on === undefined) { late = true; void enabled.then(now => { if (now && late && !offer && !joining && element.isConnected && !host.me() && !document.querySelector('dialog[open]')) void read(now); }); }
+      const on = await timely;
+      if (on === undefined) void enabled.then(now => { if (now && !offer && !joining && element.isConnected && !host.me() && !document.querySelector('dialog[open]')) void read(now); });
       offer = guestOffer({ app: !host.guest, signedIn: !!host.me(), enabled: on === true });
     };
     try {
