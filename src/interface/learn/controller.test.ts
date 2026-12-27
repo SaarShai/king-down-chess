@@ -8,7 +8,7 @@ import { LEARN_KEY, firstState, recordSolve, type LearnState } from '../../puzzl
 import { judgeTurn, puzzleGame, solutionTurns } from '../../puzzles/play';
 import { ownerWords } from '../gauntlet/view-types';
 import {
-  BOT_REPLIES, HINT_UNDO, LINK_KEY, SOLVED_PAUSE_MS, WRONG_MOVE, boardHint, goalLine, hintWords, hintsOn, learnLink, mountLearn,
+  HINT_UNDO, LINK_KEY, SOLVED_PAUSE_MS, boardHint, goalLine, hintWords, hintsOn, learnLink, mountLearn,
   type BoardHint, type LearnEnv, type LearnHost, type LearnScreens,
 } from './controller';
 import type { CheerView } from './screens';
@@ -20,12 +20,12 @@ const flush = () => new Promise<void>(done => setTimeout(done, 0));
 const solvedTo = (n: number): LearnState => CAMPAIGN.slice(0, n).reduce((s, step) => recordSolve(s, step.puzzle.id, day), firstState());
 
 /** A run with fake screens and a fake page: each call is in `log`. */
-function harness({ saved = null, search = '?learn=1' }: { saved?: LearnState | null; search?: string } = {}) {
+function harness({ saved = null, search = '?learn=1', warm = 0, afterWarmup = false, practice = false, toMap }: { saved?: LearnState | null; search?: string; warm?: number; afterWarmup?: boolean; practice?: boolean; toMap?: () => boolean } = {}) {
   const log: string[] = [];
   const games: Game[] = [], hints: (BoardHint | null)[] = [], notices: string[] = [], said: string[] = [];
   let state = saved, map: { onPlay(i: number): void; onBack(): void } | null = null, mapState: LearnState | null = null;
   let cheer: { view: CheerView; actions: { onNext(): void; onMap(): void } } | null = null;
-  let strip: { index: number; actions: { onHint?(): void; onLeave(): void } } | null = null;
+  let strip: { index: number; actions: { onHint?(): void } } | null = null;
   let completeHints: boolean | undefined;
   let complete: { onAgain(): void; onDaily(): void; onHome(): void } | null = null;
   const view = <M>(name: string, update: (m: M) => void = () => {}) => ({
@@ -39,6 +39,7 @@ function harness({ saved = null, search = '?learn=1' }: { saved?: LearnState | n
     frame: on => log.push(`frame ${on}`),
   };
   const env: LearnEnv = {
+    seals: () => warm,
     load: () => state,
     save: s => { state = s; },
     dropParam: key => log.push(`drop ${key}`),
@@ -46,10 +47,13 @@ function harness({ saved = null, search = '?learn=1' }: { saved?: LearnState | n
     now: () => day,
   };
   const host: LearnHost = {
+    afterWarmup,
+    ...(practice && { practice: (_back: () => void, replay?: 0 | 2) => { log.push(`opening ${replay ?? 'next'}`); return view('opening'); } }),
     play: async ({ game, prompt }) => { games.push(game); log.push(`play ${prompt}`); },
     notice: line => notices.push(line),
     solved: line => log.push(`solved ${line}`),
     home: () => log.push('home'),
+    toMap,
     announce: line => said.push(line),
     draft: () => undefined,
     hint: h => hints.push(h),
@@ -58,7 +62,7 @@ function harness({ saved = null, search = '?learn=1' }: { saved?: LearnState | n
   const run = mountLearn(host, search, screens, env);
   return {
     run, log, games, hints, notices, said,
-    get state() { return state; }, get map() { return map!; }, get mapState() { return mapState; },
+    get state() { return state; }, set state(s) { state = s; }, get map() { return map!; }, get mapState() { return mapState; },
     get cheer() { return cheer; }, get strip() { return strip; }, get complete() { return complete; }, get completeHints() { return completeHints; },
     board: () => games.at(-1)!,
   };
@@ -80,7 +84,8 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 describe('the Learn seams of main.ts', () => {
   it('loads the Learn code only by a dynamic import, for a ?learn= link', () => {
     expect(main).not.toMatch(/^import[^\n]*from '\.\.\/learn\//m);
-    expect(main).toMatch(/else if \(learnLink\(\)\) void import\('\.\.\/learn\/controller'\)/);
+    expect(main).toMatch(/if \(!daily && route\.practice !== 'learn' && !learnLink\(\)\) return false;/);
+    expect(main).toMatch(/else void loadPage\('learn', \(\) => import\('\.\.\/learn\/controller'\), free\)/);
     expect(main).toMatch(/shell\.start\(\);[\s\S]*?if \(!mountLinkedPuzzle\(shell\.route\) && gauntletLink\(\)\)/);
   });
   it('a Learn link never opens the saved game', () => {
@@ -102,11 +107,12 @@ describe('the Learn seams of main.ts', () => {
     expect(main).toMatch(/function leaveGauntlet\(\) \{\n {2}if \(gauntletActive\) \{\n {4}gauntletOpen\+\+;/);
   });
   it('a puzzle menu has no Resign', () => {
-    expect(main).toMatch(/showResign: !ended && !gauntletPrompt,/);
+    expect(main).toMatch(/showResign: !ended && !gauntletPrompt && !screen\.hasAttribute\('data-confirming'\),/);
   });
-  it('a normal local game menu has the row; an online game, Learn, Daily Puzzles and Gauntlet menu has none (owner, 2026-12-01)', () => {
-    expect(main).toContain('onLearn: !onlineActive && !gauntletActive ?');
-    // The old switch is gone: no address value and no storage key decides the row.
+  it('opens Learn from Home. Reading a rule in a match never exits to Learn', () => {
+    expect(main).toContain("onLearn: afterWarmup => shell.go({ place: 'play', practice: 'learn', afterWarmup })");
+    expect(main.match(/onLearn:/g)).toHaveLength(1);
+    expect(main).toContain('openGameGuide(book)');
     expect(main).not.toMatch(/learnEntry/);
   });
 });
@@ -143,6 +149,45 @@ describe('the link and the words', () => {
 });
 
 describe('the run', () => {
+  it('continues a warm-up directly, counts the shared board once, and offers the next new challenge by name', async () => {
+    vi.useFakeTimers();
+    const h = harness({ warm: 3, afterWarmup: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.log).not.toContain('map');
+    expect(h.run.exit.label).toBe('Learn map');
+    expect(h.board().pos).toEqual(puzzleGame(CAMPAIGN[2].puzzle).pos);
+    expect(h.state!.solved).toEqual([CAMPAIGN[1].puzzle.id]);
+    const game = h.board();
+    game.playLan(CAMPAIGN[2].puzzle.solutionLans);
+    expect(h.run.turnDone(game)).toBe(true);
+    await vi.advanceTimersByTimeAsync(SOLVED_PAUSE_MS);
+    expect(h.cheer!.view.action).toBe('Next · The Last Ride');
+    h.cheer!.actions.onNext();
+    expect(h.board().pos).toEqual(puzzleGame(CAMPAIGN[3].puzzle).pos);
+    expect(h.state!.solved).toHaveLength(2);
+  });
+
+  it('the next puzzle is an opening board while one is left, also for a player with campaign wins', () => {
+    for (const [warm, saved, opened] of [[0, null, 'opening 0'], [1, null, 'opening next'], [2, null, 'opening 2'], [0, solvedTo(7), 'opening 0']] as const) {
+      const h = harness({ warm, saved, afterWarmup: true, practice: true });
+      expect(h.log).toContain(opened);
+      expect(h.games).toHaveLength(0);
+      expect(h.log).not.toContain('map');
+    }
+    expect(harness({ warm: 3, afterWarmup: true, practice: true }).board().pos).toEqual(puzzleGame(CAMPAIGN[2].puzzle).pos);
+  });
+
+  it('a returning player keeps progress and can still go to the map and replay the shared board', () => {
+    const prior = solvedTo(7);
+    const h = harness({ saved: prior, warm: 3, afterWarmup: true });
+    expect(h.board().pos).toEqual(puzzleGame(CAMPAIGN[7].puzzle).pos);
+    const finished = harness({ saved: solvedTo(CAMPAIGN.length), warm: 3, afterWarmup: true });
+    expect(finished.games).toHaveLength(0);
+    expect(finished.mapState!.solved).toHaveLength(CAMPAIGN.length);
+    finished.map.onPlay(1);
+    expect(finished.board().pos).toEqual(puzzleGame(CAMPAIGN[1].puzzle).pos);
+  });
+
   it('opens the map first, with no strip and no board', () => {
     const h = harness();
     expect(h.log).toEqual(['map', 'focus map']);
@@ -150,7 +195,7 @@ describe('the run', () => {
     expect(h.games).toEqual([]);
   });
 
-  it('a seal opens its puzzle on the board: the strip, the goal in the narrator and the live region', async () => {
+  it('a seal opens its puzzle on the board: the strip and the goal in the narrator', async () => {
     const h = harness();
     h.map.onPlay(0);
     await flush();
@@ -158,7 +203,8 @@ describe('the run', () => {
     expect(h.log).toContain('frame true');
     expect(h.log).toContain('strip 1');
     expect(h.log).toContain(`play ${goalLine(CAMPAIGN[0].puzzle)}`);
-    expect(h.said).toEqual([goalLine(CAMPAIGN[0].puzzle)]);
+    // The page says the side and the goal itself (main.ts).
+    expect(h.said).toEqual([]);
     expect(h.board().history).toEqual([]);
   });
 
@@ -232,7 +278,7 @@ describe('the run', () => {
     expect(h.board()).not.toBe(first);
     expect(h.board().pos).toEqual(start);
     expect(h.board().history).toEqual([]);
-    expect(h.notices).toEqual([WRONG_MOVE]);
+    expect(h.notices).toEqual(['Their King is not in check.']);
     expect(h.state!.misses).toEqual({ [CAMPAIGN[0].puzzle.id]: 1 });
     expect(h.state!.solved).toEqual([]);
     // The old board is not the run's board any more.
@@ -249,7 +295,6 @@ describe('the run', () => {
     await flush();
     expect(h.board().history).toEqual([]);
     expect(h.notices).toEqual([ownerWords(trap.why)]);
-    expect(h.notices[0]).not.toBe(WRONG_MOVE);
     expect(h.state!.misses).toEqual({ [CAMPAIGN[0].puzzle.id]: 1 });
   });
 
@@ -276,7 +321,7 @@ describe('the run', () => {
     expect(h.state!.current).toBe(1);
     expect(h.cheer).toBeNull();
     await vi.advanceTimersByTimeAsync(SOLVED_PAUSE_MS);
-    expect(h.cheer!.view).toEqual({ tag: 'Puzzle 1 solved', line: CAMPAIGN[0].cheer, action: 'Next puzzle' });
+    expect(h.cheer!.view).toEqual({ tag: 'Puzzle solved', line: CAMPAIGN[0].cheer, action: 'Next puzzle' });
     expect(h.log.at(-1)).toBe('focus cheer');
     h.cheer!.actions.onNext();
     await vi.advanceTimersByTimeAsync(0);
@@ -295,7 +340,8 @@ describe('the run', () => {
     await flush();
     expect(game.history.map(x => x.lan)).toEqual(['R@g1!R', 'Kg8-h8']);
     expect(h.board()).toBe(game);
-    expect(h.said.at(-1)).toBe(BOT_REPLIES);
+    // The page says the reply itself; the controller sends nothing that would cut it off.
+    expect(h.said).toEqual([]);
     // The second turn's goal counts down.
     expect(h.log.filter(l => l.startsWith('play '))).toEqual(['play Mate in 2. Two captured pieces can come back.', 'play Now mate in 1. Two captured pieces can come back.']);
     game.playLan(['!S:f6=B']);
@@ -339,12 +385,13 @@ describe('the run', () => {
     expect(h.state!.solved.length).toBe(20);
   });
 
-  it('Leave removes the screens and the link value, and goes Home; the progress stays', async () => {
+  it('Home on the map removes the screens and the link value; the progress stays', async () => {
     const h = harness();
     h.map.onPlay(0);
     await flush();
     await solveOn(h, 0);
-    h.strip!.actions.onLeave();
+    h.run.exit.go();
+    h.map.onBack();
     expect(h.log).toEqual(expect.arrayContaining(['dispose strip', 'frame false', `drop ${LINK_KEY}`, 'home']));
     expect(h.log.indexOf(`drop ${LINK_KEY}`)).toBeLessThan(h.log.indexOf('home'));
     expect(h.state!.solved).toEqual([CAMPAIGN[0].puzzle.id]);
@@ -366,10 +413,60 @@ describe('the run', () => {
     expect(h.log).not.toContain('home');
   });
 
+  it('a puzzle from the map goes back to the map; a direct puzzle goes Home', async () => {
+    const h = harness({ saved: solvedTo(3), toMap: () => false });
+    h.map.onPlay(3);
+    await flush();
+    expect(h.run.exit.label).toBe('Learn map');
+    h.run.exit.go();
+    expect(h.log.at(-2)).toBe('map');
+    expect(h.log).not.toContain('home');
+    h.map.onBack();
+    expect(h.log.at(-1)).toBe('home');
+
+    const direct = harness({ saved: solvedTo(3), search: '?learn=3' });
+    await flush();
+    expect(direct.run.exit.label).toBe('Home');
+    direct.run.exit.go();
+    expect(direct.log.at(-1)).toBe('home');
+    expect(direct.log).not.toContain('map');
+  });
+
+  it('leaves the map to the page when the history goes back to it', async () => {
+    let behind = false;
+    const h = harness({ toMap: () => behind });
+    h.map.onPlay(0);
+    await flush();
+    behind = true;
+    h.run.exit.go();
+    expect(h.log.filter(x => x === 'map'), 'the page opens the map again').toHaveLength(1);
+    expect(h.run.turnDone(h.board()), 'the puzzle takes no more turns').toBe(false);
+  });
+
   it('a reload opens the map with the saved progress', () => {
     const h = harness({ saved: solvedTo(3) });
     expect(h.log[0]).toBe('map');
     expect(h.mapState!.solved).toEqual(CAMPAIGN.slice(0, 3).map(s => s.puzzle.id));
+  });
+
+  it('a miss keeps the puzzles that another tab solved after this one opened', async () => {
+    const h = harness();
+    h.map.onPlay(0);
+    await flush();
+    h.state = solvedTo(6);
+    expect(h.board().playLan(['Kb1-a1'])).toBe(1);
+    expect(h.run.turnDone(h.board())).toBe(true);
+    expect(h.state!.solved).toEqual(solvedTo(6).solved);
+  });
+
+  it('a miss keeps the move that the player did in the Guide over this puzzle', async () => {
+    const h = harness();
+    h.map.onPlay(0);
+    await flush();
+    h.state = { ...solvedTo(0), tried: ['archer'] };
+    expect(h.board().playLan(['Kb1-a1'])).toBe(1);
+    expect(h.run.turnDone(h.board())).toBe(true);
+    expect(h.state!.tried).toEqual(['archer']);
   });
 });
 

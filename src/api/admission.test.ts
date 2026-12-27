@@ -6,7 +6,7 @@ describe('shared request admission', () => {
  it('admits three calls for one account and restores its capacity on release', () => {
   const admit = createAdmission(), releases = [admit('ann'), admit('ann'), admit('ann')];
   expect(() => admit('ann')).toThrow(MatchServiceError);
-  expect(() => admit('ann')).toThrow(expect.objectContaining({ code: 'RATE_LIMITED', status: 429 }));
+  expect(() => admit('ann')).toThrow(expect.objectContaining({ code: 'RATE_LIMITED', status: 429, details: { busy: true } }));
   releases[1]();
   releases.push(admit('ann'));
   expect(() => admit('ann')).toThrow(expect.objectContaining({ code: 'RATE_LIMITED', status: 429 }));

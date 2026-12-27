@@ -79,7 +79,7 @@ export function checkWords(rules: PublicMatchRules, fen: string, viewer: Seat): 
 export function backRankWords(rules: PublicMatchRules, fen: string): string {
   const { context, pos } = board(rules, fen);
   const names = [0, 1, 2, 3, 4, 5, 6, 7].map(s => { const p = pos.board[s]; return !p ? 'empty' : `${colorOf(p) ? 'black ' : ''}${context.nameOf(typeOf(p))}`; });
-  return `Back rank from a to h: ${names.join(', ')}.`;
+  return `Lineup from a to h: ${names.join(', ')}.`;
 }
 
 const MOVES_SAID = 6;

@@ -90,7 +90,7 @@ export const rematchPlayers = (sides: readonly [Side, Side]): [Side, Side] =>
 export const parkedLinkPlayers = (link: Color): [Side, Side] => (link === 0 ? ['human', 'ai'] : ['ai', 'human']);
 
 /** The notice when a saved link game loads against the computer. */
-export const PARKED_LINK_NOTICE = "This version cannot send game links. Bot Brain plays your friend's side.";
+export const PARKED_LINK_NOTICE = "This version cannot send game links. Bot plays your friend's side.";
 
 /** The setup of a game in progress, for a saved game from before the dialog remembered its own. */
 export function setupOfGame(sides: readonly [Side, Side], kings: readonly [KingChoice | null, KingChoice | null], level: SkillName): Setup {
@@ -181,7 +181,7 @@ export function newGameDialog(start: (s: Setup) => void, preset: () => Partial<R
     $('king-picker').hidden = !powersOn(draft);
     for (const c of [0, 1] as const) {
       const box = $(`pick-${c}`), { king, power } = draft.picks[c];
-      box.querySelector('.who')!.textContent = two ? '' : c === draft.side ? '· you' : '· Bot Brain';
+      box.querySelector('.who')!.textContent = two ? '' : c === draft.side ? '· you' : '· Bot';
       for (const b of box.querySelectorAll<HTMLButtonElement>('.emblem')) b.setAttribute('aria-pressed', String(b.dataset.king === king));
       const opts = options.get(king)!;
       for (const b of box.querySelectorAll<HTMLButtonElement>('.power-choice button')) {
@@ -196,11 +196,11 @@ export function newGameDialog(start: (s: Setup) => void, preset: () => Partial<R
       if (line.textContent !== text) line.textContent = text; // a live region: say only a change
     }
     for (const r of radios('army')) r.checked = r.value === draft.army;
-    $('side-army-label').textContent = 'Army';
-    const name = { random: 'Random army', classic: 'Chess' }[draft.army];
+    $('side-army-label').textContent = 'Lineup';
+    const name = { random: 'Random lineup', classic: 'Chess' }[draft.army];
     $('side-army-value').textContent = name;
     $('new-game-summary').replaceChildren(...[name, ...draft.picks.map((p, c) => `${SIDE[c]}: ${powersOn(draft) && p.power ? POWER_NAME[p.power] : 'No power'}.`)].map(text => { const row = document.createElement('span'); row.textContent = text; return row; }));
-    $('army-line').textContent = { random: 'A new army for each game.', classic: 'The chess starting army.' }[draft.army];
+    $('army-line').textContent = { random: 'A new lineup for each game.', classic: 'The chess lineup.' }[draft.army];
     const context = new GameRules({ ...(powersOn(draft) ? POWERS_BALANCED : {}), ...preset(), kings: kingsOf(draft) });
     const code = draft.army === 'classic' ? CLASSIC_CHESS : [...new Set(POOL)].join('');
     $('army-strip').innerHTML = [...code].map(p => {

@@ -19,7 +19,7 @@ const SUMMARY = [ 'rating_policy', 'screen', 'colour', 'days_per_move', 'deadlin
 suite('ChatGPT tools on PostgreSQL', () => {
  // Every transaction on readOnly is read-only: any write fails (25006), so a tool that succeeds on it wrote nothing.
  let admin: pg.Pool, readOnly: pg.Pool;
- const users: string[] = [], closers: (() => Promise<void>)[] = [], tag = randomUUID().slice(0, 6);
+ const users: string[] = [], closers: (() => Promise<void>)[] = [], tag = randomUUID().replace(/\d/g, d => 'ghijkmnopq'[+d]).slice(0, 6);
  const rows = async (sql: string, params: unknown[] = []) => (await admin.query(sql, params)).rows;
  async function user(name: string) {
   const id = randomUUID(); users.push(id);
@@ -623,6 +623,10 @@ suite('ChatGPT tools on PostgreSQL', () => {
   expect(await rows('select updated_at from public.profiles where id=$1',[actor])).toEqual(before);
   expect((await reader.ok('kingdown_handle', { handle, check: true })).structuredContent).toEqual({ available: true });
   expect((await player.call('kingdown_handle', { handle: 'ab', check: true }))._meta.code).toBe('INVALID_INPUT');
+  const checker = await connect(await user('checks'), readOnly), codes = new Set<string | undefined>();
+  // 60 checks a minute: 122 in a row pass the limit also when the minute changes one time in between.
+  for (let i = 0; i < 122; i++) codes.add((await checker.call('kingdown_handle', { handle: `free-${tag}`, check: true }))._meta.code);
+  expect([...codes].sort()).toEqual(['RATE_LIMITED', undefined]);
   expect((await player.call('kingdown_handle', { icon: 'photo' })).isError).toBe(true);
   const other = await connect(await user('profile-other'));
   expect((await other.call('kingdown_handle', { handle, check: true }))._meta.code).toBe('HANDLE_TAKEN');

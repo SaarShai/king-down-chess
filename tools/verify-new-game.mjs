@@ -258,14 +258,14 @@ try {
     await page.context().close();
   }
   assert.deepEqual(labels.map(({ board, home }) => [board, home]), [
-    ['Casual', 'vs Bot Brain · Casual'], ['Clever', 'vs Bot Brain · Clever'],
+    ['Casual', 'vs Casual Bot'], ['Clever', 'vs Clever Bot'],
   ], 'the board and Home use the selected level names');
   ok('Casual and Clever: Start keeps each engine level; the board and Home show the selected name');
   {
     const page = await open({ save: { back: 'RNBQKBNR', fen: '', moves: [], white: 'human', black: 'ai', skill: 'strong', sound: false } });
     assert.equal(await page.locator('#strip-them small').innerText(), 'Strong', 'an old game keeps its Strong board name');
     await page.evaluate(() => window.home.open());
-    assert.equal(await page.locator('#home-opponent').innerText(), 'vs Bot Brain · Strong', 'an old game keeps its Strong Home name');
+    assert.equal(await page.locator('#home-opponent').innerText(), 'vs Strong Bot', 'an old game keeps its Strong Home name');
     assert.equal((await saved(page)).skill, 'strong', 'the old game keeps its engine level');
     await page.context().close();
     ok('an old Strong game keeps its board name, Home name and engine level');
@@ -303,7 +303,7 @@ try {
   assert.equal(await powerLine(page, 0), 'Holy Light (always on). Enemy pawns cannot take your king. Your pieces beside, in front of or behind it cannot be taken.');
   assert.equal(await powerLine(page, 1), 'Death Touch (always on). Your king takes an enemy next to it, or two squares away straight forward or back over an empty square, without moving. It can only take this way.');
   assert.match(await page.textContent('#pick-0 h3'), /you/);
-  assert.match(await page.textContent('#pick-1 h3'), /· Bot Brain$/);
+  assert.match(await page.textContent('#pick-1 h3'), /· Bot$/);
   await shot(page, 'desktop-powers.jpg', jpeg);
   // Every king's two powers, with the official count and line; No power names a plain king.
   const lines = [];
@@ -317,9 +317,9 @@ try {
   }
   assert.equal(new Set(lines).size, 12, 'twelve different power lines');
   assert.ok(lines.every(l => /^[A-Z][a-zA-Z ]+ \((\d per game|always on)\)\. [A-Z].+\.$/.test(l)), lines.join('\n'));
-  assert.equal(lines[0], 'Freeze (1 per game). Freeze an enemy piece (not the king). Then make your move. The frozen piece cannot move on its next turn.');
-  assert.equal(lines[9], 'Mercy (always on). Your king steps 1–2 squares and jumps your pieces, but takes only a pawn or a guard. Your pieces next to it cannot be taken except by pawns.');
-  assert.ok(lines.includes('Darkness (always on). Your pawns may also step diagonally, and take only straight ahead. Your king may also step two squares in a straight line, over an empty square.'), lines.join('\n'));
+  assert.equal(lines[0], 'Freeze (1 per game). Freeze an enemy piece (not the king). The frozen piece cannot move on its next turn. You can still move.');
+  assert.equal(lines[9], 'Mercy (always on). Your king steps 1–2 squares and jumps your pieces, but takes only a pawn or guard next to it. Your pieces next to it cannot be taken except by pawns.');
+  assert.ok(lines.includes('Darkness (always on). Your pawns may also step diagonally, and take only straight ahead. Your king may also step two empty squares in any direction.'), lines.join('\n'));
   await page.click('#pick-0 .power-choice button[data-power=""]');
   assert.deepEqual(await pressed(page, 0), ['Shadow', '']);
   assert.equal(await powerLine(page, 0), 'No power: a plain chess king.');
@@ -476,7 +476,7 @@ try {
   await setUpGame(page, { mode: 'powers', kings: ['Frost:Freeze', 'Spirit:Mercy'] });
   const freeze2017 = 'Freeze (2 per game). As your move, freeze an enemy piece (not the king). It cannot move on its next turn.';
   assert.equal(await powerLine(page, 0), freeze2017);
-  assert.equal(await powerLine(page, 1), 'Mercy (always on). Your king steps 1–2 squares and jumps your pieces, but takes only a guard.');
+  assert.equal(await powerLine(page, 1), 'Mercy (always on). Your king steps 1–2 squares and jumps your pieces, but takes only a guard next to it.');
   await page.click('#pick-1 .emblem[data-king="Shadow"]');
   await page.click('#pick-1 .power-choice button[data-power="Darkness"]');
   assert.equal(await powerLine(page, 1), 'Darkness (always on). Your pawns step diagonally and take straight ahead, with no double step.');

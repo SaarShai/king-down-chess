@@ -7,49 +7,49 @@ import {
   GAUNTLET_CARD_HEIGHT, GAUNTLET_CARD_WIDTH, crownPath, drawFolioSheet, pill, pillWidth, seeded, sharePicture, spaced, waxDisc,
   type GauntletCanvas, type GauntletShareCard, type GauntletShareEnv, type GauntletShareResult,
 } from '../gauntlet/share';
-import { DAILY_PUZZLES_SITE, SEAL_NUMERALS, SEAL_TITLES, dailyShareText, type DailyPuzzleState } from '../../puzzles/daily';
+import { DAILY_PUZZLES_SITE, SEAL_NUMERALS, SEAL_TITLES, dailyShareText, setDateLabel, type DailyPuzzleState } from '../../puzzles/daily';
 
 export const dailyShareFilename = (s: DailyPuzzleState): string => `king-down-daily-${s.activeSetNumber}.png`;
 
+const TEAL_INK = '#244952', FIRST_INK = '#8a5410';
 type Fonts = { title: string; reading: string };
 
 /** The width of `text` drawn by `spaced` with the current font. */
 const spacedWidth = (ctx: CardContext, text: string, spacing: number): number =>
   [...text].reduce((sum, ch) => sum + ctx.measureText(ch).width, 0) + spacing * Math.max(0, [...text].length - 1);
-/** The link under the card, in its true case: a typed `?DAILY=1` does not open the puzzles. */
+/** The path of a star with five points. */
+function star(ctx: CardContext, cx: number, cy: number, r: number): void {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const angle = Math.PI * (i / 5 - 0.5), reach = i % 2 ? r * 0.42 : r;
+    ctx.lineTo(cx + reach * Math.cos(angle), cy + reach * Math.sin(angle));
+  }
+  ctx.closePath();
+}
+/** The link under the card, in its true case, without the scheme. */
 export const cardLink = (): string => DAILY_PUZZLES_SITE.replace(/^https:\/\//, '');
 
-/** One big seal: gold wax with a crown on Seal III, gold wax for a clean solve, crimson wax for a retry. */
-function seal(ctx: CardContext, result: 'clean' | 'retry' | undefined, i: number, cx: number, cy: number, r: number, rnd: () => number, fonts: Fonts): void {
+/** One big gold seal, with a crown on Seal III. */
+function seal(ctx: CardContext, i: number, cx: number, cy: number, r: number, rnd: () => number, fonts: Fonts): void {
   const T = CARD_TOKENS;
-  if (!result) {
-    ctx.save();
-    ctx.lineWidth = 2; ctx.strokeStyle = T.edge;
-    ctx.beginPath(); ctx.arc(cx, cy, r * 0.9, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = T.ink3; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `700 ${Math.round(r * 0.5)}px ${fonts.title}`;
-    ctx.fillText(SEAL_NUMERALS[i], cx, cy + 2);
-    ctx.restore();
-    return;
-  }
-  const [hi, mid, lo] = result === 'clean' ? ['#e9c779', T.brass, T.brassDeep] : ['#c4523e', T.wax, T.waxDeep];
   ctx.save();
   ctx.shadowColor = `${T.shadow}.4)`; ctx.shadowBlur = 12; ctx.shadowOffsetX = 4; ctx.shadowOffsetY = 6;
   waxDisc(ctx, cx, cy, r, rnd);
   const g = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.1, cx, cy, r * 1.05);
-  g.addColorStop(0, hi); g.addColorStop(0.55, mid); g.addColorStop(1, lo);
+  g.addColorStop(0, '#ffe9aa'); g.addColorStop(0.55, '#d69b4b'); g.addColorStop(1, '#835721');
   ctx.fillStyle = g; ctx.fill();
   ctx.restore();
   ctx.save();
   ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.22)';
   ctx.beginPath(); ctx.arc(cx, cy, r * 0.74, 0, Math.PI * 2); ctx.stroke();
-  const ink = result === 'clean' ? T.waxDeep : 'rgba(255,232,205,.9)';
+  const ink = '#442810';
   if (i === 2) { ctx.fillStyle = ink; crownPath(ctx, cx, cy - r * 0.2, r * 0.3); ctx.fill(); }
   ctx.fillStyle = ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `700 ${Math.round(r * (i === 2 ? 0.36 : 0.5))}px ${fonts.title}`;
   ctx.fillText(SEAL_NUMERALS[i], cx, i === 2 ? cy + r * 0.3 : cy + 2);
   ctx.restore();
 }
 
-/** Draw the card on a 1200×630 context. Pure drawing: the same state and seed give the same calls. */
+/** Draw the card of a finished set on a 1200×630 context. Pure drawing: the same state and seed give the same calls. */
 export function drawDailyShareCard(s: DailyPuzzleState, ctx: CardContext, opts: { seed?: number; fonts?: Fonts } = {}): void {
   const T = CARD_TOKENS, fonts = opts.fonts ?? CARD_FONTS, rnd = seeded(opts.seed ?? 7);
   const W = GAUNTLET_CARD_WIDTH;
@@ -61,17 +61,17 @@ export function drawDailyShareCard(s: DailyPuzzleState, ctx: CardContext, opts: 
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = T.ink; ctx.font = `700 30px ${fonts.title}`;
   spaced(ctx, 'KING DOWN', left, sy + 82, 8);
-  ctx.fillStyle = T.wax; ctx.font = `700 18px ${fonts.title}`;
-  spaced(ctx, `DAILY PUZZLES #${String(s.activeSetNumber).padStart(3, '0')}`, left, sy + 112, 4);
+  ctx.fillStyle = TEAL_INK; ctx.font = `700 18px ${fonts.title}`;
+  spaced(ctx, `DAILY PUZZLES #${s.activeSetNumber}`, left, sy + 112, 4);
   ctx.restore();
-  const tag = '3 PUZZLES';
+  const tag = setDateLabel(s.activeSetNumber).toUpperCase();
   pill(ctx, tag, right - pillWidth(ctx, tag, fonts) / 2, sy + 82, fonts, 'kraft');
 
-  const headline = `${s.results.length} / 3 SEALED`;
+  const headline = 'ALL THREE SOLVED';
   ctx.save();
   ctx.textBaseline = 'alphabetic'; ctx.font = `700 58px ${fonts.title}`;
   ctx.fillStyle = 'rgba(251,246,234,.85)'; spaced(ctx, headline, mid + 1, sy + 186 + 2, 4, 'center');
-  ctx.fillStyle = T.wax; spaced(ctx, headline, mid, sy + 186, 4, 'center');
+  ctx.fillStyle = TEAL_INK; spaced(ctx, headline, mid, sy + 186, 4, 'center');
   ctx.restore();
 
   // The three seals on a gilt thread, with the seal titles and the results under them.
@@ -81,14 +81,16 @@ export function drawDailyShareCard(s: DailyPuzzleState, ctx: CardContext, opts: 
   ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + 2 * gap, y0); ctx.stroke();
   ctx.restore();
   for (let i = 0; i < 3; i++) {
-    const cx = x0 + i * gap, result = s.results[i];
-    seal(ctx, result, i, cx, y0, r, rnd, fonts);
+    const cx = x0 + i * gap, first = s.results[i] === 'clean';
+    seal(ctx, i, cx, y0, r, rnd, fonts);
     ctx.save();
     // 20 px and 16 px: the words stay legible when a chat shows the card at a third of its size.
     ctx.textBaseline = 'alphabetic'; ctx.font = `700 20px ${fonts.title}`; ctx.fillStyle = T.ink2;
     spaced(ctx, SEAL_TITLES[i].toUpperCase(), cx, y0 + r + 38, 3, 'center');
-    ctx.font = `700 16px ${fonts.title}`; ctx.fillStyle = result === 'retry' ? T.waxDeep : T.ink3;
-    spaced(ctx, result === 'clean' ? 'CLEAN' : result === 'retry' ? 'RETRY' : '', cx, y0 + r + 64, 3, 'center');
+    ctx.font = `700 16px ${fonts.title}`; ctx.fillStyle = first ? FIRST_INK : T.ink2;
+    // The star of the share text stands before a first try.
+    if (first) { star(ctx, cx - spacedWidth(ctx, 'FIRST TRY', 3) / 2 - 8, y0 + r + 58, 9); ctx.fill(); }
+    spaced(ctx, first ? 'FIRST TRY' : 'SOLVED', cx + (first ? 8 : 0), y0 + r + 64, 3, 'center');
     ctx.restore();
   }
 
@@ -116,7 +118,7 @@ export function drawDailyShareCard(s: DailyPuzzleState, ctx: CardContext, opts: 
 
   ctx.save();
   const fy = sy + sh - m - 18;
-  ctx.textBaseline = 'alphabetic'; ctx.font = `700 26px ${fonts.reading}`; ctx.fillStyle = T.wax;
+  ctx.textBaseline = 'alphabetic'; ctx.font = `700 26px ${fonts.reading}`; ctx.fillStyle = TEAL_INK;
   spaced(ctx, cardLink(), mid, fy, 0.5, 'center');
   ctx.restore();
   ctx.restore();
@@ -142,6 +144,6 @@ export async function renderDailyShareCard(s: DailyPuzzleState, createCanvas?: (
   return { canvas, blob, text, filename };
 }
 
-/** Share the result: the share sheet with the picture, or a PNG download and a copy of the text. */
-export const shareDailyResult = (s: DailyPuzzleState, card: Promise<GauntletShareCard>, env?: Omit<GauntletShareEnv, 'card' | 'render'>): Promise<GauntletShareResult> =>
+/** Share the result: the share sheet, or a copy of the text. With a picture on the card it goes along, or downloads. */
+export const shareDailyResult = (s: DailyPuzzleState, card: GauntletShareCard | Promise<GauntletShareCard>, env?: Omit<GauntletShareEnv, 'card' | 'render'>): Promise<GauntletShareResult> =>
   sharePicture(dailyShareText(s), dailyShareFilename(s), card, env);

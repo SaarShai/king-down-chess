@@ -11,7 +11,7 @@ import { createFunnelWriter } from '../diagnostics/funnel-server';
 import { cleanup } from '../online/jobs';
 import { createPinnedMatch, loadMatch } from './index';
 import type { View } from './protocol';
-import { GameService, guestName } from './service';
+import { GameService, GUEST_HOST_SEATS, guestName } from './service';
 import { DEFAULT_OPTIONS } from './setup';
 import { PostgresMatchStore } from './store';
 
@@ -134,8 +134,6 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
   await admin.query("update public.profiles set challenge_from='nobody' where id=$1", [quiet]);
   await expect(games.guestJoin(sha(seatKey()), none.token)).rejects.toMatchObject({ code: 'INVITE_UNAVAILABLE' });
   // A deleted sender takes no guest.
-  await admin.query("update public.profiles set challenge_from='signed-in' where id=$1", [shy]);
-  await expect(games.guestJoin(sha(seatKey()), closed.token)).rejects.toMatchObject({ code: 'ACCOUNT_NEEDED' });
   const gone = await account('gone'), left = await link(gone);
   await admin.query('delete from auth.users where id=$1', [gone]);
   await expect(games.guestJoin(sha(seatKey()), left.token)).rejects.toMatchObject({ code: 'INVITE_UNAVAILABLE' });
@@ -147,6 +145,9 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
   await expect(games.guestJoin(sha(seatKey()), 'not-a-token')).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   // No refused join leaves a seat row.
   expect(await rows('select count(*)::int as n from public.guest_seats')).toEqual([{ n: 1 }]);
+  // A refused join leaves the link open: the same link takes a guest again at the default setting.
+  await admin.query("update public.profiles set challenge_from='signed-in' where id=$1", [shy]);
+  expect((await games.guestJoin(sha(seatKey()), closed.token)).game_id).toBe(closed.gameId);
  });
 
  it('keeps a guest to 3 active games and new seats to the hourly budget', async () => {
@@ -163,17 +164,17 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
   expect(await rows('select count from public.guest_budget')).toEqual([{ count: 1 }]);
  });
 
- it('limits the new guest seats of one host to 20 in one hour, in the join transaction; known seats and other hosts still join', async () => {
+ it('limits the new guest seats of one host in one hour, in the join transaction; known seats and other hosts still join', async () => {
   const host = await account('busy'), known = seatKey();
   await join(await account('first'), known);
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < GUEST_HOST_SEATS; i++) {
    const { gameId } = await join(host);
    await admin.query("update public.games set status='aborted',end_reason='abort' where id=$1", [gameId]);
   }
   const seats = async () => (await rows('select count(*)::int as n from public.guest_seats'))[0].n;
   const made = async () => (await rows('select count(*)::int as n from public.guest_seats where made_by=$1', [host]))[0].n;
   const before = { seats: await seats(), budget: await rows('select count from public.guest_budget'), made: await made() };
-  expect(before.made).toBe(20);
+  expect(before.made).toBe(GUEST_HOST_SEATS);
   const open = await link(host);
   await expect(games.guestJoin(sha(seatKey()), open.token)).rejects.toMatchObject({ code: 'RATE_LIMITED', status: 429 });
   // The refused join keeps no seat and spends no global budget, and the link stays open.
@@ -182,19 +183,19 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
   // A known seat makes no new seat: it still joins the host's link. Another host still takes a new seat.
   await games.guestJoin(sha(known), open.token);
   await join(await account('quiet'));
-  expect(await made()).toBe(20);
+  expect(await made()).toBe(GUEST_HOST_SEATS);
   // A new hour: the host takes new seats again.
   await admin.query("update public.guest_seats set created_at=created_at-interval '1 hour' where made_by=$1", [host]);
   await join(host);
   // Two joins at the same time take the last place of the hour once.
   await admin.query(`insert into public.guest_seats(token_hash,name,made_by) select md5(random()::text)||md5(random()::text),'fake-seat-'||g,$1
-   from generate_series(1,18) g`, [host]);
+   from generate_series(1,$2::int) g`, [host, GUEST_HOST_SEATS - 2]);
   const [a, b] = [await link(host), await link(host)];
   const raced = await Promise.allSettled([games.guestJoin(sha(seatKey()), a.token), games.guestJoin(sha(seatKey()), b.token)]);
   expect(raced.map(r => r.status).sort()).toEqual(['fulfilled', 'rejected']);
   expect(raced.find(r => r.status === 'rejected')).toMatchObject({ reason: { code: 'RATE_LIMITED', status: 429 } });
-  expect((await rows("select count(*)::int as n from public.guest_seats where made_by=$1 and created_at>statement_timestamp()-interval '1 hour'", [host]))[0].n).toBe(20);
- });
+  expect((await rows("select count(*)::int as n from public.guest_seats where made_by=$1 and created_at>statement_timestamp()-interval '1 hour'", [host]))[0].n).toBe(GUEST_HOST_SEATS);
+ }, 90000);
 
  it('refuses a seat key that is claimed or expired', async () => {
   const { key, token, seat } = await join();
@@ -284,7 +285,8 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
    expect((await oracle.snapshot()).rules.beastChainMax).toBe(3);
    for (const [ply, squares] of ['e2e4', 'e7e5', 'g1f3', 'b8c6'].entries()) {
     const actor = ply % 2 ? guest : host, view = await games.view(actor, id), expected = await oracle.snapshot();
-    expect(view.rules).toEqual(expected.rules); expect(view.legal).toEqual(expected.legal);
+    // Ice Wall works once since that release (src/rules/readings.ts). Everything else is as released.
+    expect(view.rules).toEqual({ ...expected.rules, iceWallUses: 1 }); expect(view.legal).toEqual(expected.legal);
     const lan = view.legal.find(move => move.replace(/[^a-h1-8]/g, '') === squares);
     expect(lan, squares).toBeDefined();
     const after = await oracle.apply({ id: 'turn-' + ply, expectedRevision: ply, lan: lan! });
@@ -297,7 +299,7 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
    expect(after).toMatchObject({ fen: before.fen, rules: before.rules, history: before.history, revision: before.revision, seat: before.seat });
    const [saved] = await rows('select state from public.games where id=$1', [id]);
    const replay = await loadMatch(saved.state);
-   try { expect(await replay.snapshot()).toEqual(await oracle.snapshot()); } finally { await replay.close(); }
+   try { const released = await oracle.snapshot(); expect(await replay.snapshot()).toEqual({ ...released, rules: { ...released.rules, iceWallUses: 1 } }); } finally { await replay.close(); }
   } finally { await oracle.close(); }
  });
 

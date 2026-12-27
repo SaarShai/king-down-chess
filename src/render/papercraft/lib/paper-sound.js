@@ -327,7 +327,8 @@ export class PaperSound {
     const ctx = this.ctx, now = ctx.currentTime;
     this.voices = this.voices.filter((v) => v.end > now);
     if (this.voices.length >= this.maxVoices) return false;
-    const ab = ctx.createBuffer(1, buf.length, ctx.sampleRate); ab.getChannelData(0).set(buf);
+    const ab = buf instanceof Float32Array ? ctx.createBuffer(1, buf.length, ctx.sampleRate) : buf;
+    if (buf instanceof Float32Array) ab.getChannelData(0).set(buf);
     const src = ctx.createBufferSource(); src.buffer = ab;
     const g = ctx.createGain(); g.gain.value = level;
     const p = ctx.createStereoPanner(); p.pan.value = clamp(pan, -1, 1) * 0.5;
@@ -341,7 +342,7 @@ export class PaperSound {
    * key: one sound per gesture - every part of one piece (all flaps of a tile, both planes of a tree) passes the same
    * key, and only the first within groupWindow speaks. For "nearest / largest wins", use createFlapCollector().
    */
-  flap({ size = 0.5, up = true, pan = 0, distance = 0, gain = 1, seed = null, key = null } = {}) {
+  flap({ size = 0.5, up = true, pan = 0, distance = 0, gain = 1, seed = null, key = null, prepared = null } = {}) {
     if (!this.ctx || this.muted || this.ctx.state !== 'running') return false;
     const now = this.ctx.currentTime + 0.004;
     if (key !== null) { const k = `${key}|${up}`, last = this.keys.get(k); if (last !== undefined && now - last < this.groupWindow) return false; this.keys.set(k, now); if (this.keys.size > 512) this.keys.clear(); }
@@ -353,7 +354,7 @@ export class PaperSound {
     const sd = seed ?? hashSeed('flap', this.count++);
     const P = flapParams({ size, up, seed: sd, lastSt: this.lastSt }, this.flapVoicing);
     this.lastSt = P.st;
-    const buf = synthFlap({ size, up, pitch: P.pitch, dur: P.dur, seed: P.synthSeed, air: clamp(distance / (this.falloff * 2), 0, 1), sr: this.ctx.sampleRate }, this.flapVoicing);
+    const buf = prepared ?? synthFlap({ size, up, pitch: P.pitch, dur: P.dur, seed: P.synthSeed, air: clamp(distance / (this.falloff * 2), 0, 1), sr: this.ctx.sampleRate }, this.flapVoicing);
     const when = Math.max(now, this.next);
     const r = mulberry32(P.synthSeed ^ 0xabc)();
     this.next = when + this.spacing + (r * 2 - 1) * this.spacingJitter;

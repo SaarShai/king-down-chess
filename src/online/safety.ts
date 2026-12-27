@@ -40,12 +40,16 @@ export class SafetyService {
     actor = id(actor); const { target, category, intimate_image = false, note, preset, ...named } = parse(reportSchema, input);
     if (intimate_image && category !== 'child_safety_or_illegal') fail('INVALID_INPUT', 400, 'The intimate image choice is part of child safety or illegal content');
     if (target === 'message' ? preset === undefined || named.game_id === undefined : preset !== undefined) fail('INVALID_INPUT', 400, 'A message report names the game and the preset; other reports name no preset');
-    const pool = this.store.pool, reported = await who(pool, actor, named);
+    const pool = this.store.pool;
+    // A guest has no account to act on, so the report holds the game and the guest's name. The host ends the contact: no new link.
+    const guest = named.game_id === undefined || named.handle !== undefined || named.user_id !== undefined ? undefined
+      : (await pool.query("select op.handle_at_start as name,op.said from public.game_players me join public.game_players op on op.game_id=me.game_id and op.seat<>me.seat where me.game_id=$1 and me.user_id=$2 and to_jsonb(op)->>'guest_id' is not null", [id(named.game_id), actor])).rows[0] as { name: string; said: string[] | null } | undefined;
+    const reported = guest ? null : await who(pool, actor, named);
     let content: string | null;
     if (target === 'message') {
-      const said: string[] = (await pool.query('select said from public.game_players where game_id=$1 and user_id=$2', [id(named.game_id), reported])).rows[0]?.said ?? [];
+      const said: string[] = (guest ?? (await pool.query('select said from public.game_players where game_id=$1 and user_id=$2', [id(named.game_id), reported])).rows[0])?.said ?? [];
       content = said.includes(preset!) ? preset! : fail('NOT_FOUND', 404, 'That message is not in this game');
-    } else content = (await pool.query('select handle from public.profiles where id=$1', [reported])).rows[0]?.handle ?? null;
+    } else content = guest ? guest.name : (await pool.query('select handle from public.profiles where id=$1', [reported])).rows[0]?.handle ?? null;
     const row = (await pool.query('insert into public.reports(reporter_id,reported_id,game_id,target,category,intimate_image,note,content) values($1,$2,$3,$4,$5,$6,$7,$8) returning id,created_at',
       [actor, reported, named.game_id === undefined ? null : id(named.game_id), target, category, intimate_image, note ?? null, content])).rows[0];
     return { id: Number(row.id), created_at: row.created_at.toISOString() };
@@ -59,12 +63,14 @@ export class SafetyService {
     return this.report(actor, { ...report, note: `Support evidence: ${evidence}\n${report.note}` });
   }
   /** Open reports: child safety or illegal content first (intimate images before the rest, each with its
-   * 48-hour take-down time), then the oldest. */
+   * 48-hour take-down time), then the oldest. From the fourth open report of one player in a kind, a report stands after
+   * the reports of the others, so that each reporter is read. `open_total` counts all of them. */
   async queue(): Promise<Record<string, unknown>[]> {
     const result = await this.store.pool.query(`select r.id,r.category,r.intimate_image,case when r.intimate_image then r.created_at+interval '48 hours' end as take_down_by,
-      r.target,r.content,rp.handle as reported_handle,r.game_id,r.note,r.created_at,r.hold_until,fp.handle as reporter_handle
-      from public.reports r left join public.profiles rp on rp.id=r.reported_id left join public.profiles fp on fp.id=r.reporter_id
-      where r.status='open' order by r.category='child_safety_or_illegal' desc,r.intimate_image desc,r.created_at limit 200`);
+      r.target,r.content,rp.handle as reported_handle,r.game_id,r.note,r.created_at,r.hold_until,fp.handle as reporter_handle,r.open_total
+      from (select *,count(*) over ()::int as open_total,row_number() over (partition by coalesce(reporter_id::text,'gone:'||id),category='child_safety_or_illegal',intimate_image order by created_at,id) as nth
+        from public.reports where status='open') r left join public.profiles rp on rp.id=r.reported_id left join public.profiles fp on fp.id=r.reporter_id
+      order by r.category='child_safety_or_illegal' desc,r.intimate_image desc,r.nth>3,r.created_at,r.id limit 200`);
     return result.rows.map(row => ({ ...row, id: Number(row.id) }));
   }
   /** One report, with the reported player's earlier actions and how many open reports name them. */

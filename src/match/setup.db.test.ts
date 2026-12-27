@@ -47,6 +47,18 @@ suite('game setup through PostgreSQL', () => {
   await withRoleLock(own.href, () => admin.query(`drop owned by ${role}; drop role ${role}`));
   await admin.end();
  });
+ it('deals new cards when the two arranged lineups would let White win on his first turn', async () => {
+  const hand = ['Firewall', 'Freeze', 'Control', 'Strike'], white = 'BBNAKGNL', black = 'AGKBBNLN';
+  const created = await service.create(a, { kind: 'friend', options: { ...DEFAULT_OPTIONS, cards: true, pool: ['B', 'N', 'A', 'G', 'L'] } });
+  await service.join(b, (await service.invite(a, created.game_id)).token);
+  await admin.query('update public.games set draw=$2,deal=$3 where id=$1', [created.game_id, white, JSON.stringify(hand)]);
+  await service.command(a, created.game_id, command(1, { type: 'choose', choice: { king: null, order: white }, ready: true }));
+  const started = await service.command(b, created.game_id, command(2, { type: 'choose', choice: { king: null, order: black }, ready: true }));
+  expect(started.status).toBe('playing'); expect(started.hands![0]).toEqual(started.hands![1]);
+  expect(started.hands![0]).toHaveLength(4); expect([...started.hands![0]].sort()).not.toEqual([...hand].sort());
+  expect(started.fen).toMatch(new RegExp(`^${black.toLowerCase()}/pppppppp/8/8/8/8/PPPPPPPP/${white} w`));
+  const seen = await service.view(a, created.game_id); expect(seen.hands).toEqual(started.hands); expect(seen.legal.length).toBeGreaterThan(0);
+ });
  it('joins setup and locks each ready choice without exposing it to the other seat', async () => {
   const options: Options = { ...DEFAULT_OPTIONS, kingPowers: true, cardPool: ['Flight', 'March', 'Leap', 'Salvation'] };
   const created = await service.create(a, { kind: 'friend', options });

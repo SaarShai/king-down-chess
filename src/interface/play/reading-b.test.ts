@@ -25,8 +25,8 @@ describe('the B reading area (decision 33)', () => {
     expect(css).toMatch(/\.play-b \.play-primary:has\(\.play-choice-summary\) \{ gap: 0; \}/);
   });
   it('splits a text into the sentences of the copy table', () => {
-    expect(sentences('Your Pawn on b2 cannot move on your next turn; it still attacks. The opponent\'s Pawn moves from h7 to h6.'))
-      .toEqual(['Your Pawn on b2 cannot move on your next turn; it still attacks.', 'The opponent\'s Pawn moves from h7 to h6.']);
+    expect(sentences('Your Pawn on b2 cannot act on your next turn; it still checks. The opponent\'s Pawn moves from h7 to h6.'))
+      .toEqual(['Your Pawn on b2 cannot act on your next turn; it still checks.', 'The opponent\'s Pawn moves from h7 to h6.']);
     expect(sentences('Choose a target.')).toEqual(['Choose a target.']);
     expect(sentences('')).toEqual([]);
     // A lower-case word after a full stop does not start a sentence (a square name such as "e5. then").
@@ -45,7 +45,7 @@ describe('the B reading area (decision 33)', () => {
     expect(summaryLabel(['You: Holy Light protects 3 pieces.'], 'compact')).toBe('Active effects · 1');
   });
   it('b1 and the card states use the words of the copy table', () => {
-    expect(readingBText).toEqual({ rivalCards: 'Bot Brain’s cards', used: 'Used', notNow: 'Not now', computerTurn: 'Bot Brain’s turn' });
+    expect(readingBText).toEqual({ rivalCards: 'Bot’s cards', used: 'Used', notNow: 'Not now', computerTurn: 'Bot’s turn' });
   });
   it('J1 Single-label Exact: a label changes with no second copy and fades from 0.7 to 1 over 120 ms', () => {
     const swap = motion.slice(motion.indexOf('export function swapText'), motion.indexOf('\n}\n', motion.indexOf('export function swapText')));
@@ -78,7 +78,7 @@ describe('touch, pointer and safe areas (decision 35)', () => {
     expect(css).toMatch(/\.play-game \.play-square \{ min-width: 0; min-height: 0; \}/);
   });
   it('P3: the layout runs again when the game box changes, also when only the safe areas change', () => {
-    expect(main).toMatch(/const fit = new ResizeObserver\(\(\) => layout\(\)\)/);
+    expect(main).toMatch(/const fit = new ResizeObserver\(\(\) => \{\s*layout\(\);\s*if \(board && boardBox\?\.querySelector\('\.turn-guides'\)\) requestAnimationFrame\(\(\) => drawMarks\(\)\);/);
     expect(main).toMatch(/fit\.observe\(screen\)/);
     expect(main).toMatch(/gameLayout\(screen\.clientWidth, screen\.clientHeight,/);
   });
@@ -96,21 +96,8 @@ it('online action content takes the shared area before it renders', () => {
   expect(update).toMatch(/readerActive = String\([^;]*actions\?\.childElementCount/);
   expect(update).toContain('renderReader(actions)');
 });
-it('shows the frameless 3-line fading turns log on both wide and portrait screens and expands below Undo and End turn', () => {
-  expect(main).toContain('groups.flatMap(group => group.lines).slice(0, 3)');
-  expect(css).toContain(".play-game .play-history-record[data-depth='2']");
-  expect(css).toContain("top: var(--reader-y); height: auto; min-height: var(--reader); max-height: calc(var(--hand-y) - var(--reader-y) - 8px);");
-  expect(main).toContain("collapse.replaceChildren(icon('down'), el('span', '', 'Collapse'))");
-});
-it('shows the newest History record on one line with an ellipsis, and names it in full', () => {
-  expect(css).toContain('.play-history-record { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }');
-  expect(css).not.toMatch(/\.play-history-record \{[^}]*white-space: normal/);
-  expect(main).toContain("historyButton.setAttribute('aria-label', `${text.history}: ${preview.map(item => item.line).join(' ') || text.noHistory}`)");
-});
-it('stops the History arrow turn when the motion is reduced or Off', () => {
-  // motion.ts sets data-motion="reduce" for the system setting and for Off; the rule must beat the wide arrow rule.
+it('marks the page as still when the system or the player asks for no motion', () => {
   expect(motion).toContain("root.dataset.motion = reduce || pace === 'off' ? 'reduce' : pace;");
-  expect(css).toContain(":root[data-motion='reduce'] .play-game .play-history-toggle svg { transition: none; }");
 });
 it('removes the Effects control and its panel opener, and keeps the effect data functions', () => {
   expect(main).not.toMatch(/effectsButton|play-effects-toggle|toggleScroll\('effects'/);
@@ -136,12 +123,6 @@ it('a blocked-save action stays below the full-width compact warning', () => {
   expect(css).toContain(":has(.play-b .play-tools > .kd-button) .play-reader:not([data-floating='true']) { height: calc(var(--reader) + 28px);");
 });
 
-it('hides the opponent seat ring when captures show on a portrait bar up to 359 px', () => {
-  const head = '@container (max-width: 359px)';
-  const at = css.indexOf(head);
-  expect(at).toBeGreaterThanOrEqual(0);
-  let depth = 0, end = css.indexOf('{', at);
-  for (; end < css.length; end++) { if (css[end] === '{') depth++; else if (css[end] === '}' && --depth === 0) break; }
-  const block = css.slice(at, end + 1);
-  expect(block).toContain(".play-game[data-layout='portrait'] .play-opponent-group:has(> .play-store[data-empty='false']) > .play-seat-ring { display: none; }");
+it('shows no capture count beside a name or a power', () => {
+  for (const words of [main, css, read('./table-game.css'), read('./paper-skin-hud.css')]) expect(words).not.toContain('play-store');
 });

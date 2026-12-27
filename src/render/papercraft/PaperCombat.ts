@@ -14,6 +14,60 @@ import { squareToWorld } from './types';
 import { FEEL_PORT } from './feel-mix';
 
 export type PieceName = 'king' | 'queen' | 'rook' | 'bishop' | 'knight' | 'pawn' | 'archer' | 'beast' | 'paladin' | 'ogre' | 'maester' | 'guard';
+
+/** Read one likely target per idle slice, well before a tap can need the mask.
+ * No rendering, and no work once selection changes. Picking itself stays synchronous. */
+export function warmCaptureMasks(squares: readonly number[], find: (sq: number) => { prepareMask(): unknown; prepareRecoil?(): void } | undefined, valid: () => boolean,
+                                 prepare?: (sq: number) => void) {
+  if (!squares.length || !globalThis.requestIdleCallback) return;
+  let index = 0;
+  const next = () => {
+    if (!valid()) return;
+    const square = squares[index++];
+    const target = find(square);
+    target?.prepareMask();
+    target?.prepareRecoil?.();
+    prepare?.(square);
+    if (index < squares.length) requestIdleCallback(next);
+  };
+  requestIdleCallback(next);
+}
+
+/** Reuse a selected view only for an exact repeat. The same army can have
+ * different marks, spent powers or an unfinished chain on the same ply. */
+export function sameLineup(a: Position | null, b: Position): boolean {
+  if (!a || a.turn!==b.turn || a.ply!==b.ply || !a.board.every((code,i)=>code===b.board[i])) return false;
+  const {board: _a, ...first} = a, {board: _b, ...second} = b;
+  return JSON.stringify(first) === JSON.stringify(second);
+}
+
+/** A plain capture's beats depend only on the attacker, endpoints and board
+ * orientation. Keep one selection. Always plan compound moves on their own. */
+export class CapturePlans {
+  private readonly plans = new Map<number, { move: Move; sheet: MoveBeatSheet }>();
+  private code = 0;
+  private flipped = false;
+  private from = -1;
+
+  prepare(before: Position, from: number, target: number, flipped: boolean, kings: readonly [string,string]) {
+    const code = before.board[from];
+    if (!code || typeOf(code) === K) return;
+    if (this.from !== from || this.code !== code || this.flipped !== flipped) {
+      this.plans.clear();
+      this.from = from; this.code = code; this.flipped = flipped;
+    }
+    if (this.plans.has(target)) return;
+    const move = { from, to: typeOf(code) === A ? from : target, captures:[target] };
+    this.plans.set(target,{ move, sheet: planMoveBeatSheet(before,move,flipped,kings) });
+  }
+
+  read(before: Position, move: Move, flipped: boolean) {
+    if (this.from !== move.from || this.code !== before.board[move.from] || this.flipped !== flipped ||
+        move.captures.length !== 1 || Object.keys(move).length !== 3) return;
+    const plan = this.plans.get(move.captures[0]);
+    return plan?.move.to === move.to ? plan.sheet : undefined;
+  }
+}
 export const PIECE_NAMES: readonly PieceName[] = ['king', 'queen', 'rook', 'bishop', 'knight', 'pawn', 'archer', 'beast', 'paladin', 'ogre', 'maester', 'guard'];
 
 /** Paper VFX timelines a strike can play. The two fallbacks (paper-lunge, paper-shot) ship in DEFAULT_PAPER_TIMELINES. */
@@ -62,7 +116,8 @@ export const PIECE_CHOREOGRAPHY: Readonly<Record<PieceName, Readonly<PieceChoreo
   knight:  { hopRatio: KN.hopRatio, strideScale: 1, stopShortRatio: 0.95, strikeVfx: 'knight-impact', landingDust: true, recoilKick: 0.08, hitStopMs: KN.hitStopMs, cameraThump: KN.cameraThump,
     stepInMs: KN.stepInMs, followMs: KN.followMs, settleStrength: KN.settleStrength },
   pawn:    { hopRatio: 0,    strideScale: 0.85, stopShortRatio: 0.95, strikeVfx: 'paper-lunge',   landingDust: false, recoilKick: 0.03, hitStopMs: 0,  cameraThump: 0.15 },
-  archer:  { hopRatio: 0,    strideScale: 0.95, stopShortRatio: 0,    strikeVfx: 'paper-shot',    landingDust: false, recoilKick: 0.02, hitStopMs: AR.hitStopMs, cameraThump: AR.cameraThump, ranged: true },
+  // Lower the bow during the collapse, still facing the falling figure.
+  archer:  { hopRatio: 0,    strideScale: 0.95, stopShortRatio: 0,    strikeVfx: 'paper-shot',    landingDust: false, recoilKick: 0.02, hitStopMs: AR.hitStopMs, cameraThump: AR.cameraThump, ranged: true, followMs: 392 },
   beast:   { hopRatio: 0.48, strideScale: 1.2,  stopShortRatio: 0.9,  strikeVfx: 'beast-maul',    landingDust: true,  recoilKick: 0.07, hitStopMs: 55, cameraThump: 0.55 },
   paladin: { hopRatio: PA.hopRatio, strideScale: 1, stopShortRatio: 0.95, strikeVfx: 'paladin-lance', landingDust: true, recoilKick: 0.1, hitStopMs: PA.hitStopMs, cameraThump: PA.cameraThump,
     leapMs: PA.leapMs, followMs: PA.followMs },
@@ -299,7 +354,8 @@ export function planMoveBeatSheet(before: Position, move: Move, flipped: boolean
     k.add('turn-back', TIMING.turn);
     push({ kind: 'shove', from: move.from, victim: { ...victim }, vfx: c.strikeVfx, recoil: c.recoilKick, advance, atMs: t, durMs: k.end - t, beats: k.beats });
   } else if (move.captures.length) {
-    if (move.from === move.to && c.ranged) push(rangedStep(t, move, piece, flipped));
+    // A Control shot borrows the Archer's action. The real mover stays on its own square.
+    if (move.from === move.to && (c.ranged || (move.power==='control' && move.captures.length===1))) push(rangedStep(t, move, 'archer', flipped));
     else if (move.captures.length > 1) push(chainStep(t, move, piece, flipped));
     else push(meleeStep(t, move, piece, flipped));
   } else if (!move.pushes?.length || move.from !== move.to) {
@@ -447,4 +503,15 @@ export function planCheckmateBow(kingDesign: string, lean = DEFAULT_CARD_LEAN): 
   const colors = CROWN[design] ?? CROWN.spirit;
   return { design, bowAngle: 0.36, bowMs: 280, fallAngle, fallMs: KING_FALL_MS, spring: { stiffness: 62, damping: 7.5 }, roll: 0.04,
     crownFlutter: { pieces: design in CROWN ? FEEL_PORT.crownPieces : 4, colors, driftMs: 1100 }, dust: true };
+}
+
+/** The approach only covers the distance to the striking stance. The last step waits for the recoil.
+ * Distances are squares. Keep a long reach readable without spending a full walk on a single stride. */
+export function captureTiming(piece: PieceName, distance: number) {
+  const c = PIECE_CHOREOGRAPHY[piece];
+  if (piece === 'paladin') return { approach: 282, follow: 176, step: 148 };
+  const approach = piece === 'knight' ? 330 : Math.min(395, 145 + 35 * distance);
+  const follow = c.followMs ?? (piece === 'queen' ? 245 : piece === 'beast' ? 140 : 165);
+  const step = c.stepInMs ?? (piece === 'beast' ? 155 : 178);
+  return { approach, follow, step };
 }

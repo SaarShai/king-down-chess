@@ -1,5 +1,5 @@
 import { env, shot, trapErrors, assertNoErrors } from './lib/checks.mjs';
-import { releaseContext, releaseDriver, releaseEngines, releaseRequestFailures, withReleaseSite } from './lib/release-browser.mjs';
+import { releaseContext, releaseDriver, releaseEngines, releaseRequestFailures, resizeNotice, withReleaseSite } from './lib/release-browser.mjs';
 
 const [address, pictures] = process.argv.slice(2);
 if (pictures) process.env.PLAYABLE_OUT = pictures;
@@ -18,7 +18,7 @@ await withReleaseSite(origin, async url => {
       const page = await context.newPage();
       page.setDefaultTimeout(10_000);
       page.setDefaultNavigationTimeout(20_000);
-      const errors = trapErrors(page);
+      const errors = trapErrors(page, touch ? resizeNotice : []); // the phone run is WebKit
       const bad = releaseRequestFailures(page);
       const driver = releaseDriver(page, url, touch);
       const ok = (point, pass, detail) => check(`${device} ${point}`, pass, detail);
@@ -31,28 +31,35 @@ await withReleaseSite(origin, async url => {
           await page.getByRole('heading', { level: 1 }).count() === 1 &&
           await page.getByRole('heading', { level: 1, name: 'King Down', exact: true }).count() === 1);
         await picture('1-home');
-        ok('Home Sign in opens the sign-in choices', await driver.openSignIn());
+        ok('Settings opens', await driver.openSettings());
+        await picture('3-settings');
+        ok('Sign in from Settings offers Google', await driver.openSignIn());
         ok('no Facebook without ?facebook=1', !await driver.hasFacebook());
         await picture('2-signin');
-        ok('Not now closes the choices', await driver.closeSignIn());
-        ok('Account & settings opens', await driver.openSettings());
-        await picture('3-settings');
+        ok('Not now returns to Settings', await driver.closeSignIn());
         await driver.closeSettings();
-        ok('Field Guide has three sections', await driver.openGuide());
-        for (const tab of driver.guideTabs) ok(`Field Guide section ${tab}`, await driver.selectGuideTab(tab));
+        ok('Guide opens from Learn with four sections', await driver.openGuide());
+        for (const tab of driver.guideTabs) ok(`Guide section ${tab}`, await driver.selectGuideTab(tab));
         await picture('4-guide');
         await driver.backToHome();
         ok('Friend setup has both invite actions', await driver.openFriendSetup());
         ok('Friend setup hides More options in default MVP', await page.getByRole('button', { name: 'More options', exact: true }).count() === 0);
-        ok('Send invite link opens sign-in choices from Friend setup', await driver.sendInviteLink());
+        ok('Get invite link opens sign-in choices from Friend setup', await driver.sendInviteLink());
         await picture('5-friend-signin');
         ok('setup stays after Not now', await driver.closeFriendSignIn());
         await driver.openHome();
-        ok('PLAY opens a board of 64 squares', await driver.startGame());
+        ok('the first Play opens the exercise on a board of 64 squares, with Skip', await driver.openFirstExercise());
+        ok('Skip opens the match on a board of 64 squares', await driver.skipToMatch());
+        ok('Guide opens from the menu of the match and closes', await driver.openBoardGuide());
+        ok('Menu has its four plates, and Piece names under More settings before a move', await driver.openMenu(true));
+        await page.keyboard.press('Escape');
         ok('e2 to e4 moves the pawn', await driver.movePawn());
         await picture('6-game');
-        ok('Menu has Home, Field Guide, Resign', await driver.openMenu());
+        ok('Menu keeps its four plates while a move is staged, without Piece names', await driver.openMenu(false));
         await picture('7-menu');
+        await page.keyboard.press('Escape');
+        ok('End turn brings a move of the Bot', await driver.endTurn());
+        await picture('8-reply');
         const pageErrors = errors.filter(message => message.startsWith('pageerror:'));
         assertNoErrors(pageErrors);
         ok('no page errors', true);

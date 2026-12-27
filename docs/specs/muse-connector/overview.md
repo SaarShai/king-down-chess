@@ -104,7 +104,7 @@ The terms name kingdown.dev and the ChatGPT app, not Muse. They apply to each us
 
 ```text
 What it is
-King Down Chess is chess with fairy pieces (archer, guard, maester, beast, ogre, paladin), a random back rank that both sides share, and optional king powers. The connector lets a user play King Down against the computer in Muse by text or voice, with the same account and games as kingdown.dev.
+King Down Chess is chess with fairy pieces (archer, guard, maester, beast, ogre, paladin), a random lineup that both sides share, and optional king powers. The connector lets a user play King Down against the computer in Muse by text or voice, with the same account and games as kingdown.dev.
 
 Who it is for
 Players of chess and chess variants who want to play, check or learn King Down in chat or hands-free, without a board on screen.
@@ -133,7 +133,7 @@ Use the two test accounts in the Integration credentials step. On the King Down 
 
 Check of each claim, against main on 2026-11-12:
 
-- The pieces and the shared back rank: `docs/RULES.md`, sections 2 and 3. King powers are optional (section 4). Cards are lab only, and the connector starts games with no cards (`kingdown_new_game` uses `DEFAULT_OPTIONS`, which has `cards: false`, in `src/match/setup.ts`; [spec.md](spec.md), version 1 limits). `kingdown_explain` explains a card by name.
+- The pieces and the shared lineup: `docs/RULES.md`, sections 2 and 3. King powers are optional (section 4). Cards are lab only, and the connector starts games with no cards (`kingdown_new_game` uses `DEFAULT_OPTIONS`, which has `cards: false`, in `src/match/setup.ts`; [spec.md](spec.md), version 1 limits). `kingdown_explain` explains a card by name.
 - The levels, colour, `classic` and `king_powers` inputs, and the defaults: `kingdown_new_game` in `src/muse/tools.ts`.
 - Words match only legal moves; choices on more than one match; the reason on no match; the computer replies in the same call: `kingdown_move` in `src/muse/tools.ts` and `src/muse/match-words.ts`; [demo-script.md](demo-script.md), scenes 2 and 3.
 - A game against a person gives only its status and a link; moves refuse it with `PERSON_GAME`: `kingdown_view` and `computerGame` in `src/muse/tools.ts`.

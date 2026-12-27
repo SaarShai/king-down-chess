@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-vi.mock('../../play/motion', () => ({ ms: () => 0, tabChange() {}, travelMarker() {} }));
+vi.mock('../../play/motion', () => ({ ms: () => 0, tabChange() {} }));
 import { addressRoute, routeHash } from '../../play/shell';
 
 it('an online address keeps its checked game ID through a reload', () => {

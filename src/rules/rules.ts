@@ -811,11 +811,10 @@ export const RULES_2021: Readonly<Rules> = Object.freeze({
 });
 
 /**
- * The kings' powers as balanced on 2026-10-02 (docs/research/kings-powers-balance-2026-10-02.md):
- * the readings the game applies whenever a king has a power. The rule defaults stay the 2017
- * rulebook's, so `?rules=2017` and the lab can still play the powers as printed.
+ * The kings' powers as balanced on 2026-10-02 (docs/research/kings-powers-balance-2026-10-02.md), in force
+ * until 25 December 2026. Never change them: a match, a save or a shared text that began under them keeps them.
  */
-export const POWERS_BALANCED: Readonly<Partial<Rules>> = Object.freeze({
+export const POWERS_OCTOBER: Readonly<Partial<Rules>> = Object.freeze({
   markFree: true,            // Freeze and Ice Wall: mark, then make your move
   freezeUses: 1,             // Freeze once a game
   hasteCaptures: false,      // Haste: neither move captures
@@ -833,6 +832,16 @@ export const POWERS_BALANCED: Readonly<Partial<Rules>> = Object.freeze({
   deathTouchReach: true,     // Death Touch: also two squares away, straight forward, back or
   deathTouchReachOrtho: true, //   sideways, over an empty square (round 10);
   deathTouchReachForwardBack: true, // reach straight forward or back only, never sideways (T2; owner 2026-10-09: "go with T2 for death touch")
+  iceWallUses: 2,            // Ice Wall twice a game
+});
+
+/**
+ * The official readings: the game applies them whenever a king has a power. The rule
+ * defaults stay the 2017 rulebook's, so `?rules=2017` and the lab can still play the powers as printed.
+ */
+export const POWERS_BALANCED: Readonly<Partial<Rules>> = Object.freeze({
+  ...POWERS_OCTOBER,
+  iceWallUses: 1,            // Ice Wall once a game, not twice (KD-2026-12-25-ICE-WALL)
 });
 
 /** The Whens that need the game's history: a game refuses a design with one (`setRules`, version 1). */

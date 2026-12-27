@@ -51,7 +51,7 @@ function fillPieceGuide(pos: Position, context: GameRules, preset?: Partial<Rule
       ? 'A pawn promotes to any piece but a king or a guard.'
       : 'A pawn promotes to a queen, rook, bishop, or knight.';
   $('rules-lead').textContent =
-    `Mate the king. Both sides share one random back rank, drawn from the pool. No castling or en passant. ${promo}`;
+    `Mate the king. Both sides share one random lineup, drawn from the pool. No castling or en passant. ${promo}`;
   $('rules-notation').textContent =
     // The move list keeps the letters (LAN), so the Guide names them here, once.
     `In the move list a move starts with its piece's letter (none for a pawn): ${([N, B, R, Q, K, A, L, G, M, S, O] as PieceType[]).map(t => `${LETTERS[t]} ${NAMES[t]}`).join(', ')}. `

@@ -1,0 +1,55 @@
+.kd-muster {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  touch-action: none;
+  user-select: none;
+  overflow: hidden;
+  cursor: pointer;
+  background: radial-gradient(circle var(--span) at var(--x) var(--y),
+    transparent 30%, #140f230e 49%, #0f091bb8 78%, #090816df);
+}
+.kd-muster canvas { position: absolute; width: 100%; height: 100%; }
+.kd-muster-call {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--span);
+  display: grid;
+  place-items: center;
+  transform: translate(-50%,-50%);
+  font: 700 calc(var(--span) * .065)/1.1 "Alegreya Sans", sans-serif;
+  color: #fff6d6;
+  text-align: center;
+  text-shadow: 0 2px 2px #0d0602, 0 0 8px #110712;
+}
+.kd-muster-call b {
+  font: 700 max(14px, .65em)/1.45 Cinzel, serif;
+  letter-spacing: .065em;
+  color: #ffd989;
+  text-transform: uppercase;
+}
+.kd-muster-call img {
+  position: absolute;
+  width: 35%;
+  height: auto;
+  right: 65%;
+  bottom: -50%;
+  filter: drop-shadow(0 0 .22em #ffeebf80);
+}
+/* The pixel king fills his picture to its edge: he stands clear of the screen's. */
+:root[data-board-style=pixel] .kd-muster-call:not(.kd-muster-army) img { right: 63%; }
+.kd-muster-call:not(.kd-muster-army) {
+  padding: .34em 0 .42em calc(var(--span) * .14);
+  box-sizing: border-box;
+  background: linear-gradient(90deg, transparent, #170f20e6 28%, #110917ed 72%, transparent);
+}
+.kd-muster-army { width: calc(var(--span) * .68); aspect-ratio: 2; }
+.kd-muster-army img { position: static; width: 100%; filter: drop-shadow(0 6px 6px #18080ac2); }
+.kd-muster-army b { position: absolute; top: 65%; transform: translateY(-50%); font-size: .74em; letter-spacing: .02em; }
+.play-board-host[data-mustering] ~ .play-grid .opening-crown { visibility: hidden; }
+.kd-muster-call span {
+  max-width: calc(var(--span) * .52);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}

@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Game } from '../game';
 import { LESSONS } from '../lessons';
 import { parseKings, POWERS_BALANCED, RULES_2017, RULES_2021 } from '../rules/engine';
+import { POWER_READINGS, TODAYS_READING } from '../rules/readings';
+import type { CardName } from '../rules/rules';
 import { toFen } from '../rules/setup';
 import { connectLinks, gameUrl, movesText, rulesName } from './links';
 
@@ -62,6 +64,9 @@ describe('gameLink', () => {
     { name: '2017', rules: { ...POWERS_BALANCED, ...RULES_2017, kings: parseKings('frost:freeze') } },
     { name: '2021', rules: { ...RULES_2021 } },
     { name: null, rules: { ...POWERS_BALANCED, kings: parseKings('frost:freeze') } },
+    // A match that began under older powers: its link must open under them.
+    ...Object.entries(POWER_READINGS).map(([name, powers]) => ({ name: name === TODAYS_READING ? null : name, rules: { ...powers, kings: parseKings('spirit:mercy') } })),
+    { name: 'october', rules: { ...POWER_READINGS.october, beastChainMax: 0, kings: parseKings('spirit:mercy'), hands: [['Freeze'], ['Freeze']] as [CardName[], CardName[]] } },
     { name: null, rules: {} },
   ])('names the preset of the live game rules: $name', ({ name, rules }) => {
     const game = new Game('RNBQKBNR', rules);

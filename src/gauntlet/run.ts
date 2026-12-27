@@ -8,6 +8,7 @@
  *   playing --resolveBattle(loss | draw), no hearts left--> lost
  */
 import { DEFAULT_RULES, LETTERS, type PieceType } from '../rules/engine';
+import { TODAYS_READING } from '../rules/readings';
 import type { Game } from '../game';
 import { applyOption, draftFor, pieceValue } from './draft';
 import { battleGameAt, battleStartFen, generateLadder, generateStarters } from './encounters';
@@ -31,6 +32,7 @@ function createRun(mode: GauntletMode, seed: string, dateKey: string | null): Ga
   return {
     version: 1,
     beastChainMax: DEFAULT_RULES.beastChainMax,
+    readings: TODAYS_READING,
     id: mode === 'daily' ? `daily-${dateKey}` : `practice-${seed}`,
     mode, dateKey, seed,
     dailyNumber: dateKey ? dailyNumber(dateKey) : null,

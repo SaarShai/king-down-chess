@@ -3,7 +3,7 @@ import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import { expect, test } from 'vitest';
 
-test('the Field Guide separates its axes and tabs from Watch the limit to Play to one grid square', async () => {
+test('the Guide separates its axes and tabs from Limit to Watch demo to one grid square', async () => {
   const server = await createServer({
     logLevel: 'error', server: { port: 0, hmr: false, watch: null },
     optimizeDeps: { noDiscovery: true, include: [] },
@@ -20,11 +20,12 @@ test('the Field Guide separates its axes and tabs from Watch the limit to Play t
         <body><script type="module">
           import { fieldGuide } from '/src/interface/play/field-guide/page.ts';
           document.body.append(fieldGuide(undefined, undefined, () => {}));
+          window.fieldGuide = fieldGuide;
         </script>` }));
       await page.goto(url);
 
-      const limit = page.getByRole('button', { name: 'Watch the limit', exact: true });
-      const play = page.getByRole('button', { name: 'Play', exact: true });
+      const limit = page.getByRole('button', { name: 'Limit', exact: true });
+      const play = page.getByRole('button', { name: 'Watch demo', exact: true });
       const grid = page.getByRole('grid');
       const squares = grid.getByRole('button');
       const tabStop = grid.locator('button[tabindex="0"]');
@@ -71,9 +72,74 @@ test('the Field Guide separates its axes and tabs from Watch the limit to Play t
         expect(await tabStop.evaluate(button => document.activeElement === button)).toBe(true);
       }
 
+      expect(await page.getByRole('button', { name: 'Watch the intro' }).count(), 'no film without a host for it').toBe(0);
+      const films = await page.evaluate(() => {
+        const { fieldGuide } = window as unknown as typeof import('./page');
+        let played = 0;
+        const book = (focused: boolean) => fieldGuide('piece', 'piece/K', () => {}, () => {}, { focused, onIntro: () => { played++; } });
+        const intro = book(false).querySelector<HTMLButtonElement>('.fg-intro')!;
+        intro.click();
+        return { played, label: intro.getAttribute('aria-label'), words: intro.textContent, focused: book(true).querySelectorAll('.fg-intro').length };
+      });
+      expect(films).toEqual({ played: 1, label: 'Watch the intro', words: 'Intro', focused: 0 });
+
       const labels = page.locator('.fg-rail[data-section="piece"] strong');
-      expect((await labels.allTextContents()).sort()).toEqual(['Archer', 'Beast', 'Guard', 'Maester', 'Ogre', 'Paladin']);
-      expect(await labels.filter({ visible: true }).count()).toBe(6);
+      expect((await labels.allTextContents()).sort()).toEqual(['Archer', 'Beast', 'Bishop', 'Guard', 'King', 'Knight', 'Maester', 'Ogre', 'Paladin', 'Pawn', 'Queen', 'Rook']);
+      // At 320 px the practice page comes first; All pieces opens the directory, and Back returns to the page.
+      expect(await labels.filter({ visible: true }).count()).toBe(0);
+      await page.getByRole('button', { name: 'All pieces' }).click();
+      expect(await labels.filter({ visible: true }).count()).toBe(12);
+      await page.getByRole('button', { name: /^Back to / }).click();
+      expect(await labels.filter({ visible: true }).count()).toBe(0);
+
+      // Only Watch demo repeats. A marked square remains a single, immediate step.
+      const clock = new Date('2026-12-23T12:00:00Z');
+      await page.clock.install({ time: clock });
+      await page.clock.pauseAt(new Date(clock.getTime() + 1000));
+      const choose = (name: string) => page.getByRole('button', { name, exact: true }).evaluate(b => (b as HTMLButtonElement).click());
+      const frame = () => grid.getAttribute('data-frame');
+      await choose('Example');
+      await choose('Watch demo');
+      await page.clock.runFor(500);
+      expect(await frame()).toBe('0');
+      await page.clock.runFor(600);
+      expect(await frame()).toBe('1');
+      expect(await grid.locator('.fg-shot').count()).toBe(1);
+      await page.clock.runFor(1500);
+      expect(await frame()).toBe('1');
+      await page.clock.runFor(600);
+      expect(await frame()).toBe('0');
+      await choose('Stop demo');
+      await page.clock.runFor(1800);
+      expect(await frame()).toBe('0');
+      expect(await play.count()).toBe(1);
+      await choose('Limit');
+      await choose('Watch demo');
+      await page.clock.runFor(1100);
+      expect(await frame()).toBe('1');
+      await page.clock.runFor(1000);
+      expect(await frame()).toBe('2');
+      await choose('Example');
+      await page.clock.runFor(2300);
+      expect(await frame()).toBe('0');
+      expect(await play.count()).toBe(1);
+
+      await page.evaluate(() => {
+        const { fieldGuide } = window as unknown as typeof import('./page');
+        document.body.replaceChildren(fieldGuide('Live cards', 'card/Burn', () => {}));
+      });
+      await choose('Watch demo');
+      await page.clock.runFor(1000);
+      expect(await grid.locator('.fg-trail, .fg-flame').count()).toBe(2);
+      await choose('Stop demo');
+      expect(await grid.locator('.fg-trail, .fg-flame, .fg-ghost').count()).toBe(0);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await choose('Watch demo');
+      await page.clock.runFor(3500);
+      expect(await frame()).toBe('1');
+      expect(await grid.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
+      expect(await grid.locator('.fg-trail, .fg-flame').count()).toBe(0);
+      expect(await page.getByRole('button', { name: 'Replay' }).count()).toBe(1);
     } finally { await browser.close(); }
   } finally { await server.close(); }
 }, 60_000);

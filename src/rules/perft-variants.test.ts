@@ -3,7 +3,7 @@ import { probeApply, probeLegalAfter, searchLegal } from '../ai/search';
 import { RELEASED_CARDS } from '../content/cards';
 import { B, G, N, Q, R, S, Move, Position, inCheck, legalMoves, makeMove, parseSq, perft } from './engine';
 import { positionKey } from './position-key';
-import { BUILT, DEFAULT_RULES, KINGS, POWERS_BALANCED, RULES, RULES_2017, RULES_2021, type CardName, type KingChoice, type PowerName, type Rules, setRules } from './rules';
+import { BUILT, DEFAULT_RULES, KINGS, POWERS_BALANCED, POWERS_OCTOBER, RULES, RULES_2017, RULES_2021, type CardName, type KingChoice, type PowerName, type Rules, setRules } from './rules';
 import { POOL, fromFen, startPosition, toFen, toLan } from './setup';
 
 afterEach(() => setRules());
@@ -21,8 +21,8 @@ interface Row {
 
 const move = (from: string, to: string, more: Partial<Move> = {}): Partial<Move> => ({ from: parseSq(from), to: parseSq(to), ...more });
 const take = (from: string, to: string, ...victims: string[]): Partial<Move> => move(from, to, { captures: victims.map(parseSq) });
-const powerRules = (power: PowerName): Partial<Rules> => ({
-  ...POWERS_BALANCED,
+const powerRules = (power: PowerName, readings: Partial<Rules> = POWERS_BALANCED): Partial<Rules> => ({
+  ...readings,
   kings: [{ king: Object.keys(KINGS).find(k => KINGS[k as KingChoice['king']].includes(power)) as KingChoice['king'], power }, null],
 });
 const hand = (...cards: CardName[]): Partial<Rules> => ({ hands: [cards, cards] });
@@ -249,12 +249,18 @@ const STATES: Row[] = [
   { name: 'Morph limits', fen: '7k/8/8/8/8/3N4/3GS3/K7 w - - 0 1', rules: hand('Morph'), counts: [46, 136],
     has: [{ power: 'morph', from: parseSq('d3'), promo: Q }],
     lacks: [{ power: 'morph', promo: G }, { power: 'morph', promo: S }] },
-  // Both sides keep an Ice Wall mark. The black rook stays immune on White's turn.
-  { name: 'two walls', fen: '7k/8/8/3r4/8/3R4/3N4/K7 w - - 0 2 md2w/md5b/u1.1', rules: { ...POWERS_BALANCED, kings: [{ king: 'Frost', power: 'IceWall' }, { king: 'Frost', power: 'IceWall' }] }, counts: [19, 292, 5967],
+  // Both sides keep an Ice Wall mark. The black rook stays immune on White's turn. In October each king had two walls.
+  { name: 'two walls', fen: '7k/8/8/3r4/8/3R4/3N4/K7 w - - 0 2 md2w/md5b/u1.1', rules: { ...POWERS_OCTOBER, kings: [{ king: 'Frost', power: 'IceWall' }, { king: 'Frost', power: 'IceWall' }] }, counts: [19, 292, 5967],
     lacks: [take('d3', 'd5', 'd5')],
     has: [move('d3', 'e3')] },
+  // The one wall of each king is spent: no second wall.
+  { name: 'one wall each', fen: '7k/8/8/3r4/8/3R4/3N4/K7 w - - 0 2 md2w/md5b/u1.1', rules: { ...POWERS_BALANCED, kings: [{ king: 'Frost', power: 'IceWall' }, { king: 'Frost', power: 'IceWall' }] }, counts: [17, 240, 4735],
+    lacks: [take('d3', 'd5', 'd5'), { power: 'ward' }],
+    has: [move('d3', 'e3')] },
   // A free wall follows a knight through a maester swap.
-  { name: 'swap carries wall', fen: '7k/8/8/3r4/8/8/3N4/K3M3 w - - 0 2 md2w/f/u1.0', rules: powerRules('IceWall'), counts: [16, 253, 4018],
+  { name: 'swap carries wall', fen: '7k/8/8/3r4/8/8/3N4/K3M3 w - - 0 2 md2w/f/u1.0', rules: powerRules('IceWall'), counts: [16, 253, 3555],
+    has: [move('e1', 'd2', { swap: true })] },
+  { name: 'swap carries wall, October', fen: '7k/8/8/3r4/8/8/3N4/K3M3 w - - 0 2 md2w/f/u1.0', rules: powerRules('IceWall', POWERS_OCTOBER), counts: [16, 253, 4018],
     has: [move('e1', 'd2', { swap: true })] },
   // Classic offers en passant beside a fairy piece.
   { name: 'Classic en passant', fen: '7k/8/8/3pP3/8/8/1A6/K7 w - d6 0 2', rules: { classicChess: true }, counts: [11, 43, 443],

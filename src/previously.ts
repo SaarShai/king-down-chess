@@ -4,7 +4,7 @@ import { A, TAG_POWER, sqName, typeOf, type Color, type Move, type Position, typ
 
 const powerName = (tag: PowerTag): string => {
   const card = TAG_POWER[tag];
-  return POWER_NAME[card as PowerName] ?? card.replace(/(?:B|K2?|[PS]|2)$/, '').replace(/([a-z])([A-Z])/g, '$1 $2');
+  return POWER_NAME[card as PowerName] ?? card.replace(/(?:B|K2?|[PS]|2)$/, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace('Earth Quake', 'Earthquake');
 };
 
 type PieceNames = Pick<Game['context'], 'nameOf' | 'aName' | 'theName'>;

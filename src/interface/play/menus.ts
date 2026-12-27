@@ -2,6 +2,7 @@
 import { button, closeX, choiceGroup, switchRow } from '../ui/kit.js';
 import { apiOrigin, inApp } from '../../platform';
 import { text } from './texts';
+import { strayHit } from './double-hit';
 import { onFrame, reducedMotion, Spring, type Effect } from './fx';
 
 type HapticsWindow = Window & { Capacitor?: { Plugins?: { Haptics?: { vibrate?: unknown } } } };
@@ -14,7 +15,7 @@ export const supportsVibration = (): boolean =>
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', content = '') => {
   const node = document.createElement(tag); node.className = className; node.textContent = content; return node;
 };
-export const SETTING_ORDER = ['board', 'pieces', 'coords', 'sound', 'vibration', 'motion', 'pause'] as const;
+export const SETTING_ORDER = ['pieces', 'coords', 'danger', 'sound', 'music', 'crowd', 'voices', 'vibration', 'motion', 'pause'] as const;
 export type Setting = typeof SETTING_ORDER[number];
 
 /**
@@ -38,36 +39,48 @@ export function switchSetting(label: string, checked: boolean, onChange: (on: bo
   return row;
 }
 /** The About links (iOS need P1): in the app they open on the public site, not inside the app files. */
-export const aboutLinks = () => ['Privacy', 'Terms', 'Support'].map(name => ({ name, href: `${apiOrigin}/${name.toLowerCase()}.html` }));
+export const aboutLinks = () => ['Privacy', 'Terms', 'Support', 'Credits'].map(name => ({ name, href: `${apiOrigin}/${name.toLowerCase()}.html` }));
 const changed = (node: HTMLElement, handle: (value: string) => void) => { node.addEventListener('kd-change', event => handle((event as CustomEvent).detail.value)); return node; };
 
 export interface Settings {
-  /** 'paper' (Papercraft, the default), 'classic' (the painted board) or 'pixel' (the pixel board). Home settings only: a running game keeps its board. */
-  boardStyle: string;
+  music: boolean; setMusic(on: boolean): void;
+  crowd: boolean | undefined; setCrowd(on: boolean): void;
+  voices: boolean; setVoices(on: boolean): void;
+  /** Before End turn: red corners and a red line when you would lose a piece (warn.ts). Never against a person: undefined, and its menu has no such switch. */
+  danger: boolean | undefined; setDanger(on: boolean): void;
   pieceView: string; coords: boolean; sound: boolean; vibration: boolean; motion: string;
   /** The think pause of Friendly and Focused (ai/pace.ts). Off by default. */
   thinkPause: boolean; setThinkPause(on: boolean): void;
-  setBoardStyle(value: string): void; setPieceView(value: string): void; setCoords(on: boolean): void; setSound(on: boolean): void; setVibration(on: boolean): void; setMotion(value: string): void;
+  setPieceView(value: string): void; setCoords(on: boolean): void; setSound(on: boolean): void; setVibration(on: boolean): void; setMotion(value: string): void;
 }
 const speeds = () => ['normal', 'fast', 'off'].map(value => ({ value, label: text[value as 'normal' | 'fast' | 'off'] }));
-function controls(s: Settings, inGame = false): HTMLElement[] {
+/** The five switches that stand open in the menu of a match. The others wait under "More settings". */
+const QUICK: readonly Setting[] = ['sound', 'music', 'voices', 'danger', 'motion'];
+function controls(s: Settings, inGame = false, quick?: boolean): HTMLElement[] {
   const all: Record<Setting, HTMLElement> = {
-    board: changed(segmented(text.boardStyle, [{ value: 'paper', label: text.papercraft }, { value: 'classic', label: text.painted }, { value: 'pixel', label: text.pixel }], s.boardStyle, true), s.setBoardStyle),
     pieces: changed(segmented(text.pieceView, [{ value: 'figures', label: text.figures }, { value: 'symbols', label: text.symbols }], s.pieceView, true), s.setPieceView),
     coords: switchSetting(text.coordinates, s.coords, s.setCoords),
+    danger: switchSetting('Danger marks', !!s.danger, s.setDanger),
     sound: switchSetting(text.sound, s.sound, s.setSound),
+    music: switchSetting('Music', s.music, s.setMusic),
+    crowd: switchSetting('Crowd', !!s.crowd, s.setCrowd),
+    voices: switchSetting('Voices', s.voices, s.setVoices),
     vibration: switchSetting('Vibration', s.vibration, s.setVibration),
     motion: changed(segmented(text.motion, speeds(), s.motion, true), s.setMotion),
     pause: switchSetting(text.thinkPause, s.thinkPause, s.setThinkPause),
   };
+  const show = (name: Setting) => !(name === 'crowd' && s.crowd === undefined || name === 'danger' && s.danger === undefined);
+  for (const name of SETTING_ORDER) all[name].dataset.setting = name;
+  if (quick) return QUICK.filter(show).map(name => all[name]);
   const appearance = el('section'), feel = el('section');
   const heading = inGame ? 'h4' : 'h3';
   appearance.append(el(heading, 'settings-heading', 'Appearance'));
   feel.append(el(heading, 'settings-heading', 'Sound & Motion'));
   for (const name of SETTING_ORDER) {
-    const row = all[name]; row.dataset.setting = name;
-    if ((name === 'vibration' && !supportsVibration()) || (name === 'board' && inGame)) row.hidden = true;
-    (name === 'board' || name === 'pieces' || name === 'coords' ? appearance : feel).append(row);
+    if (!show(name) || quick === false && QUICK.includes(name)) continue;
+    const row = all[name];
+    if (name === 'vibration' && !supportsVibration()) row.hidden = true;
+    (name === 'pieces' || name === 'coords' || name === 'danger' ? appearance : feel).append(row);
   }
   return [appearance, feel];
 }
@@ -136,10 +149,10 @@ export function dismissSheet(dialog: HTMLDialogElement, onClose: () => void) {
       event.preventDefault(); onClose();
     });
   }
-  dialog.addEventListener('cancel', event => { event.preventDefault(); onClose(); });
+  dialog.addEventListener('cancel', event => { event.preventDefault(); if (!strayHit()) onClose(); });
 }
 
-export function settingsSheet(s: Settings, o: { account: HTMLElement; onClose(): void; onLearn?(): void; onGuide?(): void }): HTMLDialogElement {
+export function settingsSheet(s: Settings, o: { account: HTMLElement; onClose(): void }): HTMLDialogElement {
   const dialog = el('dialog', 'kd-dialog sheet-dialog settings-sheet'), head = el('header', 'sheet-head');
   const title = el('h2', '', text.settings); title.id = 'account-settings-title'; title.tabIndex = -1;
   dialog.setAttribute('aria-labelledby', title.id);
@@ -154,50 +167,45 @@ export function settingsSheet(s: Settings, o: { account: HTMLElement; onClose():
     about.append(link);
   }
   o.account.classList.add('settings-account');
-  // Learn: Home keeps Daily and Gauntlet at the top left, so Learn the pieces and the Field Guide open from here.
-  const learn = el('section', 'settings-learn');
-  if (o.onLearn || o.onGuide) {
-    learn.append(el('h3', '', 'Learn'));
-    const row = el('div', 'settings-learn-row');
-    if (o.onLearn) row.append(button('Learn the pieces', { icon: 'play', onPress: o.onLearn }));
-    if (o.onGuide) row.append(button('Field Guide', { icon: 'learn', onPress: o.onGuide }));
-    learn.append(row);
-  }
-  body.append(o.account, ...learn.childElementCount ? [learn] : [], group, about); dialog.append(head, body);
+  body.append(o.account, group, about); dialog.append(head, body);
   dismissSheet(dialog, o.onClose);
   swipeSheet(dialog, head, o.onClose);
   return dialog;
 }
 
 export function gameMenu(s: Settings, o: {
-  saveLine: string; onClose(): void; onHome(): void; onGuide(): void; onHistory?(): void;
+  saveLine: string; onClose(): void; onHome(): void; showHome?: boolean; homeLabel?: string; onGuide?(): void; onNames?(): void; onHistory?(): void; onReplay?(): void;
   onResign(source: HTMLButtonElement): void; showResign?: boolean; onlineActions?: HTMLElement;
-  /** Learn the pieces: the row opens the Learn map (?learn=1). main.ts gives it in a local game, not in an online game. */
-  onLearn?(): void;
+  /** A match with its two scrolls: four plates, five switches, and the rest closed. */
+  table?: boolean; onNew?(): void;
 }): HTMLElement {
   const menu = el('div', 'game-menu'), head = el('header', 'menu-head');
   const title = el('h3', '', text.menu); title.id = 'game-menu-title'; title.tabIndex = -1;
   head.append(title, closeX('Close menu', o.onClose));
   const body = el('div', 'sheet-body'), exits = el('div', 'menu-exit');
-  exits.append(button(text.homeLabel, { onPress: o.onHome }), button(text.guide, { icon: 'learn', onPress: o.onGuide }));
+  if (o.showHome !== false) exits.append(button(o.homeLabel ?? text.homeLabel, { onPress: o.onHome }));
+  if (o.onNew) exits.append(button('New match', { onPress: o.onNew }));
   if (o.onHistory) exits.append(button(text.history, { onPress: o.onHistory }));
-  if (o.onLearn) {
-    const learn = button('Learn the pieces', { icon: 'play', onPress: o.onLearn });
-    const name = learn.querySelector<HTMLElement>('[data-button-label]')!;
-    const hint = el('small', 'menu-learn-hint', 'Saves and leaves this match');
-    name.id = 'menu-learn-label'; hint.id = 'menu-learn-hint';
-    learn.setAttribute('aria-labelledby', name.id); learn.setAttribute('aria-describedby', hint.id);
-    learn.classList.add('menu-learn'); learn.append(hint); exits.append(learn);
-  }
-  body.append(exits);
+  if (o.onGuide) exits.append(button(text.guide, { icon: 'learn', onPress: o.onGuide }));
+  const names = o.onNames && button('Piece names', { onPress: o.onNames });
+  if (names && !o.table) exits.append(names);
+  if (o.onReplay) exits.append(button(text.replay, { onPress: o.onReplay }));
+  const resign: HTMLButtonElement = button(text.resign, { kind: 'danger', onPress: () => o.onResign(resign) });
+  resign.classList.add('menu-resign'); menu.toggleAttribute('data-table', !!o.table);
+  if (o.table && o.showResign !== false) exits.append(resign);
+  if (exits.childElementCount) body.append(exits);
   if (o.saveLine) body.append(el('p', 'menu-note', o.saveLine));
   if (o.onlineActions?.childElementCount) body.append(o.onlineActions);
-  const rows = el('div', 'menu-settings'); rows.append(...controls(s, true)); body.append(rows);
-  if (o.showResign !== false) {
-    const resign: HTMLButtonElement = button(text.resign, { kind: 'danger', onPress: () => o.onResign(resign) });
-    resign.classList.add('menu-resign');
-    body.append(resign);
-  }
+  const settings = el('details', 'menu-preferences');
+  if (o.table) { const quick = el('div', 'menu-settings menu-quick'); quick.append(...controls(s, true, true)); body.append(quick); }
+  const open = el('summary', '', o.table ? 'More settings' : text.settings);
+  const rows = el('div', 'menu-settings');
+  rows.append(...controls(s, true, o.table ? false : undefined));
+  if (names && o.table) { names.classList.add('menu-names'); rows.append(names); }
+  settings.append(open, rows);
+  settings.open = !body.childElementCount && o.showResign === false;
+  body.append(settings);
+  if (!o.table && o.showResign !== false) body.append(resign);
   menu.append(head, body);
   return menu;
 }

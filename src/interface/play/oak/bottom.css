@@ -1,0 +1,132 @@
+/* The table of a match, second of three: your things below the board, or beside it on a wide screen: your king, power, cards, clock,
+   the words that say what to do, and Undo beside End turn. Your scroll has its own sheet (scroll.css). */
+@media (forced-colors: none) { :root:not(#_#_#_#_) {
+  .play-game[data-log] {
+    /* YOU */
+    & > .play-own > :is(.play-seat-ring, .play-player-name, .play-book) { display: none; } /* the Guide stands in the menu */
+    & > .play-own > .own-bust { position: absolute; z-index: -1; left: var(--t-bust-x); top: var(--t-bust-y); width: var(--t-bust-w); height: var(--t-bust-h); object-fit: cover; object-position: 50% 0; pointer-events: none; }
+    & > .play-own > .play-power {
+      position: absolute; left: var(--t-power-x); top: var(--t-power-y); width: var(--t-power-w); height: var(--t-power-h); min-width: 0; min-height: 0; max-width: none; margin: 0; padding: 0;
+      display: flex; flex-direction: row; align-items: center; gap: 8px; pointer-events: auto; overflow: visible;
+      & :is(.play-seat-ring, .play-power-coin) { flex: none; width: 44px; height: 44px; margin: 0; }
+      & .play-power-copy { flex-direction: column; gap: 0; & small { text-align: left; } }
+    }
+    &[data-disc] > .play-own > .play-power .play-power-copy { position: absolute; clip-path: inset(50%); }
+    & > .play-own > .play-hand {
+      position: absolute; inset: auto; left: var(--t-hand-x); top: var(--t-hand-y); width: var(--t-hand-w); height: var(--t-hand-h); margin: 0; padding: 0; translate: none; opacity: 1; pointer-events: auto;
+      display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, calc((100% - 21px) / 4)); justify-content: start; gap: 7px;
+      & > .play-card { --in: 0px; width: auto; max-width: none; height: 100%; max-height: none; margin: 0; align-self: stretch; font-size: 1rem; transform: none; transition: filter .25s; }
+      & > .play-card[data-spent=true] { display: block; visibility: hidden; } /* a used card leaves its place empty: the others keep theirs */
+      & > .play-card > img { height: min(72px, 100% - 31px); --pxk: 1; }
+      & > .play-card [data-button-label] { min-height: 24px; bottom: 2px; }
+      /* "Fire Starter" stays inside the narrowest cards: the lighter letters are narrower. All four names take them. */
+      @container (max-width: 76px) { & > .play-card [data-button-label] > span { font-weight: 400; } }
+      /* "Earthquake" is one long word: a hand with it has the lighter letters on every phone. */
+      @container (max-width: 90px) { &:has(> .play-card[data-long]) > .play-card [data-button-label] > span { font-weight: 400; } }
+      & > .play-card[aria-pressed=true] { transform: translateY(calc(var(--arm-progress, 1) * -6px)); }
+      /* A wide card shows its picture up to its edges: one and a half points for a drawn pixel, which is three pixels of a sharp screen. */
+      @container (min-width: 128px) { & > .play-card > img { height: calc(100% - 31px); } @media (min-resolution: 1.9dppx) { & > .play-card > img { --pxk: 1.5; } } }
+    }
+    /* YOUR CARDS AS A PILE (pile.ts): a small stack at the left end of their place. The rest of the place stays wood, and nothing else moves.
+       Each card stands by its own margin, never by a transform: motion/cards.css moves them. The card that you can play lies on top. */
+    &[data-folded] > .play-own > .play-hand {
+      left: var(--t-pile-x); top: var(--t-pile-y); width: var(--t-pile-w); height: var(--t-pile-h); display: flex; align-items: flex-start; gap: 0; cursor: pointer;
+      --pile: min(76px, (var(--t-hand-w) - 21px) / 4); --high: min(var(--t-pile-h), 72px);
+      & > .play-card { flex: none; width: var(--pile); height: var(--high); margin: round(down, (var(--t-pile-h) - var(--high)) / 2, 2px) calc(16px - var(--pile)) 0 0; }
+      & > .play-card[data-spent=true] { display: none; }
+      & > .play-card:not([data-not-now=true]) { order: 1; }
+      & > .play-card[data-top] { order: 2; }
+      & > .play-card > img { height: calc(100% - 27px); }
+      & > .play-card [data-button-label] { min-height: 20px; }
+      & > .play-card:not([data-top]) [data-button-label] { opacity: 0; }
+      & .play-card-unavailable { display: none; }
+      &:not([data-dull]) > .play-card > img { filter: none; opacity: 1; }
+      &[data-dull] > .play-card { filter: grayscale(.7) brightness(.72); }
+    }
+    /* A card that cannot be played now is only dull, never locked: a press on it says why. */
+    & .play-own .play-card .play-card-unavailable { display: none; }
+    /* Whose turn it is stands in the middle of the window, also beside Look back or Home. Words that need more room give way to the right. */
+    &:is([data-back=rest], [data-watching]):not([data-armed]:not([data-armed=''])) > .play-foot:not(#_) { left: var(--t-wait-x); width: var(--t-wait-w); display: flex; align-items: center; justify-content: center; &[hidden] { display: none; }
+      &::before, &::after { content: ''; flex: 1 1 0; } &::before { min-width: calc(var(--t-undo-x) + var(--t-undo-w) - var(--t-wait-x) + 6px); } }
+    /* While a move waits or the rival plays, the hand rests. */
+    &:is([data-tray=seal], [data-tray=wait]) .play-own .play-card[data-not-now=true]:not([data-spent=true]) { & .play-card-unavailable { display: none; } & > img { filter: brightness(.7) saturate(.6); opacity: 1; } }
+
+    /* Your clock stands beside your king; its words stand at its right, or at its left where the scroll ends. */
+    & > .play-clock { --clock-w: var(--t-clock-w); --clock-h: var(--t-clock-h); left: var(--t-clock-x); right: auto; top: var(--t-clock-y); bottom: auto; }
+    &[data-form=compact][data-layout=portrait] > .play-clock > .play-clock-cap { left: auto; right: calc(100% + 7px); white-space: nowrap; }
+    &[data-form=compact][data-layout=portrait]:has(> .play-own > .play-power) > .play-clock > .play-clock-cap:not(#_) { visibility: hidden; } /* your power stands there */
+
+    /* A short notice stands on your wood for its two seconds, never on the pieces. */
+    & > .play-toast { left: calc(var(--t-log-x) + var(--t-log-w) / 2); top: var(--t-log-y); bottom: auto; max-width: var(--t-log-w); z-index: 10; }
+    /* The move that just landed is news in the scroll: a brief notice stands on the wood over it, clear of the clock. */
+    & > .play-toast[data-brief] { left: var(--t-log-x); translate: 0 calc(-100% - 4px); }
+
+    /* THE ONE PLACE THAT SAYS WHAT TO DO: words, or Undo and End turn */
+    & > .play-reader:not([data-floating=true]) {
+      position: absolute; inset: auto; left: var(--t-wait-x); top: var(--t-wait-y); width: var(--t-wait-w); height: var(--t-wait-h); min-height: 0; max-height: none; margin: 0; padding: 0; translate: none; z-index: 5;
+      display: flex; flex-direction: column; justify-content: center; overflow: visible; text-align: center;
+      & .play-detail { overflow: visible; flex: none; max-height: 100%; }
+      & .play-narrator { justify-content: center; } & .play-narr-copy { flex: 1 1 auto; min-width: 0; text-align: center; &:has(> .play-goal) { container-type: normal; } }
+      & :is(.play-title, .play-headline) { font-size: min(1.4rem, 25px); line-height: 1.15; color: #ffe7a8; }
+      --say: min(1.05rem, 19px); & .play-narr-copy > :is(p, div):not(.play-headline) { font-size: var(--say); line-height: 1.15; }
+      & .play-narr-copy > .play-step { color: #ffe7a8; font-weight: 700; } /* what to choose now */
+      & .play-narrator :is(.play-check, .play-notice) { color: #ffe7a8; background: none; padding: 0; margin-inline: auto; }
+      & .play-narr-copy:has(> :is(.learn-short, .play-notice)):has(> .play-headline) { display: block; text-align: left; font-size: var(--say); line-height: 1.18; & > * { display: inline; text-align: left; margin-inline: 0; } & > .learn-owner { display: none; } & > .play-headline { margin-inline-end: .4em; } & > .play-headline, & .play-title { font-size: var(--say); line-height: inherit; } } /* the name leads its rule from the left, in one paragraph */
+    }
+    &[data-form=compact] > .play-reader:not([data-floating=true]) { --say: min(.95rem, 16px); & :is(.play-title, .play-headline) { font-size: min(1.2rem, 21px); line-height: 1.1; margin: 0; } & .play-narr-copy { gap: 0; } & .play-narr-copy > :is(p, div):not(.play-headline) { margin: 0; } }
+    /* The longest rule keeps to three lines. */
+    @media (max-width: 340px) { &[data-form=compact] > .play-reader:not([data-floating=true]) { --say: min(.875rem, 14px); } }
+    /* A title with a text below it leaves room for two lines of text. What is higher than its place grows to both sides, not only down. */
+    @media (max-width: 575px) { & > .play-reader:not([data-floating=true]):has(.play-narr-copy > .play-headline ~ :is(p, div)) .play-detail { max-height: none; } }
+    @media (max-width: 575px) { &[data-form=tall] > .play-reader:not([data-floating=true]) { --say: min(.95rem, 16px); & .play-narr-copy:has(> .play-headline):has(> :is(p, div):not(.play-headline)) { gap: 0; & > * { margin-block: 0; } & :is(.play-title, .play-headline) { font-size: min(1.2rem, 21px); line-height: 1.1; } } } }
+    @media (max-width: 370px) { &[data-form=tall] > .play-reader:not([data-floating=true]) { --say: min(.875rem, 14px); } }
+    &[data-words=end] > .play-reader:not([data-floating=true]) { left: var(--t-end-x); top: var(--t-end-y); width: var(--t-end-w); height: var(--t-end-h); & :is(.play-title, .play-headline) { font-size: min(1.15rem, 20px); } }
+    &[data-words=none] > .play-reader:not([data-floating=true]) { visibility: hidden; }
+    /* The first words of a match without cards take the wood until the first move, for the log is still empty. */
+    &[data-words=open] {
+      & > .play-reader:not([data-floating=true]) { left: var(--t-first-x); top: var(--t-first-y); width: var(--t-first-w); height: var(--t-first-h); }
+      & > .match-scroll { visibility: hidden; & * { visibility: hidden; } }
+    }
+    &[data-words=note] > .play-reader:not([data-floating=true]) {
+      z-index: 9; left: calc(var(--t-log-x) - 4px); top: var(--t-log-y); width: calc(var(--t-log-w) + 8px); height: auto; min-height: var(--t-shut); padding: 4px 12px; box-sizing: border-box; background: #33170e; outline: 2px solid #c98f50;
+    }
+    /* On a small screen without cards the scroll stands close above Undo and End turn. There the note grows up, or on a phone on its side it stands below them: Home, Undo and Ready stay free. */
+    &[data-form=compact][data-words=note]:is([data-watching], [data-state^=arrange], [data-online][data-tray=seal]):not(:has(> .play-own > .play-hand)) {
+      &[data-layout=portrait] > .play-reader:not([data-floating=true]) { top: auto; bottom: calc(100% - var(--t-end-y) + 6px); }
+      &[data-layout=wide] > .play-reader:not([data-floating=true]) { top: calc(var(--t-end-y) + var(--t-end-h) + 6px); }
+    }
+    /* On a small screen with cards a draw offer in your turn takes the free place of Undo and End turn. The hand gives the rest of the height, so each card keeps a place for a press. */
+    &[data-form=compact][data-online-action=true]:not([data-watching], [data-confirming]):has(> .play-own > .play-hand) {
+      & > .play-own > .play-hand { height: calc(var(--t-hand-h) - 28px); }
+      &[data-words=note] > .play-reader:not([data-floating=true]) { left: var(--t-wait-x); width: var(--t-wait-w); top: auto; bottom: calc(100% - var(--t-wait-y) - var(--t-wait-h)); }
+    }
+    /* While a turn goes out or you sign in again nothing beside the scroll acts: the notice takes the whole width. */
+    &[data-form=compact][data-confirming][data-words=note] > .play-reader:not([data-floating=true]) { left: var(--t-wait-x); width: var(--t-wait-w); }
+    &[data-form=compact][data-online]:not([data-reading=result]) > .play-reader:not([data-floating=true]) .play-detail { height: auto; } /* a line that takes two rows stays in the middle */
+    & > .play-turn > .play-turn-buttons { position: absolute; inset: 0; width: auto; height: auto; display: block; margin: 0; padding: 0; pointer-events: none; }
+    & > .play-turn > .play-turn-buttons > .kd-button {
+      position: absolute; margin: 0; min-width: 0; translate: none; pointer-events: auto; transition: none; flex-direction: row;
+      &[data-kind=main] { inset: auto; left: var(--t-end-x); top: var(--t-end-y); width: var(--t-end-w); height: var(--t-end-h); font: 700 28px/1 var(--font-title); white-space: nowrap; padding-inline: 8px; & [data-button-label] { font: inherit; } & .play-wait-dots { display: none; } }
+      &:is(.play-step-back, .play-wait-home) { inset: auto; left: var(--t-undo-x); top: var(--t-undo-y); width: var(--t-undo-w); height: var(--t-undo-h); gap: 8px; & .play-turn-action-label { font-size: min(1.1rem, 19px); white-space: nowrap; } }
+    }
+    &[data-form=compact] > .play-turn > .play-turn-buttons > :is(.play-step-back, .play-wait-home) .play-turn-action-label { font-size: min(1.1rem, 17.6px); }
+    &[data-form=compact] > .play-turn > .play-turn-buttons > [data-kind=main] { font-size: 24px; }
+    & > .play-turn > .play-turn-buttons > .play-wait-home [data-button-label] { white-space: nowrap; }
+    & > .play-turn > .play-turn-buttons > .play-wait-home { font-size: min(1.1rem, 17.6px); }
+    & > .play-turn > .play-turn-buttons > .play-next-game { font-size: min(1.4rem, 22.4px); & .next-name { font-size: min(.88rem, 14px); } }
+    /* Beside a small board "Next game" is wider than its plate in the letters of End turn. */
+    &[data-form=compact][data-layout=wide] > .play-turn > .play-turn-buttons { & > .play-wait-home { font-size: clamp(16px, var(--t-undo-w) / 6, min(1.1rem, 17.6px)); gap: 5px; } & > .play-next-game[data-kind=main] { font-size: clamp(18px, var(--t-end-w) / 7, 24px); } }
+    &:not([data-tray=seal]) > .play-turn > .play-turn-buttons > :is(.play-step-back, [data-kind=main]:not(.play-next-game)), &[data-tray=seal][data-words=end] > .play-turn > .play-turn-buttons > [data-kind=main] { visibility: hidden; }
+    & > .play-turn > .play-turn-slip:not([hidden]) {
+      position: absolute; inset: 0; width: auto; height: auto; margin: 0; padding: 0; display: block; background: none; border: 0; box-shadow: none; pointer-events: none;
+      & .play-slip-copy { display: none; }
+      & .play-cancel-armed { position: absolute; inset: auto; left: var(--t-undo-x); top: var(--t-undo-y); width: var(--t-undo-w); height: var(--t-undo-h); margin: 0; pointer-events: auto; font-size: min(1.1rem, 19px); }
+    }
+
+    /* The open moves lie over your cards and your power, and in the past nothing on the table acts. */
+    &[data-scroll-open]:not([data-form=wide]) > .play-own > :is(.play-hand, .play-power) { visibility: hidden; }
+    &[data-looking] { & > .play-own > :is(.play-power, .play-hand) { filter: saturate(.35) brightness(.62); pointer-events: none; } & > .play-turn { visibility: hidden; & * { visibility: hidden; } } }
+  }
+  /* A phone on its side: a clock stands in the place of the hint. */
+  .play-game[data-log][data-layout=wide][data-form=compact] .play-narr-copy:has(> .turn-clock:not([hidden])) > .play-instruction { display: none; }
+} }

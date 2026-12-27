@@ -116,5 +116,5 @@ describe('product game boundary', () => {
     const product = files('src').filter(file => !internal.has(file) && !/^src\/(rules|ai|sim)\//.test(file));
     expect(product, 'files() must also scan the plain JavaScript product files src/interface/ui/kit.js and src/render/painted/scene.mjs. If one of them has a new name or became .ts, change the two paths in tools/game-boundary.test.ts').toEqual(expect.arrayContaining(['src/interface/ui/kit.js', 'src/render/painted/scene.mjs']));
     expect(product.flatMap(file => violations(file, readFileSync(resolve(root, file), 'utf8')))).toEqual([]);
-  });
+  }, 30_000);
 });

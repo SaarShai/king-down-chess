@@ -1,6 +1,6 @@
-// Rule text on the new page (rules-round page item 3): the New game power preview with Powers off shows the rules
-// that the game uses, and the Field Guide entries of Death Touch, Freeze and Flight show at a phone and a desktop
-// size, with no cut word and no sideways overflow. The Field Guide (owner, 2026-12-04) has its own approved words
+// Rule text on the new page (rules-round page item 3): the page of your king in a match with a friend shows the rules
+// that the game uses, power by power, and the Guide entries of Death Touch, Freeze and Flight show at a phone and a desktop
+// size, with no cut word and no sideways overflow. The Guide (owner, 2026-12-04) has its own approved words
 // (tools/field-guide/scenes.json): Death Touch and Flight keep a line for the repaired rule. Unit tests hold the
 // words; this check holds the page.
 import assert from 'node:assert/strict';
@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { assertNoErrors, env, launch, shot, trapErrors } from './lib/checks.mjs';
 import { releaseDriver } from './lib/release-browser.mjs';
+import { panel } from './lib/screen-names.mjs';
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const { outputFiles: [bundle] } = await build({
   stdin: { resolveDir: repo, contents: `export { POWERS_BALANCED, DEFAULT_RULES, BUILT } from './src/rules/engine.ts'; export { powerText, ruleLine } from './src/powers-ui.ts';` },
@@ -36,37 +37,54 @@ async function open(width, height, type) {
 }
 try {
   {
-    // New game with Powers off: the power preview gives the line of the rules that a tap on a king turns on.
+    // With Powers off both armies have their plain king, and no king can be chosen. With Powers on, each king gives the line of the rules.
     const { page, context } = await open(390, 844, 'pieces');
     const driver = releaseDriver(page, NEXT);
-    await driver.openHome(); await driver.openSoloSetup();
-    await page.getByRole('button', { name: 'Your king', exact: true }).click();
-    const note = page.locator('dialog[open] .panel-note').last();
+    await driver.openHome(); await driver.openFriendSetup();
+    const setup = panel(page), powers = setup.getByRole('switch', { name: 'Powers', exact: true });
+    // A stored game with pieces only keeps both switches off.
+    for (const name of ['Powers', 'Cards']) assert.equal(await setup.getByRole('switch', { name, exact: true }).getAttribute('aria-checked'), 'false', name + ' is off');
+    await powers.click();
+    await setup.locator('button[data-focus="king"]').click();
+    const note = page.locator('dialog[open] .power-rule');
     await note.waitFor();
     // New Game says capture, never take (setup-table.ts sentence): the line of the rules with the owner's words.
     const owner = words => words.replace(/\btakes\b/g, 'captures').replace(/\btaken\b/g, 'captured').replace(/\btake\b/g, 'capture');
     const used = BUILT.map(id => owner(ruleLine(powerText(id, { ...DEFAULT_RULES, ...POWERS_BALANCED }))));
-    assert.ok(used.includes(await note.innerText()), `the preview gives the rules of the game: ${await note.innerText()}`);
-    assert.doesNotMatch(await note.innerText(), /\btak(?:e|es|en)\b/, 'the preview says capture, not take');
-    assert.equal(await page.locator('dialog[open]').getByText('Select a king to turn Powers on.').count(), 1, 'Powers stay off');
-    await note.scrollIntoViewIfNeeded(); await page.waitForTimeout(800); await shot(page, 'new-game-powers-off-390');
+    const pressed = () => page.locator('dialog[open] .king-pick[aria-pressed="true"]').evaluateAll(picks => picks.map(pick => pick.dataset.focus).join());
+    const seen = [], chosen = await pressed();
+    for (const choice of await page.locator('dialog[open] .king-pick').all()) {
+      const id = (await choice.getAttribute('data-focus')).slice('power-'.length);
+      seen.push(id);
+      const expected = used[BUILT.indexOf(id)];
+      assert.ok(expected, 'unknown power in the picker: ' + id);
+      await choice.focus();
+      assert.equal(await choice.getAttribute('aria-description'), expected, id);
+      assert.ok((await note.textContent()).endsWith(expected), id + ' shows its rule on focus');
+      assert.doesNotMatch(await note.innerText(), /\btak(?:e|es|en)\b/, 'the preview says capture');
+      assert.equal(await pressed(), chosen, 'a look at a king does not choose him');
+    }
+    assert.deepEqual(seen.sort(), [...BUILT].sort(), 'the picker previews every built-in power');
+    await note.scrollIntoViewIfNeeded(); await page.waitForTimeout(800); await shot(page, 'kings-with-rules-390');
+    await page.keyboard.press('Escape');
+    assert.equal(await setup.getByRole('switch', { name: 'Cards', exact: true }).getAttribute('aria-checked'), 'false', 'Powers changes only itself');
     await context.close();
   }
   for (const [width, height] of [[390, 844], [1280, 800]]) {
     const { page, context } = await open(width, height);
     // The six Kings opens one king; the king's two powers are tabs. A change draws a new book, and the old one leaves
     // with .shell-departing.
-    for (const [king, name, line] of [['Shadow King', 'Death Touch', 'These squares give check.'], ['Frost King', 'Freeze'], ['Sky King', 'Flight', 'Any piece but your King']]) {
+    for (const [king, name, line] of [['Shadow King', 'Death Touch', 'captures an enemy piece next to it without moving'], ['Frost King', 'Freeze'], ['Sky King', 'Flight', 'Any piece but your King']]) {
       await page.goto(NEXT + '#guide');
       const book = page.locator('.field-guide:not(.shell-departing)');
-      await book.getByRole('navigation', { name: 'Field Guide sections', exact: true }).getByRole('button', { name: 'The six Kings', exact: true }).click();
+      await book.getByRole('toolbar', { name: 'Guide sections', exact: true }).getByRole('button', { name: 'Kings', exact: true }).click();
       await book.locator('nav.fg-rail').getByRole('button', { name: king, exact: true }).click();
       const power = book.locator('nav.fg-power-tabs').getByRole('button', { name, exact: true });
       if (await power.getAttribute('aria-pressed') !== 'true') await power.click();
       await book.getByRole('heading', { level: 2, name, exact: true }).waitFor();
       await page.waitForFunction(() => !document.querySelector('.shell-departing'));
       const panel = book.locator('.fg-folio');
-      if (line) assert.match(await panel.innerText(), new RegExp(line), `${name}: the Field Guide gives the line of the rule`);
+      if (line) assert.match(await panel.innerText(), new RegExp(line), `${name}: the Guide gives the line of the rule`);
       await page.waitForTimeout(300);
       assert.equal(await whole(panel), true, `${name} at ${width}: words stay whole and the entry fits`);
       await panel.locator('.fg-watch').scrollIntoViewIfNeeded();
@@ -75,7 +93,7 @@ try {
     await context.close();
   }
   assertNoErrors();
-  console.log('ok next-rule-text: the Powers-off preview gives the rules of the game; the Death Touch, Freeze and Flight entries of the Field Guide keep whole words at 390 and 1280');
+  console.log('ok next-rule-text: the page of a king gives the rules of the game; the Death Touch, Freeze and Flight entries of the Guide keep whole words at 390 and 1280');
 } finally {
   await browser.close();
 }

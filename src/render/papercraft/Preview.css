@@ -1,0 +1,35 @@
+/* The resumed position travels from Home to the board. Match the projection and light before WebGL loads. */
+:root[data-board-style=paper] .home-resume-wide .mini-board {
+  --rim: calc(var(--preview) * .035);
+  padding: var(--rim);
+  transform: perspective(calc(var(--preview) * 5)) rotateX(26deg);
+  overflow: visible;
+  border: 1px solid #ac8048;
+  border-radius: 2px;
+  background:
+    radial-gradient(ellipse 58% 62% at 90% 35%, #f8943b 0%, transparent 86%) content-box,
+    linear-gradient(105deg, #0b345a, #623916) content-box,
+    linear-gradient(110deg, #182a3c, #323342 43%, #664532);
+  box-shadow: inset 0 0 0 1px #111522, inset 0 1px 0 2px #ffbc6350,
+    0 2px 0 #191728, 0 3px #896134, 0 6px #23212a, 0 14px 22px -4px #000b;
+}
+:root[data-board-style=paper] .home-resume-wide .mini-cell {
+  position: relative;
+  background: #c2b39bbd;
+  box-shadow: inset 0 0 0 .5px #151522, inset -1px 1px #fadba75c;
+}
+:root[data-board-style=paper] .home-resume-wide .mini-cell.mini-dark { background: #243852c9; }
+:root[data-board-style=paper] .home-resume-wide .mini-cell.mini-last {
+  background-image: linear-gradient(var(--last-move), var(--last-move));
+  box-shadow: inset 0 0 0 1px #ffe274;
+}
+:root[data-board-style=paper] .home-resume-wide .mini-glyph[data-figure] {
+  position: absolute;
+  bottom: 17%;
+  width: 96%;
+  height: 111%;
+  filter: drop-shadow(-1px 1px .7px #090919bf);
+}
+:root[data-board-style=paper] .home-resume-wide .mini-glyph-dark[data-figure] {
+  filter: brightness(.87) drop-shadow(.5px -.5px .4px #f9bc6dbb) drop-shadow(-1px 1px .7px #090919bf);
+}

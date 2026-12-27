@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { Game } from '../../game';
 import { parseSq } from '../../rules/engine';
 import { POWERS_BALANCED } from '../../rules/rules';
-import { DraftTurn } from './turn';
+import { armKey, DraftTurn } from './turn';
+import { rulesOf } from './saved';
 import { armedStep, effectGroups, selectionLines, stateDescriptions } from './texts';
 
 describe('the merged reading area from Dark', () => {
@@ -11,8 +12,8 @@ describe('the merged reading area from Dark', () => {
     const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [{ king: 'Spirit', power: 'HolyLight' }, { king: 'Spirit', power: 'HolyLight' }] });
     game.load(game.context.fromFen('3pkp2/4p3/8/8/8/4P3/3PKP2/8 b - - 0 1'));
     const groups = effectGroups(game.context, game.pos, game.pos.turn, 1);
-    expect(groups.map(g => g.summary)).toEqual(['Bot Brain: Holy Light protects 3 pieces.', 'You: Holy Light protects 3 pieces.']);
-    expect(groups[0].details[0].line).toContain('Bot Brain’s Pawn');
+    expect(groups.map(g => g.summary)).toEqual(['Bot: Holy Light protects 3 pieces.', 'You: Holy Light protects 3 pieces.']);
+    expect(groups[0].details[0].line).toContain('Bot’s Pawn');
     expect(groups[1].details[0].line).toContain('your Pawn');
     expect(groups.flatMap(g => g.details)).toEqual(stateDescriptions(game.context, game.pos, 1));
   });
@@ -23,7 +24,7 @@ describe('the merged reading area from Dark', () => {
     const draft = new DraftTurn(game); draft.arm('freeze');
     draft.stage(draft.at(parseSq('a3'), parseSq('a3'))[0]);
     draft.stage(draft.legal.find(m => m.from === parseSq('h7') && m.to === parseSq('h6'))!);
-    const expected = 'Frozen: Bot Brain’s Knight on a3 cannot move on Bot Brain’s next turn.';
+    const expected = 'Frozen: Bot’s Knight on a3 cannot move on Bot’s next turn.';
     expect(selectionLines(game.context, draft.position, parseSq('a3'), draft.base.turn, 1)).toEqual([expected]);
     expect(effectGroups(game.context, draft.position, draft.base.turn, 1)[0]).toMatchObject({ summary: 'You: Freeze stops 1 piece.', details: [{ squares: [parseSq('a3')], line: expected }] });
     expect(stateDescriptions(game.context, draft.position, 1)[0].line).toContain('on this turn');
@@ -35,6 +36,14 @@ describe('the merged reading area from Dark', () => {
     const draft = new DraftTurn(game); draft.arm('strike');
     expect(draft.armedMoves.length).toBeGreaterThan(0);
     expect(armedStep(draft.armedMoves, draft.now, null, 1)).toBe('Choose one of your pieces.');
+  });
+
+  it('names the King when a card can only stand on him', () => {
+    const game = new Game('RNBQKBNR', rulesOf('cards', [{ king: 'Spirit', power: 'HolyLight' }, { king: 'Shadow', power: 'DeathTouch' }], [['Firewall'], ['Freeze']] as never));
+    game.load(game.context.fromFen('k7/7p/8/8/8/8/PPP4P/1K6 w - - 0 1'));
+    const draft = new DraftTurn(game); draft.arm(armKey(draft.legal.find(move => armKey(move) && move.from === parseSq('b1') && move.to === parseSq('b1'))!)!);
+    expect(draft.armedMoves.length).toBeGreaterThan(0);
+    expect(armedStep(draft.armedMoves, draft.now, null, 0)).toBe('Tap your king.');
   });
 });
 

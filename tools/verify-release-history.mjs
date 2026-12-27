@@ -1,5 +1,5 @@
 import { assertNoErrors, env, trapErrors } from './lib/checks.mjs';
-import { releaseContext, releaseDriver, releaseEngines, withReleaseSite } from './lib/release-browser.mjs';
+import { releaseContext, releaseDriver, releaseEngines, resizeNotice, withReleaseSite } from './lib/release-browser.mjs';
 
 const origin = process.argv[2] || (process.env.PLAYABLE_URL && env('PLAYABLE_URL'));
 let failed = false;
@@ -14,7 +14,7 @@ await withReleaseSite(origin, async url => {
       const context = await releaseContext(browser, url, { viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
       const page = await context.newPage();
       page.setDefaultTimeout(8_000);
-      const errors = trapErrors(page), driver = releaseDriver(page, url);
+      const errors = trapErrors(page, engine.name() === 'webkit' ? resizeNotice : []), driver = releaseDriver(page, url);
       await driver.openHistorySetup();
       await driver.openMoreOptions();
       await driver.openPiecePool();
@@ -24,7 +24,7 @@ await withReleaseSite(origin, async url => {
       check(await driver.homeVisible(), 'Home is visible');
       check(await driver.backToPrivacy(), 'Back 4 leaves to the first page');
       check(await driver.forwardToHome(), 'Forward returns to Home');
-      check(await driver.startGame(), 'PLAY opens a game');
+      check(await driver.startGame(), 'Play opens a game');
       assertNoErrors(errors.filter(message => message.startsWith('pageerror:')));
       check(true, 'no page errors');
     } catch (error) { check(false, error.message); }

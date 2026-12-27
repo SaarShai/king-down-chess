@@ -6,12 +6,16 @@
 // one build back: a file that the live build kept from its own previous build is not kept again.
 // assets/kept-files.json names the kept files. When the live page is the page of this build (a rerun,
 // for example after a failed live check), the walk also reads that live list and keeps its files again.
+// Each live file under /assets/ must match its own reply: its length when the reply gives a Content-Length, and
+// its MD5 when the ETag holds one (the host's ETag is the MD5 of the bytes). A reply with neither stops the step,
+// so that a cut or changed file never goes into the upload (handover review 2026-12-23, N0).
 // Send no cookie. DEPLOY_LIVE_URL defaults to https://kingdown.dev.
 // DEPLOY_REQUEST_TIMEOUT_MS is the limit for one request, with a 60000 ms default.
 // Exit: 0 pass, 1 live fault (a failed read, a wrong type, a type with no check, or other bytes at a
 // name of the build), 2 invalid build or arguments.
 import { realpathSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 class AssetFault extends Error {
@@ -49,8 +53,11 @@ export async function runKeepAssets(args, { env = process.env, output = console,
     async function get(path) {
       for (let attempt = 1; ; attempt++) {
         try {
-          const res = await fetch(base + path, { credentials: 'omit', redirect: 'manual', headers: { 'cache-control': 'no-cache' }, signal: AbortSignal.timeout(requestTimeout) });
-          return { status: res.status, type: (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase(), bytes: Buffer.from(await res.arrayBuffer()) };
+          // identity: the bytes are the bytes that the host stores, so Content-Length and the ETag describe them.
+          const res = await fetch(base + path, { credentials: 'omit', redirect: 'manual', headers: { 'cache-control': 'no-cache', 'accept-encoding': 'identity' }, signal: AbortSignal.timeout(requestTimeout) });
+          const encoded = !['', 'identity'].includes((res.headers.get('content-encoding') ?? '').trim().toLowerCase());
+          return { status: res.status, type: (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase(), bytes: Buffer.from(await res.arrayBuffer()),
+            length: encoded ? null : res.headers.get('content-length'), md5: /^(?:W\/)?"([0-9a-f]{32})"$/i.exec(res.headers.get('etag') ?? '')?.[1].toLowerCase() ?? null };
         } catch (error) {
           if (attempt === 3) fault(1, `GET ${path}: fetch failed (${error.cause?.code ?? error.message})`);
           output.error(`keep-assets: repeat ${attempt}/2 GET ${path}: fetch failed (${error.cause?.code ?? error.message}); pause ${retryDelay * attempt / 1000} s`);
@@ -89,8 +96,11 @@ export async function runKeepAssets(args, { env = process.env, output = console,
       await Promise.all(Array.from({ length: Math.min(8, level.length) }, async () => {
         while (next < level.length) {
           const file = level[next++], path = `/assets/${file}`;
-          const { status, type, bytes } = await get(path);
+          const { status, type, bytes, length, md5 } = await get(path);
           if (status !== 200) fault(1, `GET ${path}: expected HTTP 200, got ${status}`);
+          if (length === null && md5 === null) fault(1, `GET ${path}: the reply has no Content-Length and no MD5 ETag to check the file against`);
+          if (length !== null && Number(length) !== bytes.length) fault(1, `GET ${path}: got ${bytes.length} bytes, Content-Length says ${length}`);
+          if (md5 !== null && createHash('md5').update(bytes).digest('hex') !== md5) fault(1, `GET ${path}: the bytes do not match the MD5 in the ETag (${md5})`);
           if (!typeOf(file)) fault(1, `GET ${path}: the live build names a file of a type with no check; add the type here and in tools/deploy-live-check.mjs`);
           if (!typeOf(file).includes(type)) fault(1, `GET ${path}: expected ${typeOf(file).join(' or ')}, got ${type || 'no content type'}`);
           live.set(file, bytes);

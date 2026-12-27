@@ -6,7 +6,7 @@ const css = ['play.css', 'reading-b.css', 'paper-skin-hud.css'].map(file => read
 const runs = main.slice(main.indexOf('const clockRuns'), main.indexOf('/** Both sides have played one turn'));
 
 it('Speed Play: the clock runs only while the board takes the player\'s input', () => {
-  for (const gate of ['!ended', '!thinking', '!arrangement', '!fault', '!playingAction', '!boardReplay.running', 'enteredAt !== undefined', '!document.hidden', "!document.querySelector('dialog[open]')", 'game.pos.turn === player'])
+  for (const gate of ['!ended', '!thinking', '!arrangement', '!fault', '!playingAction', '!boardReplay.running', 'enteredAt !== undefined', '!document.hidden', "!document.querySelector('dialog[open]')", 'game.pos.turn === player', '!(shown && shown === rivalGroup)'])
     expect(runs, gate).toContain(gate);
 });
 
@@ -21,8 +21,10 @@ it('Speed Play: one increment per turn, right after the commit and before the sa
 });
 
 it('Speed Play: a hidden page pauses and saves the clock; only a solo game has one', () => {
-  expect(main).toMatch(/addEventListener\('visibilitychange', \(\) => \{ if \(!clock\) return; clockFrame\(\);/);
-  expect(main).toMatch(/addEventListener\('pagehide', \(\) => \{ if \(clock/);
+  // On Home the clock of the match rests, so a page that hides there has nothing to save.
+  expect(main).toContain("const clockShown = () => !!clock && shell.route.place === 'game';");
+  expect(main).toMatch(/addEventListener\('visibilitychange', \(\) => \{ if \(!clockShown\(\)\) return; clockFrame\(\);/);
+  expect(main).toMatch(/addEventListener\('pagehide', \(\) => \{ if \(clockShown\(\)/);
   expect(main).toContain('const solo = !onlineActive && !gauntletActive && !trySpotlight;');
 });
 
@@ -89,7 +91,7 @@ it('Speed Play: the paused colour and the low colour change over 150 ms on the r
   expect(values(row?.body ?? '', 'transition')).toEqual(['color .15s linear']);
   // One transition only: a colour transition on the clock too would make the row's change lag behind it.
   expect(values(rules.find(r => r.selector === '.play-clock')?.body ?? '', 'transition')).toEqual([]);
-  expect(main, 'paintClock sets the low and the running state').toMatch(/clockNode\.dataset\.low = String\(left <= lowTimeMs\(clock\.initialMs\)\);\s*clockNode\.dataset\.running = String\(clock\.running\);/);
+  expect(main, 'paintClock sets the low and the running state').toMatch(/clockNode\.dataset\.low = String\(left <= clock\.lowMs\);\s*clockNode\.dataset\.running = String\(clock\.running\);/);
 });
 
 it('Speed Play: a paused clock in low time has a quiet cue in each skin and in forced colours, at 4.5:1 or more', () => {
@@ -112,4 +114,22 @@ it('Speed Play: a paused clock in low time has a quiet cue in each skin and in f
   // Forced colours: the paused low digits take the system's grey text, not Mark (the running low colour).
   const forced = flat.split('@media (forced-colors: active)').slice(1).join('\n');
   expect(forced).toContain(`${PAUSED_LOW} .play-clock-row { color: GrayText; }`);
+});
+
+it('the clock has one place of its own on the screen, not in the row of buttons that slides away', () => {
+  expect(main).not.toMatch(/controls\.buttons\.(insertBefore|append)\(clockNode/);
+  expect(main).toMatch(/screen\.append\([^;]*, \.\.\.clockNode \? \[clockNode\] : \[\]/);
+  const own = readFileSync(new URL('./oak/clock.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  expect(own).toMatch(/\.play-game > \.play-clock \{[^}]*position: absolute/);
+  // Nothing on the screen may move it: no rule reads what is open or what waits.
+  for (const [, selector, body] of own.matchAll(/([^{}]+)\{([^{}]*)\}/g))
+    if (/(?:^|;|\s)(?:left|top|bottom|right|translate|transform):/.test(body) && selector.includes('> .play-clock') && !selector.includes('-cap'))
+      expect(selector, selector).not.toMatch(/data-(?:tray|state|reading|clock|low|running|free|gain)|:has/);
+  // The words on the plate keep 4.5:1 while the clock runs, rests and burns.
+  const ink = (hex: string, grounds: string[]) => grounds.forEach(ground => {
+    expect(own, `${hex} on ${ground}`).toContain(hex); expect(own).toContain(ground);
+    expect(contrast(rgb(hex), rgb(ground)), `${hex} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+  });
+  ink('#fff2d8', ['#2b2320', '#17110f']); ink('#d2bd98', ['#2b2320', '#17110f']);
+  ink('#fff4e6', ['#b3301a', '#7c1a0d', '#6b2316', '#4d130b']);
 });

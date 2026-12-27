@@ -17,6 +17,8 @@ export async function sweepDeadlines(games: GameService, now = new Date()): Prom
  return ended;
 }
 
+/** The games that the job ends for one account before the next account has its turn. */
+const GAMES_A_TURN = 50;
 /**
  * Runs the account deletions whose 7-day grace has ended (report part 03, section 8.8), except while a report hold
  * covers the player. It ends the player's active games through the game service (the opponent wins; a waiting game is
@@ -53,8 +55,8 @@ export async function runDeletions(games: GameService, send?: Sender, deadline =
     if (error instanceof OutOfTime) throw error;
     console.error('King Down deletion notice failed', diagnostic(error)); return null;
    }) : null;
-  const active = await pool.query('select g.id,g.status,g.revision from public.game_players p join public.games g on g.id=p.game_id where p.user_id=$1 and p.active', [user_id]);
-  for (const g of active.rows) {
+  const active = await pool.query('select g.id,g.status,g.revision from public.game_players p join public.games g on g.id=p.game_id where p.user_id=$1 and p.active order by g.created_at,g.id limit $2', [user_id, GAMES_A_TURN + 1]);
+  for (const g of active.rows.slice(0, GAMES_A_TURN)) {
    budget.step(STEP_MS);
    // A new command ID each time: the player's own client could send a fixed one first, and the receipt would refuse the job (COMMAND_CONFLICT).
    await bounded.command(user_id, g.id, { command_id: randomUUID(), expected_revision: g.revision, action: { type: g.status === 'waiting' || g.status === 'setup' ? 'abort' : 'resign' } })
@@ -62,6 +64,8 @@ export async function runDeletions(games: GameService, send?: Sender, deadline =
     // A move that came first (STALE_REVISION) keeps the game active, so delete_account refuses and the next run tries again.
     .catch(error => { if (!['MATCH_TERMINAL', 'FORBIDDEN', 'NOT_FOUND', 'STALE_REVISION'].includes(error?.code)) throw error; });
   }
+  // More games than one turn: the account goes to the end of the line (this loop also reads what is added), so it cannot hold back the others.
+  if (active.rows.length > GAMES_A_TURN) { finished++; due.rows.push({ user_id }); continue; }
   const done = (await pool.query('select kingdown_jobs.delete_account($1) as done', [user_id])).rows[0].done;
   finished++;
   if (!done) continue;

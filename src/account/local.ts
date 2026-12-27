@@ -15,7 +15,7 @@ export function gameTime(save: { gameAt?: unknown } | null | undefined): number 
   return typeof at === 'number' && Number.isFinite(at) && at >= 0 ? at : 0;
 }
 /** screen/save.ts `Save` fields of the saved game; account/sync.ts sends them as one section. */
-export const GAME = ['back', 'fen', 'moves', 'white', 'black', 'link', 'daily', 'resigned', 'rules', 'staged'] satisfies (keyof Save)[];
+export const GAME = ['back', 'fen', 'moves', 'white', 'black', 'link', 'daily', 'resigned', 'rules', 'staged', 'bot'] satisfies (keyof Save)[];
 export const pick = (o: Record<string, unknown>, keys: string[]) => Object.fromEntries(keys.filter(k => k in o).map(k => [k, o[k]]));
 /** JSON with sorted keys: the database reorders the keys of what it keeps. */
 export const canon = (v: unknown): string => JSON.stringify(v, (_k, x) =>

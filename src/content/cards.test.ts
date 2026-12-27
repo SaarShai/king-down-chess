@@ -26,7 +26,7 @@ it('links each released card to its signature fixture and current display name',
     expect(cardName(card.id)).toBe(card.name);
     expect(SHARED_MECHANICS.find(row => row.id === card.fixtureId)).toMatchObject({ family: 'card', item: card.id });
   }
-  expect(['MirrorB', 'MorphP', 'EarthQuake', 'SkyLift'].map(id => RELEASED_CARDS.find(card => card.id === id)?.name)).toEqual(['Mirror', 'Morph', 'Earth Quake', 'Sky Lift']);
+  expect(['MirrorB', 'MorphP', 'EarthQuake', 'SkyLift'].map(id => RELEASED_CARDS.find(card => card.id === id)?.name)).toEqual(['Mirror', 'Morph', 'Earthquake', 'Sky Lift']);
 });
 
 it('gives every released card a real painting and keeps a rule picture for each', () => {

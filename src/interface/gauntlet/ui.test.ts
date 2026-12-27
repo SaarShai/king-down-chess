@@ -300,7 +300,7 @@ describe('Spoils draft', () => {
       ['Piece', 'Knight to Paladin', 'Knight becomes Paladin.', '/ui/pieces/paladin-w.webp'],
       ['King', 'Sky King', 'Your king becomes the Sky King · Flight.', '/ui/emblems/stratus.webp'],
     ]);
-    expect(benefitLine({ id: 'x', kind: 'arrange', title: 'New order', subtitle: '' })).toBe('A new order for your back rank.');
+    expect(benefitLine({ id: 'x', kind: 'arrange', title: 'New order', subtitle: '' })).toBe('A new order for your lineup.');
   });
   it('is a modal dialog with the warband at the top; 1, 2, 3 mark and Enter or Claim Spoil claims', () => {
     const onChoose = vi.fn();

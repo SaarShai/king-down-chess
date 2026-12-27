@@ -3,7 +3,7 @@
 // (a renderer-free host with the same piece / tick / flip / reduced-motion contract), the kit's paperkit-3d printers
 // (Canvas2D) and the character-runtime loader (network). Node has no DOM, so a small document and Image stand in too.
 import * as THREE from 'three';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlainMarks } from '../plain-marks';
 import type { BoardState } from '../effects/states';
 import type { RuntimeBank } from '../painted/character-runtime.mjs';
@@ -102,6 +102,8 @@ vi.mock('./PaperBoardScene', async () => {
     get flipped() { return this._flipped; }
     get reducedMotion() { return this._reduced; }
     setTileLift(square: number | null) { this.tileLift = square; this.requestRender(); }
+    focusTile(square: number | null) { this.focusedTile = square; this.requestRender(); }
+    focusedTile: number | null = null;
     setBoardRecoil() {}
     // The juice calls, as the real scene takes them (no-ops under reduced motion), kept for the tests to read.
     paused = false; hitStops: number[] = []; kicks: number[] = []; dips: number[] = []; hitStopCleared = 0;
@@ -163,10 +165,12 @@ const { readFileSync } = await import('node:fs');
 const { join } = await import('node:path');
 const { GameRules } = await import('../../game-rules');
 const { PLAIN } = await import('../plain-marks');
-const { colorOf } = await import('../../rules/engine');
+const { colorOf, KINGS } = await import('../../rules/engine');
 type Card = InstanceType<typeof AnimatedPaperPiece>;
 /** The stand-in scene's surface the tests read (see the PaperBoardScene mock). */
 interface Fake {
+  readonly tileLift: number | null;
+  readonly focusedTile: number | null;
   readonly boardGroup: THREE.Group; readonly flipped: boolean; readonly reducedMotion: boolean; readonly disposed: boolean;
   readonly pieces: Set<Card>; readonly ticks: Set<unknown>; readonly canvas: ReturnType<typeof stubCanvas>; readonly renderer: THREE.WebGLRenderer;
   readonly opts: { onContextLost?: () => void; onContextRestored?: () => void };
@@ -190,8 +194,8 @@ function positionAfter(n: number): Position {
 }
 const ring = (square: number): PlainMarks => ({ rings: [{ square, color: PLAIN.actor, role: 'actor' }, { square: square + 8, color: PLAIN.move, role: 'target', shape: 'dot' }], paths: [], steps: [] });
 
-function mount(onArtError = vi.fn(), extra: { armourSounds?: boolean; liveInput?: boolean; sceneHooks?: import('../painted/scene.mjs').DaylightSceneHooks; moments?: import('./MomentSheets').MomentIndex } = {}) {
-  const element = { ownerDocument: page, dataset: {} as Record<string, string>, replaceChildren: vi.fn() } as unknown as HTMLElement;
+function mount(onArtError = vi.fn(), extra: { armourSounds?: boolean; liveInput?: boolean; sceneHooks?: import('../painted/scene.mjs').DaylightSceneHooks; moments?: import('./MomentSheets').MomentIndex; intro?: 'a'; figures?: import('./PapercraftView').PapercraftBoardOptions['figures'] } = {}) {
+  const element = { ownerDocument: page, dataset: {} as Record<string, string>, append: vi.fn(), replaceChildren: vi.fn() } as unknown as HTMLElement;
   const board = mountPapercraftBoard(element, () => {}, { plainMarks: true, onArtError, ...extra });
   const scene = hoisted.scenes.at(-1) as Fake;
   const states = scene.boardGroup.getObjectByName('paper-states')!;
@@ -203,11 +207,228 @@ async function settle(scene: Fake, max = 600) {
   return max;
 }
 
+// The small figures have a file of their own, and ready() holds a board of the game until it is here (StandIn.test.ts has
+// the lost and the late file). These tests look at boards that do not wait for ready().
+beforeAll(async () => { await (await import('./StandIn')).smallFigures(); });
 beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] }); });
 afterEach(() => { vi.useRealTimers(); hoisted.bankSet = null; vi.restoreAllMocks(); });
 
 // ---------------------------------------------------------------------------------------------------------------
 describe('papercraft board lifecycle (mounted, 10 match cycles)', () => {
+  it('gives every King a distinct light and dark figure even if neither picture is available', async () => {
+    const { board, scene } = mount(), cache = sharedSpriteCache(scene.renderer);
+    cache.clear();
+    const load = cache.load.bind(cache);
+    vi.spyOn(cache, 'load').mockImplementation((url, options) =>
+      url.includes('/ui/pieces/king-') ? Promise.reject(new Error('offline')) : load(url, options));
+    const pos = positionAfter(0);
+    for (const king of Object.keys(KINGS) as (keyof typeof KINGS)[]) {
+      const [a, b] = KINGS[king];
+      board.setPosition(pos, new GameRules({ kings: [{ king, power: a }, { king, power: b }] }));
+      await flush(); scene.tick();
+      const at = (square: number) => [...scene.pieces].find(p => p.square === square)!;
+      const design = 'small:king-' + king.toLowerCase();
+      expect([at(4).currentFrameUrl, at(60).currentFrameUrl], king).toEqual([design + '-w', design + '-b']);
+      expect(at(4).currentBank?.character).toBe('king-' + king.toLowerCase());
+      expect(at(60).currentBank?.character).toBe(at(4).currentBank?.character);
+    }
+    board.dispose();
+  });
+
+  it('keeps both rematch Kings on their cards during a stall, a failed decode and a late recovery', async () => {
+    const { board, scene } = mount(), cache = sharedSpriteCache(scene.renderer);
+    const pending = new Map<string, { resolve: () => void; reject: () => void }>();
+    cache.clear();
+    const load = cache.load.bind(cache);
+    vi.spyOn(cache, 'load').mockImplementation((url, options) => {
+      if (!url.includes('/ui/pieces/king-frost-')) return load(url, options);
+      return new Promise((resolve, reject) => pending.set(url, { resolve: () => resolve(cache.add(url, new StubImage())), reject }));
+    });
+    const kings = () => [...scene.pieces].filter(p => p.square === 4 || p.square === 60);
+    const figures = () => kings().map(p => {
+      const front = p.root.getObjectsByProperty('isMesh', true).find(o => o.userData.half === 'lo' && !o.userData.back) as THREE.Mesh;
+      const entry = cache.get(p.currentFrameUrl!);
+      expect(entry?.pins).toBe(1);
+      expect((front.material as THREE.MeshLambertMaterial).map).toBe(entry!.texture);
+      expect((front.customDepthMaterial as THREE.MeshDepthMaterial).map).toBe(entry!.texture);
+      expect(p.prepareMask()).not.toBeNull();
+      return entry!.url;
+    });
+    board.setPosition(positionAfter(0), new GameRules());
+    await flush(); scene.tick();
+    board.setPosition(positionAfter(0), rules);
+    await flush(); scene.tick();
+    const tokens = figures();
+    expect(new Set(tokens).size).toBe(2);
+    expect(pending.size).toBe(2);
+    expect(await settle(scene)).toBeLessThan(10);
+    const white = '/ui/pieces/king-frost-w.webp', black = '/ui/pieces/king-frost-b.webp';
+    pending.get(black)!.reject();
+    await vi.advanceTimersByTimeAsync(500); scene.tick();
+    expect(figures()).toEqual(tokens);
+    pending.get(white)!.resolve();
+    await flush(); scene.tick();
+    expect(figures()).toEqual([white, tokens[1]]);
+    board.setPosition(positionAfter(0), rules); scene.tick();
+    expect(figures()).toEqual([white, tokens[1]]);
+    board.dispose();
+    for (const url of [...tokens, white]) expect(cache.get(url)?.pins).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  // The stills of public/ui/pieces answer only when the test says so.
+  function holdStills(cache: ReturnType<typeof sharedSpriteCache>) {
+    const asked: string[] = [], again: boolean[] = [], held = new Map<string, { come: () => void; fail: () => void }>();
+    const waiting = new Map<string, Promise<import('./AnimatedPaperPiece').SpriteEntry>>();
+    cache.clear();
+    const load = cache.load.bind(cache);
+    vi.spyOn(cache, 'load').mockImplementation((url, options) => {
+      if (cache.has(url) || !url.startsWith('/ui/pieces/')) return load(url, options);
+      if (waiting.has(url)) return waiting.get(url)!;   // One request for all who wait, as in the real cache.
+      asked.push(url); again.push(!!(options as { again?: boolean } | undefined)?.again);
+      const answer = new Promise<import('./AnimatedPaperPiece').SpriteEntry>((resolve, reject) => held.set(url, {
+        come: () => { waiting.delete(url); resolve(cache.add(url, new StubImage())); }, fail: () => { waiting.delete(url); reject(new Error('lost')); },
+      }));
+      waiting.set(url, answer);
+      return answer;
+    });
+    return { asked, again, held };
+  }
+  /** Draw while the board gets ready, as the real scene does. Gives the ms until ready(), or Infinity. */
+  async function msToReady(board: { ready(): Promise<void> }, scene: Fake, limit = 4900) {
+    let done = false; void board.ready().then(() => { done = true; });
+    for (let ms = 0; ms <= limit; ms += 20) {
+      await flush(); if (done) return ms;
+      scene.tick(); (scene as unknown as { stats: { draws: number } }).stats.draws++;
+      await vi.advanceTimersByTimeAsync(20);
+    }
+    return Infinity;
+  }
+  const shown = (scene: Fake) => [...scene.pieces].sort((a, b) => a.square - b.square).map(p => p.currentFrameUrl);
+  const STILL = /^\/ui\/pieces\//, SMALL = /^small:/;
+
+  it('opens within half a second with every figure on its square while no still has come, and swaps each one in place', async () => {
+    const { board, scene } = mount(undefined, { intro: 'a' }), { held } = holdStills(sharedSpriteCache(scene.renderer));
+    board.setPosition(positionAfter(0), rules);
+    expect(await msToReady(board, scene)).toBeLessThan(500);
+    expect(shown(scene)).toHaveLength(32);
+    expect(shown(scene).filter(url => !url || !SMALL.test(url))).toEqual([]);
+    expect(await settle(scene), 'a waiting figure asks for no frames').toBeLessThan(120);
+    const rook = [...scene.pieces].find(p => p.square === 0)!, card = () => (rook.cardMesh.geometry.computeBoundingBox(), rook.cardMesh.geometry.boundingBox!.clone());
+    const before = card();
+    for (const still of held.values()) still.come();
+    await flush(); scene.tick();
+    expect(shown(scene).filter(url => !STILL.test(url!))).toEqual([]);
+    expect(card(), 'the same foot and size').toEqual(before);
+    board.dispose();
+  });
+
+  it.each([['Paper', 1], ['Pixel', 2]] as const)('shows the page after the first draw of %s that a slow phone has on its screen: draw %i', async (look, draws) => {
+    const none = () => {}, stage = { prepare: none, cancel: none, dispose: none, powers: { position: none, states: none, skip: none } };
+    const figures = look === 'Pixel' ? Object.assign(() => stage as never, { size: 0 }) : undefined, { board, scene } = mount(undefined, { figures });
+    let done = false; void board.ready().then(() => { done = true; });
+    const pass = async () => { for (let i = 0; i < 5; i++) { await flush(); await vi.advanceTimersByTimeAsync(20); } };
+    await pass(); expect(done).toBe(false);
+    for (let i = 1; i <= draws; i++) { (scene as unknown as { stats: { draws: number } }).stats.draws++; await pass(); expect(done).toBe(i === draws); }
+    board.dispose();
+  });
+
+  it('asks for all stills at once, one of each army in turn', async () => {
+    const { board, scene } = mount(undefined, { intro: 'a' }), { asked } = holdStills(sharedSpriteCache(scene.renderer));
+    board.setPosition(positionAfter(0), rules);
+    const kinds = new Set([...scene.pieces].map(p => p.pieceCode)).size;
+    expect(asked).toHaveLength(kinds);
+    expect(asked.map(url => url.at(-6))).toEqual(asked.map((_, i) => 'wb'[i % 2]));
+    board.dispose();
+  });
+
+  it('asks again for a still that failed once, and puts it on the board', async () => {
+    const { board, scene } = mount(undefined, { intro: 'a' }), cache = sharedSpriteCache(scene.renderer), { asked, again, held } = holdStills(cache);
+    const url = '/ui/pieces/queen-b.webp', queen = () => [...scene.pieces].find(p => p.square === 59)!;
+    board.setPosition(positionAfter(0), rules);
+    await msToReady(board, scene);
+    held.get(url)!.fail(); await flush();
+    expect(queen().currentFrameUrl).toBe('small:queen-b');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(asked.filter(u => u === url)).toHaveLength(2);
+    expect(again.at(-1), 'the second try needs a new request').toBe(true);
+    held.get(url)!.come(); await flush(); scene.tick();
+    expect(queen().currentFrameUrl).toBe(url);
+    expect(cache.get('small:queen-b')?.pins).toBe(0);
+    board.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('keeps a figure readable when its still fails for good, and asks again only for a new position', async () => {
+    const { board, scene } = mount(undefined, { intro: 'a' }), { asked, held } = holdStills(sharedSpriteCache(scene.renderer));
+    const url = '/ui/pieces/knight-w.webp', tries = () => asked.filter(u => u === url).length;
+    board.setPosition(positionAfter(0), rules);
+    await msToReady(board, scene);
+    for (let i = 0; i < 40; i++) { held.get(url)!.fail(); await flush(); scene.tick(); await vi.advanceTimersByTimeAsync(1000); }
+    expect(tries()).toBe(4);
+    expect([...scene.pieces].find(p => p.square === 1)!.currentFrameUrl).toBe('small:knight-w');
+    board.setPosition(positionAfter(0), rules);
+    expect(tries()).toBe(5);
+    board.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('shows a new kind of piece at once on a board that is already open', async () => {
+    const { board, scene } = mount(undefined, { intro: 'a' }), { held } = holdStills(sharedSpriteCache(scene.renderer));
+    board.setPosition(positionAfter(0), rules);
+    await msToReady(board, scene);
+    for (const still of held.values()) still.come();
+    await flush(); scene.tick();
+    const next = structuredClone(positionAfter(0));
+    next.board[0] = 7; // An Archer in place of the Rook: a puzzle that keeps its board.
+    board.setPosition(next, rules); scene.tick();
+    expect(shown(scene)[0]).toBe('small:archer-w');
+    expect(shown(scene).slice(1).filter(url => !STILL.test(url!))).toEqual([]);
+    board.dispose();
+  });
+
+  it('replaces letter discs when their icons arrive and ignores a stale decode after switching back', async () => {
+    const { board, scene } = mount();
+    let finish!: () => void;
+    const pending = new Promise<void>(resolve => { finish = resolve; });
+    let src = 'letter';
+    const icon = () => Object.assign(new StubImage(), { src, complete: src !== 'slow', decode: () => pending }) as unknown as HTMLImageElement;
+    const showing = () => [...scene.pieces].map(p => p.currentBank!.frames[0].url);
+    board.setSymbols(icon);
+    board.setPosition(positionAfter(0), rules);
+    await flush();
+    expect(showing()).toHaveLength(32);
+    expect(showing().every(u => u.endsWith('letter'))).toBe(true);
+    src = 'glyph';
+    board.setSymbols(icon);
+    await flush();
+    expect(showing().every(u => u.endsWith('glyph'))).toBe(true);
+    src = 'slow';
+    board.setSymbols(icon);
+    board.setSymbols(undefined);
+    finish();
+    await flush();
+    expect(showing().some(u => u.startsWith('symbol:'))).toBe(false);
+    board.dispose();
+  });
+
+  it('stops the two brazier lights when hidden, still or unmounted', () => {
+    const { board, element } = mount();
+    expect(element.append).toHaveBeenCalledWith(expect.objectContaining({ className: 'kd-cliff' }));
+    board.setMotion('normal', false);
+    expect(element.dataset.calm).toBe('false');
+    page.hidden = true; page.fire('visibilitychange');
+    expect(element.dataset.calm).toBe('true');
+    page.hidden = false; page.fire('visibilitychange');
+    expect(element.dataset.calm).toBe('false');
+    board.setMotion('normal', true);
+    expect(element.dataset.calm).toBe('true');
+    board.setMotion('off', false);
+    expect(element.dataset.calm).toBe('true');
+    board.dispose();
+    expect(element.dataset.calm).toBeUndefined();
+  });
+
   it('keeps pieces, states, timers, listeners and sprite bytes clean across 10 mounts', async () => {
     const cache = sharedSpriteCache();
     for (let cycle = 0; cycle < 10; cycle++) {
@@ -377,6 +598,58 @@ describe('papercraft board lifecycle (mounted, 10 match cycles)', () => {
     }
   });
 
+  it.each(['no skip', 'End turn', 'Undo'])('a blow that lands late is told once, also after a quick End turn, but not after Undo (%s)', async press => {
+    const plain = new GameRules(), pos = plain.fromFen('7k/8/8/3p4/4P3/8/8/K7 w - - 0 1'), told: number[] = [], meeting = { script: { hit: 90 }, contact: vi.fn() };
+    // Two living figures whose blow lands 90 ms after the contact; nothing else of them matters here.
+    const rest: any = new Proxy(() => rest, { get: (_, key) => key === 'then' ? undefined : key === Symbol.toPrimitive ? () => 0 : rest });
+    const own: any = { make: (settings: ConstructorParameters<typeof AnimatedPaperPiece>[0]) => new AnimatedPaperPiece(settings), still: () => undefined, meet: () => meeting, swing: () => undefined, linger: () => false,
+      powers: new Proxy({ begin: () => undefined, moment: () => undefined } as any, { get: (it, key) => it[key] ?? rest }) };
+    const { board } = mount(vi.fn(), { armourSounds: false, liveInput: true, sceneHooks: { onCaptureContact: (square: number) => { told.push(square); return true; } }, figures: () => new Proxy(own, { get: (_, key) => own[key] ?? rest }) } as never);
+    board.setMotion('normal', false); board.setPosition(pos, plain); await flush();
+    const move = plain.legalMoves(pos).find(m => m.captures.length === 1)!;
+    void board.play(move, plain.makeMove(pos, move)); await flush();
+    for (let ms = 0; ms < 5000 && !meeting.contact.mock.calls.length; ms += 10) await vi.advanceTimersByTimeAsync(10); // the contact
+    expect([meeting.contact.mock.calls.length, told]).toEqual([1, []]);
+    if (press !== 'no skip') board.skip!(press === 'End turn');
+    if (press === 'Undo') board.skip!(); // the play screen may end the picture twice in one press
+    await vi.advanceTimersByTimeAsync(400);
+    expect(told).toEqual(press === 'Undo' ? [] : [35]);
+    board.dispose();
+  });
+
+  it('a press while a figure is on its way counts on the board that the move leaves behind', async () => {
+    const listen = vi.spyOn(PaperPicker.prototype, 'listen');
+    vi.spyOn(PaperPicker.prototype, 'pickClient').mockReturnValue({ square: 27, via: 'piece' }); // what stands there after the move
+    const taps: number[] = [], element = { ownerDocument: page, dataset: {}, append: vi.fn(), replaceChildren: vi.fn() } as unknown as HTMLElement;
+    const board = mountPapercraftBoard(element, square => taps.push(square), { plainMarks: true, liveInput: true });
+    const plain = new GameRules(), start = plain.startPosition('RNBQKBNR'), move = plain.legalMoves(start).find(m => m.from === 12 && m.to === 28)!;
+    const press = (square: number) => listen.mock.calls.at(-1)![0]({ square, via: 'piece' }, { clientX: 5, clientY: 5 } as PointerEvent);
+    board.setPosition(start, plain); await flush();
+    press(12);
+    void board.play(move, plain.makeMove(start, move)); await flush();
+    press(20); // the pawn on its way from e2 covers the pressed square
+    press(20); // the board rests again: the first answer of the picker is right
+    expect(taps).toEqual([12, 27, 20]);
+    board.dispose();
+  });
+
+  it('a king who gave up his crown kneels through each redraw of the position, and stands again when he plays on', () => {
+    const plain = new GameRules(), start = plain.startPosition('RNBQKBNR'), down = new Set<unknown>();
+    // The Pixel figures: they keep a pose until `cancel`, as PixelFigures does. Nothing else of them matters here.
+    const rest: any = new Proxy(() => rest, { get: (_, key) => key === 'then' ? undefined : key === Symbol.toPrimitive ? () => 0 : rest });
+    const own: any = { make: (settings: ConstructorParameters<typeof AnimatedPaperPiece>[0]) => new AnimatedPaperPiece(settings), still: () => undefined, fallen: (piece: unknown) => down.add(piece), cancel: () => down.clear() };
+    const { board } = mount(vi.fn(), { figures: () => new Proxy(own, { get: (_, key) => own[key] ?? rest }) } as never);
+    board.setPosition(start, plain);
+    board.crown!(60, 'yield', true);
+    expect(down.size).toBe(1);
+    board.setPosition(start, plain);
+    expect(down.size).toBe(1);
+    board.crown!(60, 'rise');
+    board.setPosition(start, plain);
+    expect(down.size).toBe(0);
+    board.dispose();
+  });
+
   it('a capture: the held frame, the hit sound and the victim death start in one scene tick, on the contact beat', async () => {
     const { defeatModeOf } = await import('./PaperDefeat');
     const { pieceNameOf } = await import('./PaperCombat');
@@ -474,6 +747,18 @@ describe('papercraft board lifecycle (mounted, 10 match cycles)', () => {
       await vi.advanceTimersByTimeAsync(300); await still; await flush(); scene.tick();
       expect(king.currentBank!.id).toBe('fallen-spirit-0');
       expect(Math.abs(king.leanAngle - FLAT_LEAN)).toBeLessThan(1e-6);
+      // Rematches later the shared cache has let his cut-out go. The next fall cuts it again: it is no file to download.
+      board.setPosition(undone, plain); await flush(); scene.tick();
+      const cache = sharedSpriteCache(scene.renderer), url = 'fallen:spirit:0', budget = cache.budgetBytes;
+      cache.budgetBytes = 0; cache.add('filler', { width: 1, height: 1 }); cache.budgetBytes = budget;
+      expect(cache.has(url)).toBe(false);
+      const load = vi.spyOn(cache, 'load');
+      board.setPosition(mate, plain);
+      const again = board.play({ kind: 'fall', square: 4 });
+      await vi.advanceTimersByTimeAsync(300); await again; await flush(); scene.tick();
+      expect(load.mock.calls.map(([asked]) => asked)).not.toContain(url);
+      expect(cache.has(url)).toBe(true);
+      expect(king.currentBank!.id).toBe('fallen-spirit-0');
       board.dispose();
     } finally {
       (page as { createElement: unknown }).createElement = make;
@@ -499,6 +784,27 @@ describe('papercraft board lifecycle (mounted, 10 match cycles)', () => {
     cache.clear(); release();
     await expect(p).rejects.toThrow('sprite cache cleared during load');
     expect(cache.size).toBe(0);
+  });
+
+  it('keeps the tile below both boots on selection and when reduced motion changes', async () => {
+    const { board, scene } = mount();
+    board.setPosition(positionAfter(0), rules);
+    const pawn = [...scene.pieces].find(p => p.square === 12)!;
+    board.select(12, [20], []);
+    expect(scene.focusedTile).toBe(12);
+    await settle(scene);
+    expect(scene.tileLift).toBe(12);
+    expect(pawn.root.position.y).toBeGreaterThan(0);
+    board.setMotion('normal', true);
+    expect(scene.focusedTile).toBe(12);
+    expect(scene.tileLift).toBeNull();
+    expect(pawn.root.position.y).toBe(0);
+    board.select(11, [19], []);
+    expect(scene.tileLift).toBeNull();
+    expect(scene.focusedTile).toBe(11);
+    board.select(null);
+    expect(scene.focusedTile).toBeNull();
+    board.dispose();
   });
 
   it('reduced motion propagates to scene, pieces and states, and back', async () => {
@@ -731,6 +1037,14 @@ describe('painted collapses and bows (mounted, the real painted.json)', () => {
     board.setPosition(undone, plain); await settle(scene);
     expect(king.currentBank!.id).toBe(standing);
     expect(king.currentCell).toBe(-1);
+    // Returning from Review restores the last cell without another blow or sound.
+    board.setPosition(mate, plain);
+    const restored = board.play({ kind: 'fall', square: 4, still: true });
+    await vi.advanceTimersByTimeAsync(50); await restored; await flush(); scene.tick();
+    kneels();
+    expect(onKingImpact).toHaveBeenCalledOnce();
+    expect(scene.tick()).toBe(false);
+    board.setPosition(undone, plain); await settle(scene);
     // Reduced motion: the last bowed frame at once, with no motion.
     board.setPosition(mate, plain);
     expect(king.currentBank!.id).toBe(standing);
@@ -776,6 +1090,36 @@ describe('painted turns on every movement path (mounted)', () => {
       ...FACING8.flatMap(f => [b(`move-${f}`, 'move', f, f, 400, 4, { strideSquares: 1 }), b(`movement-${f}`, 'movement', f, f, 400, 4), b(`attack-${f}`, 'attack', f, f, 400, 4, { contactMs: 200 })]),
     ];
   }
+  it('holds a ready pose without looping, discards a stale tap and snaps under reduced motion', async () => {
+    hoisted.bankSet = (character, army) => [{ ...paintedSet(character, army).find(b => b.kind === 'idle')!, id: army + '-idle-crouch-shield' }];
+    const { board, scene, element } = mount();
+    board.setPosition(positionAfter(0), rules);
+    await flush();
+    const at = (sq: number) => [...scene.pieces].find(p => p.square === sq)!;
+    const before = at(12).root.position.z;
+    board.select(11, [19], []);
+    board.select(12, [20], []);
+    await flush();
+    expect(await settle(scene)).toBeLessThan(100);
+    expect(scene.tick()).toBe(false);
+    expect(at(11).currentBank!.id).toBe('white-still');
+    expect(at(12).currentBank!.id).toBe('ready-white-idle-crouch-shield');
+    expect(at(12).root.position.z).toBeGreaterThan(before);
+    const final = at(12).currentBank!.frames[0].url;
+    board.select(null);
+    await settle(scene);
+    expect(at(12).root.position.z).toBeCloseTo(before, 3);
+    expect(at(12).currentBank!.id).toBe('white-still');
+    board.setMotion('normal', true);
+    board.select(12, [20], []);
+    await flush();
+    scene.tick();
+    expect(at(12).currentBank!.frames[0].url).toBe(final);
+    expect(scene.tick()).toBe(false);
+    board.dispose();
+    expect(element.dataset.readyPiece).toBeUndefined();
+  });
+
   /** Each turn() call: the card, its route length and the bank it hands off to. */
   function recordTurns() {
     const spy = vi.spyOn(AnimatedPaperPiece.prototype, 'turn');

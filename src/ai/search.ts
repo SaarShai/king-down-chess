@@ -16,7 +16,7 @@
  * Runs inside a Web Worker (worker.ts).
  */
 import {
-  A, BLACK, C, CardCtx, Color, G, GenMode, HAND_MAX, K, L, Move, P, Position, RULES, S, T, TAG_POWER, WHITE, cardAt, colorOf, drawsOnLost, filterFree, filterHeld, filterMarks, followSq, freePass, genGuardDrops,
+  A, BLACK, C, CardCtx, Color, G, GenMode, HAND_MAX, K, L, Move, P, Position, RULES, S, T, TAG_POWER, WHITE, cardAt, colorOf, drawsOnLost, makeMove, filterFree, filterHeld, filterMarks, followSq, freePass, genGuardDrops,
   KING_RAY, onlyRayAttacksCanOpen, epAfter, genClassic, genHasteFollowUp, genPiece, genPowerMoves, handOf, heldCount, holdsTurn, takesAsTurn, attackedOnRays, possibleKingAttackRays, isAttacked, isMarkTag, isStill, keepsLost, landed, lapsing, materialDraw, moverOf, overShots, piece,
   beastCaptureGraph, beastLimit, beastRunAfter, filterBeastRun, withBeastChainCache, moveNumber, doubleFirstPending, nextHalfmove, powerOf, powerUses, returnable, rightsAfter, spend, squareOf, tracksLast, typeOf,
 } from '../rules/engine';
@@ -37,7 +37,7 @@ import { mulberry32 } from '../gauntlet/rng';
 import type { BossArchetypeId } from '../gauntlet/types';
 import { rootFeatures, rootResource } from './bot-features';
 import { BOSS_STYLES, Cue, KING_HOLD_MULTIPLIERS, KING_SIGNATURE, STYLE_BUDGET_CP, STYLE_CP, isKingName, stylePoints } from './bot-policy';
-import { eligibleChallenger, FEEL_PROFILES, feelSelect, type FeelReason, type ScoredCandidate } from './feel';
+import { eligibleChallenger, FEEL_PROFILES, GENTLE_PROFILE, feelSelect, type FeelReason, type ScoredCandidate } from './feel';
 import { moveMotif, perceive, threatMotif, type Motif } from './perception';
 import type { SkillName } from './skill';
 
@@ -285,6 +285,9 @@ let powerPlyMax = 2;
  */
 let cardTakes = false;
 
+/** The side that hunts the enemy king (`SearchOptions.finish`, `huntTerm`), or -1. `initPosition` clears it. */
+let hunter: Color | -1 = -1;
+
 /**
  * What one unspent use is worth to its owner, in centipawns, so the search spends it only for more
  * than that. Without this term the search would burn a one-use power on the first move that scores a
@@ -367,7 +370,7 @@ function saveScratch() {
     lost, trackLost, usedHashed, lostHashed, waitN, lostLogIdx, lostLogDelta, lostTop,
     fBase, fUsed0, fUsed1, fMark, fHaste, fLostTop, fHLo, fHHi, fMark1, fMarkLeft, fMarkLeft1, fFree, fWard, fWait0, fWait1,
     fMoveNo, fRage, fDrawn0, fDrawn1, fLast0, fLast1, fCastle, fEp, fEpKey, fsp, castleR, epSq, classic, epKeySq, rootPly, powerPlyMax, cardTakes,
-    usesMax, kingUsesMax, powerAt, takerMask, handAt, powerRow, slotRow, typesAt, kingAt, kingN, evalKey, evalScore, dblDone, dblPend, fDbl, lastGate,
+    usesMax, kingUsesMax, powerAt, takerMask, handAt, powerRow, slotRow, typesAt, kingAt, kingN, evalKey, evalScore, dblDone, dblPend, fDbl, lastGate, hunter,
   };
 }
 
@@ -380,7 +383,7 @@ function restoreScratch(saved: ReturnType<typeof saveScratch>): void {
     lost, trackLost, usedHashed, lostHashed, waitN, lostLogIdx, lostLogDelta, lostTop,
     fBase, fUsed0, fUsed1, fMark, fHaste, fLostTop, fHLo, fHHi, fMark1, fMarkLeft, fMarkLeft1, fFree, fWard, fWait0, fWait1,
     fMoveNo, fRage, fDrawn0, fDrawn1, fLast0, fLast1, fCastle, fEp, fEpKey, fsp, castleR, epSq, classic, epKeySq, rootPly, powerPlyMax, cardTakes,
-    usesMax, kingUsesMax, powerAt, takerMask, handAt, powerRow, slotRow, typesAt, kingAt, kingN, evalKey, evalScore, dblDone, dblPend, fDbl, lastGate,
+    usesMax, kingUsesMax, powerAt, takerMask, handAt, powerRow, slotRow, typesAt, kingAt, kingN, evalKey, evalScore, dblDone, dblPend, fDbl, lastGate, hunter,
   } = saved);
   tableKey = lastGate ? gatedTableKey : combine;
 }
@@ -598,6 +601,27 @@ function ctxDelta(c: Color, used: number, drawn: number): void {
   }
 }
 
+/**
+ * The king hunt (`SearchOptions.finish`), in centipawns for the hunter: how little room the enemy king has,
+ * how far he stands from the centre and how near the hunter's pieces are. The evaluation knows material and
+ * places, not mating nets, so without it a side that is far ahead takes pawns and drifts.
+ */
+const HUNT = { room: 120, edge: 40, near: 40 };
+function huntTerm(c: Color): number {
+  const k = kingSq(c ^ 1);
+  if (k < 0) return 0;
+  const f = k & 7, r = k >> 3;
+  let v = (Math.max(3 - f, f - 4) + Math.max(3 - r, r - 4)) * HUNT.edge;
+  for (let s = 0; s < 64; s++) {
+    const pc = board[s];
+    const d = Math.max(Math.abs((s & 7) - f), Math.abs((s >> 3) - r));
+    if (d === 1) { if ((pc && colorOf(pc) !== c) || isAttacked(board, s, c)) v += HUNT.room; }
+    if (pc && colorOf(pc) === c && typeOf(pc) !== P && typeOf(pc) !== G) v += (7 - d) * HUNT.near;
+  }
+  return v + (8 - neighbours(f, r)) * HUNT.room;
+}
+const neighbours = (f: number, r: number): number => (f % 7 ? 3 : 2) * (r % 7 ? 3 : 2) - 1;
+
 /** The leaf score: the board's evaluation plus both sides' unspent powers, from `c`'s point of view. */
 function evaluateNode(c: Color): number {
   // The key holds the side to move; `c` joins it, so a caller that asks for the other side gets its own entry.
@@ -607,7 +631,8 @@ function evaluateNode(c: Color): number {
   if (cacheable && evalKey[idx] === key && !tracingLeaves()) return evalScore[idx];
   const score = evalBoardAcc(board, c, livePower(WHITE), livePower(1), nnAcc, nnOut, linear) + powerTerm(c) - powerTerm((c ^ 1) as Color)
     // A waiting guard counts as the material it is, so entering is judged by where it stands, not by the material it adds.
-    + (waitN[c] - waitN[c ^ 1]) * VALUES[G];
+    + (waitN[c] - waitN[c ^ 1]) * VALUES[G]
+    + (hunter < 0 ? 0 : hunter === c ? huntTerm(hunter) : -huntTerm(hunter as Color));
   if (cacheable) { evalKey[idx] = key; evalScore[idx] = score; }
   return score;
 }
@@ -1738,7 +1763,19 @@ export type CandidateRequest = Readonly<{
    * and its mate proofs run inside the search clock.
    */
   prior?: number;
+  /** Friendly on the website plays `GENTLE_PROFILE` (feel.ts). Only with `skill: 'beginner'`. */
+  gentle?: true;
+  /** With `gentle`: a slip may lose up to this many centipawns, not 350. He then overlooks that a piece of his is attacked. */
+  careless?: number;
+  /**
+   * Friendly and Focused on the website: the choice after the search ends by its node allowance, the same on every
+   * device, and may use what is left of the clock of the level. Without it that stage has 8 or 24 ms, and a slow
+   * phone then plays the best move in silence, so the level is strongest where it should be kindest.
+   */
+  steady?: true;
 }>;
+const profileOf = (request: CandidateRequest) => !request.gentle ? FEEL_PROFILES[request.skill]
+  : request.careless ? { ...GENTLE_PROFILE, slipMax: request.careless } : GENTLE_PROFILE;
 
 export type ExactRoot = ScoredCandidate<Move> & { bound: 'exact'; depth: number; features: number; cashIn: boolean };
 export type BotChoiceReason = FeelReason | 'terminal' | 'noDepth' | 'principalOnly' | 'scoreConflict' | 'cashIn' | 'safetyFallback' | 'kingPrior';
@@ -1765,6 +1802,8 @@ interface Shortlist {
 const PERCEPTION_SALT = 0x2545f491;
 /** Nominate at most this many slip-band moves for a check of the enemy reply. */
 const TRAP_CHECKS = 8;
+/** Salt of the stream that draws the slips of a level with `slipSpread`, and how many slips it nominates. */
+const SPREAD_SALT = 0x3c6ef372, SPREAD_SLIPS = 2, SPREAD_CHECKS = 12;
 
 export interface SearchOptions {
   candidates?: CandidateRequest;
@@ -1811,6 +1850,8 @@ export interface SearchOptions {
    * hold the search far past `timeMs` (the new page, decision 44). Default: off.
    */
   workClock?: boolean;
+  /** The side to move is far ahead and hunts the enemy king (`huntTerm`). Default off: the plain evaluation. */
+  finish?: boolean;
 }
 export interface SearchResult {
   move: Move | null; score: number; depth: number;
@@ -1884,8 +1925,9 @@ export function horizonScore(pos: Position): number {
 }
 
 /** Load `pos` into the search state. `takes`: the card takes of the tree (`cardTakes`); off by default. */
-function initPosition(pos: Position, takes = false): void {
+function initPosition(pos: Position, takes = false, finish = false): void {
   cardTakes = takes;
+  hunter = finish ? pos.turn : -1;
   board.set(pos.board);
   linear = initLinearFrame(board);
   if (linear) linearFrames[0] = linear;
@@ -2120,7 +2162,7 @@ let owned: (TableContext & { owner: object; tables: typeof tables }) | undefined
 
 function tableContext(pos: Position, opts: SearchOptions): TableContext {
   return {
-    base: JSON.stringify([RULES, evalParams(), hold, opts.powerPlies ?? 2, opts.cardTakes ?? false]),
+    base: JSON.stringify([RULES, evalParams(), hold, opts.powerPlies ?? 2, opts.cardTakes ?? false, ...(opts.finish ? ['finish', pos.turn] : [])]),
     net: activeNetB64(),
     history: opts.history?.map(Number) ?? [],
     rootKey: positionKey(pos),
@@ -2244,6 +2286,9 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
     !Number.isInteger(request.seed) || request.seed < 0 || request.seed > 0xffffffff ||
     (request.archetype !== undefined && (typeof request.archetype !== 'string' || !Object.hasOwn(BOSS_STYLES, request.archetype))) ||
     (request.king !== undefined && !isKingName(request.king)) ||
+    (request.gentle !== undefined && (request.gentle !== true || request.skill !== 'beginner')) ||
+    (request.careless !== undefined && (!request.gentle || !Number.isInteger(request.careless) || request.careless < GENTLE_PROFILE.slipMax || request.careless > 1000)) ||
+    (request.steady !== undefined && (request.steady !== true || !FEEL_PROFILES[request.skill].attention)) ||
     (request.prior !== undefined && (!Number.isInteger(request.prior) || request.prior < 1 || request.prior > 200 || request.king === undefined)) ||
     opts.multiPv === 2 || (opts.temperature ?? 0) > 0 || opts.rng !== undefined)) throw new RangeError('Invalid search candidate request');
   nodeBudget = limit ?? Infinity;
@@ -2253,7 +2298,7 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
   hardDeadline = start + timeMs;
   workClock = !!opts.workClock; work = 0; clockMask = 127;
 
-  initPosition(pos, !!opts.cardTakes);
+  initPosition(pos, !!opts.cardTakes, !!opts.finish);
   powerPlyMax = opts.powerPlies ?? 2;
   gateKeyed = powerPlyMax < MAX_PLY && (usesMax[0] >= 0 || usesMax[1] >= 0);
   rootDepth = 1;
@@ -2565,7 +2610,7 @@ const rankNomination = (a: Nomination, b: Nomination): number =>
 
 function nominate(pos: Position, principal: Move, best: number, request: CandidateRequest, grades: Grade[],
   cash: Set<Move>, expired: () => boolean): Nomination[] {
-  const profile = FEEL_PROFILES[request.skill];
+  const profile = profileOf(request);
   const zeroTemp = pos.ply >= profile.openingPlies && profile.temperature === 0;
   const principalResource = rootResource(pos, principal);
   if (!principalResource) return [];
@@ -2576,6 +2621,8 @@ function nominate(pos: Position, principal: Move, best: number, request: Candida
   const ordinary: Nomination[] = [], paidRows: Nomination[] = [], groups = new Map<string, Nomination>();
   let bestCash: Nomination | undefined, bestSlip: Nomination | undefined, bestStyled: Nomination | undefined;
   let bestTrap: Nomination | undefined, trapChecks = 0;
+  const spread = profile.slipSpread ? mulberry32((request.seed ^ SPREAD_SALT) >>> 0) : undefined;
+  const slips: Nomination[] = [];
   const styled = !zeroTemp && (request.king !== undefined || request.archetype !== undefined);
   let featureFn: ((move: Move, spends?: boolean) => number) | undefined;
   function rank(row: Nomination) {
@@ -2586,8 +2633,11 @@ function nominate(pos: Position, principal: Move, best: number, request: Candida
     if (list.length > request.k) list.pop();
     if (row.cashIn && (!bestCash || rankNomination(row, bestCash) < 0)) bestCash = row;
     const loss = best - row.score;
-    if (!row.spends && loss > profile.slipMin && loss < profile.slipMax &&
-        (!bestSlip || rankNomination(row, bestSlip) < 0)) bestSlip = row;
+    if (!row.spends && loss > profile.slipMin && loss < profile.slipMax) {
+      // Friendly draws its slips over the whole band (below); another level takes the mildest one.
+      if (spread) slips.push({ ...row, order: spread() });
+      else if (!bestSlip || rankNomination(row, bestSlip) < 0) bestSlip = row;
+    }
     // Perception: a slip-band move whose refutation is a hard kind of enemy reply.
     if (profile.attention && !bestTrap && !row.spends && !row.pass && loss > profile.slipMin && loss < profile.slipMax &&
         trapChecks < TRAP_CHECKS) {
@@ -2639,11 +2689,25 @@ function nominate(pos: Position, principal: Move, best: number, request: Candida
   add(bestCash);
   if (profile.slip > 0) add(bestSlip);
   add(bestTrap);
+  slips.sort((a, b) => a.order - b.order);
+  for (let i = 0, spare = SPREAD_SLIPS; spare && i < slips.length && i < SPREAD_CHECKS && !expired(); i++) {
+    if (!walksIntoCapture(pos, slips[i].move)) { add(slips[i]); spare--; }
+  }
   for (const row of [...ordinary, ...paidRows].sort(rankNomination)) {
     if (selected.length >= request.k) break;
     add(row);
   }
   return expired() ? [] : selected;
+}
+
+/**
+ * A clumsy slip: the moved piece (not a pawn) lands where a plain enemy move captures it. A person overlooks
+ * a piece that stands attacked, or an Archer or a Beast; he does not put a Bishop beside a pawn.
+ */
+function walksIntoCapture(pos: Position, move: Move): boolean {
+  if (typeOf(moverOf(pos.board, move, pos.turn)) === P) return false;
+  const after = makeMove(pos, move);
+  return after.turn !== pos.turn && isAttacked(after.board, move.to, after.turn) && !threatMotif(pos, move);
 }
 
 let verifierTables: typeof tables | undefined;
@@ -2663,9 +2727,10 @@ function finishCandidates(pos: Position, result: SearchResult, request: Candidat
     // Deep cold probes (depth >= 4) are less likely to finish. Keep 4 ms slack after rescoring so
     // already-scored exact candidates still reach feelSelect and the immediate-mate guard.
     const cap = result.depth > 3 ? 8 : 24;
-    deadline = Math.min(hardDeadline - 4, now + Math.min(cap, 0.08 * timeMs));
+    deadline = request.steady ? hardDeadline - 4 : Math.min(hardDeadline - 4, now + Math.min(cap, 0.08 * timeMs));
     if (deadline - now < 2) return;
-    rescoreDeadline = Math.max(now + 2, deadline - 4);
+    // `steady`: a quarter of the time stays for the choice and its mate proof, which are slow on a slow phone too.
+    rescoreDeadline = request.steady ? now + 0.75 * (deadline - now) : Math.max(now + 2, deadline - 4);
     // Use primary throughput to screen deep probes before allocating scratch space or clearing tables.
     const projected = (deadline - now) * nodes / (now - start);
     if (result.depth > 3 && 2 * principalNodes > Math.min(rescoreBudget, projected)) return;
@@ -2676,14 +2741,14 @@ function finishCandidates(pos: Position, result: SearchResult, request: Candidat
   const nominations = nominate(pos, principal, result.score, request, grades, cash, expired);
   if (nominations.length < 2 || expired()) return;
 
-  const primaryTables = tables, powerPlies = powerPlyMax, takes = cardTakes;
+  const primaryTables = tables, powerPlies = powerPlyMax, takes = cardTakes, finish = hunter >= 0;
   const coreCharged = result.charged ?? 0;
   let stageCharged = 0;
   const verifier = scratchDepth === 1 ? verifierTables ??= newSearchTables() : newSearchTables();
   try {
     withScratch(() => withBeastChainCache(() => {
       tables = verifier;
-      initPosition(pos, takes); // the card takes of the primary search
+      initPosition(pos, takes, finish); // the card takes and the king hunt of the primary search
       setGameHistory(history, historyIds);
       rankedChains = new WeakMap();
       recentCaptures = [];
@@ -2720,8 +2785,9 @@ function finishCandidates(pos: Position, result: SearchResult, request: Candidat
         return;
       }
 
-      const profile = FEEL_PROFILES[request.skill];
-      const eligible = rows.filter((row, i) => i === 0 || eligibleChallenger(row, result.score, profile, pos.ply));
+      const profile = profileOf(request);
+      const eligible = rows.filter((row, i) => i === 0 || eligibleChallenger(row, result.score, profile, pos.ply) &&
+        !(profile.slipSpread && !row.spends && result.score - row.score > profile.slipMin && walksIntoCapture(pos, row.move)));
       // Perception (Friendly and Focused): roll, for each row, whether the mover sees its own hard move and
       // the hard enemy reply that it allows. Fierce and Sovereign Boss have no attention: no roll, no change.
       let available: ExactRoot[] = eligible;

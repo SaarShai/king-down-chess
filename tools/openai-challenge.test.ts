@@ -28,7 +28,7 @@ it('the site build keeps the domain challenge dot folder and exact bytes', async
     expect(readFileSync(join(root, 'dist', challenge))).toEqual(token);
     const worker = readFileSync(join(root, 'dist/sw.js'), 'utf8');
     const precache = JSON.parse(/const PRECACHE = (\[.*\]);/.exec(worker)![1]);
-    expect(precache.filter((file: string) => !file.startsWith('assets/'))).toEqual(['./', 'index.html', 'next.html', 'manifest.webmanifest']);
+    expect(precache.filter((file: string) => !file.startsWith('assets/'))).toEqual(['./', 'manifest.webmanifest']);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

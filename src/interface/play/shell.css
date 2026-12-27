@@ -7,9 +7,6 @@
 .shell-page .kd-header h2 { font-size: 1.125rem; margin: 0; }
 .shell-page p { max-width: 65ch; line-height: 1.6; }
 .shell-departing { position: fixed; top: 0; left: 0; right: 0; z-index: 0; max-height: 100dvh; overflow: hidden; background: var(--surface-page); pointer-events: none; }
-.shell-tab-marker, .shell-choice-marker { position: fixed; z-index: 35; pointer-events: none; transform-origin: top left; border-radius: 8px; }
-.shell-tab-marker { background: var(--selection-line); border-radius: 3px 3px 0 0; }
-.shell-choice-marker { box-shadow: inset 0 0 0 2px var(--selection-line); background: var(--selection-fill); opacity: .45; }
 .shell-dialog-ghost { display: block; position: fixed; margin: 0; z-index: 101; max-height: none; animation: none; pointer-events: none; }
 .shell-dialog-scrim { position: fixed; inset: 0; z-index: 100; pointer-events: none; background: var(--scrim); }
 /* The title and cause remain in one result card, with all three actions visible. */

@@ -27,7 +27,7 @@ it('reads an enemy knight from its own side without changing the position', () =
 
 it('reads the first guide sentence and the piece name', () => {
   const pos = fromFen('7k/8/8/8/3R4/8/8/K7 w - - 0 1');
-  expect(readText(new GameRules(RULES), pos, at('d4'))).toBe('rook · Moves any distance orthogonally.');
+  expect(readText(new GameRules(RULES), pos, at('d4'))).toBe('rook · Moves any distance along its row or column.');
 });
 
 it('reads Frozen and Ice Wall from both live mark slots', () => {
@@ -88,7 +88,7 @@ it('keeps the state words on a second short line', () => {
   const pos = fromFen('7k/8/8/8/3Q4/8/8/K7 w - - 0 1');
   pos.marks = [undefined, { sq: at('d4') }];
   const lines = readText(new GameRules(RULES), pos, at('d4')).split('\n');
-  expect(lines).toEqual(['queen · Moves any distance in a straight line.', 'Frozen']);
+  expect(lines).toEqual(['queen · Moves any distance in any direction.', 'Frozen']);
 });
 
 it.each(['haste', 'strike'] as const)('names the quiet %s power', tag => {
@@ -194,7 +194,7 @@ it('names the check when a piece that cannot stop it is tapped', () => {
   const pos = fromFen('4k3/4r3/8/8/8/8/8/N3K3 w - - 0 1');
   expect(unmarkedTap(new GameRules(RULES), pos, at('a1'), null, null, []).notice).toBe('Your king is in check. This knight cannot stop the check.');
   const boxed = fromFen('4k3/4r3/8/8/8/8/3P1P2/R2QKB2 w - - 0 1');
-  expect(unmarkedTap(new GameRules(RULES), boxed, at('e1'), null, null, []).notice).toBe('Your king is in check and has no safe square. Block or capture the attacker.');
+  expect(unmarkedTap(new GameRules(RULES), boxed, at('e1'), null, null, []).notice).toBe('Your king is in check and has no safe square. Stop the check another way.');
 });
 
 // A move that needs an armed power can still stop the check, so the check line must not deny it.

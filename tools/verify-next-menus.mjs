@@ -3,7 +3,10 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import sharp from 'sharp';
 import { assertNoErrors, env, launch, trapErrors } from './lib/checks.mjs';
+import { checkBodies } from './lib/king-art.mjs';
+import { AGAIN, choice, CUSTOM_NEW_GAME, done, DOUBLE_TAP, isOn, NEW_MATCH_ITEM, pickKing, pickLevel, plate, play, resign, RETURNING, returning, showSetup, tile, turn } from './lib/screen-names.mjs';
 
 const { outputFiles: [copy] } = await build({
   stdin: {
@@ -21,7 +24,7 @@ const { outputFiles: [copy] } = await build({
       export { gameJSON } from './src/screen/save.ts';
       export { rulesOf, snapshot } from './src/interface/play/saved.ts';`,
   },
-  bundle: true, platform: 'node', format: 'esm', write: false, loader: { '.svg': 'text' },
+  bundle: true, platform: 'node', format: 'esm', write: false, loader: { '.svg': 'text', '.webp': 'text', '.css': 'empty' },
 });
 const { text, panelText, pieces, homeText, sideText, SETTING_ORDER, POWER_NAME, kingDisplayName, M, parseSq, Game, DraftTurn, gameJSON, rulesOf, snapshot } =
   await import('data:text/javascript;base64,' + Buffer.from(copy.contents).toString('base64'));
@@ -29,7 +32,7 @@ const { text, panelText, pieces, homeText, sideText, SETTING_ORDER, POWER_NAME, 
 const browser = await launch(), out = env('PLAYABLE_OUT');
 mkdirSync(out, { recursive: true });
 const sizes = (process.env.MENUS_SIZES || '360x640,375x667,390x844,430x932,667x375,844x390,932x430,768x1024,820x1180,1024x768,1180x820,1366x1024,1280x720,1440x900,1920x1080,2560x1440,320x568').split(',');
-const NEXT = new URL('next.html', env('PLAYABLE_URL')).href, MAIN = '.play-home .kd-button[data-kind="main"]';
+const NEXT = new URL('next.html', env('PLAYABLE_URL')).href;
 const results = [];
 const ready = page => page.waitForFunction(() => { const g = document.querySelector('.play-game'); return g?.style.visibility !== 'hidden' && g?.dataset.state === 'ready' && !document.querySelector('.play-home, .play-versus'); });
 const saved = page => page.evaluate(() => localStorage.getItem('kingdown.save'));
@@ -40,6 +43,10 @@ const sameSave = (a, b) => {
   return JSON.stringify(x) === JSON.stringify(y);
 };
 const order = page => page.locator('[data-setting]').evaluateAll(nodes => nodes.map(n => n.dataset.setting));
+// The crowd sound is parked (CROWD_AVAILABLE, arena-audio.ts), and its row stays away with it. Every other row must show.
+const SETTINGS = SETTING_ORDER.filter(name => name !== 'crowd').join();
+// The menu of a match shows five switches at once, and the rest under More settings.
+const QUICK_SETTINGS = ['sound', 'music', 'voices', 'danger', 'motion'], MENU_SETTINGS = [...QUICK_SETTINGS, ...SETTINGS.split(',').filter(name => !QUICK_SETTINGS.includes(name))].join();
 const shot = async (page, name) => {
   await page.waitForTimeout(650); // Capture the settled page, after the sheet and dialog departure.
   return page.screenshot({ path: join(out, `${page.viewportSize().width}x${page.viewportSize().height}-${name}.png`) });
@@ -74,13 +81,58 @@ async function signedIn(context, invites, redeem, polls = {}) {
 // the app has handled the late invite reply: only that reply can remove the invite row. The route must wait for the
 // Back. `preload` starts a local game first, so a faulty local start fails at once instead of after a slow import.
 // `reopen` presses New game again while the Back is held: the panel waits, and the game route goes first.
-// The New Game control of Home (owner, 2026-12-04): Play on a fresh Home, "+ New game" below the games of a signed-in player.
-const NEW_GAME = '.home-hero-new, .home-side-new';
-const openSetup = page => page.locator('.play-home').locator(NEW_GAME).locator('visible=true').first();
-// The first-visit control reveals Powers and Cards.
-const unfold = async setup => { const fold = setup.locator('[data-focus="fold"]'); if (await fold.count()) await fold.click(); };
+// The sheet of a match opens from the Friend door. With ?custom=1 New game opens it for a match against the Bot too.
+const CUSTOM = `${NEXT}?custom=1`;
+const PAPER = `${NEXT}?board=paper`; // the look that only an address shows: its valley and its stills are files of their own
+const openSetup = page => page.locator('.play-home').locator(CUSTOM_NEW_GAME).locator('visible=true').first();
+const friendDoor = page => page.locator('.play-home').getByRole('button', { name: 'Play a friend', exact: true });
+// Play starts the match that Home shows (DESIGN.md).
+const QUICK = '.play-home .home-quick';
+const startMatch = async page => { await showSetup(page); await play(page).click(); };
+// With ?custom=1 the clock, Powers and Cards share one shut fold (setup-table.ts). A friend's game has no fold.
+const FOLD = '.setup-options:not([hidden])';
+const unfold = async setup => {
+  await setup.page().waitForTimeout(550); // the same place within 500 ms is a double tap (double-hit.ts)
+  const options = setup.locator(FOLD); if (await options.count() && !await options.evaluate(node => node.open)) await options.locator(':scope > summary').click();
+};
+/** Learn is the one door of Home to the Guide: Home, Learn, then a section. */
+const openGuide = async (page, section) => { await page.locator('.play-home .home-learn').click(); await page.locator('.kd-learn-map').getByRole('button', { name: section, exact: true }).click(); await page.waitForSelector(BOOK); };
 // The static check site has no /api: this is the answer of the status read of a guest (src/online/client.ts, `status`) when the service is closed.
 const statusClosed = route => route.fulfill({ json: { account_access: 'closed', valid_for_ms: 0, guest_join: false, guest_counts: false } });
+// The painting of Home, and the crown and helmet of each king in it (parts of its width and height; the thin cross is out).
+const PAINTING = fileURLToPath(new URL('../public/interface/dusk.webp', import.meta.url)), HEADS = [[.097, .07, .205, .26], [.803, .07, .927, .3]];
+/**
+ * What the screen shows at each king's head. `likeness` compares the screenshot with the painting: 1 is the same picture,
+ * a sky with no king has .4 or less. It reads pixels, so it holds for each way to draw the kings and for each size of the file.
+ */
+const LIKE = .5;
+async function kingHeads(page, pictures) {
+  const { place, view, near } = await page.evaluate(heads => {
+    const r = document.querySelector('.title-valley').getBoundingClientRect(), front = [...document.querySelectorAll('.play-home h1 img, .play-home .kd-button')].filter(n => n.checkVisibility({ visibilityProperty: true }) && n.getClientRects().length);
+    const place = heads.map(([a, b, c, d]) => ({ x: r.x + a * r.width, y: r.y + b * r.height, right: r.x + c * r.width, bottom: r.y + d * r.height }));
+    return { place, view: [innerWidth, innerHeight], near: place.map(p => front.filter(n => { const q = n.getBoundingClientRect(); return q.left < p.right && p.x < q.right && q.top < p.bottom && p.y < q.bottom; }).map(n => n.getAttribute('aria-label') ?? n.alt ?? n.textContent)) };
+  }, HEADS);
+  const { width, height } = await sharp(PAINTING).metadata();
+  const grey = async (file, x, y, right, bottom) => sharp(file).extract({ left: Math.max(0, Math.round(x)), top: Math.max(0, Math.round(y)), width: Math.round(right) - Math.max(0, Math.round(x)), height: Math.round(bottom) - Math.max(0, Math.round(y)) }).resize(20, 26, { fit: 'fill' }).greyscale().raw().toBuffer();
+  const heads = screen => Promise.all(place.map(async (p, i) => {
+    const inside = p.x >= -1 && p.y >= -1 && p.right <= view[0] + 1 && p.bottom <= view[1] + 1;
+    if (!inside) return { inside, likeness: 0, covered: near[i] };
+    const [a, b, c, d] = HEADS[i], one = [...await grey(screen, p.x, p.y, Math.min(p.right, view[0]), Math.min(p.bottom, view[1]))], two = [...await grey(PAINTING, a * width, b * height, c * width, d * height)];
+    const mean = list => list.reduce((sum, v) => sum + v, 0) / list.length, m = mean(one), n = mean(two);
+    const both = one.reduce((sum, v, k) => sum + (v - m) * (two[k] - n), 0), size = Math.sqrt(one.reduce((sum, v) => sum + (v - m) ** 2, 0) * two.reduce((sum, v) => sum + (v - n) ** 2, 0));
+    return { inside, likeness: size ? Number((both / size).toFixed(2)) : 0, covered: near[i] };
+  }));
+  return pictures ? Promise.all(pictures.map(heads)) : heads(await page.screenshot());
+}
+/** Every picture that the window draws during `act`. A gap of a few frames shows here and not in a screenshot after it. */
+async function drawn(page, act) {
+  const cdp = await page.context().newCDPSession(page), pictures = [];
+  cdp.on('Page.screencastFrame', ({ data, sessionId }) => { pictures.push(Buffer.from(data, 'base64')); void cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {}); });
+  await cdp.send('Page.startScreencast', { format: 'png' });
+  await act();
+  await cdp.send('Page.stopScreencast'); await cdp.detach();
+  return pictures;
+}
 const BOOK = '.field-guide:not(.shell-departing)';
 const backHome = () => text.backTo(text.homeLabel);
 // The house tint of each seat (own, opponent), and the feet line: both figure boxes end on the same line.
@@ -91,7 +143,7 @@ async function panelRace(page, context, check, action, game, { preload = false, 
   const invites = [{ ...invite('i1', 'ada'), game_id: game }], polls = {};
   let release; const held = new Promise(done => { release = done; });
   await signedIn(context, invites, async json => { await held; invites.length = 0; return json({ game_id: game, revision: 1, status: 'setup', seat: 0, kind: 'person', action: 'wait', deadline_at: null }); }, polls);
-  await page.goto(NEXT); await page.waitForSelector('.home-invite-row');
+  await page.goto(CUSTOM); await page.waitForSelector('.home-invite-row');
   const newGame = () => openSetup(page), panel = page.locator('dialog.new-game-panel');
   if (preload) {
     await newGame().click(); await page.waitForSelector('dialog.new-game-panel[open]');
@@ -152,26 +204,57 @@ async function openOnline(page, context, answer) {
   await page.waitForSelector('.play-game:has(.play-hand > .play-card:nth-child(4):last-child) .play-own .play-power');
 }
 const handTop = page => page.locator('.play-own').evaluate(n => Math.round(n.getBoundingClientRect().top));
-// The notice and each of its controls show whole: one line of notice, no scroll in the status, each control inside the viewport.
-// The status has room for one notice line only (83 px at 320x568 and 360x640): a second line needs a scroll.
-const noticeWhole = page => page.locator('.online-status').evaluate(status => status.scrollHeight <= status.clientHeight + 1
-  && [...status.querySelectorAll('.online-actions p')].every(p => p.getBoundingClientRect().height <= 19)
-  && [...status.querySelectorAll('.kd-button')].every(b => { const r = b.getBoundingClientRect(), s = status.getBoundingClientRect(); return r.top >= s.top - 1 && r.bottom <= Math.min(s.bottom, innerHeight) + 1; }));
+// The words of a notice stand on your scroll, beside your time; its controls stand at the foot, in the places of Undo and End turn.
+// Each word shows whole on the paper and off the time. Each control holds its words, takes a press, and covers nothing. Returns the faults.
+const noticeFaults = async page => {
+  await page.waitForTimeout(700); // the words and the controls slide to their places
+  return page.evaluate(() => {
+    const faults = [], reader = document.querySelector('.play-reader'), detail = reader?.querySelector(':scope > .play-detail');
+    if (!detail) return ['no reader'];
+    const seen = node => node.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && node.getClientRects().length > 0;
+    const inside = (a, b) => a.left >= b.left - 1 && a.right <= b.right + 1 && a.top >= b.top - 1 && a.bottom <= b.bottom + 1;
+    const meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+    const lines = node => { const range = document.createRange(); range.selectNodeContents(node); return [...range.getClientRects()].filter(r => r.width > 0); };
+    const paper = reader.getBoundingClientRect(), page = { left: 0, top: 0, right: innerWidth, bottom: innerHeight }, clock = [...detail.querySelectorAll('.turn-clock')].filter(seen).map(node => node.getBoundingClientRect());
+    const words = [...detail.querySelectorAll('*')].filter(node => !node.closest('.kd-button, .turn-clock') && seen(node) && [...node.childNodes].some(child => child.nodeType === 3 && child.data.trim()));
+    if (!words.length) faults.push('no words');
+    for (const node of words) for (const line of lines(node)) {
+      if (!inside(line, paper)) faults.push(`"${node.textContent.trim()}" leaves the paper`);
+      if (clock.some(time => meet(line, time))) faults.push(`"${node.textContent.trim()}" lies under the time`);
+    }
+    if (detail.scrollHeight > detail.clientHeight + 1) faults.push(`the words need a scroll (${detail.scrollHeight} in ${detail.clientHeight})`);
+    const controls = [...detail.querySelectorAll('.online-actions .kd-button')].filter(seen), rest = [document.querySelector('.play-board'), reader, ...[...document.querySelectorAll('.play-hand > .play-card, .play-own .play-power')].filter(seen)];
+    if (!controls.length) faults.push('no control');
+    for (const node of controls) {
+      const own = node.getBoundingClientRect(), name = node.textContent.trim(), hit = document.elementFromPoint((own.left + own.right) / 2, (own.top + own.bottom) / 2);
+      if (!inside(own, page)) faults.push(`${name} leaves the screen`);
+      if (lines(node).some(line => !inside(line, own))) faults.push(`${name} does not hold its words`);
+      if (!node.contains(hit)) faults.push(`${name} takes no press`);
+      if ([...rest, ...controls.filter(other => other !== node)].some(other => meet(own, other.getBoundingClientRect()))) faults.push(`${name} covers something`);
+    }
+    return [...new Set(faults)];
+  });
+};
 const cases = {
   async code_fault(page, context, check) {
     const pattern = /\/assets\/board-api-[\w-]+\.js$/;
     await context.route(pattern, r => r.abort());
-    await page.goto(NEXT); await page.locator(MAIN).click(); if (await page.locator('dialog.new-game-panel[open]').count()) await page.getByRole('button', { name: homeText.startGame, exact: true }).click();
-    await page.waitForFunction(() => document.querySelector('body > .kd-sr')?.textContent.includes('The board cannot load.'));
-    check(await page.locator('.home-load-fault').isVisible(), 'the board-code fault has a visible line');
-    check(await page.locator('.home-load-fault').textContent().catch(() => '') === text.loadFailed, 'the visible line names the safe step');
-    check(await saved(page) === null, 'the failed load writes no game');
+    // Play has two ways into a game: the first exercise, and the match that Home shows. Each one shows the fault.
+    for (const [way, press] of [['the first Play', () => page.locator(QUICK).click()], ['Play', () => startMatch(page)]]) {
+      await page.goto(NEXT);
+      if (way === 'Play') { await page.evaluate(marks => { for (const [key, value] of Object.entries(marks)) localStorage.setItem(key, value); }, RETURNING); await page.reload(); }
+      await press();
+      await page.waitForFunction(() => document.querySelector('body > .kd-sr')?.textContent.includes('The board cannot load.'));
+      check(await page.locator('.home-load-fault').isVisible(), `${way}: the board-code fault has a visible line`);
+      check(await page.locator('.home-load-fault').textContent().catch(() => '') === text.loadFailed, `${way}: the visible line names the safe step`);
+      check(await saved(page) === null, `${way}: the failed load writes no game`);
+      check(await page.locator(QUICK).getAttribute('aria-busy') !== 'true', `${way}: Play takes a new press after the fault`);
+    }
     await shot(page, 'code-fault');
-    await context.unroute(pattern); await page.locator(MAIN).click(); if (await page.locator('dialog.new-game-panel[open]').count()) await page.getByRole('button', { name: homeText.startGame, exact: true }).click(); await ready(page);
+    await context.unroute(pattern); await startMatch(page); await ready(page);
     check(await page.locator('.home-load-fault').count() === 0, 'a new press clears the fault and opens the game');
     // A reload on an open result card: Home opens when the board code cannot load.
-    await page.getByRole('button', { name: text.menu, exact: true }).click(); await page.getByRole('button', { name: text.resign, exact: true }).click();
-    await page.locator('dialog[open]').getByRole('button', { name: text.resign, exact: true }).click();
+    await resign(page);
     await page.waitForSelector('.play-result', { state: 'attached' });
     await context.route(pattern, r => r.abort());
     // The failed board file can come after Home draws: wait for it, then one frame, before the count (seam ticket 13).
@@ -194,7 +277,7 @@ const cases = {
     // The load fault is announced (body > .kd-sr); a failed check waits for it, so a route that blocks nothing fails.
     check(await page.waitForFunction(() => document.querySelector('body > .kd-sr')?.textContent.includes('Online play cannot load')).then(() => true, () => false), 'the account load fails');
     await page.waitForTimeout(250);
-    check(await page.locator('.play-home .home-sign-in:not([hidden])').count() === 0, 'no Sign in while the account cannot load');
+    check(await page.locator('.play-home .home-signin:not([hidden])').count() === 0, 'no Sign in while the account cannot load');
     check(await page.locator('.play-home .home-note:visible', { hasText: 'Online play cannot load' }).count() === 1, 'Home shows the load note');
     check(await page.locator('.play-home .home-settings-btn:visible').count() === 1, 'the settings button shows');
     await shot(page, 'offline-sign-in');
@@ -207,7 +290,7 @@ const cases = {
     await context.route(/\/assets\/host-[\w-]+\.js$/, async r => { const reply = await r.fetch(); return (await reply.text()).includes('kingdown.people-seen') ? r.abort('internetdisconnected') : r.fulfill({ response: reply }); });
     await page.goto(NEXT); await page.waitForSelector('.play-home');
     check(await page.waitForFunction(() => document.querySelector('body > .kd-sr')?.textContent.includes('Online play cannot load')).then(() => true, () => false), 'the account load fails');
-    check(await page.locator('.play-home .home-sign-in:not([hidden])').count() === 1, 'Sign in shows with no stored session');
+    check(await page.locator('.play-home .home-signin:not([hidden])').count() === 1, 'Sign in shows with no stored session');
     await shot(page, 'offline-signed-out');
   },
   async join_loading(page, context, check, size) {
@@ -238,11 +321,12 @@ const cases = {
     await page.goto(NEXT); await page.waitForSelector('.play-home');
     const shown = () => page.locator('.shell-skip').evaluate(node => node === document.activeElement && getComputedStyle(node).transform === 'none');
     const focusSkip = () => page.locator('.shell-skip').evaluate(node => { node.blur(); node.focus(); });
-    // A mouse click on the Home title focuses it (tabindex -1; blur any focus first); a script then
-    // moves the focus, as "Show all games" does.
+    // Settings opens and closes with the mouse, and a script gives the focus back to its button: no ring. The next focus of a script shows none either.
     await page.evaluate(() => document.activeElement?.blur());
-    await page.locator('.play-home h1').click();
-    check(await page.evaluate(() => document.activeElement?.matches('.play-home h1') && !document.activeElement.matches(':focus-visible')), 'a mouse click focuses the title with no focus ring');
+    const gear = page.locator('.home-topbar .home-settings-btn'); await gear.click();
+    const sheet = page.locator('dialog.settings-sheet[open]'); await sheet.waitFor(); await page.waitForTimeout(DOUBLE_TAP);
+    await sheet.locator('.kd-x').first().click(); await sheet.waitFor({ state: 'detached' });
+    check(await gear.evaluate(node => node === document.activeElement && !node.matches(':focus-visible')), 'the focus of a script after a mouse click shows no ring');
     await focusSkip();
     check(await page.locator('.shell-skip').evaluate(node => node === document.activeElement), 'a script can focus the skip link');
     check(!await shown(), 'focus after a mouse click does not show the skip link');
@@ -259,308 +343,286 @@ const cases = {
     check(await page.title() === 'King Down', 'the document title names the page on load');
     await page.keyboard.press('Tab');
     check(await page.locator('.shell-skip').evaluate(node => node === document.activeElement && node.matches(':focus-visible') && getComputedStyle(node).transform === 'none'), 'the first Tab on Home focuses and shows the skip link');
-    // A route change in the app still moves the focus to the title. The Field Guide opens from Account & settings
-    // (owner, 2026-12-04). The shown skip link covers the top bar on a phone: blur it first.
-    await page.evaluate(() => document.activeElement?.blur()); await page.locator('.home-settings-btn').click();
-    await page.locator('dialog.settings-sheet[open]').getByRole('button', { name: 'Field Guide', exact: true }).click(); await page.waitForSelector('.field-guide');
+    // A route change in the app still moves the focus: to the title of the new page, and Back returns it to the control
+    // that opened the page (shell.ts). Learn on Home is the door to the Guide. The shown skip link covers the top bar on a
+    // phone: blur it first.
+    await page.evaluate(() => document.activeElement?.blur()); await openGuide(page, 'Pieces');
+    check(await page.waitForFunction(() => document.activeElement?.matches('.field-guide h1'), null, { timeout: 3000 }).then(() => true, () => false), `the Guide moves the focus to its title: ${await page.evaluate(() => document.activeElement?.className || document.activeElement?.tagName)}`);
     await page.goBack(); await page.waitForSelector('.play-home .home-topbar');
-    check(await page.evaluate(() => document.activeElement?.matches('.play-home h1')), 'Back to Home moves the focus to the title');
+    check(await page.evaluate(() => document.activeElement?.matches('.play-home .home-learn')), `Back to Home moves the focus to Learn, the door to the Guide: ${await page.evaluate(() => document.activeElement?.className || document.activeElement?.tagName)}`);
   },
   async home_art(page, context, check) {
-    await context.route('**/ui/pieces/*.webp', r => r.abort());
+    let blocked = 0; const films = [];
+    await context.route('**/ui/pixel/*.webp', r => { blocked++; return r.abort(); });
+    page.on('request', r => { if (/\.mp4$/.test(new URL(r.url()).pathname)) films.push(r.url()); });
     await page.goto(NEXT); await page.waitForSelector('.play-home');
-    const video = page.locator('.home-reveal-video[data-ready]');
-    await video.waitFor();
-    check(await page.locator('.home-brand').evaluate(node => Number(getComputedStyle(node).opacity) === 0),
-      'the Home title clears the film lettering while it plays');
-    check(await video.evaluate(node => {
-      if (getComputedStyle(node).objectFit !== 'contain') return true;
-      const filmHeight = Math.min(node.parentElement.clientHeight, node.clientWidth * node.videoHeight / node.videoWidth);
-      return Math.abs(node.clientHeight - filmHeight) <= 1;
-    }), 'the wide bottom feather meets the film edge');
+    // Intro loads the film on demand (DESIGN.md): it plays in its own layer over Home, whole, in the shape of the window.
+    await page.waitForTimeout(1500);
+    check(!films.length && await page.locator('video').count() === 0, `Home loads no film before Intro: ${films}`);
+    // The film stands in the head of the Guide, behind Learn.
+    await openGuide(page, 'Pieces'); await page.waitForFunction(() => !document.querySelector('.shell-departing'));
+    check(!films.length && await page.locator('video').count() === 0, `the Guide loads no film before Intro: ${films}`);
+    const intro = page.getByRole('button', { name: 'Watch the intro', exact: true }), film = page.locator('dialog.table-film[open] video');
+    await intro.click();
+    await page.waitForFunction(() => { const v = document.querySelector('dialog.table-film[open] video'); return v?.readyState >= 2 && v.currentTime > 0; });
+    const { width, height } = page.viewportSize(), shape = width / height <= .78 ? 'portrait' : width / height <= 1.25 ? 'square' : 'wide';
+    check(await film.evaluate((v, shape) => new RegExp(`${shape}[^/]*\\.mp4$`).test(v.src) && new RegExp(`${shape}[^/]*\\.webp$`).test(v.poster), shape), `the film and its still have the ${shape} shape of the window: ${await film.evaluate(v => `${v.src} ${v.poster}`)}`);
+    check(await film.evaluate(v => { const r = v.getBoundingClientRect(); return getComputedStyle(v).objectFit === 'contain' && Math.abs(r.width - innerWidth) <= 1 && Math.abs(r.height - innerHeight) <= 1; }), 'the film shows whole, with no cut edge');
+    // The page under the film does not cover its lettering: each point of the head of the Guide is film.
+    check(await page.evaluate(() => { const r = document.querySelector('.field-guide h1').getBoundingClientRect(); return [.1, .5, .9].every(x => [.2, .5, .8].every(y => document.elementFromPoint(r.left + r.width * x, r.top + r.height * y)?.closest('dialog.table-film'))); }), 'the Guide title clears the film lettering while it plays');
+    const back = page.locator('.film-back');
+    check(await back.evaluate(n => { const r = n.getBoundingClientRect(); return r.width >= 44 && r.height >= 44 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }), 'Back is a 44 px target over the film');
+    await shot(page, 'home-film');
+    await back.click(); await film.waitFor({ state: 'detached' });
+    check(await intro.isVisible() && await page.locator(BOOK).count() === 1, 'Back closes the film and the Guide stays');
+    await page.waitForFunction(() => !history.state?.layer);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.waitForTimeout(250);
     check(await page.locator('.home-army-block').count() === 0, 'the removed next-army block stays absent');
     // The piece pool is a customizer: New Game shows More options only with ?custom=1 (customSetupEnabled, new-game.ts).
-    await page.goto(`${NEXT}?custom=1`); await openSetup(page).click();
+    await page.goto(CUSTOM); await openSetup(page).click(); await unfold(page.locator('dialog.new-game-panel[open]'));
     await page.getByRole('button', { name: panelText.more, exact: true }).click();
     await page.getByRole('radio', { name: panelText.pool, exact: true }).click();
     check(await page.locator('.pool-row').evaluateAll(rows => rows.length === 15 && rows.every(row => row.textContent.trim())), 'each piece option keeps its name when art fails');
     check(await unbroken(page, '.pool-row > span'), 'piece names keep whole words');
+    check(blocked > 0, 'the piece art is blocked');
     await shot(page, 'home-art');
   },
   async home_wide(page, context, check, size) {
-    // A desktop window (1200 px or wider, 3:2 or wider, a mouse) whose panel fits below the kings: the painting fills the
-    // window and the actions sit on it. Phones, tablets, touch screens, short windows and large text keep the split layout.
-    const filled = async () => {
-      const { width: w, height: h } = page.viewportSize(), hero = await page.locator('.home-hero').boundingBox();
-      const fit = await page.locator('.home-reveal-still').evaluate(n => getComputedStyle(n).objectFit);
-      return Math.abs(hero.x) < 1 && Math.abs(hero.y) < 1 && Math.abs(hero.width - w) < 1 && hero.height >= h - 1 && fit === 'cover';
+    // Home is one painting at each size (title/valley.ts): a king at each side, the sun between them, the actions on the
+    // land below. Each window keeps both kings, clear of the actions, and each control is 44 px or more and inside it.
+    const settled = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    // Only the painted valley opens its sky and has the two painted heads; the valley of Pixel stands still.
+    const drawn = async () => { await page.waitForFunction(() => document.querySelector(document.documentElement.dataset.gui === 'pixel' ? '.play-home .title-valley' : '.title-valley[data-sky]')); await page.waitForTimeout(1200); };
+    // A control that a fold or a later row hides does not count. `reach`: a long list may scroll the page, never sideways.
+    const controls = async (label, { reach = false } = {}) => {
+      await settled();
+      const bad = await page.evaluate(reach => {
+        window.scrollTo(0, 0);
+        const shown = [...document.querySelectorAll('.home-start .kd-button, .home-start .home-card, .home-tile, .home-plate, .home-topbar .kd-button, .home-topbar-modes .kd-button')].filter(n => n.checkVisibility({ visibilityProperty: true }) && n.getClientRects().length);
+        const box = n => n.getBoundingClientRect(), name = n => n.getAttribute('aria-label') ?? n.textContent.trim().slice(0, 30), end = reach ? Math.max(innerHeight, document.documentElement.scrollHeight) : innerHeight;
+        const cut = shown.filter(n => { const r = box(n); return r.height < 44 || r.width < 44 || r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > end; });
+        // The whole row of a saved match is Continue, and New match lies on it: there the press must reach New match.
+        const reached = n => { const r = box(n); return n.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); };
+        const over = shown.flatMap((a, i) => shown.slice(i + 1).filter(b => { const r = box(a), s = box(b); if (a.matches('.home-resume') && /^New match/.test(name(b)) && reached(b)) return false; return r.left < s.right - 1 && s.left < r.right - 1 && r.top < s.bottom - 1 && s.top < r.bottom - 1; }).map(b => `${name(a)} on ${name(b)}`));
+        return [...shown.length < 6 ? [`only ${shown.length} controls`] : [], ...cut.map(n => { const r = box(n); return `${name(n)} ${[r.left, r.top, r.width, r.height].map(Math.round)}`; }), ...over, ...document.documentElement.scrollWidth > innerWidth ? ['the page scrolls sideways'] : []];
+      }, reach);
+      check(!bad.length, `${label}: each Home control is 44 px or more in width and height, inside the ${reach ? 'page' : 'window'}, and clear of the others: ${bad.join(' | ')}`);
     };
-    // The kings stand in the top third of the painting: in the wide layout no control reaches them, and each control is
-    // 44 px high or more and inside the window. The utilities have a solid fill, no blur, and an inset focus ring at 3:1.
-    const wideLayout = async label => {
-      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-      const wide = await filled();
-      if (!wide) return false;
-      // The painting (16:9) covers the window; the kings end at 30% of its height.
-      check(await page.locator('.home-start, .home-topbar').evaluateAll(nodes => nodes.every(n => n.getBoundingClientRect().top >= .34 * Math.max(innerHeight, innerWidth * 9 / 16))), `${label}: the actions stay below the kings`);
-      // The folded list keeps its later rows in the page, hidden: only a drawn control counts.
-      check(await page.locator('.home-start .kd-button, .home-topbar .kd-button:not([hidden])').evaluateAll(nodes => nodes.filter(n => n.getClientRects().length).every(n => {
-        const r = n.getBoundingClientRect();
-        return r.height >= 44 && r.width >= 44 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
-      })), `${label}: each Home control is 44 px or more in width and height and inside the window`);
+    // The keyboard outline must stand out from the picture on one of its two sides: the painting outside it, or the dark
+    // line that the ring brings inside. Only its visible pixels count (the gear of a signed-in player lies on one corner).
+    const ring = async label => {
       const utility = page.locator('.home-topbar .home-settings-btn');
-      await utility.focus();
-      check(await utility.evaluate(n => {
-        const rgb = value => { const c = document.createElement('canvas').getContext('2d'); c.fillStyle = value; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data]; };
-        const lum = ([r, g, b]) => [r, g, b].map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
-        const style = getComputedStyle(n), fill = rgb(style.backgroundColor), ring = rgb(style.outlineColor), [a, b] = [lum(fill), lum(ring)].sort((x, y) => y - x);
-        return n.matches(':focus-visible') && fill[3] === 255 && style.backdropFilter === 'none' && parseFloat(style.outlineOffset) < 0 && (a + .05) / (b + .05) >= 3;
-      }), `${label}: the utilities have a solid fill, no blur, and an inset focus ring at 3:1`);
-      return true;
+      await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('Shift'); await utility.focus();
+      const at = await utility.evaluate(n => { const css = getComputedStyle(n), r = n.getBoundingClientRect(), c = document.createElement('canvas').getContext('2d'); c.fillStyle = css.outlineColor; c.fillRect(0, 0, 1, 1);
+        const wide = parseFloat(css.outlineWidth), offset = parseFloat(css.outlineOffset);
+        return { shown: n.matches(':focus-visible') && css.outlineStyle === 'solid' && wide >= 2, blur: css.backdropFilter, colour: [...c.getImageData(0, 0, 1, 1).data], wide, box: [r.left - offset - wide / 2, r.top - offset - wide / 2, r.right + offset + wide / 2, r.bottom + offset + wide / 2], round: parseFloat(css.borderTopLeftRadius) >= Math.min(r.width, r.height) / 2 || css.borderTopLeftRadius.endsWith('%') }; });
+      const { data, info } = await sharp(await page.screenshot()).removeAlpha().raw().toBuffer({ resolveWithObject: true }), scale = info.width / page.viewportSize().width;
+      const lum = rgb => [...rgb].map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+      const pixel = ([x, y]) => { const i = (Math.floor(y * scale) * info.width + Math.floor(x * scale)) * 3; return [...data.subarray(i, i + 3)]; }, far = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+      const contrast = (a, b) => { const [high, low] = [lum(a), lum(b)].sort((m, n) => n - m); return (high + .05) / (low + .05); };
+      const [left, top, right, bottom] = at.box, middle = [(left + right) / 2, (top + bottom) / 2], colour = at.colour.slice(0, 3);
+      // One point for each CSS pixel of the ring, with its direction to the outside.
+      const line = at.round ? Array.from({ length: Math.floor(Math.PI * (right - left)) }, (_, i) => { const angle = i * 2 / (right - left), out = [Math.cos(angle), Math.sin(angle)]; return { at: middle.map((m, k) => m + out[k] * (right - left) / 2), out }; })
+        : [...Array.from({ length: Math.floor(right - left) - 8 }, (_, i) => [{ at: [left + 4 + i, top], out: [0, -1] }, { at: [left + 4 + i, bottom], out: [0, 1] }]).flat(), ...Array.from({ length: Math.floor(bottom - top) - 8 }, (_, i) => [{ at: [left, top + 4 + i], out: [-1, 0] }, { at: [right, top + 4 + i], out: [1, 0] }]).flat()];
+      const whole = line.filter(p => p.at[0] >= 4 && p.at[0] < info.width / scale - 4 && p.at[1] >= 4 && p.at[1] < info.height / scale - 4), seen = whole.filter(p => far(pixel(p.at), colour) < 24);
+      const beside = (p, by) => contrast(colour, pixel(p.at.map((v, k) => v + p.out[k] * by * (at.wide / 2 + 1.5)))), clear = seen.filter(p => beside(p, 1) >= 3 || beside(p, -1) >= 3).length / Math.max(1, seen.length);
+      check(at.shown && at.colour[3] === 255 && at.blur === 'none' && whole.length > 40 && seen.length / whole.length >= .75 && clear >= .9, `${label}: the utilities have a solid focus ring at 3:1, and no blur: ${JSON.stringify(at)} ${whole.length} points, ${(seen.length / whole.length).toFixed(2)} seen, ${clear.toFixed(2)} clear`);
     };
-    const [w, h] = size.split('x').map(Number), gate = w >= 1200 && w / h >= 1.5;
-    await page.goto(NEXT); await page.waitForSelector('.play-home .home-reveal-still');
-    check(await filled() === gate, `the Home painting ${gate ? 'fills' : 'does not fill'} the window`);
-    if (gate) await wideLayout('new');
-    // Focus order: the title, then the utilities.
-    await page.locator('.home-brand h1').focus(); await page.keyboard.press('Tab');
-    check(await page.evaluate(() => !!document.activeElement?.closest('.home-topbar')), 'the first Tab after the title goes to the utilities');
-    if (size !== '1280x800' && size !== '1920x1080') return;
-    // Both gate edges, at this height.
-    for (const [edge, wide] of [[[1199, 799], false], [[1200, 800], true], [[1200, 801], false]]) {
-      await page.setViewportSize({ width: edge[0], height: edge[1] });
-      check(await filled() === wide, `${edge.join('x')}: the Home painting ${wide ? 'fills' : 'does not fill'} the window`);
+    const heads = async label => {
+      if (await page.locator('.title-valley[data-sky]').count() === 0) return;
+      await page.evaluate(() => window.scrollTo(0, 0)); await settled();
+      const seen = await kingHeads(page);
+      check(seen.every(head => head.inside && head.likeness >= LIKE), `${label}: both kings show whole heads: ${JSON.stringify(seen)}`);
+      // A window of 1200 px or wider at 3:2 or wider has room for this. A smaller one lets a corner of a control touch a crown.
+      const { width, height } = page.viewportSize();
+      if (width >= 1200 && width / height >= 1.5) check(seen.every(head => !head.covered.length), `${label}: the title and the controls stay clear of the kings: ${JSON.stringify(seen.map(head => head.covered))}`);
+    };
+    await page.goto(NEXT); await drawn();
+    await controls('new'); await heads('new'); await ring('new');
+    await shot(page, 'home-wide-new');
+    await page.evaluate(() => { document.documentElement.style.fontSize = '150%'; });
+    await controls('new, 150% text'); await heads('new, 150% text');
+    await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+    // Focus order follows the picture: the utilities above the title, the title, then Play.
+    await page.locator('.play-home h1').focus(); await page.keyboard.press('Shift+Tab');
+    check(await page.evaluate(() => !!document.activeElement?.closest('.home-topbar')), 'the utilities come before the title');
+    await page.locator('.play-home h1').focus(); await page.keyboard.press('Tab');
+    check(await page.evaluate(() => !!document.activeElement?.matches('.home-quick')), 'the first Tab after the title goes to Play');
+    // A match later the two plates and the three tiles stand there too.
+    await page.evaluate(marks => { for (const [key, value] of Object.entries(marks)) localStorage.setItem(key, value); }, RETURNING);
+    await page.reload(); await tile(page, 'powers').waitFor(); await drawn();
+    await controls('returning'); await heads('returning'); await shot(page, 'home-wide-returning');
+    await page.evaluate(() => { document.documentElement.style.fontSize = '150%'; });
+    await controls('returning, 150% text', { reach: true });
+    await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+    if (size !== '1280x720' && size !== '1920x1080') return;
+    // Both sides of each layout edge (title/opening.css, title/cover.css): the picture file, the tall window, the wide
+    // window, and the two short windows.
+    for (const [w, h] of [[640, 900], [641, 900], [1100, 1000], [1101, 1000], [1200, 800], [1899, 1000], [1900, 1000], [1000, 670], [1000, 671], [900, 510], [900, 511], [800, 370], [800, 371]]) {
+      await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(250);
+      await page.waitForLoadState('networkidle'); await controls(`${w}x${h}`); await heads(`${w}x${h}`);
     }
-    // A resize into the wide layout loads the wide still.
-    await page.setViewportSize({ width: 500, height: 1000 }); await page.reload(); await page.waitForSelector('.play-home .home-reveal-still');
-    await page.setViewportSize({ width: w, height: h });
-    check(await page.waitForFunction(() => document.querySelector('.home-reveal-still')?.src.endsWith('hero-wide.webp'), null, { timeout: 3000 }).then(() => true, () => false), 'a resize into the wide layout loads the wide still');
-    // Touch input keeps the split layout.
-    const touch = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, isMobile: false }), tapped = await touch.newPage();
-    await tapped.goto(NEXT); await tapped.waitForSelector('.play-home .home-reveal-still');
-    check(!(await tapped.locator('.home-hero').evaluate(n => getComputedStyle(n.querySelector('.home-reveal-still')).objectFit === 'cover' && n.getBoundingClientRect().width >= innerWidth - 1)), 'a touch screen keeps the split layout');
-    await touch.close();
-    // A saved game keeps the wide layout. Continue grows a copy of the card with the card's own padding.
+    // A saved game keeps the painting, and Continue opens it. The sizes are the two that the wide layout promised.
+    const wide = size === '1280x720' ? [1280, 800] : [1920, 1080];
+    await page.setViewportSize({ width: wide[0], height: wide[1] });
     const save = { back: 'RNBQKBNR', fen: '', moves: ['e2-e4', 'e7-e5'], white: 'human', black: 'ai', sound: false };
     await context.addInitScript(s => localStorage.setItem('kingdown.save', s), JSON.stringify(save));
     await page.goto(NEXT); await page.waitForSelector('.home-resume');
-    check(await wideLayout('saved'), 'a saved game keeps the wide layout');
+    await controls('saved'); await ring('saved');
+    // In Pixel the painting lies behind the kings, from the top of the window to the wood; the other looks paint the whole page.
+    const painted = () => page.evaluate(async () => { const pixel = document.documentElement.dataset.gui === 'pixel', n = document.querySelector(pixel ? '.home-duel' : '.play-home'), css = getComputedStyle(n, '::before'), img = new Image(); img.src = css.backgroundImage.match(/url\("(.*?)"\)/)?.[1] ?? ''; await img.decode().catch(() => {});
+      if (!(img.naturalWidth > 0) || parseFloat(css.width) < innerWidth - 1) return false;
+      if (!pixel) return parseFloat(css.height) >= innerHeight * .9;
+      const top = n.getBoundingClientRect().top + parseFloat(css.top), wood = document.querySelector('.home-stage').getBoundingClientRect().top;
+      return top <= 0 && top + parseFloat(css.height) >= wood; });
+    check(await painted(), 'a saved game keeps the painting over the window');
     await shot(page, 'home-wide-saved');
-    await page.emulateMedia({ reducedMotion: 'no-preference' }); await page.reload(); await page.waitForSelector('.home-resume');
-    const source = await page.locator('.home-start .home-card').evaluate(n => new Promise(done => requestAnimationFrame(() => done(getComputedStyle(n).padding))));
-    await page.locator('.home-resume').click();
-    const copy = await page.waitForSelector('.home-growing-card', { timeout: 2000 }).then(n => n.evaluate(c => getComputedStyle(c).padding), () => null);
-    check(copy === source, `the growing card keeps the card padding: ${copy} for ${source}`);
-    // Signed-in rows, at 100% and 150% text, and in a short window: wide only where all fits below the kings.
-    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.locator('.home-resume').click(); await ready(page);
+    check((await page.locator('.play-game').count()) === 1, 'Continue opens the saved game');
+    // Signed-in rows, at 100% and 150% text, and in a short window: the page may scroll to a control, and each one is whole.
     await signedIn(context, [invite('i1', 'ada'), invite('i2', 'bo'), invite('i3', 'cy'), invite('i4', 'di')]);
     await page.goto(NEXT); await page.waitForSelector('.home-resume'); await page.waitForSelector('.home-invite-row');
-    await wideLayout('saved, signed in');
+    await controls('saved, signed in', { reach: true }); await ring('saved, signed in');
+    check(await painted(), 'signed-in rows keep the painting over the window');
     await shot(page, 'home-wide-signed-in');
     await page.evaluate(() => { document.documentElement.style.fontSize = '150%'; });
-    await wideLayout('saved, signed in, 150% text');
+    await controls('saved, signed in, 150% text', { reach: true });
     await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
-    await page.setViewportSize({ width: w, height: Math.round(w / 2.4) });
-    await wideLayout('saved, signed in, short window');
+    await page.setViewportSize({ width: wide[0], height: Math.round(wide[0] / 2.4) });
+    await controls('saved, signed in, short window', { reach: true });
   },
-  // Home opens narrow with a fresh cache, then enters the wide layout during the film: each painted frame of the wide
-  // layout has the wide picture. A resize back, two fast resizes and a failed picture change nothing. After the wide
-  // layout, the narrow layout gets its own still: the wide picture stays, whole, until that is ready, and no frame is blank or cuts a king.
+  // The painting has two files, one for a window of 640 px or less (title/opening.css). A resize or a turn asks for the
+  // other one. Both kings stay on the screen while it loads, when it fails and when it comes, and the actions stay.
   async home_resize(page, context, check, size) {
     if (size !== '1280x720') return 'skip';
-    const open = async (label, { reduced = false, ended = false, fail = false, touch = false, viewport = { width: 500, height: 1000 } } = {}) => {
+    const open = async (viewport, { reduced = false, touch = false } = {}) => {
       // The case holds and fails picture requests; the launch worker would answer them from its cache.
-      const tab = await (await browser.newContext({ viewport, hasTouch: touch, reducedMotion: reduced ? 'reduce' : 'no-preference', serviceWorkers: 'block' })).newPage();
-      let release; const held = new Promise(done => { release = done; }), asked = [], state = { fail };
-      // The pictures of the other layout: those that the tab has not loaded yet.
-      await tab.route(viewport.width === 500 ? '**/hero-wide.webp' : /hero-(portrait|square)\.webp$/, async r => { asked.push(r); await held; return state.fail ? r.abort() : r.continue(); });
-      await tab.addInitScript(() => { window.kdErrors = []; addEventListener('error', event => { if (event.message) window.kdErrors.push(event.message); }); });
-      await tab.goto(NEXT); await tab.waitForSelector('.play-home .home-reveal-still');
-      await tab.waitForFunction(() => document.querySelector('.home-reveal-still').naturalWidth > 0);
-      if (!reduced) await tab.locator('.home-reveal-video[data-ready]').waitFor();
-      if (ended) await tab.evaluate(() => document.querySelector('.home-reveal-video').dispatchEvent(new Event('ended')));
-      // A task after the frame sees the layout that the frame painted: the size observer has run. A resize between the
-      // two gives no sample: resize() waits for a later frame of its window. A visible layer is the film or the still.
-      await tab.evaluate(() => {
-        window.kdFrames = [];
-        const frame = () => requestAnimationFrame(() => { const size = `${innerWidth}x${innerHeight}`; setTimeout(() => {
-          frame();
-          if (size !== `${innerWidth}x${innerHeight}`) return;
-          const still = document.querySelector('.home-reveal-still'), film = document.querySelector('.home-reveal-video'), hero = document.querySelector('.home-hero').getBoundingClientRect();
-          const visible = node => getComputedStyle(node).opacity > 0, shape = url => /(portrait|square|wide)[^/]*$/.exec(url)?.[1] ?? 'none';
-          const playing = film.hasAttribute('src') && (visible(film) || film.matches('.home-art:not(.home-art-still, .home-art-settled) [data-ready]')); // it fades in
-          // A narrow layout cuts the kings of a picture of another shape, unless it is whole and has no edge fade.
-          const art = document.querySelector('.home-art'), aspect = art.clientWidth / art.clientHeight, own = aspect <= .78 ? 'portrait' : aspect <= 1.25 ? 'square' : 'wide';
-          const whole = getComputedStyle(art).maskImage === 'none' && [still, film].every(node => getComputedStyle(node).objectFit === 'contain');
-          const fits = shape => shape === own || whole;
-          window.kdFrames.push({ size, cut: matchMedia('(max-aspect-ratio: 5/4)').matches && !([...(playing ? [film.src] : []), ...(visible(still) ? [still.currentSrc] : [])].every(url => fits(shape(url)))), wide: getComputedStyle(still).objectFit === 'cover' && innerWidth >= 1200 && hero.width >= innerWidth - 1, film: playing,
-            layers: [...(playing ? [shape(film.src)] : []), ...(visible(still) ? [still.complete && still.naturalWidth ? shape(still.currentSrc) : 'blank'] : [])] });
-        }); });
-        frame();
-      });
-      const frames = () => tab.evaluate(() => window.kdFrames.splice(0));
-      const resize = async (width, height) => {
-        const before = await tab.evaluate(() => window.kdFrames.length);
-        await tab.setViewportSize({ width, height });
-        await tab.waitForFunction(([before, size]) => window.kdFrames.slice(before).filter(f => f.size === size).length > 2, [before, `${width}x${height}`]);
-      };
-      return { tab, asked, state, release, frames, resize, close: () => tab.context().close(),
-        clean: seen => check(seen.every(f => f.layers.length && (!f.wide || f.layers.every(shape => shape === 'wide'))), `${label}: each frame has a picture, and no frame of the wide layout has another picture: ${JSON.stringify(seen.find(f => !f.layers.length || f.wide && f.layers.some(shape => shape !== 'wide')))}`),
-        calm: async () => check(!(await tab.evaluate(() => window.kdErrors)).length, `${label}: no error in the window: ${await tab.evaluate(() => window.kdErrors)}`),
-        settled: () => tab.waitForFunction(() => window.kdFrames.at(-1)?.wide, null, { timeout: 4000 }).then(() => true, () => false) };
+      const tab = await (await browser.newContext({ viewport: { width: viewport[0], height: viewport[1] }, hasTouch: touch, reducedMotion: reduced ? 'reduce' : 'no-preference', serviceWorkers: 'block' })).newPage();
+      let release; const held = new Promise(done => { release = done; }), asked = [], state = { fail: false };
+      await tab.route(viewport[0] <= 640 ? '**/interface/dusk.webp' : '**/interface/dusk-phone.webp', async r => { asked.push(r); await held; return state.fail ? r.abort() : r.continue(); });
+      await tab.addInitScript(() => { localStorage.setItem('kingdown.solo-launch-seen', '1'); window.kdErrors = []; addEventListener('error', event => { if (event.message) window.kdErrors.push(event.message); }); });
+      await tab.goto(PAPER); await tab.waitForSelector('.title-valley[data-sky]', { state: 'attached' }); await tab.waitForTimeout(900);
+      return { tab, asked, state, release, resize: async (width, height) => { await tab.setViewportSize({ width, height }); await tab.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))); },
+        kings: async label => { const seen = await kingHeads(tab); check(seen.every(head => head.inside && head.likeness >= LIKE), `${label}: both kings show: ${JSON.stringify(seen.map(head => head.likeness))}`);
+          check(await tab.locator(QUICK).isVisible(), `${label}: Play stays`); },
+        close: async label => { check(!(await tab.evaluate(() => window.kdErrors)).length, `${label}: no error in the window: ${await tab.evaluate(() => window.kdErrors)}`); await tab.context().close(); } };
     };
-    const hasShape = ({ layers }, shape) => layers.length > 0 && layers.every(layer => layer === shape);
-    // At 500x1000 Home uses a square art box below the masthead.
-    const wayBack = async (home, label, sizes = []) => {
-      for (const [w, h] of sizes) await home.resize(w, h);
-      const passed = await home.frames();
-      await home.resize(500, 1000);
-      // Opened wide: the narrow picture is held, so each frame until now has the wide one.
-      if (sizes.length) {
-        passed.push(...await home.frames());
-        check(home.asked.length > 0 && passed.at(-1).size === '500x1000' && passed.every(f => hasShape(f, 'wide')), `${label}, back to narrow: the wide picture stays while the narrow one loads: ${home.asked.length} ${JSON.stringify(passed.find(f => !hasShape(f, 'wide')))}`);
-        if (label === 'opened wide, film') await home.tab.screenshot({ path: join(out, 'resize-narrow-held-500.png') });
+    for (const [label, from, to, how] of [['narrow to wide', [500, 1000], [1280, 720], {}], ['narrow to wide, reduced motion', [500, 1000], [1280, 720], { reduced: true }], ['wide to narrow', [1280, 720], [500, 1000], {}],
+      ['a phone turns', [390, 844], [844, 390], { touch: true }], ['a phone turns upright', [844, 390], [390, 844], { touch: true }]]) for (const fail of [false, true]) {
+      const home = await open(from, how), name = `${label}${fail ? ', load error' : ''}`; home.state.fail = fail;
+      await home.kings(`${name}: at first`);
+      await home.resize(...to); await home.kings(`${name}: while the picture loads`);
+      await home.tab.waitForTimeout(700); await home.kings(`${name}: a slow load`);
+      check(home.asked.length > 0, `${name}: the resize asks for the other picture`);
+      await home.tab.screenshot({ path: join(out, `resize-${name.replace(/[ ,]+/g, '-')}-held.png`) });
+      const pictures = await drawn(home.tab, async () => { home.release(); await home.tab.waitForTimeout(700); }), each = await kingHeads(home.tab, pictures);
+      const lost = each.findIndex(heads => heads.some(head => head.likeness < LIKE));
+      check(each.length > 0 && lost < 0, `${name}: both kings show in each of the ${each.length} pictures of the change: ${lost < 0 ? '' : `number ${lost + 1}, ${JSON.stringify(each[lost].map(head => head.likeness))}`}`);
+      await home.kings(`${name}: after the load`);
+      if (fail) { home.state.fail = false; await home.resize(...from); await home.tab.waitForTimeout(400); await home.resize(...to); await home.tab.waitForTimeout(900); await home.kings(`${name}: a later resize`); }
+      await home.close(name);
+    }
+    // Two fast resizes, and a turn between two shapes of one file, ask for nothing that takes a king away.
+    const back = await open([500, 1000]);
+    await back.resize(1280, 720); await back.resize(500, 1000); await back.kings('resize back'); back.release(); await back.tab.waitForTimeout(400); await back.kings('resize back, loaded'); await back.close('resize back');
+    const tablet = await open([1024, 768], { touch: true });
+    await tablet.resize(768, 1024); await tablet.kings('a tablet turns'); check(!tablet.asked.length, 'a tablet turns: no other picture'); await tablet.close('a tablet turns');
+    // Home has its place from its first frame: the title and Play do not move when the page has loaded.
+    for (const [w, h] of [[1280, 720], [390, 844]]) {
+      const tab = await (await browser.newContext({ viewport: { width: w, height: h }, reducedMotion: 'reduce' })).newPage();
+      await tab.addInitScript(() => { localStorage.setItem('kingdown.solo-launch-seen', '1'); window.kdHome = [];
+        const frame = () => requestAnimationFrame(() => setTimeout(() => { const nodes = ['.play-home h1', '.play-home .home-quick', '.title-valley'].map(at => document.querySelector(at)?.getBoundingClientRect()); if (nodes.every(Boolean) && document.documentElement.dataset.gui === 'pixel') window.kdHome.push(nodes.map(r => [r.x, r.y, r.width, r.height].map(Math.round).join()).join(' ')); frame(); })); frame(); });
+      for (const visit of ['new', 'cached']) {
+        await tab.goto(NEXT); await tab.waitForFunction(() => window.kdHome.length > 40);
+        const places = await tab.evaluate(() => [...new Set(window.kdHome)]);
+        check(places.length === 1, `${w}x${h}, ${visit}: Home does not move after its first frame: ${places.join(' then ')}`);
       }
-      if (sizes.length && home.state.fail) {
-        // The load fails, then the device is offline: the wide picture stays, whole. A later resize tries again.
-        home.release(); await home.tab.waitForTimeout(400);
-        await home.tab.context().setOffline(true); await home.resize(501, 1000); await home.resize(500, 1000); await home.tab.waitForTimeout(400);
-        passed.push(...await home.frames());
-        check(passed.every(f => hasShape(f, 'wide')) && await home.tab.locator('.home-start').isVisible(), `${label}, back to narrow: the wide picture and the actions stay: ${JSON.stringify(passed.find(f => !hasShape(f, 'wide')))}`);
-        await home.tab.context().setOffline(false); home.state.fail = false; await home.resize(501, 1000);
-      }
-      home.release();
-      const came = await home.tab.waitForFunction(() => window.kdFrames.at(-1)?.layers.join() === 'square', null, { timeout: 4000 }).then(() => true, () => false);
-      if (came) { await home.resize(501, 1000); await home.resize(500, 1000); }
-      const seen = [...passed, ...await home.frames()], own = seen.findIndex(f => f.layers.join() === 'square');
-      check(came && own >= 0 && seen.slice(own).every(f => !f.wide && !f.film && f.layers.join() === 'square'), `${label}, back to narrow: the square still comes and stays, with no film: ${JSON.stringify(seen.at(-1))}`);
-      // The film may fade over a still of the same shape.
-      const blank = seen.find(f => !hasShape(f, f.layers[0]) || !/^(portrait|square|wide)$/.test(f.layers[0]));
-      check(!blank, `${label}, back to narrow: each frame shows one picture shape: ${JSON.stringify(blank)}`);
-      const cut = seen.find(f => f.cut);
-      check(!cut, `${label}, back to narrow: no frame cuts a king: ${JSON.stringify(cut)}`);
-      if (label === 'film') await home.tab.screenshot({ path: join(out, 'resize-narrow-return-500.png') });
-      await home.resize(1280, 720);
-      check(await home.settled(), `${label}: the wide layout comes again`);
-      home.clean(await home.frames()); await home.calm();
-    };
-    for (const [label, how] of [['film', {}], ['reduced motion', { reduced: true }], ['film ended', { ended: true }]]) {
-      const home = await open(label, how);
-      await home.resize(1280, 720); await home.resize(1290, 730); await home.resize(1280, 720);
-      const waiting = await home.frames();
-      check(home.asked.length > 0 && waiting.length > 5 && waiting.every(f => !f.wide), `${label}: the split layout stays while the picture loads: ${home.asked.length} ${waiting.length} ${JSON.stringify(waiting.find(f => f.wide))}`);
-      if (label === 'film') await home.tab.screenshot({ path: join(out, 'resize-split-1280.png') });
-      home.release();
-      check(await home.settled(), `${label}: the wide layout comes with the wide picture`);
-      home.clean([...waiting, ...await home.frames()]); await home.calm();
-      if (label === 'film') await home.tab.screenshot({ path: join(out, 'resize-wide-1280.png') });
-      await wayBack(home, label);
-      await home.close();
+      await tab.context().close();
     }
-    // A drag: the wide layout ends at a wide shape, and the window goes on to narrow.
-    for (const [label, how] of [['opened wide, film', {}], ['opened wide, film ended', { ended: true }], ['opened wide, reduced motion', { reduced: true }], ['opened wide, load error', { fail: true }]]) {
-      const home = await open(label, { ...how, viewport: { width: 1280, height: 720 } });
-      await wayBack(home, label, [[1150, 720], [800, 900]]);
-      await home.close();
-    }
-    const back = await open('resize back');
-    await back.resize(1280, 720); await back.resize(500, 1000); back.release(); await back.tab.waitForTimeout(400);
-    const stayed = await back.frames();
-    check(stayed.every(f => !f.wide && f.layers.join() === 'square') && stayed.at(-1).film, `resize back: the square film stays: ${JSON.stringify(stayed.find(f => f.wide || f.layers.join() !== 'square'))}`);
-    await back.resize(1280, 720); check(await back.settled(), 'resize back: a later resize is wide'); back.clean(await back.frames()); await back.calm();
-    await back.close();
-    const failed = await open('load error', { fail: true });
-    await failed.resize(1280, 720); failed.release(); await failed.tab.waitForTimeout(400);
-    const bad = (await failed.frames()).find(f => f.wide || f.layers.join() !== 'square');
-    check(!bad, `load error: the split layout stays with its picture: ${JSON.stringify(bad)} ${failed.asked.length}`);
-    await failed.close();
-    // A touch device turns: its wide film plays on, whole, and the still for its shape comes after the film.
-    for (const [w, h, own] of [[1024, 768, 'square'], [844, 390, 'square']]) {
-      const label = `touch turn ${w}x${h}`, home = await open(label, { touch: true, viewport: { width: w, height: h } });
-      await home.resize(h, w);
-      const film = await home.frames(), bad = film.find(f => f.size === `${h}x${w}` && (f.cut || !f.film || f.layers.join() !== 'wide'));
-      check(film.at(-1)?.size === `${h}x${w}` && !bad && !home.asked.length, `${label}: the film plays on, whole: ${home.asked.length} ${JSON.stringify(bad)}`);
-      await home.tab.screenshot({ path: join(out, `turn-film-${h}.png`) });
-      await home.tab.evaluate(() => document.querySelector('.home-reveal-video').dispatchEvent(new Event('ended')));
-      await home.tab.waitForTimeout(500); await home.tab.screenshot({ path: join(out, `turn-held-${h}.png`) });
-      home.release();
-      const came = await home.tab.waitForFunction(own => window.kdFrames.at(-1)?.layers.join() === own, own, { timeout: 4000 }).then(() => true, () => false);
-      const seen = await home.frames(), cut = seen.find(f => f.cut || !f.layers.length || f.layers.includes('blank'));
-      check(came && !cut, `${label}: the ${own} still comes after the film, and no frame cuts a king: ${JSON.stringify(cut ?? seen.at(-1))}`);
-      // The last film frame, then the still for this shape: one change.
-      const at = seen.findIndex(f => !f.film), wrong = seen.find((f, i) => f.layers.join() !== (at < 0 || i < at ? 'wide' : own) || f.film !== (at < 0 || i < at));
-      check(at > 5 && !wrong, `${label}: the last film frame stays until the ${own} still: ${at} ${JSON.stringify(wrong)}`);
-      await home.tab.screenshot({ path: join(out, `turn-still-${h}.png`) });
-      await home.calm(); await home.close();
-    }
-    // Home that opens wide: the wide layout from its first frame.
-    const wide = await browser.newContext({ viewport: { width: 1280, height: 720 } }), first = await wide.newPage();
-    await first.addInitScript(() => {
-      window.kdSplit = 0; window.kdHome = 0;
-      const frame = () => requestAnimationFrame(() => setTimeout(() => { const home = document.querySelector('.play-home'); if (home) { window.kdHome++; if (home.classList.contains('home-split')) window.kdSplit++; } frame(); }));
-      frame();
-    });
-    for (const visit of ['new', 'cached']) {
-      await first.goto(NEXT); await first.waitForFunction(() => window.kdHome > 20);
-      check(await first.evaluate(() => window.kdSplit === 0), `${visit}: Home that opens wide has no frame of the split layout`);
-    }
-    await wide.close();
   },
   async panel(page, context, check) {
-    await page.goto(NEXT); await page.waitForSelector('.play-home');
-    const before = await saved(page), summary = page.locator('dialog.new-game-panel[open] .setup-summary');
-    await openSetup(page).click();
-    const choices = await summary.textContent();
-    // A first visit groups Powers and Cards under Add powers or cards.
-    check(await page.getByRole('radiogroup', { name: homeText.side, exact: true }).count() === 0, 'New Game has no side choice');
-    check(await page.getByRole('button', { name: panelText.more, exact: true }).count() === 0, 'New Game has no More options sheet');
-    const fold = page.getByRole('button', { name: 'Add powers or cards', exact: true });
-    check(await fold.getAttribute('aria-expanded') === 'false', 'a first visit groups Powers and Cards under Add powers or cards');
-    await shot(page, 'panel');
-    await fold.click();
-    check(await page.getByRole('switch', { name: 'Powers', exact: true }).count() === 1 && await fold.count() === 0, 'one press on Add powers or cards shows Powers and Cards');
-    await page.getByRole('button', { name: backHome(), exact: true }).click();
-    await page.waitForFunction(() => !history.state?.layer);
-    check(await saved(page) === before, 'Close keeps the save');
-    await shot(page, 'panel-closed');
-    // Home shows no line of the next game (owner, 2026-12-04): the panel shows the same choices when it opens again.
-    await openSetup(page).click();
-    check(!!choices && await summary.textContent() === choices, `Close keeps the choices: ${choices}`);
+    // The choices of a match against the Bot stand on Home (owner, 25 December): two plates, two switches that move alone, the clock and Play.
+    await returning(context);
+    await page.goto(NEXT); await showSetup(page);
+    const before = await saved(page), start = page.locator('.play-home'), { width, height } = page.viewportSize();
+    check(await page.locator('dialog[open]').count() === 0, 'the choices open no sheet');
+    check(await page.getByRole('radiogroup', { name: homeText.side, exact: true }).count() === 0, 'Home has no side choice');
+    check(await start.getByRole('button', { name: panelText.more, exact: true }).count() === 0, 'Home has no More options sheet');
+    const parts = async label => {
+      const bad = await start.locator('.home-tile, .home-plate, .home-quick').evaluateAll(nodes => nodes.flatMap(node => { const r = node.getBoundingClientRect(), name = node.getAttribute('aria-label') ?? node.textContent.trim();
+        return [...!node.checkVisibility({ visibilityProperty: true }) ? [`${name} is hidden`] : [], ...r.width < 44 || r.height < 44 ? [`${name} ${Math.round(r.width)}x${Math.round(r.height)}`] : [], ...r.left < 0 || r.right > innerWidth ? [`${name} is cut at the side`] : [], ...node.scrollWidth > node.clientWidth + 1 ? [`${name} has a cut word`] : []]; }));
+      check(!bad.length && await start.locator('.home-tile:visible').count() === 3 && await start.locator('.home-plate:visible').count() === 2, `${label}: two plates, three tiles and Play show whole: ${bad.join(' | ')}`);
+    };
+    // Nothing on Home moves when a switch moves: the thumb finds Play and the doors where they were.
+    const places = () => start.locator('.home-quick, .home-tile, .home-plate, .home-friend, .home-daily-btn, .home-learn').evaluateAll(nodes => nodes.map(node => { const r = node.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(); }).join(' '));
+    const states = async () => `${await isOn(page, 'powers')},${await isOn(page, 'cards')}`;
+    check(await states() === 'false,false', `both switches are off at first: ${await states()}`);
+    await parts('off'); await shot(page, 'panel');
+    const still = await places();
+    for (const [name, want] of [['powers', 'true,false'], ['cards', 'true,true'], ['powers', 'false,true'], ['powers', 'true,true']]) {
+      await tile(page, name).click();
+      check(await states() === want, `${name} changes only itself: ${await states()}`);
+      check(await places() === still, `${name}: nothing on Home moves: ${still} then ${await places()}`);
+    }
+    await parts('both on'); await shot(page, 'panel-both');
+    if (width < height) check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Home cannot drift sideways');
+    // The page of a plate and of the clock open inside the wood, each with its Done in sight.
+    for (const [name, open] of [['your king', () => plate(page, 'own')], ['the Bot', () => plate(page, 'other')], ['the clock', () => tile(page, 'clock')]]) {
+      await open().click(); await choice(page).waitFor();
+      check(await done(page).evaluate(node => { const r = node.getBoundingClientRect(); return r.height >= 44 && r.left >= 0 && r.right <= innerWidth && r.bottom <= Math.max(innerHeight, document.documentElement.scrollHeight); }), `${name}: Done is a whole target`);
+      check(await choice(page).evaluate(node => node.scrollWidth <= node.clientWidth + 1), `${name}: the page is not cut at the side`);
+      await shot(page, `choice-${name.split(' ').at(-1)}`);
+      await page.keyboard.press('Escape'); await choice(page).waitFor({ state: 'hidden' });
+    }
+    const words = await start.locator('.home-tile, .home-plate').allInnerTexts();
+    check(await saved(page) === before, 'a choice writes no save');
+    await page.reload(); await showSetup(page);
+    check(await states() === 'true,true' && (await start.locator('.home-tile, .home-plate').allInnerTexts()).join() === words.join(), `the choices of the next match stay: ${words.join(' | ')}`);
   },
   async friend_side(page, context, check) {
-    // A friend game (New game, then Friend): sides are random, so the seats name no side with Powers and Cards off.
+    // A friend game (the Friend button of Home): the friend starts as White (KD-2026-12-19-FRIEND-FIRST), so each seat names
+    // its side and shows the king of that side, also with Powers and Cards off.
     await page.goto(NEXT); await page.waitForSelector('.play-home');
-    await openSetup(page).click();
+    await page.getByRole('button', { name: 'Play a friend', exact: true }).click();
     const setup = page.locator('dialog.new-game-panel[open]');
-    await setup.getByRole('radio', { name: 'Friend', exact: true }).click();
-    await unfold(setup);
+    await setup.getByRole('button', { name: panelText.inviteLink, exact: true }).waitFor();
+    check(await setup.getByRole('radio', { name: /^(?:Bot|Friend)$/ }).count() === 0, 'the sheet of a friend has no choice of the opponent');
+    check(await setup.getByRole('switch', { name: /^(?:Powers|Cards)$/ }).evaluateAll(nodes => nodes.length === 2 && nodes.every(node => node.checkVisibility())), 'both switches are in sight, with no fold and no button for two choices');
+    // No part of the sheet is cut at its side: a body that only hides what is too wide would hide a name or a switch.
+    const { width, height } = page.viewportSize();
+    if (width < height && height >= 568) {
+      const cut = await setup.locator('.setup-body').evaluate(body => { const frame = body.getBoundingClientRect(); return [...body.querySelectorAll('button, [role="switch"], .setup-figure, .setup-seat-copy, p')].filter(node => node.checkVisibility() && node.getClientRects().length)
+        .filter(node => { const r = node.getBoundingClientRect(); return r.left < frame.left - 1 || r.right > frame.right + 1; }).map(node => node.getAttribute('aria-label') ?? node.className); });
+      check(!cut.length, `setup cannot drift sideways, and nothing is cut at its side: ${cut.join(', ')}`);
+    }
     for (const name of ['Powers', text.cards]) {
       const toggle = setup.getByRole('switch', { name, exact: true });
       if (await toggle.getAttribute('aria-checked') === 'true') await toggle.click();
     }
-    const seats = await setup.locator('.setup-figures').innerText();
-    check(!/Light|Dark/.test(seats), `the friend seats name no side: ${seats.replace(/\s+/g, ' ')}`);
-    // A random side shows no side: both seats show the same grey figure.
-    const figures = await setup.locator('.setup-figure').evaluateAll(nodes => nodes.map(node =>
-      ({ src: node.querySelector('img')?.getAttribute('src') ?? '', random: node.classList.contains('setup-figure-random') })));
-    check(figures.length === 2 && figures.every(figure => figure.src === '/ui/kings/shadow.webp'), `both friend seats show the same side-less king: ${JSON.stringify(figures)}`);
-    check(figures.every(figure => figure.random), 'both friend seat figures are grey');
-    check(await seatTints(setup) === ',', 'a random side has no house tint');
+    const seats = await setup.locator('.setup-seat').evaluateAll(nodes => nodes.map(node => { const img = node.querySelector('.setup-figure img');
+      return [node.querySelector('.setup-seat-who')?.textContent, node.querySelector('.setup-seat-copy strong')?.textContent, img?.getAttribute('src'), img?.complete && img.naturalWidth > 0 ? 'drawn' : 'no picture'].join(', '); }));
+    check(seats.join(' | ') === `You (Black), ${kingDisplayName('Shadow')} King, /ui/pixel/king-shadow-b.webp, drawn | Friend (White), ${kingDisplayName('Spirit')} King, /ui/pixel/king-spirit-w.webp, drawn`, `each friend seat names its side and shows its king: ${seats.join(' | ')}`);
+    check(await setup.locator('.setup-figure img').evaluateAll(nodes => nodes.every(node => !/grayscale/.test(getComputedStyle(node).filter))), 'a seat with a known side is not grey');
+    check(await seatTints(setup) === ',', 'Powers off has no house tint');
     // A tint layer paints its full box on each frame of a sheet slide (WebKit CI, no GPU): no tint, no layer.
     const tintLayers = await setup.locator('.setup-figures').evaluate(node => ['::before', '::after'].map(part => getComputedStyle(node, part).content).join() + ' ' + getComputedStyle(node).isolation);
-    check(tintLayers === 'none,none auto', `no tint draws no tint layer: ${tintLayers}`);
-    // Each extra layer under the slide costs the same CPU-only WebKit: the contact shadow and crest are backgrounds, the row is static.
+    check(tintLayers === 'none,none isolate', `no tint draws no tint layer: ${tintLayers}`);
+    // Each extra layer under the slide costs the same CPU-only WebKit: the kings and the crest draw none, the row is static.
     const stone = await setup.locator('.setup-figures, .setup-figure, .setup-vs').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).position + ' ' + getComputedStyle(node, '::before').content).join());
-    check(stone === 'static none,relative none,static none,relative none', `the contact shadow and crest draw no layer: ${stone}`);
+    check(stone === 'static none,relative none,relative none,relative none', `the contact shadow and crest draw no layer: ${stone}`);
+    // A layer that a king has must at least keep still: a slide then only copies it.
+    const layers = await setup.locator('.setup-figure').evaluateAll(nodes => nodes.flatMap(node => ['::before', '::after'].map(part => { const css = getComputedStyle(node, part);
+      return [css.animationName, css.transitionDuration, css.mixBlendMode, css.filter, css.backdropFilter, css.willChange].join(' '); })));
+    check(layers.every(layer => layer === 'none 0s normal none none auto'), `a layer behind a king keeps still: ${[...new Set(layers)]}`);
     check(/^0s/.test(await tintTime(setup)), 'reduced motion: the tint has no transition');
     check(await feetLevel(setup), 'both kings share one ground line');
-    // At 150% text "Random side" wraps in one seat only: the kings still share one ground line. The kings stand on the page: no shadow, no plinth (menus.css).
+    // At 150% text a caption can wrap in one seat only: the kings still share one ground line. The figure box itself has no
+    // picture: the plinth of the old panel stays away (menus.css).
     await page.evaluate(() => { document.documentElement.style.fontSize = '150%'; });
     const short = page.viewportSize().height <= 500;
     const grounds = await setup.locator('.setup-figure').evaluateAll(nodes => nodes.map(node => getComputedStyle(node).backgroundImage.slice(0, 15)));
-    check(grounds.length === 2 && grounds.every(image => image === 'none'), `the kings stand on the page, with no shadow and no plinth: ${grounds}`);
+    check(grounds.length === 2 && grounds.every(image => image === 'none'), `the figure boxes draw no plinth: ${grounds}`);
     check(short || await feetLevel(setup), 'both kings share one ground line at 150% text');
     await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
     await shot(page, 'friend-side');
@@ -568,7 +630,7 @@ const cases = {
   async seat_tint(page, context, check) {
     // A known king has a quiet house tint only with Powers on. The Bot seat shows its random king (setup-table.ts), so both
     // seats have a tint. The tint changes in 180 ms (friend_side: reduced motion has none).
-    await page.goto(NEXT); await page.waitForSelector('.play-home');
+    await page.goto(CUSTOM); await page.waitForSelector('.play-home');
     await openSetup(page).click();
     const setup = page.locator('dialog.new-game-panel[open]'), powers = setup.getByRole('switch', { name: 'Powers', exact: true });
     await unfold(setup);
@@ -578,52 +640,57 @@ const cases = {
     const own = await setup.locator('#setup-own-king').innerText(), rival = await setup.locator('#setup-opponent-king').innerText();
     check(!!houseOf(own) && !!houseOf(rival) && await seatTints(setup) === `${houseOf(own)},${houseOf(rival)}`, `Powers on tints each known king: ${await seatTints(setup)} for ${own} and ${rival}`);
     // A short landscape seat row has no shared rows (menus.css, max-height 500px): a king label of two lines moves its
-    // king there, as "Random side" does in friend_side at 150% text.
+    // king there, as a wrapped caption can in friend_side at 150% text.
     check(page.viewportSize().height <= 500 || await feetLevel(setup), 'both kings share one ground line');
     check(/^0\.18s/.test(await tintTime(setup)), `the tint changes in 180 ms: ${await tintTime(setup)}`);
     await powers.click();
     check(await seatTints(setup) === ',', 'Powers off removes the tint');
   },
   async panel_refresh(page, context, check) {
-    // A signed-in player opens New game; a new invite arrives through the home poll and redraws Play. The open panel,
-    // its draft choice and the focus stay.
+    // A signed-in player opens the sheet of a match with a friend; a new invite arrives through the home poll and redraws Play.
+    // The open sheet, its draft choice and the focus stay.
     const invites = [invite('i1', 'ada')];
-    await signedIn(context, invites);
+    await signedIn(context, invites); await returning(context); // a first visit has no switches
     await page.goto(NEXT); await page.waitForSelector('.home-invite-row');
-    const reveal = await page.locator('.home-reveal-video').elementHandle();
-    const opener = openSetup(page), openerClass = await opener.evaluate(node => node.classList.contains('home-hero-new') ? 'home-hero-new' : 'home-side-new');
-    await opener.click(); await page.waitForSelector('dialog.new-game-panel[open]');
-    const level = page.getByRole('radiogroup', { name: 'Bot difficulty', exact: true });
-    await level.getByRole('radio', { name: text.club, exact: true }).click();
+    const scene = await page.locator('.play-home .title-valley').elementHandle(), brand = await page.locator('.play-home .horizon').elementHandle();
+    await friendDoor(page).click(); await page.waitForSelector('dialog.new-game-panel[open]');
+    const powers = page.locator('dialog.new-game-panel').getByRole('switch', { name: 'Powers', exact: true }), was = await powers.getAttribute('aria-checked');
+    await powers.click();
     invites.push(invite('i2', 'bo'));
     const refreshed = await page.waitForFunction(() => document.querySelectorAll('.home-invite-row').length === 2, null, { timeout: 15000 }).then(() => true, () => false);
     check(refreshed, 'a new invite redraws Play while the panel is open');
-    check(await reveal.evaluate(node => node === document.querySelector('.home-reveal-video')), 'the Home film stays in place after the refresh');
+    check(await scene.evaluate(node => node === document.querySelector('.play-home .title-valley')) && await brand.evaluate(node => node === document.querySelector('.play-home .horizon')), 'the Home painting and title stay in place after the refresh');
     check(await page.locator('dialog.new-game-panel[open]').count() === 1, 'the panel stays open after the refresh');
-    check(await level.getByRole('radio', { name: text.club, exact: true }).getAttribute('aria-checked') === 'true', 'the draft choice stays after the refresh');
+    check(await powers.getAttribute('aria-checked') !== was, 'the draft choice stays after the refresh');
     check(await page.evaluate(() => !!document.activeElement?.closest('dialog.new-game-panel')), 'the focus stays in the panel after the refresh');
     await shot(page, 'panel-refresh');
     if (await page.locator('dialog.new-game-panel[open]').count()) {
       await page.locator('dialog.new-game-panel').getByRole('button', { name: backHome(), exact: true }).click();
       await page.waitForFunction(() => !history.state?.layer);
-      const back = await page.waitForFunction(name => document.activeElement?.classList.contains(name) && document.activeElement.isConnected, openerClass, { timeout: 3000 }).then(() => true, () => false);
-      check(back, 'Close returns the focus to New game on the redrawn Play');
+      check(await page.waitForFunction(() => document.activeElement?.matches('.play-home .home-friend')).then(() => true, () => false), 'Close returns the focus to the Friend door on the redrawn Play');
     }
+    // The choices on Home stay too when the next invite arrives.
+    await showSetup(page); await turn(page, 'powers', !await isOn(page, 'powers')); await pickLevel(page, text.club);
+    const words = () => page.locator('.play-home').locator('.home-tile, .home-plate').allInnerTexts(), chosen = (await words()).join();
+    invites.push(invite('i3', 'cy'));
+    await page.waitForResponse(reply => new URL(reply.url()).pathname === '/api/me/games', { timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(400);
+    check(await tile(page, 'powers').isVisible() && (await words()).join() === chosen, `the switches, the kings and the level stay on Home after a refresh: ${chosen} then ${await words()}`);
   },
   async panel_first_invite(page, context, check) {
     // No games: Play shows the large Play button. The first invite redraws Play while the panel is open.
     const invites = [];
     await signedIn(context, invites);
-    await page.goto(NEXT); await openSetup(page).click(); await page.waitForSelector('dialog.new-game-panel[open]');
+    await page.goto(NEXT); await friendDoor(page).click(); await page.waitForSelector('dialog.new-game-panel[open]');
     invites.push(invite('i1', 'ada'));
     check(await page.waitForSelector('.home-invite-row', { timeout: 15000 }).then(() => true, () => false), 'the first invite redraws Play while the panel is open');
     check(await page.locator('dialog.new-game-panel[open]').count() === 1, 'the panel stays open after the first invite');
     await page.locator('dialog.new-game-panel').getByRole('button', { name: backHome(), exact: true }).click();
-    const back = await page.waitForFunction(control => { const a = document.activeElement; return !!a?.matches(control) && a.isConnected && a.getClientRects().length > 0; }, NEW_GAME, { timeout: 3000 }).then(() => true, () => false);
-    check(back, 'Close returns the focus to the visible New game on the redrawn Play');
+    const back = await page.waitForFunction(control => { const a = document.activeElement; return !!a?.matches(control) && a.isConnected && a.getClientRects().length > 0; }, '.play-home .home-friend', { timeout: 3000 }).then(() => true, () => false);
+    check(back, 'Close returns the focus to the visible Friend door on the redrawn Play');
   },
   async panel_accept(page, context, check) {
-    // Accept, then open New game before the reply. The reply opens the online game: the panel closes, and its history
+    // Accept, then open the sheet of a friend before the reply. The reply opens the online game: the panel closes, and its history
     // entry becomes the game, so Back returns to Play.
     const invites = [invite('i1', 'ada')], game = '00000000-0000-4000-8000-000000000001';
     let release; const held = new Promise(done => { release = done; });
@@ -631,7 +698,7 @@ const cases = {
     await page.goto(NEXT); await page.waitForSelector('.home-invite-row');
     const start = await page.evaluate(() => history.length);
     await page.getByRole('button', { name: 'Accept', exact: true }).click();
-    await openSetup(page).click(); await page.waitForSelector('dialog.new-game-panel[open]');
+    await friendDoor(page).click(); await page.waitForSelector('dialog.new-game-panel[open]');
     release();
     check(await page.waitForFunction(id => location.hash === `#online=${id}`, game).then(() => true, () => false), 'the late reply opens the online game');
     check(await page.waitForFunction(() => !document.querySelector('dialog.new-game-panel')).then(() => true, () => false), 'the panel leaves with the route change');
@@ -650,8 +717,8 @@ const cases = {
     await panelRace(page, context, check, homeText.startGame, '00000000-0000-4000-8000-000000000003', { preload: true });
   },
   async panel_double_reopen(page, context, check) {
-    // Close, then New game twice before the Back lands: one panel opens after the Back, with one history entry.
-    await page.goto(NEXT); await openSetup(page).waitFor();
+    // Close, then the Friend door twice before the Back lands: one panel opens after the Back, with one history entry.
+    await page.goto(NEXT); await friendDoor(page).waitFor();
     await page.evaluate(() => {
       const back = history.back.bind(history); window.kdBacks = []; history.back = () => { window.kdBacks.push(back); };
       if (window.navigation) {
@@ -662,7 +729,7 @@ const cases = {
         };
       }
     });
-    const start = await page.evaluate(() => history.length), change = openSetup(page), panel = page.locator('dialog.new-game-panel');
+    const start = await page.evaluate(() => history.length), change = friendDoor(page), panel = page.locator('dialog.new-game-panel');
     await change.click(); await page.waitForSelector('dialog.new-game-panel[open]');
     await panel.getByRole('button', { name: backHome(), exact: true }).click();
     check(await page.waitForFunction(() => window.kdBacks.length === 1).then(() => true, () => false), 'the Back of Close is held');
@@ -684,7 +751,7 @@ const cases = {
   async you(page, context, check) {
     await page.goto(`${NEXT}#you`); await page.waitForSelector('dialog.settings-sheet[open]');
     const settings = (await order(page)).join(',');
-    check(settings === SETTING_ORDER.join(','), `settings keep one order: ${settings}`);
+    check(settings === SETTINGS, `settings keep one order: ${settings}`);
     check(await unbroken(page, '[data-setting="motion"] [role="radio"]'), 'Motion speed keeps each word on one line');
     check(await page.locator('[role="switch"]').evaluateAll(nodes => nodes.every(n => !n.hasAttribute('aria-describedby') && n.querySelectorAll('.kd-switch-copy > span').length === 0)), 'an empty switch description creates no empty note');
     // Sound is on by default (54ff36db6): each press changes the value, and the state word follows it.
@@ -709,14 +776,20 @@ const cases = {
     const w = Number(size.split('x')[0]), narrow = w <= 736; // page.css: at 46em and below, the Cards section shows its list or one card
     await page.goto(`${NEXT}#guide`); await page.waitForSelector('.field-guide'); await page.evaluate(() => document.fonts.ready);
     // A section or entry change draws a new book; the old one leaves with .shell-departing.
-    const book = page.locator(BOOK), sections = book.locator('nav.fg-tabs button'), rail = book.locator('nav.fg-rail'), folio = book.locator('.fg-folio');
-    const bar = (await sections.evaluateAll(nodes => nodes.map(n => `${n.getAttribute('aria-label')}${n.getAttribute('aria-current') === 'page' ? '*' : ''}`))).join();
-    check(bar === 'New pieces*,The six Kings,Live cards', `the Field Guide opens on New pieces, with three sections: ${bar}`);
+    const book = page.locator(BOOK), sections = book.getByRole('toolbar', { name: 'Guide sections', exact: true }).getByRole('button'), rail = book.locator('nav.fg-rail'), folio = book.locator('.fg-folio:not(.motion-copy)');
+    const bar = (await sections.evaluateAll(nodes => nodes.map(n => `${n.getAttribute('aria-label') ?? n.innerText.trim()}${n.getAttribute('aria-current') === 'page' ? '*' : ''}`))).join();
+    check(bar === 'Pieces*,Kings,Cards,Match', `the Guide opens on Pieces, with three sections: ${bar}`);
     const fills = () => book.evaluate(node => { const r = node.getBoundingClientRect(), root = document.documentElement; return Math.abs(r.width - innerWidth) < 1 && Math.abs(r.height - innerHeight) < 1 && root.scrollWidth <= innerWidth && root.scrollHeight <= innerHeight; });
     check(await fills(), 'the book fills the window, and the page does not scroll');
+    check(await folio.isVisible() && await rail.isVisible() === !narrow, narrow ? 'a narrow window opens on the practice page alone' : 'a wide window shows the piece list and a piece');
+    if (narrow) {
+      await book.getByRole('button', { name: 'All pieces', exact: true }).click();
+      check(await rail.isVisible() && !await folio.isVisible() && await rail.getByRole('button').count() === 12, 'All pieces shows the list of twelve pieces alone');
+    }
     await rail.getByRole('button', { name: pieces[M].name, exact: true }).click();
     await book.getByRole('heading', { level: 2, name: pieces[M].name, exact: true }).waitFor();
-    check(await book.locator('nav.fg-rail[aria-label="New pieces"]').count() === 1, 'the named entry list is navigation');
+    check(await folio.isVisible() && await rail.isVisible() === !narrow, narrow ? 'a narrow window shows the open piece alone' : 'a wide window keeps the piece list beside the open piece');
+    check(await book.locator('nav.fg-rail[aria-label="Pieces"]').count() === 1, 'the named entry list is navigation');
     check(await rail.locator('button[aria-current="true"]').getAttribute('aria-label') === pieces[M].name, 'the entry list marks the open entry');
     check(await unbroken(page, book.locator('.fg-folio').locator('h2, .fg-headline, .fg-notes dt, .fg-notes dd, .fg-watch p')), 'entry text keeps each word on one line');
     await sections.nth(2).click(); await book.locator('nav.fg-rail[data-section="card"]').waitFor();
@@ -728,25 +801,29 @@ const cases = {
     await page.waitForFunction(() => !document.querySelector('.shell-departing'));
     check(await fills(), 'the book fills the window with a card open');
     await shot(page, 'guide-entry');
-    await book.getByRole('button', { name: 'All cards', exact: true }).click();
+    const all = book.getByRole('button', { name: 'All cards', exact: true });
+    if (!narrow) { check(!await all.count(), 'a wide window needs no way back to the list'); return; }
+    await all.click();
     await book.locator('.fg-spread[data-card="list"]').waitFor();
-    check(await rail.isVisible() && await folio.isVisible() === !narrow, 'All cards shows the card list again');
-    if (narrow) await shot(page, 'guide-back');
+    check(await rail.isVisible() && !await folio.isVisible(), 'All cards shows the card list again');
+    await shot(page, 'guide-back');
   },
   // A reload keeps the open section and entry of the Field Guide.
   async guide_reload(page, context, check) {
     await page.goto(`${NEXT}#guide`);
     const book = page.locator(BOOK);
+    await page.waitForSelector(BOOK);
+    if (page.viewportSize().width <= 736) await book.getByRole('button', { name: 'All pieces', exact: true }).click(); // a narrow window opens on the practice page
     await book.locator('nav.fg-rail').getByRole('button', { name: pieces[M].name, exact: true }).click();
     const heading = book.getByRole('heading', { level: 2, name: pieces[M].name, exact: true });
     await heading.waitFor();
     await page.reload();
     check(await heading.waitFor().then(() => true, () => false), 'the Maester entry stays open after a reload');
-    check(await book.locator('nav.fg-tabs button[aria-current="page"]').getAttribute('aria-label') === 'New pieces' && await book.locator('nav.fg-rail button[aria-current="true"]').getAttribute('aria-label') === pieces[M].name, 'the section bar and the entry list mark the open entry after a reload');
+    check(await book.getByRole('toolbar', { name: 'Guide sections', exact: true }).getByRole('button', { name: 'Pieces', exact: true }).getAttribute('aria-current') === 'page' && await book.locator('nav.fg-rail button[aria-current="true"]').getAttribute('aria-label') === pieces[M].name, 'the section bar and the entry list mark the open entry after a reload');
   },
   async home_piece_close(page, context, check) {
     // The card pool editor is a customizer (?custom=1); the default New Game shows the card gallery.
-    await page.goto(`${NEXT}?custom=1`); await openSetup(page).click();
+    await page.goto(CUSTOM); await openSetup(page).click(); await unfold(page.locator('dialog.new-game-panel[open]'));
     const preview = page.getByRole('button', { name: 'Edit cards', exact: true });
     await preview.press('Enter');
     // Cards are off at first, and the pool is then the fair band. The popup switch turns cards on with the full deal pool.
@@ -769,10 +846,11 @@ const cases = {
     let release; const held = new Promise(done => { release = done; }), blocks = [];
     await page.route('**/api/blocks', async route => { blocks.push(route.request().postDataJSON()); await held; return route.fulfill({ json: { blocked: true } }); });
     await openOnline(page, context, answer);
-    await page.locator('.online-status .online-actions .kd-button', { hasText: 'Keep playing' }).waitFor();
+    const decline = page.locator('.play-game').getByRole('button', { name: /^Decline(?: draw)?$/ });
+    await decline.waitFor();
     check(await page.locator('.play-game[data-online-action="true"]').count() === 1, 'a draw offer sets the mark');
     const before = await handTop(page);
-    if (portrait) check(await noticeWhole(page), 'the draw offer and its controls show whole');
+    if (portrait) { const faults = await noticeFaults(page); check(!faults.length, `the draw offer and its controls show whole: ${faults.join(', ')}`); }
     await shot(page, 'draw-offer');
     await page.locator('.play-square[data-square="6"]').click();
     await page.locator('.play-reader .play-title', { hasText: 'Knight' }).waitFor();
@@ -780,8 +858,18 @@ const cases = {
     check(reading === before, `the hand stays in place under a piece reader (${before} then ${reading})`);
     await shot(page, 'draw-offer-piece');
     await page.locator('.play-square[data-square="6"]').click();
-    await page.locator('.online-status .online-actions .kd-button', { hasText: 'Keep playing' }).waitFor();
+    await decline.waitFor();
     check(await handTop(page) === before, 'the hand stays in place when the reader closes');
+    // A card opens beside the offer: the hand stays, and a tap in the middle of the next card still reaches that card.
+    const cards = page.locator('.play-hand > .play-card:not([aria-disabled="true"])');
+    for (const at of [1, 0]) {
+      const box = await cards.nth(at).boundingBox();
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      check(await page.waitForFunction(at => document.querySelectorAll('.play-hand > .play-card:not([aria-disabled="true"])')[at]?.getAttribute('aria-pressed') === 'true', at, { timeout: 3000 }).then(() => true, () => false), `a tap opens card ${at + 1} beside a draw offer`);
+      check(await handTop(page) === before, 'the hand stays in place under an open card');
+    }
+    await page.keyboard.press('Escape');
+    await decline.waitFor();
     if (size === '390x844') {
       await page.getByRole('button', { name: text.menu, exact: true }).click();
       const control = page.locator('dialog.game-menu-dialog[open] .online-menu-actions .kd-button').last();
@@ -802,25 +890,28 @@ const cases = {
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await page.locator('.online-status .kd-button', { hasText: 'Sign in again' }).waitFor({ state: 'attached' });
     if (await page.locator('dialog[open]').count()) { await page.keyboard.press('Escape'); await page.waitForSelector('dialog[open]', { state: 'detached' }); }
-    check(await noticeWhole(page), 'the sign-in notice and its control show whole');
+    { const faults = await noticeFaults(page); check(!faults.length, `the sign-in notice and its control show whole: ${faults.join(', ')}`); }
     await shot(page, 'notice-auth');
-    // A saved send that this device cannot read: the turn needs a check, and Discard send shows at once.
+    // A saved send that this device cannot read: the turn needs a check, and Stop checking shows at once.
     const second = await context.newPage();
     await second.addInitScript(() => localStorage.setItem('kingdown.account-command.u-tester', 'not a receipt'));
     await openOnline(second, context, { view: onlineView() });
-    await second.locator('.online-status .kd-button', { hasText: 'Discard send' }).waitFor();
-    check(await noticeWhole(second), 'the check notice and its controls show whole');
+    await second.locator('.online-status .kd-button', { hasText: 'Stop checking' }).waitFor();
+    { const faults = await noticeFaults(second); check(!faults.length, `the check notice and its controls show whole: ${faults.join(', ')}`); }
     await shot(second, 'notice-check');
     await second.close();
   },
   async menu(page, context, check, size) {
-    await page.goto(NEXT); await page.locator(MAIN).click(); if (await page.locator('dialog.new-game-panel[open]').count()) await page.getByRole('button', { name: homeText.startGame, exact: true }).click(); await ready(page);
+    await returning(context);
+    await page.goto(NEXT); await startMatch(page); await ready(page);
     const before = await saved(page);
     await page.getByRole('button', { name: text.menu, exact: true }).click();
+    // The game actions come first: the settings open below them.
+    await page.locator('.menu-preferences summary').click();
     const settings = (await order(page)).join(',');
-    check(settings === SETTING_ORDER.join(','), `settings keep one order: ${settings}`);
+    check(settings === MENU_SETTINGS, `settings keep one order: ${settings}`);
     check(await page.locator('.menu-note').count() === 0, 'a healthy save shows no warning note in Menu');
-    check(await page.locator('.menu-settings').evaluate(n => n.clientHeight >= 44), 'at least one whole setting row fits');
+    check(await page.locator('.menu-settings').evaluateAll(all => all.length === 2 && all.every(n => n.clientHeight >= 44)), 'at least one whole setting row fits');
     check(await unbroken(page, '.menu-settings [role="switch"]'), 'Menu labels keep each word on one line');
     const [w, h] = size.split('x').map(Number), landscape = w > h;
     await page.evaluate(landscape => {
@@ -832,9 +923,12 @@ const cases = {
     await page.waitForTimeout(200); await shot(page, 'safe-menu');
     await page.getByRole('button', { name: text.homeLabel, exact: true }).click(); await page.waitForSelector('.play-home');
     check(sameSave(await saved(page), before), 'an immediate Menu exit keeps the save');
-    await page.locator(MAIN).click(); if (await page.locator('dialog.new-game-panel[open]').count()) await page.getByRole('button', { name: homeText.startGame, exact: true }).click(); await ready(page);
-    await page.getByRole('button', { name: text.menu, exact: true }).click(); await page.getByRole('button', { name: text.resign, exact: true }).click();
-    await page.locator('dialog[open]').getByRole('button', { name: text.resign, exact: true }).click();
+    await startMatch(page); await ready(page);
+    // New match in the menu leads to the choices on Home, and the saved match stays until Play asks.
+    await page.getByRole('button', { name: text.menu, exact: true }).click(); await page.locator('dialog.game-menu-dialog[open]').getByRole('button', { name: NEW_MATCH_ITEM, exact: true }).click();
+    check(await tile(page, 'powers').waitFor().then(() => true, () => false), 'New match in Menu shows the switches of Home');
+    await startMatch(page); await ready(page);
+    await resign(page);
     await page.waitForSelector('.play-result', { state: 'attached' });
     check(await page.locator('.play-result-actions .kd-button').evaluateAll(nodes => nodes.every(n => !getComputedStyle(n).textDecorationLine.includes('underline'))), 'result controls have no underline');
   },
@@ -848,12 +942,13 @@ const cases = {
       return { ...snapshot(new DraftTurn(game), resigned, player, 125000), skill: 'casual', sound: true, pace: 'normal', gameAt: 500 };
     };
     const MATE = '7k/6pp/8/8/8/R7/8/6K1 w - - 0 1', KEY = 'kingdown.result';
+    // The scroll above the board says You win or You lose (owner, 25 December), and the reason below it.
     const ends = [
-      ['win', ended(MATE, [['a3', 'a8']]), 'You win', 'Checkmate.'],
-      ['loss', ended(MATE, [['a3', 'a8']], { player: 1 }), 'Bot Brain wins', 'Checkmate.'],
-      ['draw', ended('k7/8/8/8/8/8/1p6/K7 w - - 0 1', [['a1', 'b2']]), 'Draw', 'Insufficient material.'],
-      ['resign', ended('7k/7p/8/8/8/8/P7/K7 w - - 0 1', [['a2', 'a3']], { resigned: 0 }), 'Bot Brain wins', 'You resign.'],
-      ['resign before a move', ended(null, [], { resigned: 0 }), 'Bot Brain wins', 'You resign.'],
+      ['win', ended(MATE, [['a3', 'a8']]), 'You win', 'Your Rook gave checkmate on move 1.'],
+      ['loss', ended(MATE, [['a3', 'a8']], { player: 1 }), 'You lose', 'The Rook gave checkmate on move 1.'],
+      ['draw', ended('k7/8/8/8/8/8/1p6/K7 w - - 0 1', [['a1', 'b2']]), 'Draw', 'Neither side can checkmate.'],
+      ['resign', ended('7k/7p/8/8/8/8/P7/K7 w - - 0 1', [['a2', 'a3']], { resigned: 0 }), 'You lose', 'You resigned.'],
+      ['resign before a move', ended(null, [], { resigned: 0 }), 'You lose', 'You resigned.'],
     ];
     const markOf = save => `${save.gameAt}|${gameJSON(save)}`;
     await context.addInitScript(() => {
@@ -884,7 +979,7 @@ const cases = {
       await seed(save, markOf(save)); await page.reload(); await card(); await page.waitForTimeout(800);
       const words = await page.locator('.play-result').evaluate(n => [n.querySelector('h3').textContent, n.querySelector('.play-result-cause').textContent]);
       check(words.join('|') === `${title}|${cause}`, `${name}: the card shows its own result: ${words}`);
-      const seen = await page.evaluate(() => window.kdSeen);
+      const seen = await page.evaluate(() => window.kdSeen); seen.moments = seen.moments.filter(what => what !== 'animate rival-bust'); // his portrait lives behind the scroll
       check(seen.moments.length === 0, `${name}: the card comes at rest, with no Home before it: ${seen.moments}`);
       check(!seen.writes.some(key => ['kingdown.save', 'kingdown.sync'].includes(key)) && await saved(page) === JSON.stringify(save), `${name}: no second record: ${seen.writes}`);
       check(await page.evaluate(() => !(window.kdLine < 250)), `${name}: the loading line does not flash: ${await page.evaluate(() => window.kdLine)} ms`);
@@ -895,13 +990,13 @@ const cases = {
       await page.reload(); await home(`${name}: a reload after Home opens Home`);
       await seed(save, null); await page.reload(); await home(`${name}: no mark opens Home`);
       await seed(save, markOf(save)); await page.goto(`${NEXT}?visit`); await home(`${name}: a new visit to the tab opens Home`);
-      // Rematch of the restored card: the same level and the other side, as on the first open.
+      // Play again of the restored card: the same level and the other side, as on the first open.
       await seed(save, markOf(save)); await page.reload(); await card();
-      await press(page.locator('.play-result-actions .kd-button').first());
+      await press(page.locator('.play-result').locator('.kd-button', { hasText: AGAIN }));
       await page.waitForFunction(() => JSON.parse(localStorage.getItem('kingdown.save')).resigned === null && !document.querySelector('.play-result'));
       const next = JSON.parse(await saved(page));
-      check(next.skill === 'casual' && next[save.white === 'human' ? 'black' : 'white'] === 'human', `${name}: Rematch keeps the level and swaps the side: ${next.skill} ${next.white}`);
-      check(await page.evaluate(key => sessionStorage.getItem(key) === null, KEY), `${name}: Rematch clears the mark`);
+      check(next.skill === 'casual' && next[save.white === 'human' ? 'black' : 'white'] === 'human', `${name}: Play again keeps the level and swaps the side: ${next.skill} ${next.white}`);
+      check(await page.evaluate(key => sessionStorage.getItem(key) === null, KEY), `${name}: Play again clears the mark`);
     }
     // The player's own checkmate, then a reload keeps the mark; Back opens Home.
     await page.evaluate(save => { localStorage.setItem('kingdown.save', save); location.hash = ''; }, JSON.stringify({ ...ends[0][1], moves: [] }));
@@ -912,8 +1007,6 @@ const cases = {
     const entries = await page.evaluate(() => history.length);
     await page.reload(); await card();
     check(await page.evaluate(() => history.length) === entries, 'a reload adds no history entry');
-    await press(page.locator('.play-result-new')); await page.waitForSelector('dialog.new-game-panel[open]');
-    await page.keyboard.press('Escape'); await page.waitForSelector('dialog[open]', { state: 'detached' });
     await page.goBack(); await home('Back from the restored card opens Home');
     if (size !== '1280x720') return;
     // The restore waits for the board code: `reload` returns while the code is held, and `free` lets it load.
@@ -962,26 +1055,27 @@ const cases = {
     letGo(); check(await page.waitForFunction(() => document.body.dataset.page === 'join' && !document.querySelector('.people-loading, .play-home, .play-result')).then(() => true, () => false), 'the invite page opens after the load');
   },
   async rematch_art(page, context, check) {
+
     // Rematch must request a king still that the first game does not use. A rematch keeps both kings and changes sides
     // (main.ts), so it needs the other still of each king. Two equal kings have both stills from the first game, and
     // then no request is sure: the Bot gets a king that is not the player's king.
     await context.addInitScript(() => localStorage.setItem('kingdown.setup', 'powers'));
-    await page.goto(NEXT); await page.locator(MAIN).click();
-    const setup = page.locator('dialog.new-game-panel[open]');
-    await setup.locator('.setup-seat[data-focus="opponent"]').click();
-    const own = await setup.locator('.setup-figures').getAttribute('data-own');
-    await setup.locator(`.king-choice[data-king="${own === 'shadow' ? 'Frost' : 'Shadow'}"]`).click();
-    await setup.getByRole('button', { name: homeText.startGame, exact: true }).click(); await ready(page);
-    await page.getByRole('button', { name: text.menu, exact: true }).click(); await page.getByRole('button', { name: text.resign, exact: true }).click();
-    await page.locator('dialog[open]').getByRole('button', { name: text.resign, exact: true }).click();
+    await returning(context);
+    await page.goto(PAPER); await showSetup(page); await turn(page, 'powers', true);
+    await pickKing(page, 'other', /Shadow/.test(await plate(page, 'own').innerText()) ? 'Frost' : 'Shadow');
+    await play(page).click(); await ready(page);
+    await resign(page);
     await page.waitForSelector('.play-result', { state: 'attached' });
     let failed = 0; await context.route('**/ui/pieces/*.webp', r => { failed++; return r.abort(); });
     // The base result layout has no height at 667x375. This case tests the retained board callback only.
-    const rematch = page.locator('.play-result-actions button').first();
+    const rematch = page.locator('.play-result').locator('button', { hasText: AGAIN });
     if (await rematch.isVisible()) await rematch.click(); else await rematch.evaluate(n => n.click());
     await ready(page);
     check(failed > 0, 'the rematch asks for a new still');
     check(await page.locator('.play-board-host canvas').isVisible(), 'the board draws after a rematch art fault');
+    await page.locator('.play-game[data-state="ready"] .play-board-host[data-figures="paper"]').waitFor();
+    const missing = await checkBodies(page, 'rematch-art-kings').then(() => '', error => error.message);
+    check(!missing, `both kings stand after a rematch art fault: ${missing}`);
     check(await page.locator('.play-fault').count() === 0, 'the rematch can play after a failed still');
     await shot(page, 'rematch-art');
   },

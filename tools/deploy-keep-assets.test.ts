@@ -42,6 +42,9 @@ describe('deploy-keep-assets.mjs', () => {
     ['an HTML fallback for the worker', {}, { path: '/sw.js', type: 'text/html' }, 'GET /sw.js: expected text/javascript or application/javascript, got text/html'],
     ['a page of another type', {}, { path: '/', type: 'text/plain' }, 'GET /: expected text/html, got text/plain'],
     ['an old file of a type with no check', { 'assets/style-BBBB2222.css': 'b{background:url(/assets/photo-MMMM3333.jpg)}', 'assets/photo-MMMM3333.jpg': 'jpeg' }, {}, 'GET /assets/photo-MMMM3333.jpg: the live build names a file of a type with no check'],
+    ['a cut file (3 of its 4 bytes)', {}, { path: '/assets/lazy-FFFF6666.js', type: 'text/javascript', headers: { 'content-length': '3', connection: 'close' } }, 'GET /assets/lazy-FFFF6666.js: the bytes do not match the MD5 in the ETag'],
+    ['a file whose bytes miss its ETag', {}, { path: '/assets/lazy-FFFF6666.js', type: 'text/javascript', headers: { etag: 'W/"0123456789abcdef0123456789abcdef"' } }, 'GET /assets/lazy-FFFF6666.js: the bytes do not match the MD5 in the ETag (0123456789abcdef0123456789abcdef)'],
+    ['a file with no length and no MD5', {}, { path: '/assets/lazy-FFFF6666.js', type: 'text/javascript', headers: { 'content-length': '', etag: '"size-1"' } }, 'GET /assets/lazy-FFFF6666.js: the reply has no Content-Length and no MD5 ETag'],
     ['an old file with an upper-case extension', { 'assets/style-BBBB2222.css': 'b{background:url(/assets/photo-MMMM3333.PNG)}', 'assets/photo-MMMM3333.PNG': 'png' }, {}, 'GET /assets/photo-MMMM3333.PNG: the live build names a file of a type with no check'],
   ])('stops at %s and writes no file', async (_, change, reply, message) => {
     const files = { ...live(), ...change } as Record<string, string>;

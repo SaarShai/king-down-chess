@@ -1,7 +1,7 @@
 {
  "schemaVersion": 2,
  "seed": 20261206,
- "sha256": "a2d4d13afcde71ebbf15e762481fea2f5cb70852b859fd894f26440b5bfa0279",
+ "sha256": "18f053d5eb995fe2c02c801238cb3b906f54c5ce277ace5070951af6de82585d",
  "counts": {
   "pairs": {
    "HxC": {
@@ -44,7 +44,7 @@
   "statusCells": {
    "sets": 237,
    "reads": 20,
-   "blocked": 61,
+   "blocked": 60,
    "none": 1084
   },
   "items": {
@@ -75,7 +75,7 @@
     "contradicted": 13
    },
    "statusCells": {
-    "executed": 318,
+    "executed": 317,
     "anchored": 0
    },
    "layerDigits": {

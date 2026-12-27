@@ -2,6 +2,7 @@ import './ui/tokens.css';
 import './ui/components.css';
 import './platform.css';
 import { button } from './ui/kit.js';
+import { whenAtRest } from './at-rest';
 
 import { RETURN_NOTICE, OLD_LINK_TITLE } from '../content/launch';
 export { RETURN_NOTICE };
@@ -46,5 +47,10 @@ export async function startPlatform() {
     observer.observe(root, { childList: true });
   });
   dispatchEvent(new Event('kingdown-interface-ready'));
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch(() => {});
+  if ('serviceWorker' in navigator) {
+    const register = () => { navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).catch(() => {}); };
+    // The first offline install waits for the first board: it shares the line with it. With a worker already in
+    // charge there is nothing to install, so register at once, as before.
+    if (navigator.serviceWorker.controller) register(); else whenAtRest(register);
+  }
 }

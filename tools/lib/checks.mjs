@@ -245,3 +245,10 @@ export async function shot(page, name, options = {}) {
   return path;
 }
 export { tempRepo } from './temp-repo.mjs';
+
+/** A sheet of the game slides in on steps, so it can look still for two frames while it moves. A press there lands beside the button: wait until it stands. */
+export const sheetRests = page => page.waitForFunction(() => {
+  const sheet = document.querySelector('dialog[open]');
+  return !sheet || !document.getAnimations().some(({ effect, playState }) => playState === 'running'
+    && effect?.getComputedTiming().endTime < 2000 && (sheet.contains(effect.target) || effect.target?.contains(sheet)));
+});

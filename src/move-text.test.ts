@@ -273,13 +273,13 @@ describe('card effect text', () => {
     { card: 'Curse', fen: '4k3/p7/8/8/3N4/8/8/4K3 b - - 0 1', lan: '!C:d4-e4',
       words: 'Black uses Curse to move the white knight on d4 to e4.', short: 'Black Curse · moves white knight d4 → e4' },
     { card: 'EarthQuake', fen: '4k3/8/8/3p4/2N5/4B3/5P2/4K3 w - - 0 1', lan: '!Q:d4',
-      words: 'White uses Earth Quake on d4 and pushes the white knight on c4 to b4 and the black pawn on d5 to d6.',
-      short: 'White Earth Quake · at d4 · white knight c4 → b4, black pawn d5 → d6' },
+      words: 'White uses Earthquake on d4 and pushes the white knight on c4 to b4 and the black pawn on d5 to d6.',
+      short: 'White Earthquake · at d4 · white knight c4 → b4, black pawn d5 → d6' },
     { card: 'EarthQuake', fen: '4k3/8/8/3p4/2N5/4B3/5P2/4K3 b - - 0 1', lan: '!Q:d4',
-      words: 'Black uses Earth Quake on d4 and pushes the white knight on c4 to b4 and the black pawn on d5 to d6.',
-      short: 'Black Earth Quake · at d4 · white knight c4 → b4, black pawn d5 → d6' },
+      words: 'Black uses Earthquake on d4 and pushes the white knight on c4 to b4 and the black pawn on d5 to d6.',
+      short: 'Black Earthquake · at d4 · white knight c4 → b4, black pawn d5 → d6' },
     { card: 'EarthQuake', fen: '4r1k1/8/8/8/8/8/4B3/4K3 w - - 0 1', lan: '!Q:e1',
-      words: 'White uses Earth Quake on e1 and pushes the white bishop on e2 to e3.', short: 'White Earth Quake · at e1 · white bishop e2 → e3' },
+      words: 'White uses Earthquake on e1 and pushes the white bishop on e2 to e3.', short: 'White Earthquake · at e1 · white bishop e2 → e3' },
     { card: 'EarthQuakeB', fen: '4r1k1/8/8/8/8/8/4B3/4K3 w - - 0 1', lan: '!U:e1',
       words: 'White uses Earth Quake B on e1 and pushes the white bishop on e2 to e3.', short: 'White Earth Quake B · at e1 · white bishop e2 → e3' },
     { card: 'Salvation', fen: '4k3/8/8/8/8/8/P7/N3K3 w - - 3 9 lPRQG', lan: 'R@h1!R',
@@ -317,7 +317,7 @@ describe('screen-reader lines for released cards', () => {
     Salvation: [['Salvation'], '4k3/8/8/8/8/8/8/4K3 w - - 0 1 lQ', 'Q@d1!R', 'White uses Salvation to bring back a queen on d1.'],
     MirrorB: [['MirrorB', 'Freeze'], '4k3/8/3p4/3n4/8/8/8/4K3 w - - 0 1', '!F:d5!Z', 'With Mirror, White freezes the black knight on d5.'],
     Firewall: [['Firewall'], '4k3/8/8/8/8/8/8/4K3 w - - 0 1', '!P', 'White uses Firewall to protect all its pieces until its next turn.'],
-    EarthQuake: [['EarthQuake'], '4k3/8/8/3p4/8/8/8/4K3 w - - 0 1', '!Q:c4', 'White uses Earth Quake on c4 and pushes the black pawn on d5 to e6.'],
+    EarthQuake: [['EarthQuake'], '4k3/8/8/3p4/8/8/8/4K3 w - - 0 1', '!Q:c4', 'White uses Earthquake on c4 and pushes the black pawn on d5 to e6.'],
     Burn: [['Burn'], '4k3/8/8/8/3p4/8/8/3NK3 w - - 0 1', 'Nd1xd4!N', 'White knight d1 to d4, taking the pawn on d4 with Burn.'],
     FireStarter: [['FireStarter'], '3rk3/8/8/8/8/8/8/3NK3 w - - 0 1', 'Nd1xd8!T', 'White knight d1 to d8, taking the rook on d8 with Fire Starter.'],
     Control: [['Control'], '4k3/8/8/8/8/8/8/1NR1K3 w - - 0 1', 'Nb1-b5!O', 'White knight b1 to b5 with Control.'],
@@ -345,12 +345,12 @@ describe('screen-reader lines for released cards', () => {
 
   it('names the side of each pushed piece', () => {
     setRules({ hands: [['EarthQuake'], []] });
-    expect(say(fromFen('4k3/8/8/2PpP3/8/8/8/4K3 w - - 0 1'), '!Q:c4')).toBe('White uses Earth Quake on c4 and pushes the white pawn on c5 to c6 and the black pawn on d5 to e6.');
+    expect(say(fromFen('4k3/8/8/2PpP3/8/8/8/4K3 w - - 0 1'), '!Q:c4')).toBe('White uses Earthquake on c4 and pushes the white pawn on c5 to c6 and the black pawn on d5 to e6.');
   });
 
-  it('names each piece when an Earth Quake pushes more than two', () => {
+  it('names each piece when an Earthquake pushes more than two', () => {
     setRules({ hands: [['EarthQuake'], []] });
-    expect(say(fromFen('4k3/8/8/2ppp3/8/8/8/4K3 w - - 0 1'), '!Q:d4')).toBe('White uses Earth Quake on d4 and pushes the black pawn on d5 to d6, the black pawn on e5 to f6 and the black pawn on c5 to b6.');
+    expect(say(fromFen('4k3/8/8/2ppp3/8/8/8/4K3 w - - 0 1'), '!Q:d4')).toBe('White uses Earthquake on d4 and pushes the black pawn on d5 to d6, the black pawn on e5 to f6 and the black pawn on c5 to b6.');
   });
 });
 

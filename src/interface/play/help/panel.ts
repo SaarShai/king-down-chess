@@ -1,9 +1,7 @@
-import type { GameRules } from '../../../game-rules';
+import { requireNewPress } from './press';
 import type { Color, Move } from '../../../rules/engine';
 import { button, sheet } from '../../ui/kit.js';
-import { text } from '../texts';
-import { helpTopic, type HelpSubject } from './content';
-import { diagramLegend, figure, helpDiagram } from './diagram';
+import { figure } from './diagram';
 import { hintLines, startHints, type Hint } from './hints';
 import { promotionChoices } from './promotion';
 import type { Refusal } from './reasons';
@@ -14,6 +12,8 @@ interface HelpEffects {
   onSheetOpen?: (sheet: HTMLElement) => void;
   onSheetClose?: (sheet: HTMLElement, bounds: DOMRectReadOnly) => void;
   onRefusedTap?: (refusal: Refusal, bounds: DOMRectReadOnly) => void;
+  /** A resize or scroll took the refusal off the board before the next press: the caller may say it elsewhere. */
+  onRefusalMoved?: () => void;
 }
 
 const box = (anchor: Anchor): DOMRectReadOnly => anchor instanceof HTMLElement ? anchor.getBoundingClientRect() : anchor;
@@ -39,26 +39,38 @@ function placeBubble(element: HTMLElement, anchor: Anchor, avoid: readonly DOMRe
 }
 
 /** One help instance per game screen. The caller owns the narrator and turn events. */
-export function createGameHelp({ board, player = 0, finish, effects }: { board: HTMLElement; player?: Color; finish?: string; effects?: HelpEffects }) {
-  let topic: { subject: HelpSubject; rules?: GameRules; side: Color } | null = null;
+export function createGameHelp({ board, effects }: { board: HTMLElement; player?: Color; finish?: string; effects?: HelpEffects }) {
   let active: ReturnType<typeof sheet> | undefined;
   let hints = startHints(false);
   let hint: HTMLElement | undefined;
   let notice: HTMLElement | undefined;
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
-  const infoButton = button('i', {
-    onPress: () => { if (topic) openRule(topic.subject, infoButton, topic.rules, topic.side); },
-  });
-  infoButton.classList.add('daylight-help-info');
-  infoButton.querySelector('[data-button-label]')!.classList.add('daylight-help-mark');
-  const label = document.createElement('span');
-  label.className = 'daylight-help-rule-label'; label.textContent = 'Rule';
-  infoButton.append(label);
-  infoButton.hidden = true;
-
+  let noticeEnd: (() => void) | undefined;
   function clearHint() { hint?.remove(); hint = undefined; }
-  function clearNotice() { clearTimeout(noticeTimer); notice?.remove(); notice = undefined; }
+  function clearNotice() { clearTimeout(noticeTimer); noticeEnd?.(); noticeEnd = undefined; notice?.remove(); notice = undefined; }
+  /** A refusal stays until the next press or key (lead, 24 December); a resize or scroll would leave it beside the wrong square. */
+  function keepUntilNextPress() {
+    const leave = () => clearNotice(), shift = () => { clearNotice(); effects?.onRefusalMoved?.(); };
+    const on = ['pointerdown', 'keydown'] as const, moved = ['resize', 'scroll'] as const;
+    noticeTimer = setTimeout(() => {
+      for (const type of on) document.addEventListener(type, leave, true);
+      for (const type of moved) window.addEventListener(type, shift, true);
+    });
+    noticeEnd = () => {
+      for (const type of on) document.removeEventListener(type, leave, true);
+      for (const type of moved) window.removeEventListener(type, shift, true);
+    };
+  }
   function close() { active?.close(); clearNotice(); clearHint(); }
+  /** The time left beside the title of the promotion sheet: on a phone the sheet lies over the clock. The clock itself speaks to a screen reader. */
+  function showTime(face: string, low: boolean) {
+    const title = active?.element.querySelector('h2');
+    if (!title) return;
+    let time = title.querySelector<HTMLElement>('.daylight-help-time');
+    if (!time) { time = document.createElement('span'); time.className = 'daylight-help-time'; time.setAttribute('aria-hidden', 'true'); title.append(time); }
+    if (time.textContent !== face) time.textContent = face;
+    time.dataset.low = String(low);
+  }
 
   function openSheet(title: string, body: HTMLElement, source: HTMLElement, badge: string, onClose?: () => void) {
     close();
@@ -75,6 +87,7 @@ export function createGameHelp({ board, player = 0, finish, effects }: { board: 
     const shade = document.createElement('div');
     shade.className = 'daylight-help-shade';
     shade.dataset.kind = element.dataset.helpSheet;
+    if (promotion) { requireNewPress(shade); requireNewPress(element); }
     shade.setAttribute('aria-hidden', 'true');
     let bounds = new DOMRect();
     function fit() {
@@ -84,10 +97,12 @@ export function createGameHelp({ board, player = 0, finish, effects }: { board: 
       const side = wide && Math.max(right, left) >= 220;
       const useRight = right >= left;
       const room = useRight ? right : left;
-      const bottomRoom = Math.max(0, innerHeight - b.bottom - 10);
+      // A match has its wood below the board (layout.ts): a sheet covers exactly that, and the choice of a new piece as much more as its four buttons need.
+      const table = wide ? null : board.closest<HTMLElement>('[data-log]'), wood = table && innerHeight - table.getBoundingClientRect().y - parseFloat(table.style.getPropertyValue('--t-top'));
+      const bottomRoom = Math.max(promotion && table ? 224 : 0, wood || innerHeight - b.bottom - 10);
       const contracted = !side && bottomRoom < 80 && b.top - edge > bottomRoom;
       const sideWidth = promotion ? Math.min(420, room - 40) : Math.min(380, room - edge * 2);
-      const width = side ? sideWidth : Math.min(680, innerWidth);
+      const width = side ? sideWidth : Math.min(table ? 900 : 680, innerWidth);
       const height = side ? innerHeight - edge * 2
         : contracted ? Math.max(0, b.top - edge) : bottomRoom;
       const sideInset = promotion ? (useRight ? room - width - edge : edge) : (room - width) / 2;
@@ -123,27 +138,6 @@ export function createGameHelp({ board, player = 0, finish, effects }: { board: 
     return { close: panel.close };
   }
 
-  function setTopic(subject: HelpSubject | null, rules?: GameRules, side: Color = 0): void {
-    topic = subject && { subject, rules, side };
-    infoButton.hidden = !topic;
-    if (topic) infoButton.setAttribute('aria-label', `${text.fullRule}: ${helpTopic(topic.subject, rules, side).name}`);
-  }
-
-  function openRule(subject: HelpSubject, source: HTMLElement, rules?: GameRules, side: Color = 0) {
-    const entry = helpTopic(subject, rules, side, finish);
-    const body = document.createElement('div');
-    body.className = 'daylight-help-rule';
-    const line = document.createElement('p'), detail = document.createElement('p');
-    line.textContent = entry.line;
-    detail.textContent = entry.detail;
-    const diagram = helpDiagram(subject, side);
-    body.append(diagram, line);
-    if (entry.detail !== entry.line) body.append(detail);
-    body.append(diagramLegend(diagram));
-    const badge = entry.badge || (subject.kind === 'piece' ? side === player ? 'Yours' : 'Enemy' : '');
-    return openSheet(entry.name, body, source, badge);
-  }
-
   function openPromotion(
     moves: readonly Move[], source: HTMLElement, side: Color, onChoose: (move: Move) => void, onCancel?: () => void,
   ) {
@@ -161,10 +155,10 @@ export function createGameHelp({ board, player = 0, finish, effects }: { board: 
     return panel;
   }
 
-  function showRefusal(refusal: Refusal, anchor: Anchor, avoid: readonly DOMRectReadOnly[] = []): void {
+  function showRefusal(refusal: Refusal, anchor: Anchor, avoid: readonly DOMRectReadOnly[] = []): boolean {
     clearNotice();
     clearHint();
-    if (active) return;
+    if (active) return false;
     effects?.onRefusedTap?.(refusal, box(anchor));
     const element = document.createElement('div');
     element.className = 'daylight-help-bubble daylight-help-refusal';
@@ -172,9 +166,10 @@ export function createGameHelp({ board, player = 0, finish, effects }: { board: 
     element.setAttribute('role', 'status');
     element.textContent = refusal.line;
     document.body.append(element);
-    if (!placeBubble(element, anchor, avoid)) { element.remove(); return; }
+    if (!placeBubble(element, anchor, avoid)) { element.remove(); return false; }
     notice = element;
-    noticeTimer = setTimeout(clearNotice, 1800);
+    keepUntilNextPress();
+    return true;
   }
 
   function updateHint(name: Hint | null, anchor?: Anchor, avoid: readonly DOMRectReadOnly[] = []): void {
@@ -197,7 +192,7 @@ export function createGameHelp({ board, player = 0, finish, effects }: { board: 
   }
 
   return {
-    infoButton, setTopic, openRule, openPromotion, showRefusal, updateHint, close,
+    openPromotion, showTime, showRefusal, updateHint, close,
     startHints(newGame: boolean) { clearHint(); hints = startHints(newGame); },
   };
 }

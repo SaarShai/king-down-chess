@@ -496,14 +496,23 @@ export function boardScreen(store: Store) {
       boardSheet(cardName(card), ...nodes);
       refreshCardSheet = update;
     } else {
-      const coin = coinState(pos, side, gameRules.rules, [], side === view.seat && !!armed, moves.map(c => c.move), canPlay() ? view.seat : null);
+      const read = () => coinState(pos!, side, gameRules.rules, [], side === view!.seat && !!armed, moves.map(c => c.move), canPlay() ? view!.seat : null);
+      const coin = read();
       if (!coin) return;
-      const nodes: HTMLElement[] = [text(coinWords(coin, pos)), text(ruleLine(powerText(coin.power, gameRules.rules)))];
-      if (canPlay() && side === view.seat && ['ready','armed'].includes(coin.state) && POWER_TAG[coin.power]) nodes.push(button('Use', () => {
+      const state = text(''), use = button('Use', () => {
         if (!canPlay()) return;
         armed = coin.power; selected = inspected = held = undefined; closeBoardSheet(); choices(named()); refresh();
-      }));
-      boardSheet(kingDisplayName(coin.king) + ' King', ...nodes);
+      });
+      // The moves can come from the server after this sheet opens: then "Use" comes too, as on a card.
+      const update = () => {
+        const now = read(); if (!now) return;
+        state.textContent = coinWords(now, pos!);
+        const usable = canPlay() && side === view!.seat && ['ready','armed'].includes(now.state) && !!POWER_TAG[now.power];
+        if (!usable && use === document.activeElement) sheet.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.focus({preventScroll:true});
+        if (usable && !use.isConnected) state.parentElement?.append(use); else if (!usable) use.remove();
+      };
+      boardSheet(kingDisplayName(coin.king) + ' King', state, text(ruleLine(powerText(coin.power, gameRules.rules))));
+      update(); refreshCardSheet = update;
     }
   }
   function strips() {
@@ -518,7 +527,7 @@ export function boardScreen(store: Store) {
       strip.innerHTML = '<div class="coin-row"><span class="portrait"><img alt=""></span></div><span class="player-name"><b></b><small></small></span>';
       strip.querySelector('img')!.src = art(portraitPath(side));
 
-      strip.querySelector('b')!.textContent = mine ? memory.me?.handle ?? 'You' : view.opponent?.computer ? 'Bot Brain' : view.opponent?.deleted ? 'Deleted player' : view.opponent?.handle ?? 'Opponent';
+      strip.querySelector('b')!.textContent = mine ? memory.me?.handle ?? 'You' : view.opponent?.computer ? 'Bot' : view.opponent?.deleted ? 'Deleted player' : view.opponent?.handle ?? 'Opponent';
       strip.querySelector('b')!.title = strip.querySelector('b')!.textContent;
       strip.querySelector('small')!.textContent = stripLine(side, mine ? ownRating : view.opponent?.rating, !mine && view.opponent?.computer ? view.level : undefined) + (!mine && thinking ? ' · thinking…' : '');
       const row = strip.querySelector('.coin-row')!, coin = coinState(pos, side, gameRules.rules, [], mine && !!armed, mine ? moves.map(c => c.move) : undefined, canPlay() ? view.seat : null);
@@ -828,7 +837,7 @@ export function boardScreen(store: Store) {
     choices([]);
     mountTable();
     $('game-table').dataset.empty = String(!next.fen || next.status === 'setup');
-    if (!next.fen || next.status === 'setup') { dropDraft(); $('all-rules').hidden = true; pos = undefined; $('strip-me').replaceChildren(); $('strip-them').replaceChildren(); $('context-actions').replaceChildren(); $('context-note').textContent = ''; $('last-move').textContent = ''; $('short-move-words').textContent = ''; $('move-time-left').textContent = ''; $('status').textContent = next.result ? ending(next) : next.status === 'waiting' ? 'Waiting for your friend. Share an invitation.' : 'Choose your king and arrangement.'; $('computer').hidden = true; $('invite').hidden = next.kind !== 'friend' || next.status !== 'waiting'; return; }
+    if (!next.fen || next.status === 'setup') { dropDraft(); $('all-rules').hidden = true; pos = undefined; $('strip-me').replaceChildren(); $('strip-them').replaceChildren(); $('context-actions').replaceChildren(); $('context-note').textContent = ''; $('last-move').textContent = ''; $('short-move-words').textContent = ''; $('move-time-left').textContent = ''; $('status').textContent = next.result ? ending(next) : next.status === 'waiting' ? 'Waiting for your friend. Share an invitation.' : 'Choose your king and lineup.'; $('computer').hidden = true; $('invite').hidden = next.kind !== 'friend' || next.status !== 'waiting'; return; }
     pos = gameRules.fromFen(next.fen);
     const replayed = before && same ? replayLans(before, next, view.rules!) : undefined;
     const restored = replayHistory(next, view.rules!);

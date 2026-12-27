@@ -222,7 +222,7 @@ async function manualRefusal(page, context, size, fault) {
     if (fault === 'offline') { Object.defineProperty(navigator, 'onLine', { configurable: true, value: false }); window.dispatchEvent(new Event('offline')); }
   }, fault);
   const finish = page.getByRole('button', { name: 'Ready', exact: true }); await finish.tap();
-  const message = fault === 'storage' ? 'This device cannot save the send. Free some space, then try again.' : fault === 'offline' ? 'You are offline. Your unsent turn stays.' : 'Please try again later.';
+  const message = fault === 'storage' ? 'This device cannot save the send. Free some space, then try again.' : fault === 'offline' ? 'You are offline.' : 'Please try again later.';
   const line = page.locator('.play-detail').getByText(message, { exact: true }); await line.waitFor();
   await server.refresh(); assert.equal(await line.isVisible(), true, 'an unchanged poll keeps the Ready refusal');
   assert.equal((await page.locator('.play-detail').innerText()).includes(saveLine), false, 'Manual setup keeps the king-save line hidden');

@@ -72,7 +72,7 @@ async function readerFits(page, size, active = false) {
   }
   return { floating: reader.dataset.floating, bounds: bounds.toJSON(), board: board.getBoundingClientRect().toJSON(), text,
    buttons: [...detail.querySelectorAll('button')].filter(b => b.getBoundingClientRect().width).map(b => b.getBoundingClientRect().toJSON()),
-   strip: !!document.querySelector('.play-history-strip').getBoundingClientRect().height };
+   strip: !!document.querySelector('.match-scroll').getBoundingClientRect().height };
  });
  assert.notEqual(data.floating, 'true', 'an armed action stays in the normal reader');
  if (size[0] < size[1]) assert(data.bounds.top >= data.board.bottom, 'the instruction stays below the board');
@@ -95,7 +95,7 @@ async function targetTurn(size, power = false) {
  const save = power ? { ...fixture, rules: { ...fixture.rules, kings: [{ king: 'Frost', power: 'Freeze' }, { king: 'Frost', power: 'IceWall' }], hands: [[], []] } } : fixture;
  const { page, context, errors } = await open(size, 'reduce', save);
  await readerFits(page, size); await shot(page, size, power ? 'power-rest' : 'rest');
- const latest = await page.locator('.play-history-toggle [data-button-label]').textContent();
+ const latest = await page.locator('.match-scroll .scroll-move').last().locator('.scroll-words').textContent();
  assert(!(await page.locator('.play-detail').innerText()).includes(latest), 'only history shows the newest action');
  await page.locator('.play-square[data-square="8"]').tap(); await readerFits(page, size, true); await shot(page, size, power ? 'power-piece' : 'piece-selected');
  await page.keyboard.press('Escape');
@@ -110,7 +110,7 @@ async function targetTurn(size, power = false) {
  else await target.tap();
  assert.equal(await page.locator('.play-game').getAttribute('data-armed'), '', 'target input plays the action');
  assert.equal(await source.getAttribute('data-spent'), 'true', 'the card or power use is spent');
- assert.match(await page.locator('.play-history-toggle').textContent(), /Freeze/);
+ assert.match(await page.locator('.play-detail').textContent(), /Freeze/);
  await readerFits(page, size);
  await page.locator('.play-square[data-square="8"]').tap(); await page.locator('.play-square[data-square="16"]').tap();
  await page.getByRole('button', { name: 'End turn', exact: true }).tap();
@@ -125,11 +125,13 @@ try{
   await shot(page,size,'cue');assert((await page.evaluate(()=>window.cueDraws))>=3,'move and card cue squares draw');
   assert.equal(await page.locator('[data-file]').first().evaluate(el=>getComputedStyle(el,'::after').fontSize),'14px');
   for(const shade of ['true','false']) assert.equal(await page.locator(`.play-square[data-rank][data-dark="${shade}"]`).first().evaluate(el=>getComputedStyle(el,'::before').color),'rgb(38, 46, 44)','coordinates use clear ink on both square colours');
-  assert.equal(await page.locator('.play-history-strip').evaluate(el=>el.getBoundingClientRect().height),size[1] < 760 ? 44 : 56);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollHeight>innerHeight),false);
   await panel(page,size,page.getByRole('button',{name:'Menu',exact:true}),'.play-reader[data-floating="true"]','menu','Close menu');
   await panel(page,size,page.locator('.play-rival-cards'),'.play-reader[data-floating="true"]','opponent-cards',/^Close Computer/);
-  await panel(page,size,page.locator('.play-history-toggle'),'.play-scroll-panel','history','Close history');
+  if(!await page.locator('.play-game').evaluate(el=>el.hasAttribute('data-stands'))){
+   const toggle=page.locator('.match-scroll .scroll-toggle');await toggle.click();assert.equal(await toggle.getAttribute('aria-expanded'),'true');await shot(page,size,'history');
+   await page.keyboard.press('Escape');assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+  }
   assert.equal(await page.getByRole('button',{name:/Effects/}).count(),0,'Effects has no opener');
   await page.locator('.play-square[data-square="24"]').click();await page.waitForTimeout(220);
   assert.equal(await page.evaluate(()=>window.lastCueAt<=window.boardInputAt),true,'an empty-square input removes cue');
@@ -140,11 +142,8 @@ try{
   await panel(page,size,help,'.play-reader[data-floating="true"]','rule','Close Pawn rule');
   await page.locator('.play-square[data-square="16"]').click();
   assert.equal(await page.getByRole('button',{name:'Undo',exact:true}).getAttribute('aria-disabled'),'false');
-  await page.locator('.play-history-toggle').click();
-  assert.match(await page.locator('.play-history-turn').first().innerText(),/This turn/);
-  await page.keyboard.press('Escape');await page.getByRole('button',{name:'Undo',exact:true}).click();
+  await page.getByRole('button',{name:'Undo',exact:true}).click();
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('kingdown.save')).staged??0),0,'Undo changes board at once');
-  assert.equal(await page.locator('.play-ink-wipe').count(),0,'reduced Undo has no wipe');
   assert.equal(await page.getByRole('button',{name:'Show again',exact:true}).count(),0);
   await page.locator('.play-card').first().tap(); await readerFits(page,size,true);
   await page.keyboard.press('Escape'); await page.locator('.play-card').first().tap();
@@ -173,23 +172,14 @@ try{
   assert.equal(await page.locator('canvas.play-portrait-idle').count(),0,'Reduce Motion stops the portrait');
   const still=await page.locator('.play-board-host > canvas').first().evaluate(el=>el.toDataURL());await page.waitForTimeout(250);
   assert.equal(await page.locator('.play-board-host > canvas').first().evaluate(el=>el.toDataURL()),still,'Reduce Motion stops board idle');
-  await page.locator('.play-history-toggle').click();
-  assert.equal(await page.locator('.play-scroll-panel').evaluate(el=>el.getAnimations().length),0,'reduced scroll opens at once');
   assert.deepEqual(errors,[]);results.push({motion:'board and portrait',max:await page.evaluate(()=>window.idleMax),ok:true});await context.close();console.log('ok board and portrait motion');
  }
  {
   const {page,context,errors}=await open([390,844],'no-preference',undoFixture);
-  await page.locator('.play-history-toggle').click();
-  assert.match(await page.locator('.play-history-turn').first().innerText(),/d5/);
   await page.keyboard.press('z');
   assert.match(await page.locator('.play-square[data-square="18"]').getAttribute('aria-label'),/Knight/);
   assert.match(await page.locator('.play-square[data-square="35"]').getAttribute('aria-label'),/empty/);
-  assert.match(await page.locator('.play-scroll-panel .play-ink-wipe').innerText(),/d5/);
-  await page.waitForTimeout(240);assert.equal(await page.locator('.play-ink-wipe').count(),0);
-  assert.match(await page.locator('.play-history-turn').first().innerText(),/c3/);
-  await page.emulateMedia({reducedMotion:'reduce'});await page.keyboard.press('z');
-  assert.equal(await page.locator('.play-ink-wipe').count(),0,'reduced Undo removes the line at once');
-  assert.deepEqual(errors,[]);results.push({motion:'Undo and scroll',ok:true});await context.close();console.log('ok Undo and scroll motion');
+  assert.deepEqual(errors,[]);results.push({motion:'Undo',ok:true});await context.close();console.log('ok Undo');
  }
  writeFileSync(`${out}/results.json`,JSON.stringify(results,null,2));
 }finally{await browser.close();await server?.httpServer.close();}

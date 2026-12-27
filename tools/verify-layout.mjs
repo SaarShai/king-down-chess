@@ -4,9 +4,11 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { assertNoErrors, env, insideViewport, launch, noOverlap, noSidewaysScroll, oldBoard, shot, trapErrors } from './lib/checks.mjs';
 import { cutText } from './lib/cut-text.mjs';
+import { AGAIN, DOUBLE_TAP, LOOK_BACK } from './lib/screen-names.mjs';
 
 const mode = process.argv[2];
 const sizes = [[375, 812], [320, 568], [852, 393], [768, 1024], [1280, 800], [320, 200]];
+if (mode === 'result') sizes.push([1024, 768], [1366, 700], [375, 553], [667, 375], [718, 937], [390, 844]);
 // Title measurements after removal of the local-play note. The piece widths follow the pictures of c28aea3a7.
 const phonePieces = [[55.11, 47.36], [31.77, 50.55], [25.27, 55.67], [56.05, 61.44], [33.69, 50.55], [35.78, 51.83], [26.28, 46.08], [54.31, 55.03], [41.39, 49.91], [29.36, 42.23], [49.52, 55.67]];
 const titleLayout = {
@@ -27,9 +29,16 @@ const titleLayout = {
 };
 const browser = await launch();
 const evidence = [], faults = [];
+/** The 64 squares as they are drawn. The grid itself is a flat box, higher than the board that leans back. */
+const squares = page => page.evaluate(() => {
+  const boxes = [...document.querySelectorAll('.play-grid .play-square')].map(node => node.getBoundingClientRect());
+  const left = Math.min(...boxes.map(b => b.left)), top = Math.min(...boxes.map(b => b.top)), right = Math.max(...boxes.map(b => b.right)), bottom = Math.max(...boxes.map(b => b.bottom));
+  return { x: left, y: top, left, top, right, bottom, width: right - left, height: bottom - top };
+});
 const check = (value, words) => { try { assert.ok(value, words); } catch (error) { faults.push(error); } };
 try {
-  for (const [width, height] of sizes) {
+  // Pixel is the look of the game (owner, 26 December).
+  for (const look of mode === 'result' ? ['pixel'] : ['']) for (const [width, height] of sizes) {
     if (mode === 'result' && height === 200) continue;
     const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: true, serviceWorkers: 'block' });
     const page = await context.newPage();
@@ -39,7 +48,11 @@ try {
       const fen = mode === 'result' ? '7k/6pp/8/8/8/R7/8/6MK w - - 0 1' : 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1';
       if (mode === 'result') {
         localStorage.setItem('kingdown.solo-launch-seen', '1');
-        Object.defineProperty(navigator, 'share', { value: async data => { window.resultShared = data.text; } });
+        Object.defineProperty(navigator, 'canShare', { value: data => data.files?.length === 1 && data.files[0].type === 'image/jpeg' });
+        Object.defineProperty(navigator, 'share', { value: async data => {
+          window.resultShared = data.text; window.resultFile = [data.files[0].name, data.files[0].size];
+          window.resultLink = data.url; window.resultBlob = data.files[0];
+        } });
       }
       localStorage.setItem('kingdown.save', JSON.stringify({ back: mode === 'result' ? '' : 'RNBQKBNR', fen, moves: [], white: 'human', black: mode === 'result' ? 'ai' : 'human', sound: false, pace: 'off' }));
     }, mode);
@@ -53,32 +66,116 @@ try {
       await button(page, 'End turn').click();
       const card = page.locator('.play-result');
       await card.waitFor();
+      // A box exists from the first frame of the fade. Capture the visible result.
+      await page.waitForFunction(() => {
+        const result = document.querySelector('.play-result');
+        return result && getComputedStyle(result).opacity === '1';
+      }, null, { timeout: 5000 });
       await page.evaluate(() => document.fonts.ready);
-      check(await card.count() === 1 && await card.getByRole('heading', { name: 'You win', exact: true }).isVisible(), `${width}×${height}: one card shows the win`);
-      check(await button(card, 'Rematch').evaluate(node => node === document.activeElement), `${width}×${height}: Rematch takes focus`);
+      const share = button(card, 'Share');
+      await share.waitFor();
+      assert.equal(await page.locator('.crown-ending').count(), 0, 'reduced motion skips the cinematic');
+      assert.equal(await card.evaluate(el => el.getAnimations({ subtree: true }).length), 0, 'the result holds still');
+      check(await card.count() === 1 && await card.getByRole('heading', { name: 'You win', exact: true }).isVisible(), `${look} ${width}×${height}: one card shows the win`);
+      check(await button(card, AGAIN).evaluate(node => node === document.activeElement), `${look} ${width}×${height}: Play again takes focus`);
       const layout = await card.evaluate(card => {
         const box = node => node.getBoundingClientRect().toJSON();
-        return { card: box(card), reader: box(card.closest('.play-reader')), parts: [...card.querySelectorAll(
-          '.play-result-seal, h3, .play-result-cause, .play-result-actions button',
-        )].map(node => ({ label: node.textContent.trim() || 'seal', visible: node.checkVisibility(), box: box(node) })) };
+        const emblems = [...card.querySelectorAll('.play-result-seal, .kd-paper-diorama, h3.crown-crest > img:not(.crown-victor)')].filter(n => n.checkVisibility());
+        const content = card.querySelectorAll('h3, .play-result-cause, .rival-score, .crown-print, .play-result-actions button');
+        const crown = !card.querySelector('h3.crown-crest') && !['none', 'normal'].includes(getComputedStyle(card.querySelector('h3'), '::after').content);
+        const places = [...card.querySelectorAll('button')].filter(n => n.checkVisibility()).map(n => ({ label: n.querySelector('[data-button-label]')?.firstChild?.textContent.trim() ?? n.textContent.trim(), place: n.dataset.place ?? n.closest('[data-place]')?.dataset.place ?? '', box: box(n) }));
+        return { verdict: box(card.querySelector('.play-result-body')), places, emblems: emblems.length + crown,
+          parts: [...emblems, ...content].map(node => ({ label: node.textContent.trim() || 'emblem', visible: node.checkVisibility(), box: box(node) })) };
       });
       const inside = (box, edge) => box.top >= edge.top - 1 && box.bottom <= edge.bottom + 1 && box.left >= edge.left - 1 && box.right <= edge.right + 1;
-      await shot(page, `${mode}-${width}x${height}`);
-      check(inside(layout.card, layout.reader), `${width}×${height}: the chronicle card fits in the reader`);
-      for (const part of layout.parts) check(part.visible && inside(part.box, layout.card), `${width}×${height}: ${part.label} fits in the chronicle card`);
+      await shot(page, `${mode}-${look}-${width}x${height}`);
+      // The words of the result stand on the scroll above the board (owner, 25 December), and nothing of it covers a square.
+      const { verdict, places } = layout, board = await squares(page), slack = look === 'pixel' ? 1 : 4, clear = box => box.bottom <= board.top + slack || box.top >= board.bottom - slack || box.left >= board.right - 1 || box.right <= board.left + 1;
+      if (height > width && look === 'pixel') check(verdict.bottom <= board.top + 1 && verdict.top >= -1, `${look} ${width}×${height}: the result stands above the board: ${JSON.stringify([verdict, board])}`);
+      check(clear(verdict), `${look} ${width}×${height}: the words of the result cover no square`);
+      for (const { label, box } of places) check(clear(box) && box.height >= 44, `${look} ${width}×${height}: ${label} covers no square and has 44 px: ${JSON.stringify(box)}`);
+      check(layout.emblems <= 1, `${look} ${width}×${height}: at most one emblem`);
+      // One gold button, Play again; Home at the left; everything else on the paper below.
+      check(places.filter(({ place }) => place === 'gold').map(({ label }) => label).join() === AGAIN, `${look} ${width}×${height}: one gold button, ${AGAIN}`);
+      check(places.filter(({ place }) => place === 'left').map(({ label }) => label).join() === 'Home', `${look} ${width}×${height}: Home stands at the left`);
+      {
+        const drift = await card.evaluate(card => {
+          const middle = selector => {
+            const box = card.querySelector(selector).getBoundingClientRect();
+            return box.left + box.width / 2;
+          };
+          // On a low scroll the crown stands beside the title: then the two together share the middle.
+          const title = card.querySelector('h3').getBoundingClientRect(), crown = card.querySelector('.play-result-body > .kd-paper-diorama')?.getBoundingClientRect();
+          const beside = crown?.width && crown.right <= title.left + 1 && crown.top < title.bottom && crown.bottom > title.top;
+          return Math.abs(middle('.play-result-cause') - (beside ? (crown.left + title.right) / 2 : middle('h3')));
+        });
+        check(drift < 1, `${look} ${width}×${height}: the title and the reason share one middle`);
+      }
+      const screen = { top: 0, left: 0, right: width, bottom: height };
+      for (const part of layout.parts) check(part.visible && inside(part.box, screen), `${look} ${width}×${height}: ${part.label} fits on the screen`);
       const names = await card.getByRole('button').evaluateAll(nodes => nodes.map(node => node.querySelector('[data-button-label]')?.firstChild?.textContent.trim() ?? node.textContent.trim()));
-      // The check plays a3–a8 before the result, so Review last move shows (main.ts: game.history.length).
-      check(/^Rematch( \| Try Powers \+ Cards)? \| New game \| Home \| Review last move \| Share result$/.test(names.join(' | ')), `${width}×${height}: the result actions show: ${names.join(' | ')}`);
+      // This first win makes one offer, king powers. Another kind of match starts on Home.
+      assert.deepEqual(names.sort(), ['Home', LOOK_BACK, AGAIN, 'Share', 'Try king powers'].sort(), `${width}×${height} first win`);
       const cut = await page.evaluate(cutText);
-      check(!cut.length, `${width}×${height}: ${cut.join(', ')}`);
-      await noOverlap(page, '.play-result :is(h3, .play-result-cause, .play-result-numbers p, .play-result-actions button)');
+      check(!cut.length, `${look} ${width}×${height}: ${cut.join(', ')}`);
+      await noOverlap(page, '.play-result :is(h3, .play-result-cause, .rival-score, .crown-print, .play-result-actions button)');
       await insideViewport(page, '.play-result');
       await noSidewaysScroll(page);
-      await button(card, 'Share result').click();
-      await card.getByText('Shared', { exact: true }).waitFor();
-      assert.match(await page.evaluate(() => window.resultShared), /^King Down · I won by checkmate/);
+      const saved = await page.evaluate(() => localStorage.getItem('kingdown.save'));
+      assert.equal(await page.evaluate(() => window.resultBlob), undefined);
+      await share.click();
+      await page.waitForFunction(() => window.resultBlob, null, { timeout: 5000 }); // the press waits until the picture is drawn (crown/preview.ts)
+      assert.equal(await page.evaluate(() => window.resultLink), 'https://kingdown.dev/beast.html');
+      assert.equal(await page.evaluate(() => window.resultShared), 'I brought down the Shadow King in 1 move. Can you end him in one? Chess with monsters.');
+      assert.deepEqual(await page.evaluate(() => window.resultFile), ['king-down-win.jpg', await page.evaluate(() => window.resultBlob.size)]);
+      assert.deepEqual(await page.evaluate(async () => {
+        const pic = await createImageBitmap(window.resultBlob);
+        const dims = [pic.width, pic.height];
+        pic.close(); delete window.resultBlob; delete window.resultLink; delete window.resultFile; delete window.resultShared;
+        return dims;
+      }), Math.min(width, height) < 600 ? [1080, 1350] : [1200, 630]);
+      assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved);
+      await button(card, LOOK_BACK).click();
+      await page.waitForTimeout(DOUBLE_TAP); // a control of the review can stand where Look back stood: until then the press is a double tap
+      const review = page.locator('dialog.match-replay[open]');
+      const replay = button(review, 'Watch the fall');
+      await replay.waitFor();
+      const controls = '.match-replay :is(button,.match-caption,.match-track)';
+      const play = button(review, 'Play from start');
+      check(await play.evaluate(node => {
+        const label = node.querySelector('[data-button-label]');
+        return node.scrollWidth <= node.clientWidth && label.scrollWidth <= label.clientWidth;
+      }), `${look} ${width}×${height}: Play from start fits beside the step buttons`);
+      // After a match the slider and Play stay (owner, round 10). They use the space beside or below the board and leave every square in sight.
+      const panel = await review.boundingBox(), grid = await squares(page);
+      check(width > height ? panel.x >= grid.x + grid.width - 1 : panel.y >= grid.y + grid.height - 1, `${look} ${width}×${height}: the review leaves the board in sight: ${JSON.stringify([panel, grid])}`);
+      check(panel.width >= (width > height ? Math.min(340, width - grid.x - grid.width) - 56 : Math.min(560, width) - 24), /* beside the board: less the frames of the board and of the panel */ `${look} ${width}×${height}: the review uses the width that it has: ${panel.width}`);
+      await insideViewport(page, controls);
+      await noOverlap(page, controls);
+      assert.ok((await replay.boundingBox()).height >= 44, 'the replay button keeps a full touch target');
+      await button(review, 'Previous step').click();
+      await replay.click();
+      const still = review.locator('.crown-exit[data-still] canvas');
+      await still.waitFor();
+      assert.equal(await page.locator('.crown-ending').count(), 0, 'the replay respects reduced motion');
+      assert.deepEqual(await still.evaluate(c => [c.width, c.height]), height > width ? [1080, 1350] : [1200, 630]);
+      await page.keyboard.press('Escape');
+      await replay.waitFor();
+      assert.equal(await review.locator('.match-slider').inputValue(), '0', 'Escape keeps the selected step');
+      assert.ok(await replay.evaluate(el => document.activeElement === el), 'the button gets focus back');
+      await replay.click();
+      await still.waitFor();
+      await page.touchscreen.tap(25, 25);
+      await replay.waitFor();
+      assert.equal(await review.locator('.match-slider').inputValue(), '0', 'a tap returns to the same step');
+      await button(review, 'Back to result').click();
+      await card.waitFor();
+      assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.save')), saved);
+      // It leaves with the board of Look back. Paper keeps its own result, with the Menu in its corner.
+      if (look === 'pixel') await button(page, 'Menu').waitFor({ state: 'hidden', timeout: 3000 });
+      assert.equal(await button(page, 'Menu').count(), look === 'pixel' ? 0 : 1, 'in Pixel the result has all its steps itself: no Menu beside them');
       assertNoErrors(errors);
-      evidence.push({ width, height, ...layout });
+      evidence.push({ look, width, height, ...layout });
       await context.close();
       continue;
     }
@@ -144,17 +241,17 @@ try {
     if (expected) for (const part of ['hero', 'text', 'pieces']) {
       const actual = initial.layout[part].flat(), baseline = expected[part].flat();
       check(actual.length === baseline.length && actual.every((value, index) => Math.abs(value - baseline[index]) <= 0.02),
-        `${width}×${height}: title ${part} matches the login layout; measured ${actual.join(', ')}`);
+        `${look} ${width}×${height}: title ${part} matches the login layout; measured ${actual.join(', ')}`);
     }
-    check(initial.note.top >= 0, `${width}×${height}: the title starts above its note`);
+    check(initial.note.top >= 0, `${look} ${width}×${height}: the title starts above its note`);
     if (initial.scrollHeight > initial.height) {
-      check(initial.overflow === 'auto', `${width}×${height}: the title permits scroll`);
+      check(initial.overflow === 'auto', `${look} ${width}×${height}: the title permits scroll`);
       if (initial.overflow === 'auto') {
         await page.mouse.move(width / 2, height / 2);
         await page.mouse.wheel(0, 600);
         await page.waitForFunction(() => document.getElementById('title-screen').scrollTop > 0);
         const wheel = await measure();
-        check(wheel.note.bottom <= height, `${width}×${height}: wheel scroll shows the note`);
+        check(wheel.note.bottom <= height, `${look} ${width}×${height}: wheel scroll shows the note`);
         await page.locator('#title-screen').evaluate(dialog => { dialog.scrollTop = 0; });
         const cdp = await context.newCDPSession(page);
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: width / 2, y: height - 20 }] });
@@ -165,7 +262,7 @@ try {
         await page.locator('#title-screen').evaluate(dialog => { dialog.scrollTop = dialog.scrollHeight; });
         await shot(page, `${mode}-${width}x${height}-scroll`);
       }
-    } else check(initial.note.bottom <= height, `${width}×${height}: the full note fits`);
+    } else check(initial.note.bottom <= height, `${look} ${width}×${height}: the full note fits`);
     evidence.push({ width, height, initial, final: await measure() });
     await context.close();
   }

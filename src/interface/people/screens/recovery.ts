@@ -20,7 +20,7 @@ export function recoveryPanel(kind: 'gone' | 'account' | 'down', host: RecoveryH
   const element = node('section', 'people-recovery'); element.dataset.state = kind;
   const title = (text: string) => { const heading = node('h2', '', text); heading.tabIndex = -1; return heading; };
   if (kind === 'gone') element.append(title(recoveryText.goneTitle), node('p', '', recoveryText.goneLine), button(recoveryText.back, { kind: 'main', onPress: () => host.toPlay() }));
-  else if (kind === 'down') element.append(node('p', '', recoveryText.service), button(recoveryText.tryAgain, { kind: 'main', onPress: () => host.retry() }));
+  else if (kind === 'down') element.append(title('Can’t reach the game'), node('p', '', recoveryText.service), button(recoveryText.tryAgain, { kind: 'main', onPress: () => host.retry() }));
   else {
     // The check names the account that signs out; the screen shows no private part of the game.
     const check = confirmDialog({ title: recoveryText.switch, consequence: recoveryText.switchLine(name), action: recoveryText.switch, cancel: recoveryText.cancel, fallback: element, onConfirm: () => host.switchAccount() });

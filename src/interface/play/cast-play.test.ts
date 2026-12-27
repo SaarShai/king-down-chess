@@ -5,14 +5,14 @@ import { expect, it, vi } from 'vitest';
 import { GameRules } from '../../game-rules';
 import { parseSq, type Move, type Position } from '../../rules/engine';
 import { POWERS_BALANCED } from '../../rules/rules';
-import { castOf } from './cast';
+import { castOf, decreeOf } from './cast';
 
 const noop = () => {};
 
 const filename = new URL('./main.ts', import.meta.url);
 const source = readFileSync(filename, 'utf8');
 const declarations = parseSync(filename.pathname, source).program.body
-  .filter(node => node.type === 'FunctionDeclaration' && ['animate', 'castBeat', 'castHidden', 'skipBoard', 'closeStaleDialogs', 'undo', 'reply'].includes(node.id?.name ?? ''));
+  .filter(node => node.type === 'FunctionDeclaration' && ['animate', 'castBeat', 'castHidden', 'skipBoard', 'closeStaleDialogs', 'showSavedEdit', 'undo', 'rewindStep', 'reply', 'turnWords'].includes(node.id?.name ?? ''));
 // Run the play screen's real move playback, board skip, game end and Undo with a recording effect layer.
 const page = transformSync(filename.pathname, declarations.map(node => source.slice(node.start, node.end)).join('\n')).code;
 
@@ -26,18 +26,38 @@ function screen({ hidden = false } = {}) {
   const castIn = vi.fn(() => ({ cancel, finish: noop }));
   const draft = { length: 1, steps: [{ before, move: lift }], previewMove: undefined, chain: false, open: false, now: before, position: before, undo: noop };
   const scope: Record<string, unknown> = {
-    document: { hidden }, castIn, castOf, cells, detail: { querySelectorAll: () => [] }, nodes: { title: {} }, casting: undefined,
+    boardStyle: 'classic', boardHost: {dataset: {}}, pieceView: 'figures', decreeOf,
+    document: { hidden }, castIn, castOf, cells, detail: { querySelector: () => null, querySelectorAll: () => [] }, nodes: { title: {} }, casting: undefined,
     board: { setPosition: noop, skip: noop, play: (_m: Move, _a: Position, land?: () => void) => { land?.(); return new Promise<void>(() => {}); } },
-    game: { context: { inCheck: () => false } }, newCheck: () => false, nextMarksAt: 0, checkShown: false, cancelCheckPulse: noop, playingAction: null,
+    game: { context: { inCheck: () => false } }, newCheck: () => false, nextMarksAt: 0, dropped: new WeakSet(), pixel: () => false, off: () => false, checkShown: false, cancelCheckPulse: noop, playingAction: null, scroll: undefined,
     endSeal: noop, beat: undefined, rewind: undefined, boardReplay: { cancel: noop }, endCardFlight: noop, endReply: null, drawMarks: noop, refuse: noop,
-    gameDialog: undefined, resignDialog: undefined, draft, thinking: false, ended: false, onlineActive: false, writer: { blocked: false }, saveBlocked: () => false, gauntletActive: false, gauntletRun: null, gauntletSkill: null, gauntletBoss: null, gameHelp: undefined,
-    clearChoice: noop, shown: null, resources: [], selected: null, inspected: null, notice: '', lastActions: [], save: noop, update: noop, announce: noop,
+    gameDialog: undefined, resignDialog: undefined, decision: undefined, draft, thinking: false, ended: false, onlineActive: false, writer: { blocked: false }, saveBlocked: () => false, gauntletActive: false, gauntletRun: null, gauntletSkill: null, gauntletBoss: null, gameHelp: undefined,
+    drama: { undone: noop, thinking: noop, replied: noop }, rivalName: () => 'Spirit King', crown: undefined, normalBotMatch: () => false,
+    arena: { skipped: noop }, clearChoice: noop, hits: noop, shown: null, resources: [], selected: null, inspected: null, notice: '', lastActions: [], save: noop, update: noop, announce: noop,
     text: {}, cue: noop, pulse: noop, edgeLight: noop, holdCoach: noop, coach: null, controls: { undo: { querySelector: () => null } }, tween: noop, ease: {}, reducedMotion: () => true, colorOf: () => 0,
   };
   runInNewContext(page, scope, { filename: filename.pathname });
   const animate = (m: Move, from = before) => { void (scope.animate as (b: Position, m: Move, a: Position) => Promise<unknown>)(from, m, rules.makeMove(from, m)); };
   return { scope, castIn, cancel, animate };
 }
+
+it('leaves the first marks to a synchronous update but still paints the landing and a standalone reply', () => {
+  const { scope } = screen();
+  const draw = vi.fn();
+  let land = noop;
+  scope.drawMarks = draw;
+  scope.board = { setPosition: noop, play: (_m: Move, _a: Position, onLand: () => void) => {
+    land = onLand;
+    return new Promise<void>(() => {});
+  } };
+  const play = scope.animate as (before: Position, move: Move, after: Position, marksInUpdate?: boolean) => void;
+  play(before,lift,rules.makeMove(before,lift),true);
+  expect(draw).not.toHaveBeenCalled();
+  land();
+  expect(draw).toHaveBeenCalledOnce();
+  play(before,lift,rules.makeMove(before,lift));
+  expect(draw).toHaveBeenCalledTimes(2);
+});
 
 it('the caster sees the beat of the card family at the landing, at the squares the card changes', () => {
   const { castIn, animate } = screen();
@@ -65,6 +85,16 @@ it('Undo of a card clears its beat and plays none', () => {
   (scope.undo as () => void)();
   expect(cancel).toHaveBeenCalledOnce();
   expect(castIn).toHaveBeenCalledOnce();
+});
+
+it('uses the stone board cast for either army and keeps the landing on both flat boards and Symbols', () => {
+  for (const [boardStyle,engine,pieceView] of [['classic','','figures'],['pixel','pixel','figures'],['paper','papercraft','symbols'],
+    ['paper','papercraft','figures'],['pixel','papercraft','figures'],['pixel','papercraft','symbols']]) {
+    const { scope, animate, castIn } = screen();
+    Object.assign(scope,{ boardStyle, pieceView, boardHost: { dataset: { engine } } });
+    animate(haste);
+    expect(castIn).toHaveBeenCalledTimes(engine === 'papercraft' && pieceView === 'figures' ? 0 : 1);
+  }
 });
 
 it('a hidden page plays no beat', () => {
@@ -109,10 +139,11 @@ it('a bot Haste followed by a pass clears the Haste beat at the pass', async () 
   Object.assign(scope, {
     game, cpu: () => 0, generation: 1, engine: { think: async () => ({ move: plan.shift() }) }, gameBotOptions: () => ({}), pacedReplies: () => false, performance: { now: () => 0 }, gauntletPolicy: undefined, legalBotMove: (_game: unknown, move: unknown) => move, SKILLS: [{}], gameLevel: 0,
     calm: () => true, turnText: () => '', turnActions: () => [], effectEndLines: () => [], sentence: () => '', cards: () => [], player: 1,
-    DraftTurn: class {}, lastReplySteps: () => [], passTurn: noop, replyText: () => '', acting: '', fault: null,
+    DraftTurn: class {}, lastReplySteps: () => [], passTurn: noop, replyText: () => '', openingWords: () => '', acting: '', fault: null,
     board: { ...(scope.board as object), play: (_m: Move, _a: Position, land?: () => void) => { land?.(); return Promise.resolve(); } },
   });
   await (scope.reply as () => Promise<void>)();
+  expect(scope.fault).toBeNull();
   expect(castIn).toHaveBeenCalledOnce();
   expect(cancel).toHaveBeenCalled();
 });

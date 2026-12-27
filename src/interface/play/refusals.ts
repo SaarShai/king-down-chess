@@ -2,6 +2,7 @@ import { boardStates } from '../../render/effects/states';
 import { A, B, G, K, L, N, O, P, Q, R, S, TAG_POWER, colorOf, typeOf, type Move } from '../../rules/engine';
 import { cardName, POWER_NAME } from '../../powers-ui';
 import { armKey, isDirect, targetOf, type DraftTurn } from './turn';
+import { powerRefusal } from './power-refusal';
 import { pieces, text } from './texts';
 const reasons = {
   closed: 'Your move is ready. Tap End turn, or Undo to change it.',
@@ -26,7 +27,7 @@ export function refusalForTap(draft: DraftTurn, source: number | null, square: n
   const matches = (m: Move) => (source == null ? isDirect(m) && m.from === square : m.from === source) && !m.pass && (armed ? armKey(m) === armed : !armKey(m)) && (draft.chain ? draft.captures.every((q, i) => m.captures[i] === q) && m.captures[draft.captures.length] === square : (type === S && m.captures.length ? m.captures[0] : targetOf(m)) === square);
   const unsafe = rules.pseudoMoves(pos).filter(matches).some(m => rules.inCheck({ ...rules.makeMove(pos, m), turn: pos.turn }));
   if (unsafe) return reasons.safety;
-  if (source != null && states.some(state => state.kind === 'freeze' && state.sq === source)) return `The ${name} cannot move: Freeze ends after its next turn.`;
+  if (source != null && states.some(state => state.kind === 'freeze' && state.sq === source)) return `The ${name} is frozen for this turn.`;
   // A tap on a piece of yours that has no legal action names that fact, not a target rule (check "play" fault 12).
   if (source === square && !armed && !draft.chain) return text.noMoves;
   if (draft.chain) {
@@ -42,6 +43,8 @@ export function refusalForTap(draft: DraftTurn, source: number | null, square: n
     if (x < 0 || x > 7 || y < 0 || y > 7) return reasons.ogreEdge;
     if (shown.board[x + y * 8]) return reasons.ogreBlocked;
   }
+  const power = source != null && powerRefusal(draft, source, square);
+  if (power) return power;
   const protection = states.find(state => state.sq === square && state.kind !== 'freeze' && enemy && !(state.exception === 'pawn' && type === P));
   if (protection) return `${protection.kind === 'ward' ? 'Ice Wall' : protection.kind === 'firewall' ? 'Firewall' : protection.kind === 'mercy' ? 'Mercy' : 'Holy Light'} protects that piece. Choose another target.`;
   // Armed effects use their action geometry before the actor's ordinary move rule.
@@ -51,7 +54,9 @@ export function refusalForTap(draft: DraftTurn, source: number | null, square: n
     if (armed === 'freeze') return typeOf(target) === K ? 'Freeze cannot stop a king. Tap a frosted square.' : 'Freeze needs an enemy piece. Tap a frosted square.';
     if (armed === 'ward') return typeOf(target) === K ? 'Ice Wall cannot protect the king. Tap a ringed piece of yours.' : 'Ice Wall needs one of your pieces. Tap a ringed piece of yours.';
     if (source == null || !active.some(m => m.from === source)) return `${title} needs a ringed actor or target. Tap a ringed square.`;
-    if (['haste', 'rally', 'flight', 'strike', 'mimic', 'curse'].includes(sample?.power ?? '') && target) return `${title} needs an empty target. Tap a ringed empty square.`;
+    // A Haste or Rally move can still swap or push, so its target can hold a piece.
+    if ((sample?.power === 'haste' || sample?.power === 'rally') && target) return `${title} cannot capture. Tap a marked square.`;
+    if (['flight', 'strike', 'mimic', 'curse'].includes(sample?.power ?? '') && target) return `${title} needs an empty target. Tap a ringed empty square.`;
     if (sample?.power === 'burn' || sample?.power === 'firestarter') return `${title} needs an enemy in its capture zone on a clear queen’s line. Tap a ringed enemy piece.`;
     return `${title} cannot act there. Tap a ringed target, or cancel and read its rule with ?.`;
   }

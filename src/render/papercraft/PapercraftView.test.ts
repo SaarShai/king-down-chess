@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import type { RuntimeBank } from '../painted/character-runtime.mjs';
+import atlas from '../pixel/atlas.json';
 
 // The kit's paperkit-3d draws Canvas2D textures at import; the helpers under test need none of it.
 vi.mock('./lib/paperkit-3d.js', () => ({
@@ -87,6 +88,11 @@ describe('papercraft view helpers', () => {
     const doc = { createElement: () => ({ getContext: () => null }) } as unknown as Document;
     expect(webgl2Available(doc)).toBe(false);
     expect(() => mountPapercraftBoard({ ownerDocument: doc } as unknown as HTMLElement)).toThrow(/WebGL2/);
+    // Textures of 2048 pixels are too small for the Pixel sheet: figures of other cells stood on the squares. Paper needs no such size.
+    const small = { createElement: () => ({ getContext: () => ({ MAX_TEXTURE_SIZE: 3379, getParameter: () => 2048, getExtension: () => null }) }) } as unknown as Document;
+    expect(webgl2Available(small)).toBe(true); expect(webgl2Available(small, 2048)).toBe(true); expect(webgl2Available(small, atlas.height)).toBe(false);
+    const figures = Object.assign(() => { throw new Error('mounted'); }, { size: atlas.height });
+    expect(() => mountPapercraftBoard({ ownerDocument: small } as unknown as HTMLElement, undefined, { figures })).toThrow(/WebGL2/);
   });
 
   it('preloads at most 24 banks for a selection, every turn-route bank before any walk or attack', () => {
@@ -149,6 +155,16 @@ describe('papercraft juice helpers', () => {
       .toEqual([{ dust: false, thump: false }, { dust: true, thump: false }, { dust: false, thump: false }, { dust: true, thump: true }, { dust: true, thump: true }]);
   });
 
+  it.each(['queen', 'ogre'] as const)('reserves the %s contact for its own cue, even when the screen declines it', piece => {
+    const hook = vi.fn(() => false), hit = vi.fn(), sound = { contact: vi.fn() };
+    const cues = { meleeHit: vi.fn(() => hit), beastChain: vi.fn() };
+    captureContact({ piece, ranged: false, combo: 0, square: 27, animated: true, hook, cues, sound });
+    expect(hook).toHaveBeenCalledWith(27, true, true);
+    expect(cues.meleeHit).toHaveBeenCalledWith(piece);
+    expect(hit).toHaveBeenCalledOnce();
+    expect(sound.contact).toHaveBeenCalledWith(true, { combo: 0, kind: 'capture', pieceType: piece });
+  });
+
   it('gives each capture victim exactly one hit sound: the impact, the Beast bite or the arrow hit', () => {
     const capture = vi.spyOn(snd, 'capture').mockImplementation(() => {}), chain = vi.spyOn(snd, 'chain').mockImplementation(() => {});
     try {
@@ -203,7 +219,11 @@ describe('papercraft juice helpers', () => {
     expect(actorOf(fixtures.rook.before, fixtures.rook.move!)).toBe(colorOf(fixtures.rook.before.board[fixtures.rook.move!.from]));
   });
 
-  it('plays the launch beat in the scene for the archer shot and the swap only', () => {
+  it('lets the scene play the archer shot, swap and power launches without a second arrow sound', () => {
+    const { before, move } = fixtures.rook;
+    expect(sceneOwnsLaunch(before, { ...move!, power: 'strike' })).toBe(true);
+    const from = before.board.findIndex(v => v===K);
+    expect(sceneOwnsLaunch(before, { from, to:from, captures:[from+16] })).toBe(true);
     expect(sceneOwnsLaunch(fixtures.archer.before, fixtures.archer.move!)).toBe(true);
     expect(sceneOwnsLaunch(fixtures.swap.before, fixtures.swap.move!)).toBe(true);
     expect(sceneOwnsLaunch(fixtures.beast.before, fixtures.beast.move!)).toBe(false);

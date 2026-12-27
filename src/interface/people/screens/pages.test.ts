@@ -40,15 +40,15 @@ async function gameChoice(page: Page, rules: string) {
   expect(await sheet(page).getByRole('radio').count()).toBe(0);
   await press(page, 'Close');
   await page.evaluate(value => (window as any).peopleDemo.host.setRules(value), rules);
-  await page.getByRole('button', { name: 'Play a person', exact: true }).click();
-  await poll(() => title(page).textContent()).toBe('Play a person');
+  await page.getByRole('button', { name: 'Play a friend', exact: true }).click();
+  await poll(() => title(page).textContent()).toBe('Play a friend');
 }
 
 
-it('Send a link: one game for a fast second tap, busy while it is made, a copy on a bot, the toast, and the focus back on the row', async () => {
+it('Get invite link: one game for a fast second tap, busy while it is made, a copy on a bot, the toast, and the focus back on the row', async () => {
   const page = await open('person', '?make=0');
   try {
-    await poll(() => title(page).textContent()).toBe('Play a person');
+    await poll(() => title(page).textContent()).toBe('Play a friend');
     await page.evaluate(() => {
       const host = (window as any).peopleDemo.host, create = host.createLink;
       host.createLink = async (rules: string) => {
@@ -57,7 +57,7 @@ it('Send a link: one game for a fast second tap, busy while it is made, a copy o
       };
     });
     // Two taps in one task: the second comes before any answer.
-    await sheet(page).getByRole('button', { name: 'Send a link', exact: true }).evaluate((main: HTMLElement) => { main.click(); main.click(); });
+    await sheet(page).getByRole('button', { name: 'Get invite link', exact: true }).evaluate((main: HTMLElement) => { main.click(); main.click(); });
     await poll(() => sheet(page).locator('[aria-busy="true"]').textContent()).toContain('Making your game…');
     await page.evaluate(() => (window as any).releasePeople());
     await poll(() => toasts(page)).toEqual(['Invite link copied. Send it to your friend.']);
@@ -69,23 +69,50 @@ it('Send a link: one game for a fast second tap, busy while it is made, a copy o
   } finally { await page.close(); }
 });
 
-it('Send a link on a touch device: the share list with the share text; a closed share list keeps the sheet and the same game', async () => {
+it('A touch device shares one link that works in text fields. Cancel keeps the same game', async () => {
   const page = await open('person', '?touch&share=cancel&make=50');
   try {
-    await press(page, 'Send a link');
+    await press(page, 'Get invite link');
     await poll(() => page.evaluate(() => (window as any).peopleDemo.shared.length)).toBe(1);
-    await poll(() => sheet(page).getByRole('button', { name: 'Send a link', exact: true }).getAttribute('aria-busy')).toBe('false');
-    await press(page, 'Send a link');
+    await poll(() => sheet(page).getByRole('button', { name: 'Share link', exact: true }).isVisible()).toBe(true);
+    await press(page, 'Share link');
     await poll(() => page.evaluate(() => (window as any).peopleDemo.shared.length)).toBe(2);
     expect((await calls(page)).filter(c => c.startsWith('createLink'))).toHaveLength(1);
-    expect(await page.evaluate(() => (window as any).peopleDemo.shared[0])).toEqual({ text: 'alex invites you to a game of King Down.', url: `${origin}/j#${'k'.repeat(43)}` });
+    expect(await page.evaluate(() => (window as any).peopleDemo.shared[0])).toEqual({ text: `alex invites you to a game of King Down.\n${origin}/j#${'k'.repeat(43)}` });
     expect(await toasts(page)).toEqual([]);
   } finally { await page.close(); }
   const sent = await open('person', '?touch&make=50');
   try {
-    await press(sent, 'Send a link');
-    await poll(() => toasts(sent)).toEqual(['Link sent. We tell you when your friend joins.']);
+    await press(sent, 'Get invite link');
+    await poll(() => toasts(sent)).toEqual(['You can return to this game from Home.']);
   } finally { await sent.close(); }
+});
+
+it('An invite ready after a redirect waits for a tap. Copy shares that link without a second game', async () => {
+  const page = await open('person', '?touch&make=50');
+  try {
+    await page.evaluate(() => {
+      (window as any).peopleDemo.host.share = async () => { throw new DOMException('Tap needed', 'NotAllowedError'); };
+    });
+    await press(page, 'Get invite link');
+    await poll(() => sheet(page).getByRole('button', { name: 'Share link' }).isVisible()).toBe(true);
+    expect(await sheet(page).getByLabel('Link', { exact: true }).isVisible()).toBe(false);
+    expect(await page.evaluate(() => (window as any).peopleDemo.copied.length)).toBe(0);
+    await press(page, 'Copy link');
+    await poll(() => toasts(page)).toEqual(['Invite link copied. Send it to your friend.']);
+    expect(await page.evaluate(() => (window as any).peopleDemo.copied)).toEqual([`${origin}/j#${'k'.repeat(43)}`]);
+    expect((await calls(page)).filter(c => c.startsWith('createLink'))).toHaveLength(1);
+  } finally { await page.close(); }
+});
+
+it('A player who sends the same invitation again shares a single link', async () => {
+  const page = await open('landing-own', '?touch');
+  try {
+    await page.getByRole('button', { name: 'Send the link again', exact: true }).click();
+    await poll(() => page.evaluate(() => (window as any).peopleDemo.shared.length)).toBe(1);
+    const data = await page.evaluate(() => (window as any).peopleDemo.shared[0]);
+    expect(data).toEqual({ text: `alex invites you to a game of King Down.\n${origin}/j#${'k'.repeat(43)}` });
+  } finally { await page.close(); }
 });
 
 it('Play again: 3 rows at most, Invite with the chosen game, and the quiet name search; a new player gets "Invite by name"', async () => {
@@ -94,8 +121,8 @@ it('Play again: 3 rows at most, Invite with the chosen game, and the quiet name 
     await poll(() => sheet(page).locator('.people-again .people-row').count()).toBe(3);
     expect(await sheet(page).locator('.people-again').innerText()).toContain('You win, 2 days ago');
     await gameChoice(page, 'powers');
-    await press(page, 'Invite dana-r');
-    await poll(() => toasts(page)).toEqual(['Invite sent to dana-r. dana-r sees it on Home.']);
+    await press(page, 'Send invite to dana-r');
+    await poll(() => toasts(page)).toEqual(['Invite sent. dana-r can accept on Home.']);
     expect(await calls(page)).toContain('rules:powers');
     expect(await calls(page)).toContain('invite:dana-r:powers');
   } finally { await page.close(); }
@@ -110,11 +137,11 @@ it('Play again: 3 rows at most, Invite with the chosen game, and the quiet name 
 it('Invite by name: Players you know, a search only from 2 letters, "No player has this name.", the own name, and the line of a refused invite', async () => {
   const page = await open('person');
   try {
-    await poll(() => sheet(page).getByRole('button', { name: 'Invite another player by name' }).count()).toBe(1);
-    await press(page, 'Invite another player by name');
+    await poll(() => sheet(page).getByRole('button', { name: 'Invite by name' }).count()).toBe(1);
+    await press(page, 'Invite by name');
     await poll(() => title(page).textContent()).toBe('Invite by name');
     await poll(() => sheet(page).getByText('Players you know').isVisible()).toBe(true);
-    const field = sheet(page).getByLabel('Game name');
+    const field = sheet(page).getByLabel('Friend’s name');
     await field.fill('d'); await page.clock.fastForward(600);
     expect((await calls(page)).filter(c => c.startsWith('find'))).toEqual([]);
     await field.fill('da');
@@ -126,19 +153,19 @@ it('Invite by name: Players you know, a search only from 2 letters, "No player h
     await poll(() => sheet(page).getByRole('status').textContent()).toBe("This is your name. Enter a friend's name.");
     await field.fill('');
     await fail(page, 'invite:noor-k:pieces', { code: 'FRIEND_INVITE_LIMIT', status: 409 });
-    await press(page, 'Invite noor-k');
-    await poll(() => sheet(page).getByRole('status').textContent()).toBe('You sent noor-k 2 invites. Wait until noor-k accepts one.');
+    await press(page, 'Send invite to noor-k');
+    await poll(() => sheet(page).getByRole('status').textContent()).toBe('You sent noor-k 2 invites. Cancel one, or wait.');
     await sheet(page).getByRole('button', { name: 'Back', exact: true }).click();
-    await poll(() => title(page).textContent()).toBe('Play a person');
+    await poll(() => title(page).textContent()).toBe('Play a friend');
   } finally { await page.close(); }
 });
 
 it('Invite by name: Enter sends the invite only when exactly one result row shows (ticket 16, point 5)', async () => {
   const page = await open('person');
   try {
-    await press(page, 'Invite another player by name');
+    await press(page, 'Invite by name');
     await poll(() => title(page).textContent()).toBe('Invite by name');
-    const field = sheet(page).getByLabel('Game name');
+    const field = sheet(page).getByLabel('Friend’s name');
     const invites = async () => (await calls(page)).filter(c => c.startsWith('invite:'));
     await field.fill('da');
     await poll(() => sheet(page).locator('.people-row').count()).toBe(2);
@@ -162,10 +189,10 @@ it('A refused link: the line of the limit, and the line of a lost connection', a
   const page = await open('person', '?make=50');
   try {
     await fail(page, 'createLink:pieces', { code: 'OPEN_INVITE_LIMIT', status: 409 });
-    await press(page, 'Send a link');
-    await poll(() => sheet(page).getByRole('status').textContent()).toBe('You have 2 open links. Cancel one in Your games first.');
+    await press(page, 'Get invite link');
+    await poll(() => sheet(page).getByRole('status').textContent()).toBe('You have 2 open links. Cancel one from Home first.');
     await fail(page, 'createLink:pieces', 'network');
-    await press(page, 'Send a link');
+    await press(page, 'Get invite link');
     await poll(() => sheet(page).getByRole('status').textContent()).toBe('The game service does not answer. Your games are safe. Try again in a few minutes.');
   } finally { await page.close(); }
 });
@@ -174,21 +201,21 @@ it('Sign-in: only the ways that the service reports, in the fixed order; Not now
   const page = await open('sign-in', '?ways=email,github,google');
   try {
     await poll(() => sheet(page).locator('.people-ways .kd-button').allTextContents()).toEqual(['Continue with Google', 'Continue with GitHub', 'Continue with email']);
-    expect(await title(page).textContent()).toBe('Sign in to play a person');
+    expect(await title(page).textContent()).toBe('Sign in to play a friend');
     await press(page, 'Not now');
     expect(await sheet(page).count()).toBe(0);
-    await page.getByRole('button', { name: 'Play a person' }).click();
+    await page.getByRole('button', { name: 'Play a friend' }).click();
     await poll(() => sheet(page).count()).toBe(1);
     await page.keyboard.press('Escape');
     await poll(() => sheet(page).count()).toBe(0);
-    await page.getByRole('button', { name: 'Play a person' }).click();
+    await page.getByRole('button', { name: 'Play a friend' }).click();
     await page.mouse.click(195, 20);
     await poll(() => sheet(page).count()).toBe(0);
     expect((await calls(page)).filter(c => c !== 'ways')).toEqual([]);
   } finally { await page.close(); }
 });
 
-it('Play a person when signed out: sign-in, then the ready name, then the sheet goes on by itself', async () => {
+it('Play a friend when signed out: sign-in, then the ready name, then the sheet goes on by itself', async () => {
   const page = await open('person-signed-out');
   try {
     await press(page, 'Continue with Google');
@@ -198,7 +225,7 @@ it('Play a person when signed out: sign-in, then the ready name, then the sheet 
     expect(await calls(page)).toContain('checkName:quiet-flame-36');
     const name = await sheet(page).locator('.people-name').textContent();
     await press(page, `Play as ${name}`);
-    await poll(() => title(page).textContent()).toBe('Play a person');
+    await poll(() => title(page).textContent()).toBe('Play a friend');
     expect(await calls(page)).toContain(`saveName:${name}`);
   } finally { await page.close(); }
 });
@@ -261,20 +288,20 @@ it('Sign-in failure has one close button and can retry; a suspended account has 
   try {
     await poll(() => sheet(page).locator('.people-ways .kd-button').count()).toBe(4);
     await fail(page, 'ways', 'network'); await fail(page, 'ways', 'network'); await press(page, 'Not now');
-    await page.getByRole('button', { name: 'Play a person' }).click();
+    await page.getByRole('button', { name: 'Play a friend' }).click();
     await poll(() => title(page).textContent()).toBe('Sign-in does not work now');
     expect((await calls(page)).filter(call => call === 'ways')).toHaveLength(3);
     expect(await sheet(page).locator('button.kd-x').count()).toBe(1);
-    expect(await sheet(page).getByRole('button').allTextContents()).toEqual(['Close panel', 'Play Bot Brain', 'Try again']);
+    expect(await sheet(page).getByRole('button').allTextContents()).toEqual(['Close panel', 'Play Bot', 'Try again']);
     await press(page, 'Try again');
-    await poll(() => title(page).textContent()).toBe('Sign in to play a person');
+    await poll(() => title(page).textContent()).toBe('Sign in to play a friend');
     await fail(page, 'start:google', 'banned');
     await press(page, 'Continue with Google');
     await poll(() => sheet(page).getByRole('status').first().textContent()).toBe('This account is suspended. To ask for a review, write to hello@kingdown.dev.');
   } finally { await page.close(); }
 });
 
-it.each(['setup', 'play', 'home'])('Play Bot Brain closes sign-in and calls the %s path', async path => {
+it.each(['setup', 'play', 'home'])('Play Bot closes sign-in and calls the %s path', async path => {
   const page = await open('');
   try {
     await page.addScriptTag({ type: 'module', content: `
@@ -298,8 +325,8 @@ it.each(['setup', 'play', 'home'])('Play Bot Brain closes sign-in and calls the 
     // The page imports three source modules through the dev server first; a busy runner can take longer than 1 s.
     await poll(() => title(page).textContent(), { timeout: 10_000 }).toBe('Sign-in does not work now');
     expect(await sheet(page).locator('.people-sheet-body .kd-button[data-kind="main"]').allTextContents()).toEqual(['Try again']);
-    expect(await sheet(page).getByRole('button', { name: 'Play Bot Brain' }).getAttribute('data-kind')).toBe('quiet');
-    await press(page, 'Play Bot Brain');
+    expect(await sheet(page).getByRole('button', { name: 'Play Bot' }).getAttribute('data-kind')).toBe('quiet');
+    await press(page, 'Play Bot');
     expect(await sheet(page).count()).toBe(0);
     expect(await page.locator('body').getAttribute('data-bot-recovery')).toBe(path);
   } finally { await page.close(); }
@@ -318,7 +345,7 @@ it('The link landing: signed out, Join signs in, takes the name and joins; an en
   const page = await open('landing-plain');
   try {
     await poll(() => page.locator('.people-landing h2').textContent()).toBe('A friend invites you to a game');
-    await page.getByRole('button', { name: 'Join the game' }).click();
+    await page.getByRole('button', { name: 'Sign in to join' }).click();
     await poll(() => title(page).textContent()).toBe("Sign in to join your friend's game");
     await press(page, 'Continue with Google');
     await poll(() => title(page).textContent()).toBe('You play as');
@@ -330,11 +357,11 @@ it('The link landing: signed out, Join signs in, takes the name and joins; an en
   const ended = await open('landing-ended-known');
   try {
     await poll(() => ended.locator('.people-landing h2').textContent()).toBe('jo-m invites you to a game');
-    expect(await ended.locator('.people-fact').allTextContents()).toEqual(['Pieces', '3 days for each move', 'You play Dark']);
-    await ended.getByRole('button', { name: 'Join the game' }).click();
+    expect(await ended.locator('.people-fact').allTextContents()).toEqual(['Pieces only', '3 days per move', 'You go second as Black']);
+    await ended.getByRole('button', { name: 'Join game' }).click();
     await poll(() => ended.locator('.people-landing h2').textContent()).toBe('This invite has ended');
     expect(await ended.locator('.people-landing h2').evaluate(e => e === document.activeElement)).toBe(true);
-    expect(await ended.locator('.people-landing').innerText()).toContain('Invites last 7 days. jo-m can send you a new one.');
+    expect(await ended.locator('.people-landing').innerText()).toContain('It was used, cancelled or too old. Ask for a new one.');
     await ended.getByRole('button', { name: 'Invite jo-m to a new game' }).click();
     await poll(() => toasts(ended)).toEqual(['Invite sent to jo-m.']);
     expect(await calls(ended)).toContain('inviteBack:jo-m');
@@ -350,7 +377,7 @@ it('late recent rows keep the visible action in the same place', async () => {
         host.recent = async () => { await new Promise(resolve => { (window as any).releasePeople = resolve; }); return old(); };
         location.hash = 'person';
       });
-      const control = sheet(page).getByRole('button', { name: 'Send a link', exact: true });
+      const control = sheet(page).getByRole('button', { name: 'Get invite link', exact: true });
       await page.waitForFunction(() => !!(window as any).releasePeople); await page.clock.fastForward(400);
       const before = await control.isVisible() ? await control.boundingBox() : null;
       await page.evaluate(() => (window as any).releasePeople());
@@ -365,7 +392,7 @@ it('late recent rows keep the visible action in the same place', async () => {
 
 // The demo host can offer email, GitHub, Google and Facebook. "subset" answers with two of them; "fail" rejects twice.
 for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1280, height: 800 }, { width: 1440, height: 900 }]) {
-  it(`provider responses keep the sign-in controls stable on success and shrink the error sheet at ${size.width}x${size.height}`, async () => {
+  it(`provider responses keep the sign-in controls stable on success and on failure at ${size.width}x${size.height}`, async () => {
     for (const [name, query] of [['equal', ''], ['subset', '?ways=google,email'], ['fail', '']] as const) {
       const page = await open('', query, size), at = `${name} ${size.width}x${size.height}`;
       try {
@@ -391,7 +418,9 @@ for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { 
         else await sheet(page).locator('.people-ways button').first().waitFor();
         await page.clock.fastForward(150);
         if (name === 'fail') {
-          expect.soft((await panel.boundingBox())!.height, `${at}: error sheet height`).toBeLessThan(before.height);
+          // The error keeps the frame of the ways, so a press on Close cannot land on another control.
+          expect.soft(Math.abs((await panel.boundingBox())!.height - before.height), `${at}: error sheet height`).toBeLessThanOrEqual(1);
+          expect.soft(Math.abs((await box(close))!.y - closeBefore!.y), `${at}: Close moves`).toBeLessThanOrEqual(1);
         } else {
           expect.soft(Math.abs((await box(close))!.y - closeBefore!.y), `${at}: Close moves`).toBeLessThanOrEqual(1);
           expect.soft(notNowBefore && Math.abs((await box(notNow))!.y - notNowBefore.y), `${at}: Not now moves`).toBeLessThanOrEqual(1);
@@ -420,7 +449,7 @@ it('a failed request keeps both actions reachable with 150% text', async () => {
     await page.waitForFunction(() => !!(window as any).releasePeople); await page.clock.fastForward(400);
     await page.evaluate(() => (window as any).releasePeople());
     await poll(() => title(page).textContent()).toBe('Sign-in does not work now');
-    await sheet(page).getByRole('button', { name: 'Play Bot Brain', exact: true }).click({ trial: true });
+    await sheet(page).getByRole('button', { name: 'Play Bot', exact: true }).click({ trial: true });
     await sheet(page).getByRole('button', { name: 'Try again', exact: true }).click({ trial: true });
     expect(page.errors).toEqual([]);
   } finally { await page.close(); }
@@ -434,7 +463,7 @@ it('a slow optional list times out without a late layout change', async () => {
       host.recent = async () => { await new Promise(r => { (window as any).releasePeople = r; }); return old(); };
       location.hash = 'person';
     });
-    await poll(() => title(page).textContent(), { timeout: 4000 }).toBe('Play a person');
+    await poll(() => title(page).textContent(), { timeout: 4000 }).toBe('Play a friend');
     await sheet(page).evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
     const before = await sheet(page).boundingBox();
     await page.evaluate(() => (window as any).releasePeople()); await page.clock.fastForward(350);
@@ -472,7 +501,7 @@ it('the name field stays in place while known players and search results change'
       host.known = async () => { await new Promise(resolve => { (window as any).releasePeople = resolve; }); return old(); };
       location.hash = 'by-name';
     });
-    const field = sheet(page).getByLabel('Game name');
+    const field = sheet(page).getByLabel('Friend’s name');
     await field.waitFor(); await page.clock.fastForward(400);
     const before = await field.boundingBox();
     await page.evaluate(() => (window as any).releasePeople());
@@ -491,7 +520,7 @@ it('Close ends pending sign-in tasks, so they cannot reopen a sheet or join a ga
   for (const state of ['sign-in', 'code', 'landing-plain']) {
     const page = await open(state, '?wait=800');
     try {
-      if (state === 'landing-plain') { await page.getByRole('button', { name: 'Join the game' }).click(); await press(page, 'Continue with email'); }
+      if (state === 'landing-plain') { await page.getByRole('button', { name: 'Sign in to join' }).click(); await press(page, 'Continue with email'); }
       else if (state === 'sign-in') await press(page, 'Continue with email');
       if (state === 'code') { await sheet(page).getByLabel('Code', { exact: true }).fill('123456'); await press(page, 'Continue'); }
       else { await sheet(page).getByLabel('Email', { exact: true }).fill('jo@example.com'); await press(page, 'Send code'); }
@@ -543,7 +572,7 @@ it('a failed copy focuses the visible link and a new rule choice makes a new lin
   for (const size of [{ width: 360, height: 640 }, { width: 844, height: 390 }]) {
     const page = await open('person', '?copy=fail&make=50', size);
     try {
-      await press(page, 'Send a link');
+      await press(page, 'Get invite link');
       const link = sheet(page).getByLabel('Link', { exact: true });
       await poll(() => link.isVisible()).toBe(true);
       const facts = await link.evaluate(e => { const r = e.getBoundingClientRect(); return { focused: e === document.activeElement, visible: r.top >= 0 && r.bottom <= innerHeight }; });
@@ -551,7 +580,7 @@ it('a failed copy focuses the visible link and a new rule choice makes a new lin
       expect(await sheet(page).getByRole('status').textContent()).toBe('Copy this link and send it to your friend.');
       await gameChoice(page, 'powers');
       expect(await link.isVisible()).toBe(false);
-      await press(page, 'Send a link');
+      await press(page, 'Get invite link');
       await poll(() => calls(page)).toContain('createLink:powers');
     } finally { await page.close(); }
   }
@@ -576,6 +605,54 @@ it('the name and picture show only after the check ends', async () => {
   } finally { await page.close(); }
 });
 
+const chosen = (page: Page) => sheet(page).locator('.people-figures [aria-pressed="true"]').evaluateAll(all => all.map(one => one.getAttribute('aria-label')));
+it('Your picture: 17 figures and no words, one tap saves and closes, and the next opening shows the choice', async () => {
+  const page = await open('figure');
+  try {
+    await poll(() => title(page).textContent()).toBe('Your picture');
+    const tiles = sheet(page).locator('.people-figures > button');
+    expect(await tiles.count()).toBe(17);
+    expect((await sheet(page).locator('.people-sheet-body').innerText()).trim()).toBe('');
+    expect(await chosen(page)).toEqual(['Frost King']);
+    // Two quick taps are one choice.
+    await sheet(page).getByRole('button', { name: 'Ogre', exact: true }).evaluate((one: HTMLElement) => { one.click(); one.click(); });
+    await poll(() => sheet(page).count()).toBe(0);
+    expect((await calls(page)).filter(call => call.startsWith('saveFigure'))).toEqual(['saveFigure:ogre']);
+    await page.evaluate(() => { location.hash = ''; location.hash = 'figure'; });
+    await poll(() => sheet(page).count()).toBe(1);
+    expect(await chosen(page)).toEqual(['Ogre']);
+    // The kings have the names that the rest of the game uses, and the keyboard's place shows on the chosen figure too.
+    expect(await sheet(page).getByRole('button', { name: /^(Sky|Earth) King$/ }).count()).toBe(2);
+    await sheet(page).getByRole('button', { name: 'Knight', exact: true }).focus(); await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => { const at = document.activeElement!; return [at.getAttribute('aria-label'), at.getAttribute('aria-pressed'), getComputedStyle(at.querySelector('img')!).outlineStyle]; })).toEqual(['Ogre', 'true', 'solid']);
+    expect(page.errors).toEqual([]);
+  } finally { await page.close(); }
+});
+it('Your picture: a failed save keeps the old figure, says so, and moves nothing. A tap on the chosen figure only closes', async () => {
+  const page = await open('figure');
+  try {
+    await poll(() => title(page).textContent()).toBe('Your picture');
+    await fail(page, 'saveFigure:queen', 'network');
+    const queen = sheet(page).getByRole('button', { name: 'Queen', exact: true }), before = await queen.boundingBox();
+    await queen.click();
+    await poll(() => sheet(page).locator('.people-status').textContent()).toBe('Not saved. Try again.');
+    expect(await chosen(page)).toEqual(['Frost King']);
+    expect(await queen.boundingBox()).toEqual(before);
+    await sheet(page).getByRole('button', { name: 'Frost King', exact: true }).click();
+    await poll(() => sheet(page).count()).toBe(0);
+    expect((await calls(page)).filter(call => call.startsWith('saveFigure'))).toEqual(['saveFigure:queen']);
+  } finally { await page.close(); }
+});
+it('Your picture on the smallest phone: each figure is a full touch target, nothing goes past the edge, and a player who never chose sees the figure of the name', async () => {
+  const page = await open('figure-new', '', { width: 320, height: 568 });
+  try {
+    await poll(() => title(page).textContent()).toBe('Your picture');
+    expect(await chosen(page)).toEqual(['Ogre']);
+    const boxes = await sheet(page).locator('.people-figures > button').evaluateAll(all => all.map(one => { const box = one.getBoundingClientRect(); return [box.width, box.height, box.left, box.right, box.bottom]; }));
+    for (const [width, height, left, right, bottom] of boxes) { expect(Math.min(width, height)).toBeGreaterThanOrEqual(44); expect(left).toBeGreaterThanOrEqual(0); expect(right).toBeLessThanOrEqual(320); expect(bottom).toBeLessThanOrEqual(568); }
+  } finally { await page.close(); }
+});
+
 it('the service landing retries its read', async () => {
   const page = await open('landing-service');
   try {
@@ -590,13 +667,13 @@ it('a friend invite keeps its sign-in intent through an online service failure a
   try {
     await fail(page, 'ways', 'network');
     await fail(page, 'ways', 'network');
-    await page.getByRole('button', { name: 'Join the game' }).click();
+    await page.getByRole('button', { name: 'Sign in to join' }).click();
     await poll(() => title(page).textContent()).toBe('Sign-in does not work now');
     const body = sheet(page).locator('.people-sheet-body');
     expect(await body.locator('p').textContent()).toBe('Try again in a few minutes.');
-    expect(await body.locator('.kd-button').allTextContents()).toEqual(['Try again', 'Play Bot Brain']);
+    expect(await body.locator('.kd-button').allTextContents()).toEqual(['Try again', 'Play Bot']);
     expect(await body.locator('.kd-button[data-kind="main"]').allTextContents()).toEqual(['Try again']);
-    expect(await body.locator('.kd-button[data-kind="quiet"]').allTextContents()).toEqual(['Play Bot Brain']);
+    expect(await body.locator('.kd-button[data-kind="quiet"]').allTextContents()).toEqual(['Play Bot']);
     await press(page, 'Try again');
     await poll(() => title(page).textContent()).toBe("Sign in to join your friend's game");
     await press(page, 'Continue with Google');
@@ -608,7 +685,24 @@ it('a friend invite keeps its sign-in intent through an online service failure a
   } finally { await page.close(); }
 });
 
-it.each(['host', 'browser'])('an offline friend invite (%s) puts Bot Brain first', async source => {
+it('waits for a provider return without opening a second sign-in sheet on the invite', async () => {
+  const page = await open('landing-plain');
+  try {
+    // The browser can stay on this page while it opens the provider.
+    await page.evaluate(() => { (window as any).peopleDemo.host.start = async () => 'redirecting'; });
+    await page.getByRole('button', { name: 'Sign in to join' }).click();
+    await press(page, 'Continue with Google');
+    expect((await calls(page)).filter(call => call === 'ways')).toHaveLength(1);
+    expect(await sheet(page).getByRole('button', { name: 'Opening Google…' }).getAttribute('aria-busy')).toBe('true');
+    expect(await calls(page)).not.toContain('join');
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    expect(await sheet(page).getByRole('button', { name: 'Continue with Google' }).getAttribute('aria-busy')).toBe('false');
+    expect((await calls(page)).filter(call => call === 'ways')).toHaveLength(1);
+    expect(page.errors).toEqual([]);
+  } finally { await page.close(); }
+});
+
+it.each(['host', 'browser'])('an offline friend invite (%s) puts Bot first', async source => {
   const page = await open('landing-plain');
   try {
     await page.evaluate(source => {
@@ -617,12 +711,12 @@ it.each(['host', 'browser'])('an offline friend invite (%s) puts Bot Brain first
       if (source === 'browser') Object.defineProperty(navigator, 'onLine', { value: false });
       host.ways = async () => { throw new TypeError('Failed to fetch'); };
     }, source);
-    await page.getByRole('button', { name: 'Join the game' }).click();
+    await page.getByRole('button', { name: 'Sign in to join' }).click();
     await poll(() => title(page).textContent()).toBe('Sign-in does not work now');
     const body = sheet(page).locator('.people-sheet-body');
     expect(await body.locator('p').textContent()).toBe('No connection. Your games on this device still work.');
-    expect(await body.locator('.kd-button').allTextContents()).toEqual(['Play Bot Brain', 'Try again']);
-    expect(await body.locator('.kd-button[data-kind="main"]').allTextContents()).toEqual(['Play Bot Brain']);
+    expect(await body.locator('.kd-button').allTextContents()).toEqual(['Play Bot', 'Try again']);
+    expect(await body.locator('.kd-button[data-kind="main"]').allTextContents()).toEqual(['Play Bot']);
     expect(await body.locator('.kd-button[data-kind="quiet"]').allTextContents()).toEqual(['Try again']);
   } finally { await page.close(); }
 });
@@ -631,9 +725,9 @@ it('an older name search cannot replace a newer result', async () => {
   const page = await open('by-name');
   try {
     await page.evaluate(() => { (window as any).peopleDemo.host.find = async (text: string) => { await new Promise(r => setTimeout(r, text === 'da' ? 900 : 20)); return [{ handle: text, icon: null }]; }; });
-    await sheet(page).getByLabel('Game name').fill('da');
+    await sheet(page).getByLabel('Friend’s name').fill('da');
     await page.clock.fastForward(350);
-    await sheet(page).getByLabel('Game name').fill('no');
+    await sheet(page).getByLabel('Friend’s name').fill('no');
     await poll(() => sheet(page).locator('.people-row strong').allTextContents()).toEqual(['no']);
     await page.clock.fastForward(1000);
     expect(await sheet(page).locator('.people-row strong').allTextContents()).toEqual(['no']);
@@ -645,18 +739,18 @@ it.each([['HANDLE_NEEDED', 409, 'You play as'], ['UNAUTHENTICATED', 401, "Sign i
   try {
     await poll(() => page.locator('.people-landing h2').textContent()).toBe('jo-m invites you to a game');
     await fail(page, 'join', { code, status });
-    await page.getByRole('button', { name: 'Join the game' }).click();
+    await page.getByRole('button', { name: 'Join game' }).click();
     if (heading) await poll(() => title(page).textContent()).toBe(heading);
-    else await poll(() => page.locator('.people-status').textContent()).toBe('Too many tries. Wait a minute and try again.');
+    else await poll(() => page.locator('.people-status').textContent()).toBe('Too many tries. Try again later.');
   } finally { await page.close(); }
 });
 
 it('The link landing states: your own link, a game limit, a refused invite, a broken link and no service', async () => {
   const cases: [string, string, string][] = [
     ['landing-own', 'This is your invite', 'Send the link again'],
-    ['landing-blocked', 'This link does not open a game', 'Play Bot Brain'],
-    ['landing-bad', 'This link does not open a game', 'Play Bot Brain'],
-    ['landing-ended', 'This invite has ended', 'Play Bot Brain'],
+    ['landing-blocked', 'This link does not open a game', 'Play Bot'],
+    ['landing-bad', 'This link does not open a game', 'Play Bot'],
+    ['landing-ended', 'This invite has ended', 'Play Bot'],
   ];
   for (const [state, heading, main] of cases) {
     const page = await open(state);
@@ -667,7 +761,7 @@ it('The link landing states: your own link, a game limit, a refused invite, a br
   }
   const limit = await open('landing-limit');
   try {
-    await limit.getByRole('button', { name: 'Join the game' }).click();
+    await limit.getByRole('button', { name: 'Join game' }).click();
     await poll(() => limit.locator('.people-landing h2').textContent()).toBe('You have 5 games with jo-m');
     expect(await limit.locator('.people-landing .kd-button[data-kind="main"]').allTextContents()).toEqual(['Open your games']);
   } finally { await limit.close(); }
@@ -677,14 +771,17 @@ it('The link landing states: your own link, a game limit, a refused invite, a br
   } finally { await service.close(); }
 });
 
-it('The guest landing: Play now with the switch on and no account; as on main with the switch off, signed in or with no guest path', async () => {
+it('The guest landing: Join as guest with the switch on and no account; as on main with the switch off, signed in or with no guest path', async () => {
   const page = await open('landing-guest');
   try {
     await poll(() => page.locator('.people-landing').getAttribute('data-guest')).toBe('on');
-    expect(await page.locator('.people-landing .kd-button[data-kind="main"]').allTextContents()).toEqual(['Play now']);
-    expect(await page.locator('.people-landing .people-guest-line').textContent()).toBe('No account needed.');
-    expect(await page.locator('.people-landing [data-guest="sign-in"]').textContent()).toBe('Have an account? Sign in');
-    expect(await page.getByRole('button', { name: 'Join the game' }).count()).toBe(0);
+    expect(await page.locator('.people-landing .kd-button[data-kind="main"]').allTextContents()).toEqual(['Join as guest']);
+    expect(await page.locator('.people-landing .people-guest-line').textContent()).toBe('No account needed. Play in this browser.');
+    expect(await page.locator('.people-landing').textContent()).not.toContain('Sign in to see who invited you');
+    expect(await page.locator('.people-landing').textContent()).toContain('Chess with new pieces. Checkmate wins.');
+    expect(await page.locator('.people-landing').textContent()).not.toContain('Sign in to see');
+    expect(await page.locator('.people-landing [data-guest="sign-in"]').textContent()).toBe('Sign in instead');
+    expect(await page.getByRole('button', { name: 'Join game' }).count()).toBe(0);
     await page.locator('[data-guest="play"]').click();
     await poll(() => page.locator('h1').textContent()).toBe('Joined as a guest');
     expect((await calls(page)).filter(name => name === 'guestJoin' || name === 'join')).toEqual(['guestJoin']);
@@ -700,9 +797,10 @@ it('The guest landing: Play now with the switch on and no account; as on main wi
     const plain = await open(state);
     try {
       await poll(() => plain.locator('.people-landing h2').textContent(), { message: state }).toBe(heading);
-      expect(await plain.locator('.people-landing .kd-button[data-kind="main"]').allTextContents(), state).toEqual(['Join the game']);
+      expect(await plain.locator('.people-landing .kd-button[data-kind="main"]').allTextContents(), state).toEqual([state === 'landing-guest-signed-in' ? 'Join game' : 'Sign in to join']);
       expect(await plain.locator('.people-landing').getAttribute('data-guest'), state).toBeNull();
       expect(await plain.locator('.people-guest-line').count(), state).toBe(0);
+      if (state !== 'landing-guest-signed-in') expect(await plain.locator('.people-landing').textContent(), state).toContain('Chess with new pieces. Checkmate wins. Sign in to see who invites you.');
       if (state !== 'landing-guest-off') expect((await calls(plain)).includes('guestEnabled'), state).toBe(false);
     } finally { await plain.close(); }
   }
@@ -711,11 +809,25 @@ it('The guest landing: Play now with the switch on and no account; as on main wi
   try {
     await ended.locator('[data-guest="play"]').click();
     await poll(() => ended.locator('.people-landing h2').textContent()).toBe('This invite has ended');
-    expect(await ended.locator('.people-landing').innerText()).toContain('Invites last 7 days. Your friend can send you a new one.');
-    expect(await ended.locator('.people-landing .kd-button').allTextContents()).toEqual(['Play Bot Brain']);
-    await ended.getByRole('button', { name: 'Play Bot Brain' }).click();
+    expect(await ended.locator('.people-landing').innerText()).toContain('It was used, cancelled or too old. Ask for a new one.');
+    expect(await ended.locator('.people-landing .kd-button').allTextContents()).toEqual(['Play Bot', 'Home']);
+    expect(await ended.locator('.people-landing').innerText()).toContain('Do you play this game already? Open the link in the browser where you joined.');
+    await ended.getByRole('button', { name: 'Play Bot' }).click();
     expect(await calls(ended)).toContain('playBot');
   } finally { await ended.close(); }
+});
+
+it('The guest landing: a friend who finds guest seats closed reads why the page now asks for an account', async () => {
+  // The operator closed guest seats while this page was open.
+  for (const state of ['landing-guest-closed']) {
+    const page = await open(state);
+    try {
+      await page.locator('[data-guest="play"]').click();
+      await poll(() => page.locator('.people-landing .kd-button[data-kind="main"]').allTextContents(), { message: state }).toEqual(['Sign in to join']);
+      expect(await page.locator('.people-landing [role="status"]').textContent(), state).toBe('This game needs an account. Sign in to join.');
+      expect(await page.locator('.people-landing').innerText(), state).not.toContain('No account needed');
+    } finally { await page.close(); }
+  }
 });
 
 it('Recovery: another account asks one check before the sign-out; a gone game goes back to Play', async () => {
@@ -730,7 +842,7 @@ it('Recovery: another account asks one check before the sign-out; a gone game go
   } finally { await page.close(); }
   const gone = await open('gone');
   try {
-    await gone.getByRole('button', { name: 'Back to Play' }).click();
+    await gone.getByRole('button', { name: 'Home' }).click();
     expect(await calls(gone)).toContain('toPlay');
   } finally { await gone.close(); }
 });
@@ -739,7 +851,7 @@ it('Sign in again sends the kept turn; the sign-in sheet says why the last sign-
   const again = await open('again');
   try {
     await poll(() => title(again).textContent()).toBe('Sign in again');
-    await sheet(again).getByText('Your sign-in has ended. Your turn stays on this device. Sign in to send it.').waitFor();
+    await sheet(again).getByText('Sign in to open your game. An unsent turn stays on this device.').waitFor();
     await press(again, 'Continue with Google');
     await poll(() => toasts(again)).toEqual(['Signed in. Turn sent.']);
     expect(await sheet(again).count()).toBe(0);

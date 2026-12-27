@@ -40,7 +40,7 @@ export function solutionTurns(p: TacticPuzzle): { solver: boolean; lans: string[
  * The verdict on a turn that the solver ended on `game` (a game from `puzzleGame`, with the moves played).
  * - `solved`: the turn gives the checkmate, or it reaches the puzzle's end (a draw for `only-save`, the won material).
  * - `reply`: the turn is right and the puzzle goes on: the Bot plays `lans`, then the solver has `remainingTurns`.
- * - `wrong`: any other turn. `trapWhy`: the turn starts with the puzzle's planted trap, and this is why it fails.
+ * - `wrong`: any other turn. `trapWhy`: the turn is the puzzle's planted trap, and this is why it fails.
  */
 export type TurnVerdict =
   | { kind: 'solved' }
@@ -59,20 +59,19 @@ export function judgeTurn(p: TacticPuzzle, game: Game, trap: PuzzleTrap | undefi
   // The start index of each solver turn: a solver action after a Bot action (or the first action).
   const starts = game.history.flatMap((h, i) => h.pos.turn === solver && (i === 0 || game.history[i - 1].pos.turn !== solver) ? [i] : []);
   const wrong = (): TurnVerdict => {
-    const first = game.history[starts.at(-1) ?? 0]?.lan;
-    return trap && starts.length === 1 && first === trap.lan ? { kind: 'wrong', trapWhy: trap.why } : { kind: 'wrong' };
+    // After a free mark, another move makes another turn: the trap's words are not true for it.
+    const [first, ...rest] = game.history;
+    return trap && starts.length === 1 && first.lan === trap.lan && rest.every(h => h.move.pass) ? { kind: 'wrong', trapWhy: trap.why } : { kind: 'wrong' };
   };
   if (game.pos.turn === solver || !starts.length) return wrong();
+  // A checkmate wins the game, so no goal and no written answer can call it wrong.
+  if (game.status === 'checkmate') return { kind: 'solved' };
   const key = game.context.positionKey(game.pos);
   return p.tree ? judgeByTree(p, game, p.tree, solver, key, wrong) : judgeByLine(p, game, starts.length, key, wrong);
 }
 
-/**
- * The judge of a puzzle with no tree: a checkmate, or the solver's turns of `solutionLans` by their end keys. Each
- * of these puzzles has one winning first action (the pack tests prove it), so a checkmate is always the solution.
- */
+/** The judge of a puzzle with no tree: the solver's turns of `solutionLans` by their end keys. */
 function judgeByLine(p: TacticPuzzle, game: Game, done: number, key: number, wrong: () => TurnVerdict): TurnVerdict {
-  if (game.status === 'checkmate') return { kind: 'solved' };
   const turns = solutionTurns(p), mine = turns.filter(t => t.solver);
   const expected = mine[done - 1];
   if (!expected || expected.key !== key || expected.identity !== game.context.repetitionIdentity(game.pos)) return wrong();
@@ -86,15 +85,15 @@ function judgeByLine(p: TacticPuzzle, game: Game, done: number, key: number, wro
 
 /**
  * The judge of a puzzle with a tree: each action of the game is an edge from the root, and the last node's key is
- * the game's key. The tree holds each winning action (src/puzzles/season-1.test.ts), so an action out of the tree is
- * wrong: also a checkmate that skips a free mark of the tree. At a node of the Bot, the Bot plays its longest defence.
+ * the game's key. The tree holds each winning action (src/puzzles/right-answers.test.ts), so an action out of the tree
+ * is wrong. At a node of the Bot, the Bot plays its longest defence.
  */
 function judgeByTree(p: TacticPuzzle, game: Game, root: PuzzleTreeNode, solver: Color, key: number, wrong: () => TurnVerdict): TurnVerdict {
   let node: PuzzleTreeNode | undefined = root;
   for (const h of game.history) if (!(node = node.moves[h.lan])) return wrong();
   if (node.key !== key) return wrong();
   if (isEnd(node)) {
-    if (MATE_GOALS.has(p.goal)) return game.status === 'checkmate' ? { kind: 'solved' } : wrong();
+    if (MATE_GOALS.has(p.goal)) return wrong(); // judgeTurn has already accepted each checkmate
     if (p.goal === 'only-save' && !DRAWS.has(game.status)) return wrong();
     return p.endKey === undefined || p.endKey === key ? { kind: 'solved' } : wrong();
   }

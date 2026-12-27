@@ -1,15 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DAILY_PUZZLES_KEY, SET_HEARTS, dailyShareText, dayKey, firstState, isComplete, isDailyPuzzleState, loadDailyPuzzles,
-  openState, recordMiss, recordSolve, saveDailyPuzzles, sealGrid, setPuzzles, type DailyPuzzleState,
+  DAILY_PUZZLES_KEY, dailyShareText, dayKey, firstState, isComplete, isDailyPuzzleState, loadDailyPuzzles,
+  openState, recordMiss, recordSolve, saveDailyPuzzles, setPuzzles, type DailyPuzzleState,
 } from './daily';
 import { DAILY_SETS } from './daily-sets';
 import { ALL_PUZZLES } from './index';
 import { judgeTurn, puzzleGame, solutionTurns } from './play';
 import { SEASON_1, SEASON_1_RESERVE, SEASON_1_SETS, seasonPuzzle } from './season-1';
-const DAY = Date.UTC(2026, 10, 30, 9, 0);
-/** A time on day `n` after the first day: `hour` UTC. */
-const on = (n: number, hour = 9) => new Date(DAY + n * 86_400_000 + (hour - 9) * 3_600_000);
+// Local construction also exercises the midnight after a 23 or 25 hour day.
+const on = (n: number, hour = 9) => new Date(2026, 10, 30 + n, hour);
 
 /** Solve the three puzzles of the active set; `misses[i]` wrong moves before puzzle i. */
 function finishSet(s: DailyPuzzleState, now: Date, misses: readonly number[] = [0, 0, 0]): DailyPuzzleState {
@@ -25,7 +24,16 @@ const memory = () => { const m = new Map<string, string>(); return { getItem: (k
 
 describe('daily sets: the table', () => {
   it('has the 83 sets of Season 1, and each puzzle is in one set only', () => {
-    expect(DAILY_SETS).toBe(SEASON_1_SETS);
+    // The certified sets with the order of the first two weeks: the same puzzles, each on the same seal.
+    for (const seal of [0, 1, 2]) expect(DAILY_SETS.map(set => set[seal]).sort()).toEqual(SEASON_1_SETS.map(set => set[seal]).sort());
+    const moved = DAILY_SETS.flatMap((set, i) => set.join() === SEASON_1_SETS[i].join() ? [] : [i + 1]);
+    expect(Math.min(...moved), 'no set of today or before changes').toBe(27);
+    for (const [i, set] of DAILY_SETS.slice(26, 35).entries()) {
+      // Two kings without a power count as none.
+      for (const id of set) expect({ kings: [null, null], ...seasonPuzzle(id)!.rules }, `set ${i + 27}: ${id} has no card or power`).toEqual({ kings: [null, null] });
+    }
+    // 27 December (launch day) and 28 December.
+    for (const set of [28, 29]) expect(seasonPuzzle(DAILY_SETS[set - 1][0])!.goal, `set ${set} warm-up`).toBe('mate-in-1');
     expect(DAILY_SETS).toHaveLength(83);
     const ids = DAILY_SETS.flat();
     expect(ids).toHaveLength(249);
@@ -57,90 +65,76 @@ describe('daily sets: the table', () => {
   });
 });
 
-describe('daily puzzles: Rule A, an open set never changes at midnight', () => {
-  it.each([0, 1, 2] as const)('a set with %i of 3 solved stays the same set at the same puzzle for 10 days', solved => {
-    let s = firstState();
-    s = recordMiss(s);
-    for (let i = 0; i < solved; i++) s = recordSolve(s, on(0));
-    const before = structuredClone(s);
-    for (let day = 0; day <= 10; day++) {
-      for (const hour of [0, 9, 23]) {
-        s = openState(s, on(day, hour));
-        expect(s, `day ${day} ${hour}:00`).toEqual(before);
-      }
+describe('daily puzzles: the same three puzzles on the same local date', () => {
+  it.each([
+    [new Date(2026, 9, 31), 1], [on(0, 0), 1], [on(0, 23), 1], [on(1, 0), 2],
+    [new Date(2026, 11, 23), 24], [new Date(2027, 1, 20, 23, 59), 83], [new Date(2027, 1, 21), 84],
+  ] as const)('%s opens set %i on a first visit and after a break', (date, number) => {
+    for (const saved of [null, firstState(), recordMiss(firstState()), finishSet(firstState(), on(0))]) {
+      const s = openState(saved, date);
+      expect(s.activeSetNumber).toBe(number);
+      expect(dailyShareText(s)).toContain(`Daily #${number}\n`);
+      expect(setPuzzles(number).map(p => p.id)).toEqual(DAILY_SETS[(number - 1) % 83]);
     }
-    expect(s.activeSetNumber).toBe(1);
-    expect(s.puzzleIndex).toBe(solved);
   });
 
-  it('set N comes back on day 2, day 5 and day 30 too', () => {
-    let s = recordSolve(openState(null, on(0)), on(0));
-    for (const day of [1, 4, 29]) expect(openState(s, on(day))).toEqual(s);
-    s = recordSolve(s, on(29));
-    expect(openState(s, on(30)).puzzleIndex).toBe(2);
-  });
-});
-
-describe('daily puzzles: Rule B, a complete set opens the next set on the next UTC day', () => {
-  it('completes on day D, stays complete for the rest of D, and opens set N+1 on D+1', () => {
-    const done = finishSet(firstState(), on(0, 10));
-    expect(isComplete(done)).toBe(true);
-    expect(done.completedSetNumber).toBe(1);
-    expect(done.completedOnDate).toBe(dayKey(on(0)));
-    for (const hour of [10, 18, 23]) expect(openState(done, on(0, hour))).toEqual(done);
-    const next = openState(done, on(1, 0));
-    expect(next).toMatchObject({ activeSetNumber: 2, puzzleIndex: 0, results: [], missed: false, heartsLeft: SET_HEARTS, completedSetNumber: 1 });
-    expect(isComplete(next)).toBe(false);
+  it.each([new Date(2027, 2, 28), new Date(2027, 9, 31)])('changes once across a summer time change on %s', date => {
+    const n = openState(null, date).activeSetNumber;
+    const end = new Date(date); end.setHours(23, 59, 59, 999);
+    expect(openState(null, end).activeSetNumber).toBe(n);
+    expect(openState(null, new Date(+end + 1)).activeSetNumber).toBe(n + 1);
   });
 
-  it('opens set N+1, never N+days, after a long gap, and keeps the new set open', () => {
-    const done = finishSet(firstState(), on(0));
-    const later = openState(done, on(5));
-    expect(later.activeSetNumber).toBe(2);
-    expect(openState(later, on(9))).toEqual(later);
+  it.each([0, 1, 2] as const)('keeps %i solves and the wrong move only on the matching date', solved => {
+    let s = recordMiss(firstState());
+    for (let i = 0; i < solved; i++) s = recordSolve(s, on(0));
+    expect(openState(s, on(0, 23))).toEqual(s);
+    for (const n of [1, 5, 10, 83]) {
+      expect(openState(s, on(n, 0))).toMatchObject({
+        activeSetNumber: n + 1, puzzleIndex: 0, results: [], missed: false,
+      });
+    }
   });
 
-  it('one set each day at most: a second visit on D gives no new set', () => {
-    let s = finishSet(firstState(), on(0));
-    s = openState(s, on(0, 23));
-    expect(s.activeSetNumber).toBe(1);
-    expect(recordSolve(s, on(0, 23))).toEqual(s);
-    expect(recordMiss(s)).toEqual(s);
+  it('keeps the result for one date and counts consecutive local dates only once', () => {
+    let s = finishSet(firstState(), on(0, 23));
+    expect(s).toMatchObject({ completedSetNumber: 1, completedOnDate: '2026-11-30', streak: 1 });
+    expect(dayKey(on(1, 0))).toBe('2026-12-01');
+    for (const day of [1, 2, 3, 4]) {
+      s = finishSet(openState(s, on(day, 0)), on(day, 0));
+      expect(s.streak).toBe(day + 1);
+      expect(openState(s, on(day, 23))).toEqual(s);
+      expect(recordMiss(recordSolve(s, on(day, 23)))).toEqual(s);
+    }
+    s = finishSet(openState(s, on(6)), on(6));
+    expect(s).toMatchObject({ activeSetNumber: 7, streak: 1 });
+    expect(openState(s, on(3)).activeSetNumber).toBe(4);
   });
 
-  it('counts the streak on consecutive days and starts it again after a gap', () => {
-    let s = finishSet(firstState(), on(0));
-    expect(s.streak).toBe(1);
-    s = finishSet(openState(s, on(1)), on(1));
-    expect(s.streak).toBe(2);
-    s = finishSet(openState(s, on(2)), on(2));
-    expect(s.streak).toBe(3);
-    s = finishSet(openState(s, on(5)), on(5));
-    expect(s).toMatchObject({ activeSetNumber: 4, streak: 1 });
-  });
-
-  it('a clock that goes back keeps the complete set', () => {
-    const done = finishSet(firstState(), on(3));
-    expect(openState(done, on(1))).toEqual(done);
+  it('a board kept open across midnight earns the original date only', () => {
+    const s = finishSet(firstState(), on(1));
+    expect(s).toMatchObject({ completedSetNumber: 1, completedOnDate: '2026-11-30', streak: 1 });
+    expect(openState(s, on(1))).toMatchObject({ activeSetNumber: 2, results: [] });
+    expect(finishSet(openState(s, on(1)), on(1)).streak).toBe(2);
   });
 });
 
 describe('daily puzzles: Rule C, a wrong move', () => {
-  it('keeps the puzzle, costs one heart, and makes the seal a retry', () => {
+  it('keeps the puzzle and costs nothing; its solve is no longer a first try', () => {
     let s = recordMiss(firstState());
-    expect(s).toMatchObject({ puzzleIndex: 0, missed: true, heartsLeft: SET_HEARTS - 1, results: [] });
+    expect(s).toEqual({ ...firstState(), missed: true });
     s = recordSolve(s, on(0));
     expect(s).toMatchObject({ puzzleIndex: 1, missed: false, results: ['retry'] });
   });
 
-  it('never ends the run: hearts stop at 0 and the set can still end', () => {
+  it('never ends the run: nine wrong moves are the same as one, and the set can still end', () => {
     let s = firstState();
     for (let i = 0; i < 9; i++) s = recordMiss(s);
-    expect(s.heartsLeft).toBe(0);
+    expect(s).toEqual(recordMiss(firstState()));
     s = finishSet(s, on(0), [0, 4, 0]);
     expect(isComplete(s)).toBe(true);
     expect(s.results).toEqual(['retry', 'retry', 'clean']);
-    expect(sealGrid(s.results)).toBe('🥈🥈🥇');
+    expect(dailyShareText(s)).toContain('All three solved, one on the first try ✅✅⭐');
   });
 
   it.each(ALL_PUZZLES.map(p => [p.id, p] as const))('%s: the solution solves, another move is wrong', (_, p) => {
@@ -189,12 +183,40 @@ describe('daily puzzles: storage and share', () => {
     expect(isDailyPuzzleState({ ...firstState(), completedOnDate: '2026-11-30' })).toBe(false);
   });
 
-  it('shares a spoiler-free line with the set number, the count and the seals', () => {
+  it('dates an earlier share by its own number without claiming a streak', () => {
+    const state = { ...finishSet(firstState(23), on(23)), streak: 0, completedOnDate: '2026-12-23' };
+    const text = dailyShareText(state);
+    expect(text).toContain('Daily #23\n');
+    expect(text.split('\n')[2]).toBe('22 Dec 2026');
+    expect(text).not.toMatch(/streak|🔥/i);
+    expect(dailyShareText({ ...state, activeSetNumber: 84, completedSetNumber: 84 })).toContain('21 Feb 2027');
+  });
+
+  it('shares the set number and praises each first try, with no board and no penalty', () => {
     const s = finishSet(firstState(), on(0), [0, 0, 1]);
     const text = dailyShareText(s);
-    expect(text.split('\n')[0]).toBe('⚔️ King Down Daily #1 · 3/3 · 🥇🥇🥈');
-    expect(text).toContain('🔥 Streak: 1');
-    expect(text.split('\n').at(-1)).toBe('https://kingdown.dev/?daily=1');
+    expect(text.split('\n').slice(0, 3)).toEqual(['⚔️ King Down Daily #1', 'All three solved, two on the first try ⭐⭐✅', '30 Nov 2026 · 1-day streak']);
+    expect(dailyShareText(finishSet(firstState(), on(0)))).toContain('All three solved on the first try ⭐⭐⭐\n');
+    expect(dailyShareText(finishSet(firstState(), on(0), [1, 5, 2]))).toContain('All three solved ✅✅✅\n');
+    expect(text).not.toContain('🔥');
+    expect(text.split('\n').at(-1)).toBe('https://kingdown.dev/daily.html');
     expect(text).not.toMatch(/today|[a-h][1-8]/i);
+  });
+
+  it('opens a day that was saved with spent hearts, and writes a save that the page before still reads', () => {
+    for (const heartsLeft of [0, 1, 2]) {
+      const store = memory(), solved = finishSet(firstState(), on(0));
+      const old = { ...recordSolve(recordMiss(openState(solved, on(1))), on(1)), heartsLeft };
+      store.setItem(DAILY_PUZZLES_KEY, JSON.stringify(old));
+      const opened = openState(loadDailyPuzzles(store), on(1));
+      expect(opened).toMatchObject({ activeSetNumber: 2, puzzleIndex: 1, results: ['retry'], completedSetNumber: 1, streak: 1 });
+      const done = finishSet(recordMiss(opened), on(1), [0, 0]);
+      expect(done).toMatchObject({ results: ['retry', 'retry', 'clean'], streak: 2 });
+      // The old page refuses a save without a whole number of hearts from 0 to 2: the day and the streak would be lost.
+      for (const state of [recordMiss(recordMiss(recordMiss(firstState()))), done]) {
+        saveDailyPuzzles(state, store);
+        expect([0, 1, 2]).toContain(JSON.parse(store.getItem(DAILY_PUZZLES_KEY)!).heartsLeft);
+      }
+    }
   });
 });

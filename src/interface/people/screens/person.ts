@@ -3,27 +3,24 @@
  * the game choice, "Play again" with the last opponents, "Send a link" (the share list, or a copy on a computer) and
  * "Invite by name". A signed-out player signs in first (S1), and a player with no name takes the ready name (S3).
  */
-import { profilePortrait } from '../host/portrait';
 import type { GameOptions } from '../../play/new-game';
-import type { Icon } from '../../../account/profile';
 import { copyText } from '../../../clipboard';
 import { button, setButtonState } from '../../ui/kit.js';
 import { againLine, personText } from './copy';
 import { ObsoleteAction } from '../server';
 import { inviteProblem } from './problems';
+import { figureOf, type Icon } from '../../../account/profile';
 import { node, peopleSheet, picture, say, statusLine, type PeopleSheet } from './sheet';
-import { nameSheet, plain, signInSheet, type SignInHost } from './sign-in';
+import { nameSheet, signInSheet, type SignInHost } from './sign-in';
 
 /** The game choice of Play (`src/interface/play/main.ts`). */
 export type Rules = 'pieces' | 'powers' | 'cards' | 'both';
-export interface Player { handle: string; icon: Icon | null; avatar?: string | null }
+export interface Player { handle: string; icon: Icon | null }
 /** A past opponent. `result` and `at` (ISO time of the last game) are null when the server does not give them. */
 export interface Recent extends Player { result: 'won' | 'lost' | 'drawn' | null; at: string | null }
 export interface PersonHost extends SignInHost {
   /** Off only when this surface cannot reach named invitations. The fixture keeps its full set. */
   named?: boolean;
-  /** Show profile portraits when available instead of piece icons. */
-  photo?: boolean;
   /** The signed-in player, or null when signed out. */
   me(): { handle: string | null; icon: Icon | null } | null;
   rules: Rules;
@@ -34,8 +31,8 @@ export interface PersonHost extends SignInHost {
   /** Players whose game name starts with the text (2 letters or more). */
   find(text: string): Promise<Player[]>;
   /** Make a friend game with an open link; the answer is the link. */
-  createLink(rules: Rules, options?: GameOptions): Promise<string>;
-  invite(handle: string, rules: Rules, options?: GameOptions): Promise<void>;
+  createLink(rules: Rules, options?: GameOptions, created?: (id: string) => void): Promise<string>;
+  invite(handle: string, rules: Rules, options?: GameOptions, created?: (id: string) => void): Promise<void>;
   /** A toast on Play; the sheet closes after it. */
   toast(text: string): void;
   share?: (data: ShareData) => Promise<void>;
@@ -59,12 +56,12 @@ export function playPerson(host: PersonHost, source: HTMLElement | null = null):
   return sheet;
 }
 
-function playerRow(player: Player, line: string, onInvite: (control: HTMLButtonElement) => void, named = true, photo = named === false) {
+function playerRow(player: Player, line: string, onInvite: (control: HTMLButtonElement) => void, named = true) {
   const row = node('div', 'people-row'), copy = node('span', 'people-row-copy');
   copy.append(node('strong', '', player.handle)); if (line) copy.append(node('span', 'people-muted', line));
   const invite: HTMLButtonElement = button(named ? personText.invite : personText.link, { onPress: () => onInvite(invite) });
-  invite.setAttribute('aria-label', `${named ? personText.invite : personText.link} ${player.handle}`);
-  row.append(photo ? profilePortrait(player.handle, player.avatar ?? null) : picture(player.icon), copy, invite);
+  invite.setAttribute('aria-label', `${named ? personText.invite : personText.link} to ${player.handle}`);
+  row.append(picture(figureOf(player.icon, player.handle)), copy, invite);
   return row;
 }
 
@@ -87,7 +84,7 @@ export function personSheet(sheet: PeopleSheet, host: PersonHost, start: Rules =
   const again = node('section', 'people-again'); again.hidden = true;
   const main: HTMLButtonElement = button(personText.link, { kind: 'main', onPress: () => void send() });
   const search = () => nameSearch(sheet, host, chosen, () => personSheet(sheet, host, chosen));
-  let byName: HTMLButtonElement = button(personText.byName, { onPress: search });
+  const byName: HTMLButtonElement = button(personText.byName, { onPress: search });
 
   const invite = inviter(sheet, host, status, () => chosen);
   async function send() {
@@ -97,19 +94,19 @@ export function personSheet(sheet: PeopleSheet, host: PersonHost, start: Rules =
     finally { sending = false; }
   }
 
-  // The main action and its status line stay in view on a short screen (people.css, `.people-main`).
-  const action = node('div', 'people-main');
-  action.append(status, main, node('p', 'people-small people-center', personText.linkSub));
+  // Give both ways to invite the same position, even when the recent list is long.
+  const action = node('div', 'people-invite-ways');
+  action.append(status, main);
+  if (host.named !== false) action.append(byName);
   let timer: ReturnType<typeof setTimeout>;
   // Open with the rows in place. A slow optional list does not block the sheet for more than 1.5 seconds.
   void Promise.race([host.recent().catch(() => []), new Promise<Recent[]>(resolve => { timer = setTimeout(() => resolve([]), 1500); })]).then(list => {
     const rows = list.slice(0, PLAY_AGAIN_ROWS);
     if (rows.length) {
-      again.append(node('h3', '', personText.again), ...rows.map(player => playerRow(player, againLine(player.handle, player.result, player.at ? now() - Date.parse(player.at) : null), control => void invite(player.handle, control), host.named, host.photo ?? host.named === false)));
+      again.append(node('h3', '', personText.again), ...rows.map(player => playerRow(player, againLine(player.handle, player.result, player.at ? now() - Date.parse(player.at) : null), control => void invite(player.handle, control), host.named)));
       again.hidden = false;
-      byName = plain(personText.byNameMore, search);
     }
-    sheet.show({ title: personText.title, body: [node('p', 'people-muted', personText.time), again, action, ...(host.named === false ? [] : [byName])] });
+    sheet.show({ title: personText.title, body: [node('p', 'people-muted', personText.time), action, again] });
   }).finally(() => clearTimeout(timer));
 }
 
@@ -118,22 +115,45 @@ export async function sendPersonLink(sheet: PeopleSheet, host: PersonHost, rules
   const status = statusLine(), linkField = node('label', 'people-field'), linkInput = node('input');
   linkInput.readOnly = true; linkField.hidden = true; linkField.append(node('span', '', personText.linkField), linkInput);
   let link: string | undefined, busy = false;
+  const share = shareWay(host) === 'share';
   const main = button(personText.link, { kind: 'main', onPress: () => void send() });
-  sheet.show({ title: personText.link, body: [status, main, linkField], back });
-  async function send() {
-    if (busy || !sheet.isOpen) return;
-    busy = true; setButtonState(main, { busy: true, label: personText.making }); say(status);
+  const copy = button(personText.copy, { onPress: () => void send(true) });
+  copy.hidden = true;
+  sheet.show({ title: personText.linkTitle, body: [status, main, copy, linkField], back });
+  const current = () => sheet.isOpen && main.isConnected;
+  async function send(copyOnly = false) {
+    if (busy || !current()) return;
+    busy = true;
+    const active = copyOnly ? copy : main;
+    setButtonState(active, { busy: true, label: link ? undefined : personText.making });
+    say(status);
     try {
       link ??= await host.createLink(rules);
-      if (!sheet.isOpen) return;
-      if (shareWay(host) === 'share') {
-        try { await host.share!({ text: personText.share(host.me()?.handle ?? ''), url: link }); host.toast(personText.linkSent); sheet.close(); return; }
-        catch (error) { if ((error as Error)?.name === 'AbortError') return; }
+      if (!current()) return;
+      if (share && !copyOnly) {
+        try {
+          await host.share!({ text: personText.share(host.me()?.handle ?? '', link) });
+          if (current()) { host.toast(personText.linkReady); sheet.close(); }
+          return;
+        } catch (error) {
+          // A sign-in redirect can use up the tap required by the share sheet.
+          // Neither that nor Cancel should copy anything or start a second game.
+          if (!current() || ['NotAllowedError', 'AbortError'].includes((error as Error)?.name)) return;
+        }
       }
-      if (await (host.copy ?? copyText)(link)) { host.toast(personText.linkCopied); sheet.close(); return; }
-      linkInput.value = link; linkField.hidden = false; say(status, personText.copyLink); linkInput.focus(); linkInput.select(); linkInput.scrollIntoView({ block: 'center' });
-    } catch (error) { if (error instanceof ObsoleteAction) return; if (sheet.isOpen) say(status, inviteProblem(error, null, host.online?.() ?? navigator.onLine)); }
-    finally { busy = false; setButtonState(main, { label: personText.link }); }
+      const copied = await (host.copy ?? copyText)(link);
+      if (!current()) return;
+      if (copied) { host.toast(personText.linkCopied); sheet.close(); return; }
+      linkInput.value = link; linkField.hidden = false; say(status, personText.copyLink);
+      linkInput.focus(); linkInput.select(); linkInput.scrollIntoView({ block: 'center' });
+    } catch (error) {
+      if (!(error instanceof ObsoleteAction) && current()) say(status, inviteProblem(error, null, host.online?.() ?? navigator.onLine));
+    } finally {
+      busy = false;
+      copy.hidden = !link || !share;
+      setButtonState(copy, {});
+      setButtonState(main, { label: link ? share ? personText.shareLink : personText.copy : personText.link });
+    }
   }
   await send();
 }
@@ -147,7 +167,7 @@ export function nameSearch(sheet: PeopleSheet, host: PersonHost, rules: Rules, b
   // `found` is true only while the rows are the search results of the text in the field.
   let known: Player[] = [], asked = 0, timer: ReturnType<typeof setTimeout> | undefined, found = false;
   const invite = inviter(sheet, host, status, () => rules);
-  const rows = (players: Player[]) => list.replaceChildren(...players.map(player => playerRow(player, '', control => void invite(player.handle, control), host.named, host.photo ?? host.named === false)));
+  const rows = (players: Player[]) => list.replaceChildren(...players.map(player => playerRow(player, '', control => void invite(player.handle, control), host.named)));
   input.addEventListener('input', () => {
     clearTimeout(timer); say(status); found = false;
     const text = input.value.trim().toLowerCase(), mark = ++asked;

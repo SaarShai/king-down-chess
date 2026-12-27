@@ -15,7 +15,7 @@ export function ceremonyMoveLabel(pos: Position, move: Move, pieceName: (type: P
   if (move.power) {
     if (move.power === 'flight') return `${piece} flies`;
     if (move.power === 'sacrifice') return `Sacrifice restores ${pieceName(move.promo!)}`;
-    const power = TAG_POWER[move.power].replace(/([a-z])([A-Z])/g, '$1 $2');
+    const power = TAG_POWER[move.power].replace(/([a-z])([A-Z])/g, '$1 $2').replace('Earth Quake', 'Earthquake');
     return move.from === move.to
       ? `${power} on ${pieceName(typeOf(pos.board[move.to]))}`
       : `${piece} moves with ${power}`;

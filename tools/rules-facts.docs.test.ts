@@ -20,7 +20,7 @@ it('checks the player-visible settings against the registry, game profiles and r
   const pieces = PIECES.filter(p => p.status === 'pool');
   expect(pieces.map(p => p.letter).join('')).toBe(CANON.newTypes);
   expect(facts).toEqual({
-    'Random army pool': CANON.pool,
+    'Random lineup pool': CANON.pool,
     'New piece types': pieces.map(p => p.ui.label).join(', '),
     'Require two different new types when available': `Play: ${yes(SURFACES.play.twoNewTypes)}; Match: ${yes(SURFACES.match.twoNewTypes)}`,
     'Guard starts next to its king': yes(DEFAULT_RULES.guardNextToKing),
