@@ -89,7 +89,7 @@ import { cardPicture } from './card-picture';
 import { powerMark } from './power-mark';
 import { DraftTurn, isDirect, armKey } from './turn';
 import { taskLine, whereLine } from './spoken';
-import { Arrangement, ARRANGE_KEY } from './arrange';
+import { Arrangement, ARRANGE_KEY, fairStart } from './arrange';
 import { PLAIN, type PlainMarks } from '../../render/plain-marks';
 import { afterStrikeFrame } from '../../render/papercraft/vfx/FirstFrame';
 import { boardFitOf } from '../../render/papercraft/BoardFit';
@@ -1684,6 +1684,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     onlineGameNotice = undefined;
     arrangement = resumed ? memory ? arrangement : resumed.arrangement : playedOptions.arrangement === 'manual' ? new Arrangement(toFen(game.pos).split(' ')[0].split('/')[player ? 0 : 7].toUpperCase(), player) : undefined;
   }
+  if (!resumed && !arrangement && !onlineActive && !gauntletActive && !fight && !trySpotlight && fairStart(game, cpu())) draft = new DraftTurn(game);
   if (!onlineActive && !memory) playedMs = resumed?.playedMs ?? 0;
   if (!memory) {
     crown = resumed?.crown;
@@ -2749,7 +2750,7 @@ async function finish() {
   if (arrangement && !ended) {
     if (!arrangement.canReady || arrangementLocked() || fault || saveBlocked()) return;
     if (onlineActive) { await people?.controller?.ready(arrangement.order); return; }
-    game.load(arrangement.position(game.pos)); arrangement = undefined;
+    game.load(arrangement.position(game.pos)); arrangement = undefined; fairStart(game, cpu());
     draft = new DraftTurn(game); selected = inspected = null;
     if (save(true)) store(ARRANGE_KEY, 'null');
     board?.setPosition(game.pos, game.context); layout(); update();

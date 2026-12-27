@@ -104,6 +104,12 @@ describe('two arranged lineups that let White win on his first turn', () => {
       expect(rows(start)[0]).toBe(army);
     }
   }, 60_000);
+  it('keeps the lineup of Black when a fifth card gives a fair hand', () => {
+    for (let seed = 0; seed < 30; seed++) {
+      const start = startSetup({ ...options, cardPool: [...hand, 'Burn'] }, { army, hand }, [{ king: null, order: army }, { king: null, order: black }], undefined, mulberry32(seed));
+      expect(rows(start)).toEqual([army, black]); expect(start.hand).not.toContain('Control');
+    }
+  }, 60_000);
   it('changes nothing in a fair start, without cards, or with the seats the other way round', () => {
     for (const [o, d, s] of [[options, hand, seats(black, army)], [options, hand, seats(army, army)], [DEFAULT_OPTIONS, [], seats(army, black)]] as const)
       expect(startSetup(o, { army, hand: [...d] }, s, undefined, () => { throw new Error('no new deal'); })).toEqual(buildSetup(o, { army, hand: [...d] }, s));

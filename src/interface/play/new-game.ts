@@ -6,7 +6,7 @@ import { Game } from '../../game';
 import { A, G, K, L, M, O, P, S, colorOf, typeOf, type Color, type PieceType, type Rules } from '../../rules/engine';
 import { FAIR_BAND_CARDS } from '../../content/cards';
 import { DEAL_CARDS, DOUBLE_KINDS, POOL_KINDS } from '../../match/setup';
-import { dealAgain, wonAtOnce } from '../../match/first-turn';
+import { dealAgain, handKey, wonAtOnce } from '../../match/first-turn';
 import type { CardName, KingChoice } from '../../rules/rules';
 import { FIRST_DEAL } from '../../first-deal';
 import { PLAY_CONFIG, hasCards, hasPowers, rulesOf, type BoardStyle, type GameType, type Level } from './saved';
@@ -205,7 +205,7 @@ export function dealArmy(pool: readonly string[] = POOL_KINDS, random: () => num
 
 /** The kings and cards for an army that stays (a rematch, new cards on the shown army): never a deal that White wins on his first turn. No army: a match from a set position. */
 export const rulesOn = (back: string, ...deal: Parameters<typeof rulesFor>): Partial<Rules> =>
-  dealAgain(() => rulesFor(...deal), rules => !!back && hasCards(deal[0]) && wonAtOnce(back, rules));
+  dealAgain(() => rulesFor(...deal), rules => !!back && hasCards(deal[0]) && wonAtOnce(back, rules), rules => handKey(rules.hands?.[0]));
 /** An army for kings and cards that stay, by the same rule. */
 const armyFor = (rules: Partial<Rules>, options: GameOptions, random: () => number): string =>
   dealAgain(() => dealArmy(options.pool, random, options.seconds), back => !!rules.hands?.[0].length && wonAtOnce(back, rules));

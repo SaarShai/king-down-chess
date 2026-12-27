@@ -17,9 +17,19 @@ export function wonAtOnce(army: string | Position, rules: Partial<Rules>): boole
   return wins(typeof army === 'string' ? context.startPosition(army) : army, true);
 }
 
-/** The first deal that White does not win at once. A narrow choice of pieces and cards can have none, so the dealer stops after 20. */
-export function dealAgain<T>(deal: () => T, won: (dealt: T) => boolean): T {
+/**
+ * The first deal that White does not win at once. A deal with the same `key` is not looked at twice, so a small choice of cards is
+ * tried to its end. A narrow choice can have no fair deal at all: the dealer stops after 20 different ones.
+ */
+export function dealAgain<T>(deal: () => T, won: (dealt: T) => boolean, key: (dealt: T) => string = dealt => JSON.stringify(dealt)): T {
+  const lost = new Set<string>();
   let dealt = deal();
-  for (let left = 20; left && won(dealt); left--) dealt = deal();
+  for (let left = 200; left && lost.size < 20; left--) {
+    const name = key(dealt);
+    if (!lost.has(name)) { if (!won(dealt)) return dealt; lost.add(name); }
+    dealt = deal();
+  }
   return dealt;
 }
+/** The same cards in another order are the same deal. */
+export const handKey = (hand: readonly string[] = []): string => [...hand].sort().join();
