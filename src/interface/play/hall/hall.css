@@ -101,8 +101,13 @@
     @media (max-width: 480px) { & .home-tile .kd-switch-state { display: none; } }
   }
 }
-/* A match begins on a page over the hall (play/before): the hall stays dark over it, in the ground of the match, until the match stands. */
-:root:not(#_#_#_#_#_#_) .play-home[data-hall][data-dark] { background: #140a12; & > *, &::before, &::after { visibility: hidden; } }
+/* Keep the hall painting in place until the new table stands. Hide the controls that belonged to Home. */
+:root:not(#_#_#_#_#_#_) .play-home[data-hall][data-dark] {
+  & > :not(.hall-around), &::before, &::after { visibility: hidden; }
+}
+:root:not(#_#_#_#_#_#_):not([data-kingdown-site][data-drawings]) .play-home[data-hall][data-dark] {
+  background: #140a12; & > .hall-around { visibility: hidden; }
+}
 /* Between two pages, and before a new badge lands, the hall gets no light. Important: it wins over the light that is still moving. */
 .play-home[data-night] { filter: brightness(0) !important; }
 

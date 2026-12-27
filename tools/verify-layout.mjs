@@ -4,7 +4,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { assertNoErrors, env, insideViewport, launch, noOverlap, noSidewaysScroll, oldBoard, shot, trapErrors } from './lib/checks.mjs';
 import { cutText } from './lib/cut-text.mjs';
-import { AGAIN, DOUBLE_TAP, LOOK_BACK } from './lib/screen-names.mjs';
+import { DOUBLE_TAP, LOOK_BACK } from './lib/screen-names.mjs';
 
 const mode = process.argv[2], FIRST_CROWN = 'Beat the Earth King';
 const sizes = [[375, 812], [320, 568], [852, 393], [768, 1024], [1280, 800], [320, 200]];
@@ -115,7 +115,7 @@ try {
       for (const part of layout.parts) check(part.visible && inside(part.box, screen), `${look} ${width}×${height}: ${part.label} fits on the screen`);
       const names = await card.getByRole('button').evaluateAll(nodes => nodes.map(node => node.querySelector('[data-button-label]')?.firstChild?.textContent.trim() ?? node.textContent.trim()));
       // This first win makes one offer, king powers. Another kind of match starts on Home.
-      assert.deepEqual(names.sort(), ['Home', LOOK_BACK, AGAIN, 'Share', FIRST_CROWN].sort(), `${width}×${height} first win`);
+      assert.deepEqual(names.sort(), ['Home', LOOK_BACK, 'Share', FIRST_CROWN].sort(), `${width}×${height} first win`);
       const cut = await page.evaluate(cutText);
       check(!cut.length, `${look} ${width}×${height}: ${cut.join(', ')}`);
       // Two lines of large letters stood over the edges of the gold plate on a tablet on its side (26 December).

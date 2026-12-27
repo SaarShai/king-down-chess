@@ -1,5 +1,5 @@
 import type { Move } from '../../rules/engine';
-import { walkPlan, walkOf, takes, type WalkCue } from './walk-takes';
+import { walkPlan, walkOf, kingWalk, takes, type WalkCue } from './walk-takes';
 import { getSharedAudioContext, hasSharedAudioContext } from '../audio-context';
 import { slowLink } from '../slow-link';
 import { isSoundEnabled, onSoundChange } from '../sfx';
@@ -34,7 +34,8 @@ export const kingSounds = {
   },
 } as const;
 type Values<T> = T extends unknown ? T[keyof T] : never;
-type Cue = WalkCue | 'button-c' | 'crash-b' | `capture-${Strike}` | (typeof runs)[number] | (typeof gifts)[number] | Values<Values<typeof kingSounds>>[number];
+type SwitchCue = `switch-g-${'on' | 'off'}-${1 | 2 | 3 | 4}`;
+type Cue = SwitchCue | WalkCue | 'button-c' | 'crash-b' | `capture-${Strike}` | (typeof runs)[number] | (typeof gifts)[number] | Values<Values<typeof kingSounds>>[number];
 type Acts = Partial<Record<string, readonly Cue[]>>;
 const live = () => hasSharedAudioContext() && isSoundEnabled() && !document.hidden && !slowLink();
 const cache = new Map<Cue, AudioBuffer>();
@@ -103,25 +104,38 @@ export class FrameSounds {
   }
   private walk?: ReturnType<typeof walkPlan>;
   private plant = 0;
-  warmWalk(code: number) {
+  warmWalk(code: number, king?: string) {
     const walk = walkOf(code);
-    if (walk) for (const cue of takes(walk)) void prepareCue(cue);
+    const clips = walk ? takes(walk) : kingWalk(code, king)?.clips;
+    if (clips) for (const cue of clips) void prepareCue(cue);
   }
-  beginWalk(code: number, move: Move, enabled: boolean) {
+  beginWalk(code: number, move: Move, enabled: boolean, king?: string) {
     this.walk = undefined;
-    const plan = enabled && live() && walkPlan(code, move);
+    const plan = enabled && live() && walkPlan(code, move, king);
     if (!plan) return false;
     if (!plan.clips.every(clip => cache.has(clip))) {
-      this.warmWalk(code);
+      this.warmWalk(code, king);
       return false;
     }
     this.walk = plan;
     this.plant = 0;
     return true;
   }
+  kingStride(progress: number, durationMs: number) {
+    const walk = this.walk;
+    if (!walk?.timed) return;
+    while (this.plant < walk.count) {
+      const step = walk.next(this.plant);
+      if (progress < Math.min(1, step.at)) return;
+      // Shadow sets down his foot just after reaching the next square.
+      this.play(step.cue, Math.max(0, step.at - progress) * durationMs / 1000, 0, undefined, step);
+      this.plant++;
+    }
+  }
   tread(piece: string, contacts = 1) {
     const walk = this.walk;
     if (!walk || piece !== walk.name) return false;
+    if (walk.timed) return true;
     for (let i = 0; i < contacts && this.plant < walk.count; i++) {
       const step = walk.next(this.plant++);
       this.play(step.cue, i * .016, 0, undefined, step);
@@ -147,6 +161,7 @@ export class FrameSounds {
     const start = leadMs / 1000 - 61 / 60;
     return this.play('crash-b', Math.max(0, start), Math.max(0, -start));
   }
+  toggle(cue: SwitchCue) { return this.play(cue); }
   private presses = 0;
   press() {
     // Two presses in the source, 72,000 samples apart at 48 kHz.
@@ -202,4 +217,23 @@ export function pressPlay(since: number) {
   else void prepareCue('button-c').then(() => {
     if (performance.now() - since <= 120 && cache.has('button-c')) home.press();
   });
+}
+
+// Keep the quiet mix as delivered. Load just the next pair when opening Settings.
+const turn = { on: 0, off: 0 };
+function switchCue(side: keyof typeof turn): SwitchCue {
+  return `switch-g-${side}-${([1, 2, 3, 4] as const)[turn[side] % 4]}`;
+}
+export function warmSwitches() {
+  void prepareCue(switchCue('on'));
+  void prepareCue(switchCue('off'));
+}
+export async function pressSwitch(on: boolean, since: number) {
+  if (!live() || performance.now() - since > 120) return;
+  const side = on ? 'on' : 'off', cue = switchCue(side);
+  if (!cache.has(cue)) await prepareCue(cue);
+  if (performance.now() - since <= 120 && cue === switchCue(side) && home.toggle(cue)) {
+    turn[side]++;
+    void prepareCue(switchCue(side));
+  }
 }

@@ -42,7 +42,7 @@ await withReleaseSite(origin, async url => {
         for (const tab of driver.guideTabs) ok(`Guide section ${tab}`, await driver.selectGuideTab(tab));
         await picture('4-guide');
         await driver.backToHome();
-        ok('Friend setup has both invite actions', await driver.openFriendSetup());
+        ok('Friend setup offers the link and keeps named invites off', await driver.openFriendSetup());
         ok('Friend setup hides More options in default MVP', await page.getByRole('button', { name: 'More options', exact: true }).count() === 0);
         ok('Get invite link opens sign-in choices from Friend setup', await driver.sendInviteLink());
         await picture('5-friend-signin');

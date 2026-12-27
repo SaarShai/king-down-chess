@@ -155,7 +155,7 @@ suite('the guest seat before migrations 0027 to 0029', () => {
   expect((await site.call('POST /api/f', { body: { event: 'land', source: 'friend' } })).status).toBe(204);
  });
 
- it('plays an account game from the link to a rematch, with the history of both players', async () => {
+ it('keeps account link games and both histories, but no direct rematch before the Friends tables', async () => {
   const host = await site.account('host'), friend = await site.account('friend'), { gameId, token } = await site.link(host.id);
   expect((await site.call('POST /api/invites/preview', { user: friend.id, body: { token } })).status).toBe(200);
   expect((await site.call('POST /api/invites/redeem', { user: friend.id, body: { token } })).status).toBe(200);
@@ -167,7 +167,11 @@ suite('the guest seat before migrations 0027 to 0029', () => {
   }
   const command = async (user: string, action: object) => site.call(`POST /api/games/${gameId}/commands`, { user, body: { command_id: randomUUID(), expected_revision: ((await site.call(`GET /api/games/${gameId}`, { user })).body as View).revision, action } });
   expect((await command(friend.id, { type: 'resign' })).status).toBe(200);
-  expect((await command(host.id, { type: 'rematch', choice: 'offer' })).status).toBe(200);
+  for (const user of [host.id, friend.id]) {
+   expect((await site.call(`GET /api/games/${gameId}`, { user })).body).toMatchObject({ status: 'finished', rematch_allowed: false, rematch_offer: null });
+  }
+  const offer = await command(host.id, { type: 'rematch', choice: 'offer' });
+  expect([offer.status, offer.body.code]).toEqual([409, 'NOT_ALLOWED']);
   for (const [user, other] of [[host, friend], [friend, host]]) expect((await site.call('GET /api/me/record', { user: user.id })).body.history).toMatchObject([{ game_id: gameId, opponent: { handle: other.handle } }]);
  });
 

@@ -19,10 +19,23 @@ def paint(levels, table):
     out = np.zeros((*levels.shape, 4), 'uint8')
     for i, (ink, k) in enumerate(table): out[levels == i + 1] = [*rgb(ink), round(255 * k)]
     return Image.fromarray(out)
-for name, first, count in (('up', 0, 6), ('arch', 6, 6), ('down', 12, 7), ('run', 25, 4), ('line', 29, 4)):
+for name, first, count in (('up', 0, 6), ('arch', 6, 6), ('down', 12, 7), ('run', 25, 4)):
     for i in range(count): levels, foot = cut(first + i); art[f'fire-{name}-{i}'] = (paint(levels, [(ink, 1) for ink in INKS]), foot)
 for name, n, less in (('high-0', 50, 0), ('high-1', 51, 0), ('high-2', 52, 0), ('mid', 51, 1), ('low', 50, 2)):
     levels, foot = cut(n); art[f'fire-light-{name}'] = (paint(np.clip(levels - less, 0, 4), LIGHT), foot)
+# The three low flames in the trailer. Copy the game dots, including the three rows below the foot.
+atlas = ROOT / 'src/render/pixel'
+picture = Image.open(atlas / 'atlas.webp').convert('RGBA')
+frames = json.loads((atlas / 'atlas.json').read_text())['frames']
+for i in (2, 3, 4):
+    x, y, w, h, pivot, below = frames[f'fx-firewall-{i}']
+    art[f'fire-keep-{i}'] = (picture.crop((x, y, x + w, y + h)), [pivot, below])
+# The corners sit inside the move marks, on the ground behind the piece.
+corner = np.zeros((56, 64, 4), 'uint8')
+corner[:2, :11] = corner[:11, :2] = [*rgb('#ffdf76'), 255]
+corner |= corner[::-1]
+corner |= corner[:, ::-1]
+art['fire-corners'] = (Image.fromarray(corner), [32, 4])
 def pool(seed, steps, lean, tall):
     """The light of the three low flames, 23 dots apart. `steps`: (half its width, half its height) of the light of one flame, one for each step. `tall`: how strong each flame burns in this drawing; `lean`: the way that they bend."""
     rng = np.random.default_rng(seed); W, H, FOOT = 124, 72, 36; levels = np.zeros((H, W), int)

@@ -1,19 +1,33 @@
 import { wideFit } from './wide';
 import { lookOf } from './look';
 
-export const PAINT_LIMIT = 3000;
+// Home hands over to the renderer about 0.7 s after Play. Allow about eight
+// seconds in all for a first visit. An actual load error still falls back now.
+export const PAINT_LIMIT = 7500;
 
 // Start at mount, before the board renderer and its imports. Settle a little
-// early so the next pair of frames can uncover a playable board by three seconds.
+// early so the next pair of frames can uncover a playable board before the cover lifts.
 const starts = new WeakMap<HTMLElement, { late: Promise<undefined>; timer: number }>();
-export function startPainting(game: HTMLElement): void {
+export function startPainting(game: HTMLElement, keepPlain = false, available?: Promise<boolean>): void {
   if (!fitting() || starts.has(game)) return;
+  if (keepPlain) {
+    // A retry inherits the expired deadline. Land keeps the fallback for
+    // this table even if the original request finishes during the retry.
+    game.dataset.plain = '';
+    starts.set(game, { late: Promise.resolve(undefined), timer: 0 });
+    return;
+  }
   let timer = 0;
   const late = new Promise<undefined>(resolve => {
-    timer = window.setTimeout(() => {
+    const uncover = () => {
+      if (starts.get(game)?.timer !== timer) return;
+      clearTimeout(timer);
       if (game.isConnected && !game.matches('[data-board], [data-symbols]')) game.dataset.plain = '';
       resolve(undefined);
-    }, PAINT_LIMIT - 150);
+    };
+    timer = window.setTimeout(uncover, PAINT_LIMIT - 150);
+    // A first offline return may lack the optional painting module itself.
+    void available?.then(ok => { if (!ok) uncover(); }, uncover);
   });
   starts.set(game, { late, timer });
 }

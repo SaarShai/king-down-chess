@@ -23,7 +23,8 @@ export const RESUME = '.home-resume';
 /** Beside a saved match (New match) or rows of games (Change match): shows the switches and the plates of the next match. It opens no dialog. */
 export const NEW_MATCH = '.home-side-new, .home-change';
 /** `name`: powers, cards or clock. Powers and Cards are switches; the clock opens its times. */
-export const tile = (page, name) => home(page).locator(`.home-tile[data-tile=${name}]`);
+export const tile = (page, name) => page.locator(`${HOME}:not([data-hall]) .home-tile[data-tile=${name}]`)
+  .or(page.locator(`dialog.look-page[open] [data-key="${name}"]`));
 /** `seat`: own or other. */
 export const plate = (page, seat) => home(page).locator(`.home-plate[data-seat=${seat}]`);
 /** The page of a plate or of the clock, inside the wood. */
@@ -38,8 +39,14 @@ export const openCustomSetup = async page => { await home(page).locator(CUSTOM_N
 
 /** Home with the choices of a Bot match in sight. A saved match stands in their place until New match is pressed. */
 export async function showSetup(page) {
-  // One of the two is hidden, so wait for the one in sight.
-  await tile(page, 'powers').or(home(page).locator(NEW_MATCH)).locator('visible=true').first().waitFor();
+  const line = home(page).locator('[data-stone=line]');
+  await tile(page, 'powers').or(home(page).locator(NEW_MATCH)).or(line).locator('visible=true').first().waitFor();
+  if (await line.isVisible()) {
+    await line.click();
+    await tile(page, 'powers').waitFor();
+    await sheetRests(page);
+    return;
+  }
   if (!await tile(page, 'powers').isVisible()) await home(page).locator(NEW_MATCH).locator('visible=true').first().click();
   await tile(page, 'powers').waitFor();
 }

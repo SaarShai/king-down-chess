@@ -35,7 +35,7 @@ The ordinary Archer checks at distance two and covers none of the adjacent escap
 
 ## KD-2026-12-27-PROMOTION-READERS
 
-**27 December 2026 · Saar (reported by the lead) · Ship for solo play and two compatible readers.** “in all games, promotion is to any piece from the lineup (excluding king), whether they are new pieces or original chess pieces.” **Replaces:** KD-2026-12-26-LINEUP-PROMOTION for new games. In a new Bot match use the final starting rows. For two people enable this rule only for two readers that understand it. An older reader needs the four classic choices. Continue existing games under their recorded rule.
+**27 December 2026 · Saar (reported by the lead) · Ship for solo play and two compatible readers.** “in all games, promotion is to any piece from the lineup (excluding king), whether they are new pieces or original chess pieces.” **Replaces:** KD-2026-12-26-LINEUP-PROMOTION for new games. In a new Bot match use the final starting rows. Keep the original deal, including a possible first-turn win. For two people enable this rule only for two readers that understand it. An older reader needs the four classic choices. Continue existing games under their recorded rule.
 
 [Branch and behaviour tests](https://github.com/SaarShai/king-down-chess/blob/thousand/tonight-a/src/interface/play/arrange.test.ts). [Both readers](https://github.com/SaarShai/king-down-chess/blob/thousand/tonight-a/src/match/readers.test.ts).
 

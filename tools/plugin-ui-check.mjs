@@ -681,7 +681,9 @@ try {
     const { checkCardChoices } = await import('./lib/plugin-cards-check.mjs');
     await checkCardChoices(page, frame, setupMount, { ...baseSetup, options: { ...DEFAULT_OPTIONS, cards: true } }, DEAL_CARDS);
     await setupMount({ ...baseSetup, options: { ...DEFAULT_OPTIONS, cards: true } }); await frame.locator('#cards-heading').click(); await frame.locator('#setup-card-Freeze').click();
-    assert((await frame.locator('#menu-sheet small').innerText()).startsWith('As your move, freeze'), 'Card text uses the rules of a game with king powers off');
+    const freezeFace = frame.locator('#menu-sheet .card-face');
+    assert.equal(await freezeFace.locator('.cf-cost').innerText(), 'Free', 'Freeze stays free with king powers off');
+    assert.match(await freezeFace.locator('small').innerText(), /you can still move/i, 'Freeze leaves the ordinary move available');
     await frame.locator('#setup-done').click();
     const sampleSetup = { ...baseSetup, options: { ...DEFAULT_OPTIONS, cards: true, kingPowers: true, cardPool: DEAL_CARDS.filter((_, i) => ![9,12,13,16,18].includes(i)) }, king: { king: 'Mud', power: 'March' } };
     for (const state of ['setup','setup-classic','setup-pieces','setup-cards','setup-king']) {

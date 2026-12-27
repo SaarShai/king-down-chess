@@ -48,7 +48,8 @@ import { pointRule, type PointRule } from './point-rule';
 import { bindNameSquares, namesControl, pieceLabels } from './piece-names';
 import { heldBy, showGuides, turnGuides, type Guides } from './turn-guides';
 import { missInStone, poolNow, refuseInStone } from '../../render/lands/stone';
-import { fitting, startPainting } from '../../render/lands/fit';
+import { fitting, PAINT_LIMIT, startPainting } from '../../render/lands/fit';
+import { savingData } from '../../render/slow-link';
 import { swordAsked } from '../../render/lands/bar-asked';
 import { flyCard, setShortCardSound } from '../../render/lands/card-way';
 import { markWarning, turnWarning, warnsHere, type Warning } from './warn';
@@ -356,6 +357,7 @@ function warmStyleCode(): Promise<typeof import('../../render/papercraft/Papercr
 }
 /** The picture sheet of the Pixel figures. A board asks for it itself when it mounts. */
 function warmPixelSheet() {
+  if (fitting() && !boardAsked && savingData()) return;
   return boardStyle === 'pixel' ? import('../../render/pixel/PixelBoardSheet').then(m => m.loadPixelArt()).then(() => {}, () => {}) : undefined;
 }
 // The board code (the renderer and the sounds) loads when a game starts or continues, or in idle time after home
@@ -404,6 +406,7 @@ const unlock = () => { if (!sound) return; unlockSharedAudioContext(); arena.unl
 for (const ev of ['pointerdown', 'touchend', 'click', 'keydown'] as const) document.addEventListener(ev, unlock, { capture: true, passive: true });
 // `next` is the next game (its army, kings, cards and side, launch decision 26); `game` stays the live game, so
 // Continue can open it when it could not save.
+let homeMatch = 0;
 let next: NewGameDraft = createDraft({ setup, level, sideChoice, options }), game = next.game, draft = new DraftTurn(game), board: Board | undefined;
 let arrangement: Arrangement | undefined, arrangementGame = '';
 /** The lineup of a match against the Bot, until the first move (lineup-choice.ts). */
@@ -514,7 +517,7 @@ let footLine: HTMLElement, retry: HTMLButtonElement | undefined, danger: Warning
 let setupNext = false;
 /** The pages of a match with the sword (after/). They come beside the first page, and only behind the switch; until they are here, and without it, the plain pages open. */
 let afterPages: typeof AfterPages | undefined;
-if (swordAsked()) void import('./after').then(pages => { afterPages = pages; }, () => {});
+if (swordAsked()) void import('./after').then(pages => { afterPages = pages; }).catch(() => {});
 let staged = false, silentStage = false;
 const freezeArmed = () => draft.armed === 'freeze';
 
@@ -1255,10 +1258,10 @@ function onlineActions(state: PeopleState): HTMLElement {
 }
 /** Home stays until the board has its first picture: nothing dark stands between them. A board that never comes holds Home no longer than this. */
 const boardPainted = (own: number) => new Promise<void>(done => {
-  const from = performance.now();
+  const from = performance.now(), limit = boardStyle === 'pixel' && fitting() ? PAINT_LIMIT : 2500;
   const look = () => {
     if (own !== generation || screen.matches(BOARD)) return done();
-    if (performance.now() - from < 2500) { requestAnimationFrame(look); return; }
+    if (performance.now() - from < limit) { requestAnimationFrame(look); return; }
     // Even the scenery module can stall. Let the ready grid accept a press in the light.
     screen.dataset.plain = '';
     done();
@@ -1467,7 +1470,7 @@ function home(newArmy = false) {
     onChoice: close => { if (close) shell.settled(() => shell.openLayer(close)); else void shell.closeLayer(); },
     // Home holds the choices of the next match and hands each change back.
     // A stored game type says that a full match was played (firstMatch), so only a choice of the player stores it: a battle that waits keeps its Skip.
-    onSetup: (draft, chosen) => { next = draft; beforeTry = null; ({ setup, level, sideChoice, options } = draft); if (chosen) { store(GAME_KEY, setup); store(LEVEL_KEY, level); } keepOptions(); },
+    onSetup: (draft, chosen) => { next = draft; warmHomeMatch(draft); beforeTry = null; ({ setup, level, sideChoice, options } = draft); if (chosen) { store(GAME_KEY, setup); store(LEVEL_KEY, level); } keepOptions(); },
     onLearn: afterWarmup => shell.go({ place: 'play', practice: 'learn', afterWarmup }),
     onSeal: openSeal,
     onGuide: () => shell.settled(() => shell.go({ place: 'guide' })),
@@ -1483,6 +1486,7 @@ function home(newArmy = false) {
   }, art, homeView);
   if (hadInviteLinkStatus) play.element.querySelector('.home-start')!.prepend(inviteLinkStatus);
   if (!play.element.isConnected) {
+    warmHomeMatch(resume ?? next);
     play.element.addEventListener('click', event => {
       const control = (event.target as Element).closest('button, a');
       if (!control || control.getAttribute('aria-disabled') === 'true') return; // A second tap on a busy PLAY keeps the board that loads.
@@ -1798,17 +1802,16 @@ function retainedBoard(fromHome: boolean, freshDraft: boolean, firstGame: boolea
   return !fromHome && firstGame && (screen?.dataset.puzzle === 'learn' || screen?.dataset.state === 'result' || !!screen?.dataset.battle) ? board : keep;
 }
 interface StartOptions {
-  quick?: boolean; replaceRoute?: boolean; keepBoard?: boolean;
+  quick?: boolean; replaceRoute?: boolean; keepBoard?: boolean; keepPlain?: boolean;
   /** How the armies take their places: the short entrance of a second try, or a march from the end of the battle. A battle has its entrance without it. */
   arrival?: 'short' | { from: Position; player: Color };
   /** The two kings of New game still stand on the screen: the match opens between them, with no Versus card. */
   met?: Meeting;
 }
-let readyMatch: typeof import('../../render/lands/early').prepareTable | undefined;
-if (fitting()) void import('../../render/lands/early').then(art => { readyMatch = art.prepareTable; }, () => {});
+const matchArt = fitting() ? import('../../render/lands/early').catch(() => undefined) : undefined;
 
 /** A new game shows Versus. Continue opens the saved board at rest, and a reload opens the result card at rest (`finished`). */
-async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; player: Color; playedMs?: number; arrangement?: Arrangement; clock?: SoloClockState; crown?: typeof crown; finished?: { resigned: Color | null; at: number; /** A match from the shelf: it stands on its board with no result card. */ past?: true } }, from?: HTMLButtonElement, freshDraft?: NewGameDraft | TryPieceDraft, { quick, replaceRoute, keepBoard, arrival, met }: StartOptions = {}) {
+async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; player: Color; playedMs?: number; arrangement?: Arrangement; clock?: SoloClockState; crown?: typeof crown; finished?: { resigned: Color | null; at: number; /** A match from the shelf: it stands on its board with no result card. */ past?: true } }, from?: HTMLButtonElement, freshDraft?: NewGameDraft | TryPieceDraft, { quick, replaceRoute, keepBoard, keepPlain, arrival, met }: StartOptions = {}) {
   // Only the next step of an exercise may pass a start that still runs. It never comes from a button on Home.
   if (starting && (from || !(gauntletPrompt && screen?.dataset.seal && resumed))) return;
   const battle = gauntletActive ? gauntletOpen : -1;
@@ -1882,7 +1885,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   // A legacy battle with powers says what is new in it. It is no match with powers for the offers after a match (progress.ts).
   if (!memory) matchIsNew = fight?.kings && !resumed?.game.history.length ? 'powers' : fight || gauntletActive || onlineActive || freshDraft && 'spotlight' in freshDraft ? undefined : matchNews(freshDraft?.setup ?? gameType((resumed?.game ?? game).rules));
   // A new match against the Bot begins in the first light. A battle of the first road has its own way in: its armies march.
-  const light = !resumed && !fight && !arrival && !onlineActive && !gauntletActive && !trySpotlight && boardStyle === 'pixel' ? afterPages?.firstLight : undefined;
+  const light = !keepPlain && !resumed && !fight && !arrival && !onlineActive && !gauntletActive && !trySpotlight && boardStyle === 'pixel' ? afterPages?.firstLight : undefined;
   if (light && !light.struck()) light.strike(() => {}); const inLight = !!light?.struck(); if (!inLight) afterPages?.firstLight.out();
   if (!memory) armyNews = !matchIsNew && !!freshDraft && !fight && !('spotlight' in freshDraft) && newArmyIsNews(freshDraft);
   if (resumed) {
@@ -2190,8 +2193,10 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
   else root.replaceChildren(screen);
   if (boardStyle === 'pixel' && fitting()) {
     const table = screen, rival = (game.rules.kings[cpu()]?.king ?? PLAIN_KINGS[cpu()]).toLowerCase();
-    startPainting(table);
-    readyMatch?.(table, rival);
+    startPainting(table, keepPlain, keepPlain ? undefined : matchArt?.then(art => {
+      if (table.isConnected) art?.prepareTable(table, rival);
+      return !!art;
+    }));
   }
   const onArtError = () => { if (host === boardHost && document.body.dataset.page === 'game') artFailed(generation); };
   const mounted = boardStyle, view = keep ?? boardCode!.mountBoard(host, square => { if (!pieceHeld(square) && (!onlyMovers || draft.options(square).length)) tap(square); }, {
@@ -5467,20 +5472,27 @@ function settings(): Settings {
     // A puzzle plays at its own level: the player's level stays.
     else writer.settings({ ...prefs(), skill: readSave().save?.skill ?? SKILLS[gauntletKeep?.level ?? level] }, () => snapshot(new DraftTurn(next.game), null, 0));
   };
+  // Painted and plain Settings share the same switches. Muting stops all effects immediately.
+  if (sound) void import('../../render/pixel/frame-sound').then(audio => { if (sound) audio.warmSwitches(); }).catch(() => {});
+  const toggle = (set: (on: boolean) => void) => (on: boolean) => {
+    const since = performance.now();
+    set(on);
+    if (sound) void import('../../render/pixel/frame-sound').then(audio => { if (sound) return audio.pressSwitch(on, since); }).catch(() => {});
+  };
   const localLineup = !onlineActive && !gauntletActive && swordAsked();
   return {
     lineup: !localLineup ? undefined : shell.route.place === 'game' ? lineup?.candidate : openLineups({ draft: next, friend: false }, false)?.candidate,
     lineupChanged: localLineup ? lineupChanged : undefined,
     pieceView, coords, sound, vibration, thinkPause,
-    music: arena.music, setMusic: arena.setMusic,
-    crowd: arena.crowd, setCrowd: arena.setCrowd,
-    voices: arena.voices, setVoices: arena.setVoices,
+    music: arena.music, setMusic: toggle(arena.setMusic),
+    crowd: arena.crowd, setCrowd: toggle(arena.setCrowd),
+    voices: arena.voices, setVoices: toggle(arena.setVoices),
     setPieceView: value => { pieceView = value; store('kingdown.piece-view', pieceView); applyPieceView(); },
-    setCoords: on => { coords = on; if (screen) screen.dataset.coords = String(coords); board?.setCoordinates(coords); write(); },
-    setSound: on => { sound = on; if (sound) { unlockSharedAudioContext(); arena.unlock(); } sfx?.setSound(sound); if (!soundBound) arena.sound(sound); if (sound) { sfx?.unlockSound(); warmMatchSounds(); } paperSkin.setSound(sound); write(); },
-    setVibration: on => { vibration = on; setFxVibration(on); storeVibration(prefs()); },
-    danger: dangerMarks(), setDanger: on => { storeDangerMarks(on); if (screen?.isConnected && board && !ended) update(); },
-    setThinkPause: on => { thinkPause = on; store(PACE_KEY, on ? 'on' : 'off'); },
+    setCoords: toggle(on => { coords = on; if (screen) screen.dataset.coords = String(coords); board?.setCoordinates(coords); write(); }),
+    setSound: toggle(on => { sound = on; if (sound) { unlockSharedAudioContext(); arena.unlock(); } sfx?.setSound(sound); if (!soundBound) arena.sound(sound); if (sound) { sfx?.unlockSound(); warmMatchSounds(); } paperSkin.setSound(sound); write(); }),
+    setVibration: toggle(on => { vibration = on; setFxVibration(on); storeVibration(prefs()); }),
+    danger: dangerMarks(), setDanger: toggle(on => { storeDangerMarks(on); if (screen?.isConnected && board && !ended) update(); }),
+    setThinkPause: toggle(on => { thinkPause = on; store(PACE_KEY, on ? 'on' : 'off'); }),
   };
 }
 
@@ -6037,7 +6049,9 @@ function showCostlyTurn(card: HTMLElement, verdict: string) {
 function playFrom(moves: readonly string[], source: HTMLElement, at = false) {
   const first = game.history[0]?.pos ?? game.pos;
   const draft: NewGameDraft = { ...next, setup: gameType(game.rules), level: gameLevel, player, back: game.backRank, ...!game.backRank && { fen: toFen(first) }, rules: game.rules, game, moves };
-  const run = () => { void start(undefined, undefined, draft, { keepBoard: boardDrawn }); };
+  // Play from here belongs to this table. A late background must not hide it again.
+  const keepPlain = fitting() && screen.hasAttribute('data-plain') && document.documentElement.hasAttribute('data-drawings');
+  const run = () => { void start(undefined, undefined, draft, { keepBoard: boardDrawn, keepPlain }); };
   // In a running match the sword has said it: the later moves go, the match stays.
   if (at) run(); else startOver(source, run);
 }
@@ -6316,7 +6330,24 @@ homePoll = runPoll(() => document.body.dataset.page === 'home' && shell.route.pl
   ? { view: people.views.find(view => view.status === 'playing' || view.status === 'waiting' || view.status === 'setup') ?? 'waiting for a join',
       read: () => people!.pollHome(), fastStart: true, maxMs: Date.now() - enteredHomeAt < 60_000 ? 3000 : 15_000 }
   : undefined);
-const idle = (task: () => void) => 'requestIdleCallback' in window ? requestIdleCallback(task, { timeout: 2000 }) : setTimeout(task, 1000);
+function idle(task: () => void) {
+  if ('requestIdleCallback' in window) requestIdleCallback(task, { timeout: 2000 });
+  else setTimeout(task, 1000);
+}
+
+function warmHomeMatch(match: { game: Game; player: Color }) {
+  if (!fitting() || savingData()) return;
+  const choice = ++homeMatch;
+  idle(async () => {
+    if (document.hidden || document.body.dataset.page !== 'home' || boardStyle !== 'pixel' || pieceView === 'symbols' || savingData()) return;
+    const art = await import('../../render/lands/early').catch(() => undefined);
+    if (!art || choice !== homeMatch || document.body.dataset.page !== 'home') return;
+    const { game: { rules }, player: mine } = match, other = mine ? 0 : 1;
+    const king = (side: Color) => (rules.kings[side]?.king ?? PLAIN_KINGS[side]).toLowerCase();
+    const hand = (side: Color) => rules.hands[side].map(id => ({ id: id.toLowerCase() }));
+    art.warmTable(king(other), { king: king(mine), army: mine ? 'b' : 'w', hand: hand(mine), theirs: hand(other), clock: !!(options.speed || options.whole) });
+  });
+}
 function warmAfterHome() {
   const code = loadBoardCode();
   void code.catch(() => {}).finally(boardCodeSettled);

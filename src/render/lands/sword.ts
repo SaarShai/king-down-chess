@@ -76,16 +76,20 @@ function taskArt(phone: boolean, daily: boolean): readonly string[] {
   return phone ? taskPictures(daily) : daily ? DAILY_PICTURES : LESSON_PICTURES;
 }
 
+export interface Seats {
+  king: string; army: string; clock: boolean;
+  hand: readonly { id: string }[]; theirs: readonly { id: string }[];
+}
 /** Load the pictures needed to play this position before hiding the plain
  * controls. Films, the winner's board and other later effects are optional. */
-export async function loadSword(game: HTMLElement, phone: boolean): Promise<void> {
+export async function loadSword(game: HTMLElement | Seats, phone: boolean): Promise<void> {
   const files = ['menu', 'menu-down', 'chain'];
-  if (game.dataset.puzzle) {
+  if ('dataset' in game && game.dataset.puzzle) {
     files.push(...taskArt(phone, game.dataset.puzzle === 'daily'));
     const lesson = pageOf(game, [])?.lesson;
     if (lesson) files.push(`/ui/lands/learn/${phone ? 'phone' : 'window'}/book-${lesson}.webp`);
   } else {
-    const { king, army, hand, theirs, clock } = look(game, '', phone);
+    const { king, army, hand, theirs, clock } = 'dataset' in game ? look(game, '', phone) : game;
     files.push('scroll', 'anvil', 'sword', 'sword-down', 'sword-cold', 'sword-covered', 'undo', 'look-back', 'look-back-off');
     if (!phone) files.push('chains');
     if (NAMES[king]) for (const pose of ['rest', 'awake', 'check']) files.push(`kings/${king}-${army}-${pose}`);

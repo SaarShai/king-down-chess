@@ -40,6 +40,25 @@ const PHONE = { wide: 585, tall: 1266, plate: [292, 1044], paper: [12, 840, 476,
 /** In the match the sword stays where it lies. */
 const PLAYED = { ...PHONE, sword: SHIFT.sword } as const;
 
+/** The plain table already reserves a panel beside or below the board. Keep the
+ * scroll, slider and blade together there, even as the browser changes height. */
+function onTray(game: HTMLElement, page: HTMLElement, art: HTMLCanvasElement): ResizeObserver {
+  const px = (part: string) => parseFloat(game.style.getPropertyValue('--t-' + part));
+  const place = () => {
+    const box = game.getBoundingClientRect(), x = px('wait-x'), y = px('top'), width = px('wait-w'), height = box.height - y;
+    const scale = Math.min(1, width / art.width, (height - 22) / art.height);
+    page.style.zoom = String(scale);
+    page.style.left = `${(box.left + x + width / 2) / scale - art.width / 2}px`;
+    page.style.top = `${(box.top + y + height / 2) / scale - art.height / 2}px`;
+    page.style.setProperty('--touch', `${Math.ceil(44 / scale)}px`);
+  };
+  page.dataset.onTray = '';
+  page.style.width = `${art.width}px`; page.style.height = `${art.height}px`;
+  page.style.setProperty('--mid', `${art.width / 2}px`);
+  const observer = new ResizeObserver(place); observer.observe(game); place();
+  return observer;
+}
+
 /** One step of the film of the scroll. */
 const BEAT = 1000 / 60;
 /** The scroll of a past match opens in 26 pictures of the film. */
@@ -59,13 +78,17 @@ const smooth = (t: number, from: number, to: number) => { const u = Math.max(0, 
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, css: string, words = '') => { const made = document.createElement(tag); made.className = css; if (words) made.textContent = words; return made; };
 
 export function lookPage(host: LookHost) {
-  const { game, kind, turns, cost, words, past } = host, face = kind === 'after' ? 'after' : 'match', all = turns.length, rows = turns.at(-1)?.move ?? 0, phone = !!host.phone, set = !phone ? WINDOW : past ? PHONE : PLAYED, [cx, cy] = kind === 'after' ? AT.after : set.plate, land = game.dataset.land ?? 'flame', outcome = (game.querySelector<HTMLElement>('.play-result')?.dataset.outcome ?? 'win') as Outcome;
+  const { game, kind, turns, cost, words, past } = host, face = kind === 'after' ? 'after' : 'match', all = turns.length, rows = turns.at(-1)?.move ?? 0;
+  const tray = !past && game.matches('[data-plain][data-log]'), phone = !!host.phone && !tray;
+  const set = tray ? { ...WINDOW, wide: kind === 'after' ? 718 : 560, tall: 364 } : !phone ? WINDOW : past ? PHONE : PLAYED;
+  const [cx, cy] = kind === 'after' ? AT.after : set.plate, land = game.dataset.land ?? 'flame', outcome = (game.querySelector<HTMLElement>('.play-result')?.dataset.outcome ?? 'win') as Outcome;
   const page = node('dialog', `after-look after-look-${face}${past ? ' after-look-past' : ''}`), canvas = node('canvas', 'after-look-art'), title = node('h3', 'after-look-title', words.title), slide = node('input', 'after-look-slide');
   const less = node('i', 'after-look-less'), more = node('i', 'after-look-more'), play = node('button', 'after-look-play', words.play), moves = node('button', 'after-look-moves', words.moves), shut = node('button', 'after-look-shut');
   canvas.width = set.wide; canvas.height = set.tall; page.toggleAttribute('data-phone', phone); canvas.toggleAttribute('data-phone', phone); canvas.ariaHidden = less.ariaHidden = more.ariaHidden = 'true'; title.id = 'after-look-title'; page.setAttribute('aria-labelledby', title.id);
   for (const button of [play, moves, shut]) button.type = 'button'; shut.setAttribute('aria-label', words.close); moves.setAttribute('aria-pressed', 'false');
   Object.assign(slide, { type: 'range', min: '0', max: String(all), step: '1' }); slide.setAttribute('aria-label', words.title);
   page.append(canvas, title, ...kind === 'after' ? [moves] : [], shut, slide, less, more, play);
+  const placement = tray ? onTray(game, page, canvas) : undefined;
   let index = seatOf(host.from), list = kind !== 'after', pressed = '', row = 0, began = 0, closing = 0, asked = 0, gone = false;
   /** The seat of a step of the record: a card and the move after it have one. */
   function seatOf(step = Infinity): number { const at = turns.findIndex(turn => turn.step >= step); return at < 0 ? all : at + 1; }
@@ -145,13 +168,40 @@ export function lookPage(host: LookHost) {
     write(pen, lines.lines, { face: 'strong', size: lines.size, tone: 'ink', x: 226, y: 77, anchor: 0, step: 27 }); if (dear) write(pen, dear, { face: 'strong', size: fit(dear, 20, 404, 1, 'strong').size, tone: 'red', x: 226, y: 106, anchor: 0 });
   }
   /** After a match on a phone (look-phone.ts). */
+  let sky: { y: number; scale: number } | undefined;
+  function fitDecree(): void {
+    const board = game.querySelector('.play-board')?.getBoundingClientRect(), box = canvas.getBoundingClientRect();
+    if (!board || !box.height) return;
+    const dot = box.height / PHONE.tall, top = (game.getBoundingClientRect().top - box.top) / dot;
+    const room = (board.top + board.width * .025 - box.top) / dot - top;
+    // Keep the 211 rows of paper and its two real buttons above the pieces.
+    const scale = Math.min(1, (room - 6) / 211);
+    sky = top + room < 298 ? { y: Math.round(top + (room - 211 * scale) / 2 - 87 * scale), scale } : undefined;
+    for (const button of [moves, shut]) button.style.top = sky ? `${Math.round(sky.y + 87 * scale)}px` : '';
+    draw();
+  }
+  const skyWatch = phone && kind === 'after' && game.dataset.fit === 'phone' ? new ResizeObserver(fitDecree) : undefined;
+  skyWatch?.observe(game);
   function afterPhone(): void {
     const { half } = PLATE;
-    drawLookPhone(pen, { land, get, words, pressed, said: host.say(stepOf(index)), dear: isCost() ? cost!.line : undefined, costs: !!cost, rows: list ? () => sheet(pen, -99, 118) : undefined, gem: seat(index, all, half), cuts: cutsOf(turns, half), tab: cost && seat(seatOf(cost.step) - 1, all, half),
+    drawLookPhone(pen, { land, get, sky, words, pressed, said: host.say(stepOf(index)), dear: isCost() ? cost!.line : undefined, costs: !!cost, rows: list ? () => sheet(pen, -99, 118) : undefined, gem: seat(index, all, half), cuts: cutsOf(turns, half), tab: cost && seat(seatOf(cost.step) - 1, all, half),
       count: index ? `Move ${turns[index - 1].move} / ${rows}` : 'Start', less: index > 0, more: index < all, held: slide.matches(':focus-visible'), friend: host.friend, bare: may() });
   }
   function draw(): void {
     if (gone) return; pen.clearRect(0, 0, set.wide, set.tall); if (kind === 'after' && phone) { afterPhone(); return; }
+    if (tray) {
+      const mid = set.wide / 2, down = may() && pressed === 'play' ? 3 : 0;
+      if (kind === 'after') decree();
+      else { pen.save(); pen.translate(mid - WINDOW.dark, 3); paper(0, 0); pen.restore(); }
+      pen.save(); pen.translate(mid - 359, -573);
+      if (kind === 'after') drawBottom(pen, land, outcome, get, may(), down);
+      else {
+        const blade = get(may() ? down ? 'sword-down' : 'sword' : host.play ? 'sword-covered' : 'sword-cold');
+        if (blade) pen.drawImage(blade, 110, 832 + down);
+      }
+      if (may()) call(398, down);
+      pen.restore(); slider(mid, 212); return;
+    }
     if (kind === 'after') { const bare = may(), down = pressed === 'play' ? 3 : 0; decree(); drawBottom(pen, land, outcome, get, bare, down); slider(cx, cy); if (bare) call(398, down); return; }
     if (past) { drawPast(past); return; }
     if (phone) { drawPlayed(); return; }
@@ -225,7 +275,8 @@ export function lookPage(host: LookHost) {
     close(quick = false): void {
       // A past match goes back to the shelf at the moment that it shows.
       quickly = quick; pressed = ''; if (!past) { release(); index = all; }
-      if (quick || kind === 'after' || reducedMotion() || !game.isConnected) { finish(); return; }
+      placement?.disconnect(); skyWatch?.disconnect();
+      if (quick || tray || kind === 'after' || reducedMotion() || !game.isConnected) { finish(); return; }
       closing = performance.now(); game.append(canvas); draw();
     },
   };

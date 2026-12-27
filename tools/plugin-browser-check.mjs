@@ -32,7 +32,7 @@ if (mode === 'oauth' || mode === 'http' || mode === 'privacy' || mode === 'skyli
 const work = await mkdtemp(join(tmpdir(), 'kingdown-plugin-check-'));
 const build = join(work, 'server');
 const actors = [randomUUID(), randomUUID(), randomUUID()];
-let child, harness, server, app, pool, cleaning, unregister;
+let child, harness, server, app, pool, cleaning, unregister, previousAccess;
 function cleanup() {
   return cleaning ??= (async () => {
     const failures = [];
@@ -43,6 +43,8 @@ function cleanup() {
       () => app?.pool.end(),
       () => pool?.query('delete from public.games g where exists(select from public.game_players p where p.game_id=g.id and p.user_id=any($1::uuid[]))', [actors]),
       () => pool?.query('delete from auth.users where id=any($1::uuid[])', [actors]),
+      () => previousAccess === undefined ? undefined :
+        pool.query('update public.web_account_access set enabled=$1 where singleton=true', [previousAccess]),
       () => pool?.end(),
       () => unregister?.(),
       () => rm(work, { recursive: true, force: true }),
@@ -62,6 +64,13 @@ try {
     let endpoint, seedPosition, deleteMatch;
     if (mode === 'http' || mode === 'privacy' || mode === 'skylift') {
       pool = new pg.Pool({ connectionString, max: 1 });
+      if (mode === 'http') {
+        // The HTTP journeys create link matches. Each part owns a disposable test database.
+        const { rows } = await pool.query('select enabled from public.web_account_access where singleton=true');
+        if (typeof rows[0]?.enabled !== 'boolean') throw new Error('Missing account switch in test database');
+        previousAccess = rows[0].enabled;
+        await pool.query('update public.web_account_access set enabled=true where singleton=true');
+      }
       await pool.query('insert into auth.users(id) select unnest($1::uuid[])', [actors]);
       server = createServer((req, res) => { void app.handler(req, res).catch(() => { res.destroy(); }); });
       server.listen(0, '127.0.0.1'); await once(server, 'listening');

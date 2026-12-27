@@ -175,6 +175,10 @@ suite('game setup through PostgreSQL', () => {
    await service.command(a, game.game_id, command(2, { type: 'rematch', choice: 'offer' }));
    const accepted = await service.command(b, game.game_id, command(3, { type: 'rematch', choice: 'accept' }));
    const next = await service.view(b, accepted.rematch_game_id!);
+   if (!options) {
+    const original = (await admin.query('select setup from public.games where id=$1', [game.game_id])).rows[0].setup;
+    expect((await admin.query('select setup from public.games where id=$1', [next.game_id])).rows[0].setup).toEqual(original);
+   }
    const started = (await admin.query('select started_at from public.games where id=$1', [next.game_id])).rows[0].started_at;
    const deadline = new Date(started.getTime() + 3 * 86_400_000);
    expect(next).toMatchObject({ status: 'playing', revision: 0, seat: 0, deadline_at: deadline.toISOString() });

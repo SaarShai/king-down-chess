@@ -52,3 +52,34 @@
 }
 :root[data-hall-fit] dialog.after-look > .after-look-art { position: absolute; }
 :root[data-hall-fit] .play-game > .after-look-art[data-phone] { width: 585px; height: 1266px; }
+
+/* On the plain board the review replaces the live controls in their own panel. */
+.play-game[data-plain][data-look]:not([data-look-shelf]) {
+  & > :is(.play-reader, .play-own, .play-turn, .play-foot, .scroll-foot, .match-scroll, .play-clock),
+  & .foe-scroll { visibility: hidden !important; opacity: 0 !important; }
+}
+.after-look[data-on-tray] {
+  & > .after-look-art { position: absolute; width: 100%; height: 100%; }
+  & > .after-look-slide { top: 212px; height: var(--touch); translate: 0 -50%; }
+  & > :is(.after-look-less, .after-look-more) { top: 212px; translate: 0 -50%; width: max(50px, var(--touch)); height: max(74px, var(--touch)); }
+  & > .after-look-less { left: auto; right: calc(50% + 198px); }
+  & > .after-look-more { left: calc(50% + 198px); }
+  & > .after-look-play { left: calc(50% - 141px); top: 303px; translate: 0 -50%; height: max(64px, var(--touch)); }
+  &.after-look-match > .after-look-shut { left: calc(50% - 246px); height: 153px; }
+  &.after-look-after > :is(.after-look-moves, .after-look-shut) { top: 0; min-width: var(--touch); height: max(64px, var(--touch)); }
+  &.after-look-after > .after-look-moves { right: 122px; left: auto; }
+}
+
+/* A fitted sword is not necessarily 718 CSS pixels across. The history
+   paper replaces the live strips, including the cards behind the slider. */
+.play-game[data-fit][data-look=match]:not([data-look-shelf]) {
+  & > .kd-clocks { visibility: hidden; }
+  &[data-fit=phone] > .kd-sword { clip-path: inset(0 0 35.55%); }
+  &:not([data-fit=phone]) > .kd-sword { clip-path: inset(76% 73.26% 0 0); }
+}
+:root[data-hall-fit] .after-look:not([data-on-tray]) {
+  --touch: calc(44px / var(--hall-k));
+  & > :is(button, i, input) { min-height: var(--touch); min-width: var(--touch); }
+  &[data-phone] > .after-look-less { left: 4px; }
+  &[data-phone] > .after-look-more { left: auto; right: 4px; }
+}

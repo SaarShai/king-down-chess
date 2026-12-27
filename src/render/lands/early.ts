@@ -2,8 +2,9 @@ import { landAsked, landOf, ownLand } from './pick';
 import { hasPainting, readyPainting } from './painted';
 import { swordAsked } from './bar-asked';
 import { loadGiant, readyGiant } from './giant';
-import { loadSword, readySword } from './sword';
+import { loadSword, readySword, type Seats } from './sword';
 import { fitting, matchFit } from './fit';
+import { savingData } from '../slow-link';
 import { windowSize } from '../../interface/play/window-size';
 
 // Request the hand and both seats while the board starts, not after its
@@ -15,6 +16,17 @@ export function tablePictures(game: HTMLElement, phone: boolean, rival = game.da
   const ready = Promise.all([loadSword(game, phone), game.dataset.puzzle ? undefined : loadGiant(rival)]).then(() => {});
   parts.set(game, { key, ready });
   return ready;
+}
+
+// Use the same picture caches as the renderer. A speculative request must
+// neither start the clock nor bind a failed download to the next game.
+export function warmTable(rival: string, seats: Seats): void {
+  const fit = matchFit(...windowSize(), devicePixelRatio), asked = landAsked();
+  const name = asked === 'rival' ? landOf(rival) : asked;
+  if (!fit || !name || !hasPainting(name, fit.cols, fit.rows)) return;
+  void readyPainting(name, fit.cols, fit.rows, fit.wide).catch(() => {});
+  void loadGiant(rival).catch(() => {});
+  void loadSword(seats, fit.cols === 585).catch(() => {});
 }
 
 // Request every layer while the renderer starts. Only the renderer can
@@ -40,6 +52,6 @@ function bring(): void {
   known = key; void readyPainting(name, cols, rows).catch(() => {}); if (swordAsked()) readyGiant(rival);
 }
 export function early(): void {
-  void import('./Land').catch(() => {}); if (swordAsked()) readySword();
+  void import('./Land').catch(() => {}); if (swordAsked() && (!fitting() || !savingData())) readySword();
   bring(); if (typeof MutationObserver !== 'undefined') new MutationObserver(bring).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-rival', 'data-foe'] });
 }

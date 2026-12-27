@@ -28,7 +28,7 @@ it('accepts the public new page and rejects unknown paths, without treating onli
 });
 it('marks a fresh player as seen when home opens, so the notice never shows to that player', async () => {
   const setItem = vi.fn(), root = { replaceChildren: vi.fn(), hasChildNodes: () => true }, ready = vi.fn();
-  vi.stubGlobal('document', { querySelector: () => root }); vi.stubGlobal('location', { href: 'https://game.test/' });
+  vi.stubGlobal('document', { querySelector: () => root, documentElement: { toggleAttribute: vi.fn() } }); vi.stubGlobal('location', { href: 'https://game.test/' });
   vi.stubGlobal('localStorage', { length: 0, key: () => null, getItem: () => null, setItem });
   vi.stubGlobal('dispatchEvent', ready); vi.stubGlobal('navigator', {});
   try {

@@ -1,6 +1,6 @@
 /**
- * Three things a style sheet cannot do alone. Each text gets the letter drawing that is nearest to its size, because a
- * pixel letter has no sizes in between. Each line drawing gets its name, so that the sheet can show the drawn icon. Each
+ * Keep the line boxes of the pixel drawings, with the smooth serif for words players read.
+ * Each line drawing gets its name, so that the sheet can show the drawn icon. Each
  * pixel picture gets a size of whole device pixels in the same place. All marks are attributes that Paper ignores.
  */
 import { dressWords } from '../play/speech';
@@ -16,6 +16,8 @@ const KIT: Record<string, string> = { next: 'chevron', learn: 'guide' };
 /** Art pixels in one cell of the file: the figures are saved eight times larger, the portraits and cards as drawn. */
 // The larger Gift Ring paintings scale down to their CSS boxes, even on a one-pixel display.
 const cellOf = (src: string) => /\/ui\/pixel-art\/card-(giftring|crashlanding)/.test(src) ? 0 : /\/ui\/pixel\/|\/(?:cheer|greet|knee|bare|crown)-/.test(src) ? 8 : /\/ui\/pixel-art\//.test(src) ? 1 : 0;
+const FIELD = 'input, textarea, select';
+const PAINTED = '.play-card [data-button-label], .card-carried, .play-versus';
 const SKIP = '.kd-sr, .play-square, .play-wordmark, [data-pxt=no]';
 
 let observer: MutationObserver | undefined, waiting = 0;
@@ -27,10 +29,11 @@ function letters(root: ParentNode): HTMLElement[] {
   let last: Element | null = null;
   while (walk.nextNode()) {
     const text = walk.currentNode as Text, el = text.parentElement;
-    if (!el || el === last || !text.data.trim() || el.closest(SKIP) || el.closest('svg')) continue;
+    if (!el || el === last || !text.data.trim() || el.closest(SKIP) || el.closest('svg, textarea, select')) continue;
     last = el; out.push(el);
   }
-  for (const field of root.querySelectorAll<HTMLElement>('input, textarea, select')) out.push(field);
+  if (root instanceof HTMLElement && root.matches(FIELD) && !root.closest(SKIP)) out.push(root);
+  for (const field of root.querySelectorAll<HTMLElement>(FIELD)) if (!field.closest(SKIP)) out.push(field);
   return out;
 }
 function pick(el: HTMLElement): string {
@@ -43,23 +46,70 @@ function pick(el: HTMLElement): string {
 /** Every text under this part gets its letters. */
 function spell(root: HTMLElement) {
   const words = letters(root);
-  for (const el of words) el.removeAttribute('data-pxt');
+  for (const el of words) { delete el.dataset.pxt; delete el.dataset.serif; delete el.dataset.fitText; delete el.dataset.tracked; }
   const sizes = words.map(pick);
   words.forEach((el, i) => { el.dataset.pxt = sizes[i]; });
+  read(words.filter(el => el.dataset.pxt !== 'no' && !el.closest(PAINTED)));
   return words;
+}
+
+/**
+ * The same button can be as wide as its label or fill its row. Keep only the space taken by the
+ * label or its icon button. Recompute it with the pixel grid on each resize.
+ * Batch reads before writes so a long list of moves needs no layout per line.
+ */
+function read(words: HTMLElement[]) {
+  const plans = words.map(el => {
+    const style = getComputedStyle(el), size = parseFloat(style.fontSize), line = style.lineHeight;
+    const label = el.matches('[data-button-label], .kd-switch-state, .kd-daily-day, .about-inline a, .people-legal a, .setup-seat-edit > span') && !el.childElementCount;
+    const block = el.matches('h1, h2, h3, p, .people-row-copy > *') || el.matches(FIELD);
+    // Guide buttons put the words directly beside an icon, without a label span.
+    const direct = el.matches('button:has(> svg), .fg-tabs button') ? parseFloat(style.width) : 0;
+    const height = block || label ? parseFloat(style.height) : 0;
+    const width = label && (height <= parseFloat(line) + 1 || el.matches('a')) && parseFloat(style.width) > 0 ? style.width : '';
+    const min = label || el.matches('button, summary, label, .people-row-copy strong, .setup-seat-who, .kd-gauntlet-trail-step, .kd-gauntlet-seed') ? 14 : 16;
+    return { el, line, width, height, size, min, block, direct };
+  });
+  for (const { el, width, line, block, height } of plans) {
+    el.dataset.serif = width ? 'label' : '';
+    if (width) el.style.setProperty('--text-width', width);
+    if (block && height && (line === 'normal' || height > parseFloat(line) + 1)) {
+      el.dataset.serif = 'block';
+      el.style.setProperty('--text-height', height + 'px');
+    }
+  }
+  // A wider face takes one step down. At the reading minimum, use closer spacing instead.
+  const fit = plans.map(({ el, size, min, block, height, width, direct }) => {
+    const delta = direct ? parseFloat(getComputedStyle(el).width) - direct : 0;
+    const crowded = width && el.scrollWidth > el.clientWidth || block && height && Math.max(el.offsetHeight, el.scrollHeight) > height + 1;
+    return { keep: Math.abs(delta) > .1, adjust: size < min || crowded || delta > .1 };
+  });
+  plans.forEach(({ el, size, min, line, direct }, i) => {
+    if (fit[i].keep) {
+      el.dataset.serif = 'control';
+      el.style.setProperty('--text-width', direct + 'px');
+    }
+    if (!fit[i].adjust) return;
+    el.style.setProperty('--text-size', Math.max(min, size - (direct ? 2 : 1)) + 'px');
+    el.style.setProperty('--text-line', line);
+    el.dataset.fitText = size <= min ? 'tight' : '';
+  });
 }
 function draw(root: HTMLElement) {
   if (!root.isConnected) return;
+  for (const svg of root.querySelectorAll<SVGElement>('svg.table-icon:not([data-ico]), svg.kd-icon:not([data-ico])')) {
+    const name = svg.dataset.icon ? KIT[svg.dataset.icon] ?? svg.dataset.icon : drawn(svg.querySelector('path')?.getAttribute('d') ?? '');
+    if (name) svg.dataset.ico = name;
+  }
   const words = spell(root);
   for (const el of words) {
     if (el.matches('.play-result h3')) oneLine(el);
     else if (el.matches('.play-daily-rule')) aboveHand(el);
-    else if (el.matches('[data-pxt=t16]:is(.spell-text > *)') && lines(el) > 2) el.dataset.pxt = 't14'; // the page of a card has room for two lines of its rule
-    else if (el.matches('[data-pxt=t16].learn-short') && lines(el) > 3 || el.matches('[data-form=compact]:has(.play-own > .play-hand) .play-goal[data-pxt=t16]') && lines(el) > 1) el.dataset.pxt = 't14'; // above the cards of a small phone
-  }
-  for (const svg of root.querySelectorAll<SVGElement>('svg.table-icon:not([data-ico]), svg.kd-icon:not([data-ico])')) {
-    const name = svg.dataset.icon ? KIT[svg.dataset.icon] ?? svg.dataset.icon : drawn(svg.querySelector('path')?.getAttribute('d') ?? '');
-    if (name) svg.dataset.ico = name;
+    else if (el.matches('.spell-text > *, .learn-short, .play-goal')) {
+      // Keep the reading size above a small hand of cards.
+      const room = el.matches('.learn-short') ? 3 : el.matches('.play-goal') ? 1 : 2;
+      if (lines(el) > room) el.dataset.tracked = '';
+    }
   }
   const images = [...root.querySelectorAll<HTMLImageElement>('img')]; if (root instanceof HTMLImageElement) images.push(root);
   fit(images);
@@ -94,7 +144,7 @@ function aboveHand(rule: HTMLElement) {
   if (!own || !hand || !copy) return;
   const top = own.getBoundingClientRect().top + hand.offsetTop; // where the hand stands, also while it moves
   if (copy.getBoundingClientRect().top > top) return; // the words stand below the cards
-  for (let i = TEXT.regular.indexOf(parseInt(rule.dataset.pxt!.slice(1))) - 1; i >= 0 && copy.getBoundingClientRect().bottom > top - 1; i--) rule.dataset.pxt = 't' + TEXT.regular[i];
+  for (let i = TEXT.regular.indexOf(parseInt(rule.dataset.pxt!.slice(1))) - 1; TEXT.regular[i] >= 16 && copy.getBoundingClientRect().bottom > top - 1; i--) rule.dataset.pxt = 't' + TEXT.regular[i];
 }
 /** How many lines the words take. */
 function lines(el: HTMLElement) {
@@ -224,13 +274,15 @@ function fit(images: HTMLImageElement[]) {
 function changed(records: MutationRecord[]) {
   const roots = new Set<HTMLElement>(), trails = new Set<SVGSVGElement>();
   for (const { type, target, addedNodes, attributeName } of records) {
+    // The board can switch letter grids after the window has already resized.
+    if (target === document.documentElement) { again(); continue; }
     // A sheet that comes later (the match has its own) can change the size and the face of words that stand already.
     if (target === document.head) { for (const node of addedNodes) if (node instanceof HTMLLinkElement) { if (node.rel === 'stylesheet') node.addEventListener('load', again, { once: true }); } else if (node instanceof HTMLStyleElement) again(); continue; }
     // A card that folds or opens changes the size of its picture; nothing else of the match is measured.
     if (type === 'attributes' && attributeName === 'data-folded') { fit([...(target as HTMLElement).querySelectorAll<HTMLImageElement>('.play-hand img')]); continue; }
     if (target instanceof SVGElement) { const svg = type === 'attributes' && target.closest<SVGSVGElement>('.first-trail'); if (svg) trails.add(svg); else if (type === 'childList') tags([...target.querySelectorAll<SVGGElement>('.guide-name')]); continue; }
     if (type === 'childList') { for (const node of addedNodes) { if (node instanceof HTMLElement) roots.add(node); else if (node.nodeType === 3 && target instanceof HTMLElement) roots.add(target); else if (node instanceof SVGElement && node.parentElement) roots.add(node.parentElement); } }
-    else if (type === 'characterData') { if (target.parentElement && !target.parentElement.dataset.pxt) roots.add(target.parentElement); }
+    else if (type === 'characterData') { if (target.parentElement && (!target.parentElement.dataset.pxt || target.parentElement.matches('[data-serif=label], [data-serif=control]'))) roots.add(target.parentElement); }
     else if (target instanceof HTMLElement) roots.add(target);
   }
   for (const root of roots) if (![...roots].some(other => other !== root && other.contains(root))) draw(root);
@@ -243,6 +295,7 @@ export function dress(): void {
   observer = new MutationObserver(changed);
   observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['src', 'data-form', 'data-layout', 'data-reading', 'data-state', 'data-tray', 'data-fit', 'data-table', 'data-folded', 'open', 'transform'] });
   observer.observe(document.head, { childList: true });
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-one'] });
   addEventListener('resize', again);
   dressWords(spell);
   draw(document.body);

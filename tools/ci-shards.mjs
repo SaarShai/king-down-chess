@@ -51,6 +51,8 @@ export function checkShards({ registry = checks, selection = { mode: 'full', tes
     const picked = tests.filter(file => files.includes(file) && (all || selection.tests.some(pattern => matchesGlob(file, pattern))));
     if (picked.length || entries.length) {
       const browsers = [...new Set([...entries.flatMap(check => check.ciBrowsers ?? []), browser])];
+      // The site fixture launches both engines itself, whichever ordinary shard owns it.
+      if (picked.includes('src/render/lands/site.browser.test.ts') && !browsers.includes('webkit')) browsers.push('webkit');
       const testPages = entries.some(check => check.ciTestPages);
       const database = picked.some(needsDatabase) || entries.some(check => check.db);
       const python = picked.some(needsPython);

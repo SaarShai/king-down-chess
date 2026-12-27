@@ -7,7 +7,8 @@ import { assertNoErrors, env, launch, shot, trapErrors } from './lib/checks.mjs'
 import { releaseDriver, text } from './lib/release-browser.mjs';
 import { isOn, pickKing, RETURNING, turn, UNDO_FIRST } from './lib/screen-names.mjs';
 const browser = await launch();
-const NEXT = new URL('next.html', env('PLAYABLE_URL')).href;
+// This round trip asserts the earlier Home's miniature board, saved rows and inline king plates.
+const NEXT = new URL('next.html?look=before', env('PLAYABLE_URL')).href;
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 async function open(save, kept, marks = {}) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });

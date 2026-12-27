@@ -101,15 +101,16 @@ export function releaseRequestFailures(page) {
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 const dialog = (page, name) => page.getByRole('dialog', { name, exact: true });
-const guideSections = ['Pieces', 'Kings', 'Cards', 'Match'];
+const guideSections = ['Pieces', 'Kings', 'Cards', 'Rules'];
 
 export function releaseDriver(page, url, touch = false) {
   const action = async locator => { await sheetRests(page); await (touch ? locator.tap() : locator.click()); };
   const setup = page.locator(PANEL); // a match with a friend; with ?custom=1 also one against the Bot
   const moreOptions = dialog(page, panelText.more);
   const pool = moreOptions.getByText(panelText.poolLock, { exact: true });
-  const signInChoices = dialog(page, text.signIn);
-  const friendSignIn = dialog(page, signInText.person);
+  // The hall replaces the contents of Settings. The dialog retains its original name.
+  const signInChoices = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: text.signIn, exact: true }) });
+  const friendSignIn = dialog(page, signInText.person).or(signInChoices);
   const menu = dialog(page, text.menu);
   const grid = page.getByRole('grid', { name: text.title, exact: true });
   const square = name => grid.getByRole('gridcell', { name });
@@ -118,9 +119,8 @@ export function releaseDriver(page, url, touch = false) {
   const play = home.locator(PLAY).and(button(home, /^Play (?:the (?:Archer|Beast) exercise|a short battle against the Bot|against the Bot)$/));
   const skip = button(page, 'Skip to the battle');
   const waitHome = () => home.locator(`:is(${PLAY}, ${RESUME})`).first().waitFor();
-  const guide = page.locator('.field-guide:not(.shell-departing)');
-  const sections = guide.getByRole('toolbar', { name: 'Guide sections', exact: true });
-  const guideSection = name => button(sections, name);
+  const guide = dialog(page, text.guide);
+  const guideSection = name => button(guide, name).and(guide.locator(`[data-key="${name}"]`));
   // With ?custom=1 one fold can hold the clock, the powers, the cards and More options of a game against the Bot.
   const unfoldSetup = async () => {
     const options = setup.locator('.setup-options:not([open]) > summary');
@@ -176,16 +176,20 @@ export function releaseDriver(page, url, touch = false) {
       await action(button(home, /^Learn\b/));
       await action(button(page.getByRole('dialog'), guideSections[0]));
       await guideSection(guideSections[0]).waitFor();
-      return (await sections.getByRole('button').allTextContents()).join() === guideSections.join() &&
+      return (await Promise.all(guideSections.map(name => guideSection(name).isVisible()))).every(Boolean) &&
         await guideSection(guideSections[0]).getAttribute('aria-current') === 'page';
     },
     guideTabs: guideSections.slice(1),
     async selectGuideTab(name) {
       await action(guideSection(name));
-      await guideSection(name).and(sections.locator('[aria-current="page"]')).waitFor();
+      await guideSection(name).and(guide.locator('[aria-current="page"]')).waitFor();
       return true;
     },
-    async backToHome() { await action(button(guide, text.homeLabel)); await waitHome(); },
+    async backToHome() {
+      await action(button(guide, 'Learn'));
+      await action(button(dialog(page, 'Learn'), text.homeLabel));
+      await waitHome();
+    },
     async openFriendSetup() {
       await action(button(home, 'Play a friend'));
       await button(setup, panelText.inviteLink).waitFor();
@@ -205,7 +209,8 @@ export function releaseDriver(page, url, touch = false) {
     },
     // One press starts the match that Home shows.
     async startGame() {
-      await action(play);
+      const start = page.locator('dialog.look-page[open] [data-key=play]');
+      await action(await start.isVisible() ? start : play);
       const squares = grid.getByRole('gridcell');
       await squares.nth(63).waitFor();
       return await squares.count() === 64;
@@ -266,7 +271,8 @@ export function releaseDriver(page, url, touch = false) {
     },
     async openHistorySetup() {
       await page.goto(new URL('/privacy.html', url).href);
-      await page.goto(new URL('/?custom=1', url).href);
+      // Piece pool belongs to the full custom sheet. The hall has a different match dialog.
+      await page.goto(new URL('/?custom=1&look=before', url).href);
       await action(home.locator(CUSTOM_NEW_GAME).locator('visible=true').first());
       await setup.waitFor();
     },

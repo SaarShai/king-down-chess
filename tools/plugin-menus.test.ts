@@ -185,7 +185,11 @@ it('shows each card and power with whole words on each card sheet and the king s
       await frame.locator('#menu-close').click();
     }
     expect(Object.keys(sheet).length).toBeGreaterThan(0);
-    for (const line of Object.values(sheet)) { expect(line).toMatch(/^[A-Z].*\.$/); expect(line).not.toMatch(/captur/); }
+    for (const line of Object.values(sheet)) {
+      expect(line).toMatch(/^[A-Z].*\.$/);
+      // The sheet can say "captures". A clipped stem such as "captur." is still a failure.
+      expect(line).not.toMatch(/\bcaptur(?!e(?:s|d)?\b|ing\b)/i);
+    }
     await frame.locator('#setup-toggle-kingPowers').check();
     await frame.locator('#setup-king').click();
     const power = await frame.locator('#menu-sheet .power-text').first().textContent();

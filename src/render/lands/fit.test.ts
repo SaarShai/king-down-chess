@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { gameLayout } from '../../interface/play/layout';
-import { beforeDeadline, finishPainting, fitting, matchFit, PAINT_LIMIT, startPainting } from './fit';
+import { beforeDeadline, finishPainting, fitting, matchFit, startPainting } from './fit';
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 function website(search = '') {
@@ -32,7 +32,34 @@ it('keeps the full slim board and both ends of the painting in reach', () => {
   expect(matchFit(375, 548, 2)).toBeUndefined();
 });
 
-it('uncovers the plain board by three seconds even across a resize and ignores a late layer', async () => {
+it('keeps the cover for a slow first painting and cancels the fallback when it arrives', async () => {
+  website(); vi.useFakeTimers(); vi.stubGlobal('window', globalThis);
+  const game = { isConnected: true, matches: () => false, dataset: {} } as unknown as HTMLElement;
+  startPainting(game);
+  await vi.advanceTimersByTimeAsync(6000);
+  expect(game.dataset.plain).toBeUndefined();
+  expect(await beforeDeadline(game, Promise.resolve('painted'))).toBe('painted');
+  finishPainting(game);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(game.dataset.plain).toBeUndefined();
+});
+
+it('uncovers the plain board immediately if the optional painting code cannot load offline', async () => {
+  website(); vi.useFakeTimers(); vi.stubGlobal('window', globalThis);
+  const game = { isConnected: true, matches: () => false, dataset: {} } as unknown as HTMLElement;
+  startPainting(game, false, Promise.resolve(false));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(game.dataset.plain).toBe('');
+  expect(vi.getTimerCount()).toBe(0);
+  finishPainting(game);
+  delete game.dataset.plain;
+  startPainting(game, false, Promise.reject(new Error('offline')));
+  finishPainting(game);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(game.dataset.plain).toBeUndefined();
+});
+
+it('shares a bounded fallback across resizes and ignores a late layer', async () => {
   website(); vi.useFakeTimers(); vi.stubGlobal('window', globalThis);
   const game = { isConnected: true, matches: () => false, dataset: {} } as unknown as HTMLElement;
   let release!: () => void;
@@ -41,7 +68,7 @@ it('uncovers the plain board by three seconds even across a resize and ignores a
   await vi.advanceTimersByTimeAsync(1700);
   const first = beforeDeadline(game, layer);
   const resized = beforeDeadline(game, layer);
-  await vi.advanceTimersByTimeAsync(PAINT_LIMIT - 1700);
+  await vi.advanceTimersByTimeAsync(8000 - 1700);
   expect(game.dataset.plain).toBe('');
   release();
   expect(await first).toBeUndefined();
@@ -52,4 +79,14 @@ it('uncovers the plain board by three seconds even across a resize and ignores a
   expect(await beforeDeadline(game, layer)).toBe('painted');
   finishPainting(game);
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it('keeps Play from here on an expired table even when the view finishes loading', async () => {
+  website(); vi.useFakeTimers(); vi.stubGlobal('window', globalThis);
+  const retry = { dataset: {} } as unknown as HTMLElement;
+  startPainting(retry, true);
+  expect(retry.dataset.plain).toBe('');
+  expect(await beforeDeadline(retry, Promise.resolve('painted'))).toBeUndefined();
+  expect(vi.getTimerCount()).toBe(0);
+  finishPainting(retry);
 });

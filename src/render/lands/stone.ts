@@ -68,6 +68,12 @@ export function endInStone(game: HTMLElement): void { over = game; }
 const ended = () => !!over?.isConnected && over.hasAttribute('data-ends');
 /** After the end only the check or the mate stays, without the last move, a piece in the hand or what you can do. */
 const now = (): Signs | undefined => marks && (ended() ? { ...marks, last: [], chosen: undefined, cues: [] } : { ...inTime(marks), chosen: handNow(), cues: cuesNow() });
+/** Leave the corners of a marked square to the move, selection or check. */
+export function markedInStone(square: number): boolean {
+  const s = now();
+  return !!past || !!film || square === handNow() || square === refusedNow() || cuesNow().some(c => c.square === square) ||
+    !!s && (s.check === square || s.last.includes(square) || !!s.hits?.includes(square) || !!s.guards?.includes(square) || s.lines.some(l => l.from === square || l.to === square));
+}
 /** The signs lie on the board that hangs here: the pixel board and its Symbols, not the printed one. */
 let laid = false;
 export const signsLie = () => laid;

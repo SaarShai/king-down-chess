@@ -1,6 +1,6 @@
 // The Firewall of the look with the sword (`bar=sword`). First the arches of the approved film close over each piece. They fall, and the three low flames of the approved sign grow out of them and stay for as long as the state holds.
 // The fire throws light: a drawn pool on the stone, and warm dots on the side of a piece that is open to the flames. Every light has a few flat steps, and changes only with the drawing of its fire.
-// The drawings are packed by tools/pack-fire.py. Without the switch nothing here is drawn.
+// The drawings are packed by tools/pack-fire.py. Only the sword look plays the wave. All lands use the same lasting flames.
 import { swordAsked } from '../lands/bar-asked';
 import type { Body, PixelLayers, PixelPowers, Spot } from './PixelPowers';
 
@@ -11,7 +11,9 @@ export const fireAsked = () => swordAsked();
 const UP = [0, 13, 26, 43, 60, 76], CLOSED = 93, DRAWING = 40, DOWN = [1093, 1126, 1155, 1184, 1213, 1241, 1268], LOW = 1293, GROW = [1126, 1330] as const;
 export const FIRE_MS = 1400;
 /** The quiet flames are so many rows high. */
-const ROWS = 20;
+const ROWS = 28;
+/** The trailer holds each flame for three frames at 28 fps. */
+export const FLAME_MS = 3000 / 28;
 const last = (ages: readonly number[], ms: number) => Math.max(0, ages.filter(age => ms >= age).length - 1);
 /** A skip lets the arches fall at once: they do not vanish. */
 export const falling = (ms: number) => Math.max(ms, DOWN[0]);
@@ -21,11 +23,10 @@ export function archOn(layers: PixelLayers, at: Spot, floor: Spot, left: boolean
   if (ms < LOW) {
     const back = layers.near(at, -1), turn = Math.floor((ms - CLOSED) / DRAWING);
     back.stamp(ms < CLOSED ? `fire-up-${last(UP, ms)}` : ms < DOWN[0] ? `fire-arch-${turn % 6}` : `fire-down-${last(DOWN, ms)}`, 0, 0, left);
-    // Fire runs in over the stone, and a thin line of it stays between the feet of the arch.
+    // Fire runs in over the stone.
     if (ms < 65) layers.floor(floor).stamp(`fire-run-${last([0, 17, 35, 52], ms)}`, 0, 0, left);
-    if (ms >= 19 && ms < DOWN[5]) layers.floor(floor).stamp(`fire-line-${ms < 47 ? 0 : ms < 83 ? 1 : ms < 215 ? 2 : ms < 1108 ? 1 : ms < 1201 ? 0 : 3}`, 0, 0, left);
   }
-  return ms < GROW[0] ? 0 : Math.min(ROWS, Math.ceil((ms - GROW[0]) / (GROW[1] - GROW[0]) * 5) * 4);
+  return ms < GROW[0] ? 0 : Math.min(ROWS, Math.ceil((ms - GROW[0]) / (GROW[1] - GROW[0]) * 7) * 4);
 }
 
 /** A fire changes at every second beat, and its neighbour at the beat between: the board never flickers as one. */

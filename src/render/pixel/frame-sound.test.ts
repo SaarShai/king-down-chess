@@ -1,10 +1,10 @@
-import { A, B, G, O, P, R, piece } from '../../rules/engine';
+import { A, B, G, K, M, N, O, P, R, piece } from '../../rules/engine';
 import { walkPlan, takes, walkOf } from './walk-takes';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { getSharedAudioContext, resetSharedAudioContextForTest } from '../audio-context';
 import { setSound, tellSpeech } from '../sfx';
-import { FrameSounds, kingSounds, prepareCue, pressPlay } from './frame-sound';
+import { FrameSounds, kingSounds, prepareCue, pressPlay, pressSwitch } from './frame-sound';
 
 const calls: { name: string; when: number; offset: number; duration?: number }[] = [];
 const gain = vi.fn(), stop = vi.fn();
@@ -136,4 +136,57 @@ it('follows the selected gains and mirrors the stereo position for Black', () =>
   expect(black.next(1).pan).toBeCloseTo(-white.next(1).pan);
   expect(walkPlan(A, move)!.count).toBe(6);
   expect(walkPlan(O, move)!.next(4).gain).toBeCloseTo(10 ** (3.044119 / 20));
+});
+
+it('matches both Knight landings and leaves a Maester swap to its own cue', () => {
+  const move = { from: 1, to: 18, captures: [] };
+  for (const code of [N, M]) {
+    for (const cue of takes(walkOf(code)!)) {
+      expect(readFileSync('public/audio/board/' + cue + '.wav').toString('ascii', 0, 4)).toBe('RIFF');
+    }
+  }
+  const white = walkPlan(N, move)!, black = walkPlan(piece(N, 1), move)!;
+  expect([0, 1, 2].map(i => white.next(i).cue)).toEqual([4, 3, 4].map(i => 'walk-knight-a-' + i));
+  expect([0, 1, 2].map(i => black.next(i).cue)).toEqual([2, 1, 2].map(i => 'walk-knight-a-' + i));
+  expect(black.next(1).gain).toBeCloseTo(10 ** ((4.45285 - 3.8) / 20));
+  expect(walkPlan(N, { ...move, to: 9 })!.next(2).cue).toBe('walk-knight-a-2');
+  expect(walkPlan(M, { ...move, to: 10 })!.count).toBe(3);
+  expect(walkPlan(M, { ...move, swap: true })).toBeUndefined();
+});
+
+it('alternates the quiet Settings recordings without playing stale or muted clicks', async () => {
+  for (const take of [1, 2, 3, 4] as const) {
+    for (const side of ['on', 'off'] as const) {
+      const cue = `switch-g-${side}-${take}` as const;
+      expect(readFileSync('public/audio/board/' + cue + '.wav').toString('ascii', 0, 4)).toBe('RIFF');
+      await prepareCue(cue);
+      await pressSwitch(side === 'on', performance.now());
+    }
+  }
+  await pressSwitch(true, performance.now() - 500);
+  setSound(false);
+  await pressSwitch(true, performance.now());
+  expect(calls.map(c => c.name)).toEqual([1, 2, 3, 4].flatMap(n => ['switch-g-on-' + n, 'switch-g-off-' + n]));
+});
+
+it('times each King to the walking film, including the glides and Shadow’s last step', async () => {
+  const sounds = new FrameSounds(), move = { from: 4, to: 12, captures: [] };
+  for (const king of ['flame', 'frost', 'mud', 'shadow', 'stratus', 'spirit']) {
+    for (const cue of walkPlan(K, move, king)!.clips) {
+      expect(readFileSync('public/audio/board/' + cue + '.wav').toString('ascii', 0, 4)).toBe('RIFF');
+      await prepareCue(cue);
+    }
+    expect(sounds.beginWalk(K, move, true, king)).toBe(true);
+    sounds.kingStride(0, 225);
+    const count = calls.length;
+    sounds.kingStride(1 / 13.5, 225);
+    expect(calls.length).toBe(count);
+    for (let frame = 2; frame <= 14; ++frame) sounds.kingStride(Math.min(1, frame / 13.5), 225);
+    expect(sounds.tread('king-' + king)).toBe(true);
+  }
+  expect(calls.map(c => c.name)).toEqual([1, 2, 3, 4, 1, 4, 5, 8, 2, 6, 7].map(i => 'walk-king-a-' + i));
+  expect(calls[8].when - calls[7].when).toBeCloseTo(2.5 / 60);
+  expect(sounds.beginWalk(K, { ...move, captures: [12] }, true, 'frost')).toBe(false);
+  expect(sounds.beginWalk(K, move, false, 'mud')).toBe(false);
+  sounds.stop();
 });

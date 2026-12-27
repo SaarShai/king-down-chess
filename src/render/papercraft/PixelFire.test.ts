@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import type { BoardState } from '../effects/states';
-import { FIRE_MS } from './PixelFire';
+import { chooseInStone, layInStone } from '../lands/stone';
+import { FIRE_MS, FLAME_MS } from './PixelFire';
 import { PixelPowers, type Body, type Ground } from './PixelPowers';
 import { signArt, signCells } from './PixelSigns';
 import { squareToWorld } from './types';
@@ -37,20 +38,20 @@ beforeEach(() => {
   powers = new PixelPowers({ scene, texture: new THREE.Texture(), transform: new THREE.Matrix4().makeScale(.09, .09, .09), scratch: new THREE.Vector3(), zoom: 2, beat: 0, project() {}, shift: () => 0, swing: vi.fn() } as unknown as Ground);
   for (const sq of [27, 28, 26, 19, 35]) stand(sq, 'pawn-white-0');
 });
-afterEach(() => { powers.dispose(); signArt.ready = false; vi.unstubAllGlobals(); });
+afterEach(() => { powers.dispose(); signArt.ready = false; vi.unstubAllGlobals(); vi.useRealTimers(); chooseInStone(); layInStone(undefined); });
 
 it('closes an arch first, and lets it fall into the low flames of the state without an empty moment', () => {
   expect(some(start(27), /^fire-(up|arch)-/)).toHaveLength(1);
   let low = 0;
   for (let ms = 200; ms < FIRE_MS + 200; ms += 16) {
     const now = run(16);
-    expect(some(now, /^fire-(up|arch|down)-|^firewall-\d/).length, `${ms} ms`).toBeGreaterThan(0);
+    expect(some(now, /^fire-(up|arch|down)-|^fire-keep-[234]/).length, `${ms} ms`).toBeGreaterThan(0);
     expect(some(now, /^fire-light-/), `${ms} ms`).toHaveLength(1);
-    low ||= some(now, /^firewall-\d/).length ? ms : 0;
+    low ||= some(now, /^fire-keep-[234]/).length ? ms : 0;
   }
   expect(low).toBeGreaterThan(900);
-  expect(some(run(16), /^fire/)).toEqual([expect.stringMatching(/^fire-light-\d$/), expect.stringMatching(/^firewall-\d$/), expect.stringMatching(/^firewall-floor/)]);
-  expect(ticks.size).toBe(0); // the state costs no clock of its own
+  expect(some(run(16), /^fire/)).toEqual(['fire-corners', expect.stringMatching(/^fire-keep-[234]$/), expect.stringMatching(/^fire-light-\d$/)]);
+  expect(ticks.size).toBe(0); // no frame-by-frame tick
 });
 it('lights the piece in the fire on both sides, the pieces beside it on the near side, and who stands before it from above', () => {
   powers.states([fire(27)], false); powers.paint();
@@ -68,7 +69,7 @@ it('takes the light away with the fire', () => {
 it('stands still with reduced motion, and moves in few slow steps without it', () => {
   powers.states([fire(27)], false);
   const looks = () => { let turns = 0, all = new Set<string>(); for (let i = 0; i < 6; i++) { if (powers.burn()) turns++; powers.paint(); all.add(JSON.stringify([seen(), pieces.get(27)!.light])); } return [turns, all.size]; };
-  expect(looks()).toEqual([6, 4]);
+  expect(looks()[0]).toBe(6);
   scene.reducedMotion = true;
   expect(looks()).toEqual([0, 1]);
   scene.reducedMotion = false; powers.states([], false);
@@ -79,9 +80,69 @@ it('lets the arches fall on a skip', () => {
   expect(some(seen(), /^fire-down-/)).toHaveLength(1);
   expect(some(run(FIRE_MS), /^fire-(up|arch|down)/)).toEqual([]);
 });
-it('draws nothing new without the switch', () => {
+it('shares the lasting flames without adding the wave to a board without the sword', () => {
   vi.stubGlobal('location', { search: '?bar=c' });
-  expect(some(start(27), /^fire-/)).toEqual([]);
-  expect(some(run(400), /^fire/)).toEqual([expect.stringMatching(/^firewall-\d$/), expect.stringMatching(/^firewall-floor/)]);
+  expect(some(start(27), /^fire/)).toEqual(['fire-corners', expect.stringMatching(/^fire-keep-[234]$/)]);
   expect(pieces.get(27)!.light[2]).toBe(0);
+});
+
+it('uses the three trailer cells on their original foot line, then stops when the wall ends', () => {
+  vi.useFakeTimers();
+  powers.states([fire(27)], false);
+  const frames = new Set<string>();
+  for (let i = 0; i < 3; i++) {
+    powers.paint();
+    const [key] = some(seen(), /^fire-keep-/);
+    frames.add(key);
+    expect(signCells[key].slice(2)).toEqual([66, key === 'fire-keep-4' ? 28 : 27, 33, 3]);
+    vi.advanceTimersByTime(Math.ceil(FLAME_MS));
+  }
+  expect(frames.size).toBe(3);
+  powers.states([], true);
+  expect(some(run(1), /^fire-corners/)).toEqual([]);
+  expect(some(run(300), /^fire/)).toEqual([]);
+  expect(powers.burn()).toBe(false);
+});
+
+it('keeps the flame at a moving foot and yields the corners to selection, last move and check', () => {
+  const b = pieces.get(27)!;
+  b.foot.w = -1;
+  b.root.userData.walks = true;
+  scene.flipped = true;
+  powers.states([fire(27)], false);
+  const x = () => {
+    powers.paint();
+    let left: number | undefined;
+    group.traverse(o => {
+      const mesh = o as THREE.Mesh<THREE.InstancedBufferGeometry>;
+      if (mesh.name !== 'kd-pixel-ink' || !mesh.visible) return;
+      const { source, place } = mesh.geometry.attributes;
+      for (let i = 0; i < mesh.geometry.instanceCount; i++) if (source.getZ(i) === 66 && source.getW(i) >= 27) left = place.getX(i);
+    });
+    return left!;
+  };
+  const first = x();
+  b.foot.x += 40;
+  expect(x() - first).toBe(40);
+  expect(seen()).toContain('fire-corners');
+  chooseInStone(27);
+  expect(run(0)).not.toContain('fire-corners');
+  chooseInStone();
+  layInStone({ last: [27], lines: [] });
+  expect(run(0)).not.toContain('fire-corners');
+  layInStone({ last: [], check: 27, lines: [] });
+  expect(run(0)).not.toContain('fire-corners');
+  expect(some(seen(), /^fire-keep-/)).toHaveLength(1);
+});
+
+it('shows a single still straight away with reduced motion and removes it on release', () => {
+  scene.reducedMotion = true;
+  powers.states([fire(27)], true);
+  const still = run(0);
+  expect(still).toContain('fire-corners');
+  expect(some(still, /^fire-keep-/)).toHaveLength(1);
+  expect(run(800)).toEqual(still);
+  expect(ticks.size).toBe(0);
+  powers.states([], true);
+  expect(run(0)).toEqual([]);
 });

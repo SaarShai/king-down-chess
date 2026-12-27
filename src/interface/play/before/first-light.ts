@@ -1,4 +1,4 @@
-import { fitting, PAINT_LIMIT } from '../../../render/lands/fit';
+import { fitting } from '../../../render/lands/fit';
 import './first-light.css';
 import type { KingName } from '../../../rules/engine';
 import { onTouch, still } from '../../motion/play';
@@ -60,7 +60,7 @@ class Light {
   private ground?: Ground & { far: Float32Array; tile: Float32Array }; private at = 0; private began = performance.now(); private cut = 0; private fall = 0; private forget = () => {}; private limit = 0; private over = false;
   constructor(private readonly tones: typeof WARM | typeof COLD, private readonly large?: Large, private dark?: () => void) {
     const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H; this.host.className = 'first-light'; this.host.ariaHidden = 'true'; this.host.append(canvas); this.pen = canvas.getContext('2d')!; this.sheet = this.pen.createImageData(W, H);
-    this.host.popover = 'manual'; document.body.append(this.host); this.host.showPopover(); this.limit = window.setTimeout(this.end, fitting() ? PAINT_LIMIT : 12_000); this.step();
+    this.host.popover = 'manual'; document.body.append(this.host); this.host.showPopover(); this.limit = window.setTimeout(this.end, 12_000); this.step();
   }
   land(ground: Ground): void {
     const far = new Float32Array(W * H), tile = new Float32Array(W * H).fill(-1), { x, y } = ground.king, from = (X: number, Y: number) => Math.hypot((X - x) * .95, (Y - y + 6) * .86);
@@ -122,7 +122,11 @@ let now: Light | undefined;
  * light goes. False: no light here, and nothing was started. */
 export function strike(dark: () => void, own?: KingName, page?: HTMLCanvasElement | null, king?: HTMLImageElement): boolean {
   if (now || still() || !hallFits()) return false;
-  now = new Light(own === 'Frost' ? COLD : WARM, page && king?.naturalWidth ? largeOf(page, king) : undefined, dark); return true;
+  const large = page && king?.naturalWidth ? largeOf(page, king) : undefined;
+  // The light starts before the renderer's deadline. Keep the king until
+  // land() or out(), or leave Home covering the board if his picture failed.
+  if (!large && fitting() && document.querySelector('.play-home')) return false;
+  now = new Light(own === 'Frost' ? COLD : WARM, large, dark); return true;
 }
 /** The match stands below: the light falls on it. */
 export const land = (ground: Ground): void => now?.land(ground);

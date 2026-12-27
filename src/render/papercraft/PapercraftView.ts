@@ -1006,6 +1006,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         const u = Math.min(1, t / ms);
         // A living figure on his own feet says how far he is: then no foot slides over the stone.
         const { along: e, arc, same } = pixels?.stride(piece, b.x-a.x, steps, u, onFoot ? goes : undefined) ?? { along: curve(u), arc: 4 * u * (1 - u), same: false };
+        if (typeOf(piece.pieceCode) === K) frames.kingStride(u, ms);
         if (!same) setPos(piece, a.x + (end.x - a.x) * e + side.x * arc, BOARD_Y + hop * arc, a.z + (end.z - a.z) * e + side.z * arc);
         if (u >= 1) { stop(); return false; }
         return true;
@@ -1786,7 +1787,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
           else await layKing(action.square, motionOn() && !reduced, own, action.still);
         } else {
           score = pixels && !symbols && !page.hidden && !contextLost ? scoreMove(rules, before, action, factor(), frames) : undefined;
-          const walking = frames.beginWalk(before.board[action.from], action, !!pixels && motionOn() && !placed && options.armourSounds !== false);
+          const walking = frames.beginWalk(before.board[action.from], action, !!pixels && motionOn() && !placed && options.armourSounds !== false, kings[before.turn]);
           const silent = walking || action.power === 'freeze' || action.power === 'giftring' || score?.owns;
           const chain = nextBeastChain(beastChain, before, action);
           beastChain = chain.chain;
@@ -1875,7 +1876,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       const isArrangementRing = square != null && !!plain?.rings.some(r => r.square === square && r.role === 'target' && !r.shape);
       const immovableTap = isNew && targets.length === 0 && captures.length === 0 && cards.has(square!) && !isArrangementRing && (!position || !movableSquares().has(square!));
       if (isNew && cards.has(square!)) foley.select();
-      if (isNew && position && pixels && motionOn() && options.armourSounds !== false) frames.warmWalk(position.board[square!]);
+      if (isNew && position && pixels && motionOn() && options.armourSounds !== false) frames.warmWalk(position.board[square!], kings[colorOf(position.board[square!])]);
       // The painted collapses its captures would play load now (a Paladin that may give itself up: its own too).
       if (!pixels && isNew && motionOn()) {
         const keys = new Set(captures.map(sq => cards.get(sq)).map(c => c && collapseOf(c)));

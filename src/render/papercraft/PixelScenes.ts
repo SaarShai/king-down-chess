@@ -224,7 +224,7 @@ export function coverOn(p: PixelPowers, kind: CoverKind, body: Body, ms: number,
     return;
   }
   if (kind === 'firewall') {
-    const flame = ms < 70 ? 0 : ms < 150 ? 1 : 2 + (ms < 700 ? Math.floor(ms / 110) : p.stage.beat + (body.square & 7)) % 3;
+    const flame = p.stage.scene.reducedMotion ? 2 : ms < 70 ? 0 : ms < 150 ? 1 : 2 + (p.turn + (body.square & 7)) % 3;
     front.stamp(`fx-firewall-${m > .3 ? 5 : m ? 1 : flame}`, 0, 0, false, m > .5 ? Math.floor((m - .5) * 16) : 0);
     if (free < 0 && ms > 60 && ms < 130) p.dress(body, 'gold');
     return;

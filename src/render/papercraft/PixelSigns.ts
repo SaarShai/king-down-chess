@@ -1,18 +1,15 @@
 // The signs that stay on the board for as long as they hold: Frozen, Ice Wall, Firewall, Holy Light and Mercy, and what a power or a card asks of a square.
 // The drawings are the stills that the owner called Right (26 December), packed by tools/pack-signs.py. The sheet comes only when a match can need it; until then the older drawings stand in.
 import * as THREE from 'three';
-import { edge } from '../lands/light';
-import { cuesNow, refusedNow, stoneShift } from '../lands/stone';
+import { cuesNow, markedInStone, refusedNow, stoneShift } from '../lands/stone';
 import { cells, type Cell } from './PixelGrid';
-import { archOn, fireAsked, turnAt } from './PixelFire';
+import { archOn, fireAsked } from './PixelFire';
 import type { CoverKind } from './PixelScenes';
 import type { Body, PixelLayers, PixelPowers, Spot } from './PixelPowers';
 import fire from './fire-cells.json';
 import table from './sign-cells.json';
 
 export const signCells = { ...table, ...fire } as unknown as Record<string, Cell>;
-/** The look with the sword has the fire of Firewall below the same signs (PixelFire.ts). */
-const sheet = () => `/ui/signs/${fireAsked() ? 'board-fire' : 'board'}.webp`;
 export const signArt: { texture: THREE.Texture; ready: boolean; asked: boolean } = { texture: new THREE.Texture(), ready: false, asked: false };
 const waiting = new Set<() => void>();
 /** Ask for the sheet once. A failed load asks again at the next need. */
@@ -32,7 +29,7 @@ export function wantSigns(then: () => void): void {
     waiting.clear();
   };
   image.onerror = () => { signArt.asked = false; };
-  image.src = sheet();
+  image.src = '/ui/signs/board-fire.webp';
 }
 
 /** How long the ice climbs, and how long a sign takes to come. */
@@ -60,12 +57,14 @@ export function signOn(p: PixelPowers, layers: PixelLayers, kind: CoverKind, bod
     return true;
   }
   if (kind === 'firewall') {
-    const rows = fireAsked() && free < 0 ? archOn(layers, at, floor, left, ms) : undefined;
-    if (rows === undefined && free < 0 && ms < 150) return false;
-    layers.floor(floor).stamp(edge.land === 'flame' ? 'firewall-floor-flame' : 'firewall-floor', 0, 0, false, gone, undefined, 0, rows);
-    // Five drawings. Neighbours never take the same one, and three of them in turn make it burn.
-    const { square } = body, slow = fireAsked() ? turnAt(p, square) : p.stage.scene.reducedMotion ? 0 : p.stage.beat >> 1;
-    layers.near(at, 1).stamp(`firewall-${((square & 7) * 3 + (square >> 3) + 1 + slow) % 5}`, 0, 0, false, gone, undefined, 0, rows);
+    const still = p.stage.scene.reducedMotion, { square } = body;
+    if (still && free >= 0) return true;
+    const rows = !still && fireAsked() && free < 0 ? archOn(layers, at, floor, left, ms) : undefined;
+    if (rows === 0) return true;
+    if (free < 0 && !markedInStone(square)) layers.floor(floor).stamp('fire-corners');
+    // The flame follows the drawn foot, including the airborne part of a move.
+    const phase = (square & 7) + 2 * (square >> 3) + (still ? 0 : p.turn);
+    layers.near(at, 1).stamp(`fire-keep-${2 + phase % 3}`, 0, 0, false, gone, undefined, 0, rows);
     return true;
   }
   if (kind === 'ward') {

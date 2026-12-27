@@ -68,6 +68,7 @@ class MockNode {
     if (k === 'role') this.attrs.set('role', String(v));
   }
   getAttribute(k: string) { return this.attrs.get(k) ?? null; }
+  hasAttribute(k: string) { return this.attrs.has(k); }
   removeAttribute(k: string) { this.attrs.delete(k); }
   toggleAttribute(k: string, on = !this.attrs.has(k)) { if (on) this.attrs.set(k, ''); else this.attrs.delete(k); return on; }
   append(...nodes: (MockNode | string)[]) {

@@ -61,7 +61,7 @@ it('leaves the ring of a king away where a dome already keeps everybody off', ()
 });
 it('gives neighbours in a Firewall different flames', () => {
   stand(22, 'pawn-white-0'); stand(29, 'pawn-white-0');
-  const fires = show(...[21, 22, 29].map(sq => mark('firewall', sq))).filter(k => /firewall-\d/.test(k));
+  const fires = show(...[21, 22, 29].map(sq => mark('firewall', sq))).filter(k => /fire-keep-[234]/.test(k));
   expect(new Set(fires).size).toBe(3);
 });
 it('shows where an Ice Wall can stand, and a red cross for a moment on a press that cannot be', () => {

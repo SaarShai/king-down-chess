@@ -90,8 +90,8 @@ export function pave(canvas: HTMLCanvasElement, ready: (image: HTMLImageElement)
   image.onload = () => ready(image);
   image.src = '/ui/papercraft/landing.webp';
   let closeLand: (() => void) | undefined, over = false; // the rival's own land (../lands), only when it is asked for
-  if (landAsked()) void import('../lands/Land').then(m => { if (!over) closeLand = m.openLand(canvas, draw); }, () => {});
+  if (landAsked()) void import('../lands/Land').then(m => { if (!over) closeLand = m.openLand(canvas, draw); }).catch(() => {});
   return () => { over = true; closeLand?.(); doc.removeEventListener('pointerdown', steady); image.onload = null; };
 }
 /** Asks for a painted land before its match stands (../lands/early.ts). */
-export const readyLand = (): void => { void import('../lands/early').then(m => m.early(), () => {}); };
+export const readyLand = (): void => { void import('../lands/early').then(m => m.early()).catch(() => {}); };

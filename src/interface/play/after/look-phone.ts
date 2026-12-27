@@ -28,6 +28,8 @@ export function sentence(text: string, most: number, face: Face): Said {
 }
 
 export interface PhoneLook {
+  /** A short phone has less room between the top of the window and rank eight. */
+  sky?: { y: number; scale: number };
   land: string; get: Get; words: { title: string; play: string; moves: string }; pressed: string;
   /** What happened at this moment, and what the turn cost. `costs`: some turn of this match has a cost. */
   said: string; dear?: string; costs: boolean;
@@ -40,11 +42,21 @@ export interface PhoneLook {
 }
 export function drawLookPhone(pen: CanvasRenderingContext2D, look: PhoneLook): void {
   const { land, get, words, pressed, said, dear, costs, rows, bare } = look, own = landOf(land), letters = isReady(), show = (name: string, x: number, y: number) => { const image = get(name); if (image) pen.drawImage(image, x, y); };
-  const cords = get(part(`cords-${own}`)); if (cords) { pen.drawImage(cords, 0, 0, 585, 363, 0, 0, 585, 363); pen.drawImage(cords, 0, 411, 585, 92, 0, 868, 585, 92); }
+  const cords = get(part(`cords-${own}`));
+  if (cords) pen.drawImage(cords, 0, 411, 585, 92, 0, 868, 585, 92);
+  pen.save();
+  if (look.sky) {
+    pen.imageSmoothingEnabled = false;
+    pen.translate(0, look.sky.y); pen.scale(1, look.sky.scale);
+    pen.beginPath(); pen.rect(0, 0, 585, 298); pen.clip();
+  }
+  if (cords) pen.drawImage(cords, 0, 0, 585, 363, 0, 0, 585, 363);
   show(part('decree'), 9, 87); pen.fillStyle = '#2b1926'; for (let k = -10; k <= 10; k++) for (const s of [-1, 1]) pen.fillRect(507 + s * k, 141 + k, 3, 3);
   // The rows of the moves need the whole decree: the hourglass makes room for them.
   if (rows) rows(); else {
-    show('ends/look-back', 47, 105);
+    pen.save();
+    if (look.sky) { pen.translate(Math.round(110 * (1 - look.sky.scale)), 0); pen.scale(look.sky.scale, 1); }
+    show('ends/look-back', 47, 105); pen.restore();
     if (letters) {
       write(pen, words.title, { size: 32, tone: 'ink', x: 273, y: 142 }); const dip = pressed === 'moves' ? 2 : 0, by = write(pen, words.moves, { size: 24, tone: 'ink', x: 434, y: 142 + dip }); pen.fillStyle = '#926847'; pen.fillRect(by.x, 158, by.w, 2);
       const first = sentence(said, dear ? 2 : 3, 'bold'), second = dear ? sentence(dear, 2, 'regular') : undefined, y = costs ? SAID.first.cost : SAID.first.plain;
@@ -52,6 +64,7 @@ export function drawLookPhone(pen: CanvasRenderingContext2D, look: PhoneLook): v
       second?.lines.forEach((line, i) => write(pen, line, { face: 'regular', size: second.size, tone: '#932d14', x: SAID.x, y: y + first.lines.length * first.step + i * second.step }));
     }
   }
+  pen.restore();
   slider(pen, look, show);
   const low = bare && pressed === 'play' ? 3 : 0; show(part(bare ? `blade-${own}` : 'covered'), 12, 1074 + low);
   // The stone in the handle keeps the colour of the land while the blade is covered.

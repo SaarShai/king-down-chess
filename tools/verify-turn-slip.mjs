@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { assertNoErrors, env, launch, trapErrors } from './lib/checks.mjs';
-import { DOUBLE_TAP, openCustomSetup, panel } from './lib/screen-names.mjs';
+import { openCustomSetup, panel } from './lib/screen-names.mjs';
 
-// Restore the same opening deal through the sheet of ?custom=1, so Burn is unavailable and Freeze and Flight can both be inspected.
+// Restore the same opening deal through the full custom sheet on the earlier Home, so Burn is unavailable and Freeze and Flight can both be inspected.
 const cards = ['Strike', 'Flight', 'Burn', 'Freeze'];
 const deal = { back: 'MRRKAGNO', player: 0, rules: {
   kings: [{ king: 'Spirit', power: 'Mercy' }, { king: 'Mud', power: 'March' }], hands: [cards, cards],
@@ -15,7 +15,7 @@ try {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, reducedMotion: 'no-preference', serviceWorkers: 'block' });
     const page = await context.newPage();
     const errors = trapErrors(page);
-    await page.goto(new URL('next.html?custom=1', env('PLAYABLE_URL')).href);
+    await page.goto(new URL('next.html?custom=1&look=before', env('PLAYABLE_URL')).href);
     await page.evaluate(deal => sessionStorage.setItem('kingdown.new-game-return', JSON.stringify({
       setup: 'both', level: 'casual', sideChoice: 'light', opponent: 'computer', options: { speed: 'fast' }, deal,
     })), deal);
@@ -59,9 +59,9 @@ try {
         const covers = [...new Set(hits.filter((hit, i) => !cards[i].contains(hit)).map(hit => hit ? hit.tagName + '.' + hit.className : 'none'))];
         const overlap = r => Math.max(0, Math.min(r.right, slip.right) - Math.max(r.left, slip.left)) *
           Math.max(0, Math.min(r.bottom, slip.bottom) - Math.max(r.top, slip.top));
-        const pile = game.querySelector('.play-card[data-top]')?.getBoundingClientRect(), hand = game.querySelector('.play-hand');
+        const picked = game.querySelector('.play-square[aria-selected=true]')?.getAttribute('aria-label');
         return { tray: game.dataset.tray ?? '', row: actions.map(r => Math.round(r.y)), armed, page: !!game.querySelector('.spell-page'), turnPage: !!game.querySelector('.turn-page'),
-          folded: 'folded' in game.dataset, pile: !!pile && hand.contains(document.elementFromPoint(pile.x + pile.width / 2, pile.y + pile.height / 2)),
+          picked,
           actions: actions.length, actionWidth: Math.min(...actions.map(r => r.width)),
           actionHeight: Math.min(...actions.map(r => r.height)),
           actionBottom: Math.max(...actions.map(r => r.bottom)), board: box('.play-board').width,
@@ -77,11 +77,9 @@ try {
       assert.equal(sample.cards, 4, at);
       assert.ok(sample.tray, at + ' the match has its tray');
       assert.equal(sample.overlap, 0, at + ' Cancel/card or title intersection in square pixels');
-      // A chosen piece folds the four cards into one pile (pile.ts). This script then opens the pile, and it stays open for the rest of the turn.
-      assert.equal(sample.folded, state === 'piece selected', at + ' the cards fold for a piece, and stay open once you opened the pile');
-      if (sample.folded) assert.ok(sample.pile, at + ' the pile can be pressed');
-      // When no step is left, the turn page lies over the locked hand (turn-page.ts); every other state keeps each card tappable.
-      if (!sample.folded) assert.equal(sample.hitTitles, sample.turnPage ? 0 : 4, at + ' tappable card titles (covered by ' + sample.covers.join(', ') + ')');
+      // Selecting a piece leaves the whole hand in place. The end-turn page covers it after the move.
+      if (state === 'piece selected') assert.match(sample.picked, /^e2 /, at + ' the pawn is still selected');
+      assert.equal(sample.hitTitles, sample.turnPage ? 0 : 4, at + ' tappable card titles (covered by ' + sample.covers.join(', ') + ')');
       assert.equal(sample.overflow, 0, at + ' horizontal overflow');
       const target = 44;
       assert.ok(sample.actionWidth >= target && sample.actionHeight >= target && sample.actionBottom <= height, at + ' action targets');
@@ -99,11 +97,7 @@ try {
     await square('e2').click();
     await screen.locator('.play-square[aria-selected="true"][aria-label^="e2 "]').waitFor();
     await measure('piece selected');
-    // The first press on the pile opens it and plays no card: the piece is chosen as before.
-    await page.waitForTimeout(DOUBLE_TAP);
-    await screen.locator('.play-card[data-top]').click();
-    await page.waitForFunction(() => !('folded' in document.querySelector('.play-game').dataset));
-    assert.equal(await cancel.isVisible(), false, width + 'px the press that opens the pile chooses no card');
+    assert.equal(await cancel.isVisible(), false, width + 'px selecting the pawn leaves no armed card');
     await square('e4').click();
     await screen.locator('.play-reader').filter({ hasText: /e2.*e4|to e4/ }).waitFor({ state: 'attached' }); // End turn stands in its place on the table
     await cancel.waitFor({ state: 'hidden' });

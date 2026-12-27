@@ -14,7 +14,7 @@ import { PixelInk, type Look } from './PixelInk';
 import type { BoardCast, Glide, PixelMagic } from './PixelStage';
 import { BOARD_Y, squareToWorld, TILE_SIZE, type PaperPieceHandle } from './types';
 import { SCENES, coverOn, type CoverKind, type Scene } from './PixelScenes';
-import { FIRE_MS, falling, fireAsked, lightBodies, lightStones } from './PixelFire';
+import { FIRE_MS, FLAME_MS, falling, fireAsked, lightBodies, lightStones } from './PixelFire';
 import { asksNow, drawAsks, signArt, signCells, signOn, stoneOf, wantSigns } from './PixelSigns';
 import { figuresHere, onCues } from '../lands/stone';
 
@@ -272,7 +272,7 @@ export class PixelPowers implements PixelMagic {
       const wait = kind === 'firewall' ? 90 + 45 * far + (king && fireAsked() ? drawn(king)?.firewallContact ?? 0 : 0) : kind === 'ward' ? 200 : 250;
       this.covers = this.covers.filter(c => c.body !== body || c.kind !== kind);
       const foe = kind === 'firewall' && fireAsked() ? [sq - 1, sq + 1].filter(at => at >> 3 === sq >> 3 && before.board[at] && colorOf(before.board[at]) !== owner && typeOf(before.board[at]) === L).map(at => drawn(scene.getPiece(at))).find(b => b && b.way === Math.sign(p.x - b.root.position.x)) : undefined;
-      this.covers.push({ kind, owner, sq, body, born: -wait, sure: false, foe });
+      this.covers.push({ kind, owner, sq, body, born: kind === 'firewall' && scene.reducedMotion ? 1e6 : -wait, sure: false, foe });
     }
   }
   /** A slow device draws fewer grains. */
@@ -287,10 +287,10 @@ export class PixelPowers implements PixelMagic {
       const pawn = s.exception === 'pawn';
       if (old) { old.sq = s.sq; old.sure = true; old.pawn = pawn; next.push(old); continue; }
       // A guard that already stands goes on without a second start.
-      const fresh = animate && !was.some(c => c.kind === kind && c.owner === s.owner);
+      const fresh = animate && !(kind === 'firewall' && this.stage.scene.reducedMotion) && !was.some(c => c.kind === kind && c.owner === s.owner);
       next.push({ kind, owner: s.owner, sq: s.sq, body, born: fresh ? 0 : 1e6, sure: true, pawn });
     }
-    const gone = animate ? this.covers.filter(c => !next.includes(c) && c.body.root.parent) : [];
+    const gone = animate ? this.covers.filter(c => !(c.kind === 'firewall' && this.stage.scene.reducedMotion) && !next.includes(c) && c.body.root.parent) : [];
     for (const c of gone) { c.free ??= 0; c.body.stepping = undefined; }
     this.covers = [...next, ...gone];
     if (this.covers.some(c => c.free !== undefined || young(c))) this.run();
@@ -364,11 +364,12 @@ export class PixelPowers implements PixelMagic {
   at(sq: number): Body | undefined { return drawn(this.stage.scene.getPiece(sq)); }
   /** Every drawn figure on the board. */
   *bodies(): Iterable<Body> { for (let sq = 0; sq < 64; sq++) { const body = this.at(sq); if (body) yield body; } }
-  /** The slow clock of a lasting fire and its light, in beats of the board. */
+  private flameTimer?: ReturnType<typeof setTimeout>;
+  /** The fire has its own beat only while a wall stands. */
   turn = 0;
   /** One beat of the board. True when a part of a Firewall takes its next drawing, never with reduced motion. */
   burn(): boolean {
-    if (!fireAsked() || this.stage.scene.reducedMotion || !this.covers.some(c => c.kind === 'firewall' && c.free === undefined)) return false;
+    if (this.stage.scene.paused || this.stage.scene.reducedMotion || !this.covers.some(c => c.kind === 'firewall' && c.free === undefined)) return false;
     this.turn++;
     return true;
   }
@@ -387,8 +388,14 @@ export class PixelPowers implements PixelMagic {
     const signs = signArt.ready && (asks || this.covers.length || this.signs?.visible) ? this.signs ??= new PixelLayers(this.stage, true) : undefined;
     signs?.start();
     const fires = signs && fireAsked() ? this.covers.filter(c => c.kind === 'firewall' && c.born >= 0 && c.body.square >= 0 && c.body.root.parent).map(c => ({ body: c.body, ms: c.born, free: c.free ?? -1 })) : [];
+    if (this.flameTimer === undefined && !this.stage.scene.reducedMotion && this.covers.some(c => c.kind === 'firewall' && c.free === undefined)) {
+      this.flameTimer = setTimeout(() => {
+        this.flameTimer = undefined;
+        if (this.burn()) this.stage.scene.requestRender();
+      }, FLAME_MS);
+    }
     if (signs && fires.length) lightStones(this, signs, fires, body => stoneOf(this, body));
-    for (const c of this.covers) if (c.born >= 0 && c.body.square >= 0 && c.body.root.parent && !c.body.root.userData.walks) {
+    for (const c of this.covers) if (c.born >= 0 && c.body.square >= 0 && c.body.root.parent && (c.kind === 'firewall' || !c.body.root.userData.walks)) {
       const shut = this.covers.some(o => o.body === c.body && o.free === undefined && (o.kind === 'ward' || o.kind === 'firewall'));
       if (!signs || !signOn(this, signs, c.kind, c.body, c.born, c.free ?? -1, !!c.pawn, shut)) coverOn(this, c.kind, c.body, c.born, c.free ?? -1, c.pawn);
     }
@@ -417,6 +424,7 @@ export class PixelPowers implements PixelMagic {
     if (cast.king && !cast.king.root.parent) cast.king = cast.me;
   }
   dispose(): void {
+    clearTimeout(this.flameTimer);
     clearTimeout(this.hush);
     this.stopClock?.();
     this.casts.clear();

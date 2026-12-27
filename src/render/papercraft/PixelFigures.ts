@@ -196,8 +196,7 @@ class PixelFigures implements PixelStage {
     if (paintedAsked()) scene.scene.add((this.route = new PixelRoute(scene.canvas, () => scene.requestRender())).mesh);
     this.timer = window.setInterval(() => {
       if (!active() || scene.paused || !this.figures.size) return;
-      const burns = this.powers.burn();
-      if (this.cast && [...this.figures].every(f => f.player)) { if (burns) this.stone.breathe(); return; } // the living figures have their own calm
+      if (this.cast && [...this.figures].every(f => f.player)) return; // the living figures have their own calm
       this.beat = (this.beat + 1) % 4;
       this.stone.breathe();
     }, breathMs);

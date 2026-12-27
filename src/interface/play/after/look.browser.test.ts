@@ -42,5 +42,32 @@ test('Look back on a phone: a tap on the board keeps the page, the paper of the 
     await tab.locator('.after-look-less').click(); await tab.locator('.after-look-play').click();
     expect(await log(tab)).toEqual(['from 5']); await tab.locator('.after-look-shut').click();
     expect(await count(tab)).toBe(0);
+    expect(await log(tab)).toEqual(['closed']);
+
+    // When the painting missed its deadline, the board keeps its size. The
+    // review replaces the controls below it on a phone, beside it on a laptop.
+    for (const [width, height, x, y, room] of [[375, 667, 10, 419, 355], [1440, 900, 990, 492, 384]]) {
+      await tab.setViewportSize({ width, height });
+      const game = tab.locator('.play-game');
+      await game.evaluate((el, { x, y, room }) => {
+        el.dataset.plain = el.dataset.log = '';
+        el.style.cssText = `position:fixed;inset:0;--t-wait-x:${x}px;--t-wait-w:${room}px;--t-top:${y}px`;
+        el.innerHTML = '<div class="play-foot">Your turn</div><button class="foe-scroll">Last capture</button>';
+      }, { x, y, room });
+      for (const kind of ['match', 'after']) {
+        await show(tab, kind);
+        expect(await game.innerText()).toBe('');
+        const art = await tab.locator('.after-look-art').boundingBox();
+        expect(art!.x).toBeGreaterThanOrEqual(x - 1);
+        expect(art!.y).toBeGreaterThanOrEqual(y);
+        expect(art!.x + art!.width).toBeLessThanOrEqual(x + room + 1);
+        expect(art!.y + art!.height).toBeLessThanOrEqual(height);
+        await tab.locator('.after-look-less').tap();
+        await tab.locator('.after-look-play').tap();
+        await tab.locator('.after-look-shut').tap();
+        expect(await log(tab)).toEqual(['from 5', 'closed']);
+        expect(await game.innerText()).toContain('Your turn');
+      }
+    }
   } finally { await browser.close(); await server.close(); }
 });

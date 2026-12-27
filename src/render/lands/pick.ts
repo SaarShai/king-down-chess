@@ -34,4 +34,4 @@ export const ownLand = (game: HTMLElement): LandName | undefined => {
 // The sunset must not load, or show for a moment, before a different land (Landscape.css reads this mark).
 if (landAsked()) globalThis.document?.documentElement?.setAttribute('data-lands', '');
 // With painted boards the code and the pictures come while the first page still stands. Landscape.ts is the one door to all this: an install for offline play stops there.
-if (landAsked() && lookOf().has('boards')) void import('../papercraft/Landscape').then(m => m.readyLand(), () => {});
+if (landAsked() && lookOf().has('boards')) void import('../papercraft/Landscape').then(m => m.readyLand()).catch(() => {});

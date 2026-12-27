@@ -378,6 +378,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     let last = 0; if (act && player?.act(act, long)) return run(long, own, (t, elapsed) => { player.update(elapsed - last); last = elapsed; const u = ease(t); a.x = from.x + (to.x - from.x) * u; a.y = from.y + (to.y - from.y) * u; a.pose = t < 1 ? player.pose() : undefined; a.lift = Math.round(12 * Math.sin(Math.PI * u)); if (t === 1) { a.lift = 0; a.front = false; } });
     const moving = run(calm() ? 160 : long, own, t => {
       const along = player?.walk(t, ground ? Math.max(1, Math.round(far)) : 1, long, ground, false, Math.abs(to.x - from.x) < .1, running);
+      if (typeOf(a.code) === K) frames.kingStride(t, long);
       const contacts = player?.contacts;
       if (contacts && !score?.owns && !frames.tread(nameOf(a.code), contacts) && !(running && !calm() && options.armourSounds !== false && frames.footfall())) sounds.footfall(nameOf(a.code));
       if (along !== undefined) {
@@ -795,7 +796,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
           if (action.kind === 'check') snd.check(); else await kingFalls(action.square, own);
         } else {
           score = !symbols ? scoreMove(rules, before, action, rate(), frames) : undefined;
-          const walking = frames.beginWalk(before.board[action.from], action, !!cast && !symbols && !calm() && options.armourSounds !== false);
+          const walking = frames.beginWalk(before.board[action.from], action, !!cast && !symbols && !calm() && options.armourSounds !== false, kingOf(before.turn));
           lastSound = performance.now();
           const next = structuredClone(after ?? rules.makeMove(before, action)), cue = sounds.move(before, action, rules, pace !== 'off' && !symbols, () => own === generation, options.armourSounds !== false, walking || action.power === 'freeze' || action.power === 'giftring' || score?.owns);
           position = next; fallen = null; // a skip shows the result at once
@@ -826,7 +827,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     highlight(next) { if (next.check != null) { marks = { ...marks, check: next.check }; wake(); } },
     mark(next) { marks = next; wake(); },
     select(square) {
-      if (square != null && position && !symbols && !calm() && options.armourSounds !== false) frames.warmWalk(position.board[square]);
+      if (square != null && position && !symbols && !calm() && options.armourSounds !== false) frames.warmWalk(position.board[square], kingOf(colorOf(position.board[square]) as Color));
       selected = square; wake();
     },
     arrive() { /* the figures stand at once */ },

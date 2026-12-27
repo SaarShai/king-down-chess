@@ -69,6 +69,17 @@
   & [data-pxt=c34] { font: 700 calc(17 * var(--u))/1.1177 'KD Title 34', Cinzel, serif !important; }
   & [data-pxt=c24x2] { font: 700 calc(24 * var(--u))/1.1667 'KD Title 24', Cinzel, serif !important; }
 
+  /* Keep the line grid, including the more specific device-pixel rules in onepixel/wear.ts. */
+  &:not(#_#_) [data-serif] {
+    font-family: "STIX Two Text", Charter, "Iowan Old Style", Georgia, "Times New Roman", serif !important;
+    -webkit-font-smoothing: antialiased; font-kerning: normal; word-spacing: normal !important;
+  }
+  &:not(#_#_) [data-fit-text] { font-size: var(--text-size) !important; line-height: var(--text-line) !important; }
+  & :is([data-fit-text=tight], [data-tracked]) { letter-spacing: -.025em !important; }
+  & [data-serif=label] { display: inline-flex; justify-content: center; white-space: nowrap; inline-size: var(--text-width); }
+  & [data-serif=control] { inline-size: var(--text-width); white-space: nowrap; }
+  & [data-serif=block] { min-block-size: var(--text-height); align-content: center; }
+
   /* 3. Line drawings show the drawn icon in the colour of their text. */
   & svg[data-ico] {
     flex: none; width: calc(11 * var(--u)) !important; height: calc(11 * var(--u)) !important; background: currentColor; filter: none;

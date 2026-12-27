@@ -38,7 +38,7 @@ const wrongCode = [{
 }];
 
 /** A page with the fake server. `row` is the player's user_data row; `down` makes every request fail. */
-async function open({ query = '', stored = null, row = null, down = false, phone = false, verifier = false, delay = 0, title = false, saved = null, email = false } = {}) {
+async function open({ query = '', stored = null, row = null, down = false, phone = false, verifier = false, delay = 0, title = false, saved = null, email = false, github = true } = {}) {
   const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 900 } });
   await ctx.addInitScript(([s, v, t, save]) => {
     if (!t) sessionStorage.setItem('kingdown.title-seen', '1');
@@ -59,7 +59,7 @@ async function open({ query = '', stored = null, row = null, down = false, phone
     const json = (status, body) => r.fulfill({ status, contentType: 'application/json', body: body === undefined ? '' : JSON.stringify(body) });
     if (req.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
     // The public auth settings list the enabled providers (src/account/providers.ts).
-    if (url.pathname === '/auth/v1/settings') return json(200, { external: { google: true, github: true, facebook: true, email } });
+    if (url.pathname === '/auth/v1/settings') return json(200, { external: { google: true, github, facebook: true, email } });
     if (url.pathname === '/auth/v1/otp') return json(200, {});
     if (url.pathname === '/auth/v1/verify') {
       if (JSON.parse(req.postData()).token !== '123456') return json(403, { code: 403, error_code: 'otp_expired', msg: 'Token has expired or is invalid' });
@@ -114,13 +114,13 @@ const save = page => page.evaluate(() => JSON.parse(localStorage.getItem('kingdo
 
 try {
   // 1. Signed out: no request and no client code until Account opens; then only the public auth settings
-  // are read (ticket 46), and Google shows; GitHub stays hidden without ?github=1.
+  // are read (ticket 46). Only providers enabled in the public settings appear.
   for (const phone of [false, true]) {
     const { page, server, close } = await open({ phone });
     assert.deepEqual(calls(server), [], 'signed out, nothing goes to the server before Account opens');
     assert.deepEqual(server.scripts, [], 'the Supabase client is not loaded before Account opens');
     await signedOutSettings(page);
-    assert.deepEqual(await accountButtons(page), ['Continue with Google']);
+    assert.deepEqual(await accountButtons(page), ['Continue with Google', 'Continue with GitHub', 'Continue with Facebook']);
     assert.match(await page.locator('#account-body').innerText(), /Sign in to save your games on every device/);
     assert.deepEqual(await page.locator('#account a').evaluateAll(as => as.map(a => a.getAttribute('href'))), ['/privacy.html', '/terms.html']);
     if (phone) assert.deepEqual(await small(page), [], 'account controls are at least 44 px');
@@ -130,12 +130,12 @@ try {
     await close();
   }
   {
-    const { page, close } = await open({ query: '?facebook=1' });
+    const { page, close } = await open({ github: false });
     await signedOutSettings(page);
     assert.deepEqual(await accountButtons(page), ['Continue with Google', 'Continue with Facebook']);
     await close();
   }
-  ok('signed out: Google, no GitHub (Facebook only with ?facebook=1), privacy and terms links, 44 px on a phone; no request and no client code before Account opens, then only the auth settings');
+  ok('Signed-out choices follow the enabled providers. Links and 44 px targets fit. Account loads only public settings on opening.');
 
   // 2. Continue with Google goes to Supabase's authorize page with a PKCE challenge and comes back here.
   {
