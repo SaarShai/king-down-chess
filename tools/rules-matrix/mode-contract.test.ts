@@ -306,7 +306,7 @@ const BYPASS: readonly { file: string; sites: readonly string[]; reason: string 
   { file: 'src/plugin/screens/seat.ts', sites: ['lit:27b11a8f7aa2'], reason: 'the seat preview board (:116): one king, printed readings; not the live game (modes.md section 2)' },
   { file: 'src/powers-ui.ts', sites: ['pb:5b793aa9f140'], reason: 'powersRules for text only' },
   { file: 'src/puzzles/index.ts', sites: ['pb:3069bd97a9d9'], reason: 'per-puzzle data with base balanced' },
-  { file: 'src/puzzles/trial/boards.ts', sites: ['pb:8b41fae46fc9', 'lit:42cf191223e6'], reason: 'the boards of the playtest trials, which no page of the game opens: product shape as in src/puzzles/index.ts, but the three Guard trials set the laboratory rule guardReserve to any on purpose (it is off in the game)' },
+  { file: 'src/puzzles/trial/boards.ts', sites: ['lit:3670d84f48fb'], reason: 'the nine private playtest trials use the launch reading with two-square Death Touch. The three Guard trials also allow reserve placement. See trial.test.ts.' },
   { file: 'src/render/effects/card-action.ts', sites: ['lit:64c2ab1eedea'], reason: 'a copy of a live context with no kings, to draw the plain moves; no mode is built' },
   { file: 'src/rules/game-config.ts', sites: ['pb:a134a4ab03d7', 'pb:a13bc02829b4'], reason: 'the source itself: LAB_RULES and rules()' },
   { file: 'src/rules/transcript.ts', sites: ['lit:7080d7ecbc53', 'dr:7b159d0215ab'], reason: 'baseOf: the older powers, which a stored text leaves out. The reader (rulesFrom) builds on it and the contract test runs the reader; the writer (setOf) uses it only to pick the extras and checks each set through rulesFrom; transcript.golden.test.ts pins the writer' },

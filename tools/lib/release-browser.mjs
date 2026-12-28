@@ -105,6 +105,14 @@ const button = (scope, name) => scope.getByRole('button', { name, exact: true })
 const dialog = (page, name) => page.getByRole('dialog', { name, exact: true });
 const guideSections = ['Pieces', 'Kings', 'Cards', 'Rules'];
 
+// The staging project enables GitHub and email. Every other host must still offer Google.
+export function releaseSignIn(url) {
+  const origin = new URL(url).origin;
+  if (origin === 'https://kingdown-staging.vercel.app') return ['github', 'email'];
+  if (origin === 'https://kingdown.dev') return ['google', 'github', 'apple', 'email'];
+  return ['google'];
+}
+
 export function releaseDriver(page, url, touch = false) {
   const action = async locator => { await sheetRests(page); await (touch ? locator.tap() : locator.click()); };
   const setup = page.locator(PANEL); // a match with a friend; with ?custom=1 also one against the Bot
@@ -149,10 +157,10 @@ export function releaseDriver(page, url, touch = false) {
         (await Promise.all(['Play a friend', 'Daily Puzzles', /^Learn\b/, text.settingsLabel]
           .map(name => button(home, name).isVisible()))).every(Boolean);
     },
-    // Google is the way that most players have: another way in its place is not enough.
     async openSignIn() {
       await action(button(settingsSheet, text.signIn));
-      await button(signInChoices, signInText.way('google')).waitFor();
+      assert.equal(new URL(page.url()).origin, new URL(url).origin);
+      for (const way of releaseSignIn(url)) await button(signInChoices, signInText.way(way)).waitFor();
       return true;
     },
     async hasFacebook() { return button(signInChoices, signInText.way('facebook')).isVisible(); },

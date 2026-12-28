@@ -1,7 +1,15 @@
 import { EventEmitter } from 'node:events';
 import { chromium } from 'playwright';
 import { expect, it } from 'vitest';
-import { releaseDriver, releaseRequestFailures } from './lib/release-browser.mjs';
+import { releaseDriver, releaseRequestFailures, releaseSignIn } from './lib/release-browser.mjs';
+
+it('requires all live sign-in choices and limits the two-provider check to the exact staging origin', () => {
+  expect(releaseSignIn('https://kingdown.dev/')).toEqual(['google', 'github', 'apple', 'email']);
+  expect(releaseSignIn('https://kingdown-staging.vercel.app/')).toEqual(['github', 'email']);
+  for (const url of ['http://kingdown-staging.vercel.app/', 'https://kingdown-staging.vercel.app.example.org/', 'http://127.0.0.1:5555/']) {
+    expect(releaseSignIn(url)).toEqual(['google']);
+  }
+});
 
 it.each([true, false])('opens Home only when its action is visible (action present: %s)', async showAction => {
   const browser = await chromium.launch();

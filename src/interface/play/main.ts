@@ -4999,7 +4999,7 @@ function openLook(kind: 'match' | 'after' | 'past', source?: HTMLElement, turn?:
       // A match from the shelf never ends the saved one without a word.
       if (past && gameKeyOf(readStored())) askOver(page.page.querySelector<HTMLElement>('.after-look-play')!, go); else go();
     } : undefined,
-    close: closeGameDialog,
+    close: () => { if (gameDialog === page.page) closeGameDialog(); },
   });
   let quick = false;
   /** A phone that turns, or another window, has no place for this page: it would stay open below the screen and hold every press. A match from the shelf goes back, as the pages do. */
@@ -5059,8 +5059,15 @@ function openEnding(source: HTMLElement, daily?: Game, instead = () => { source.
 }
 /** A match from the shelf (shelf/open.ts) stands on its board, and the slider goes through its moves. It counts for nothing, and the saved match stays where it is. The way out goes back to the shelf. */
 async function openPast(match: PastMatch, cover?: Cover, hide?: () => Promise<void>) {
+  const visit = playerRevision();
   const resumed = boardCode && !inMemory() && pastMatch(match), kept = { setup, level }; if (!resumed) { cover?.close(); return; }
-  clearResult(); await start(resumed, undefined, undefined, { quick: true }); if (game === resumed.game && reviewFits()) await landStands(screen); const own = generation, back = (over?: Cover) => { ({ setup, level } = kept); home(); void hallRooms.backToShelf(homeSettingsButton() ?? null, over); };
+  clearResult(); await start(resumed, undefined, undefined, { quick: true });
+  if (game === resumed.game && reviewFits()) await landStands(screen);
+  if (visit !== playerRevision()) { cover?.close(); return; }
+  const own = generation, back = (over?: Cover) => {
+    if (own !== generation || game !== resumed.game || visit !== playerRevision()) { over?.close(); return; }
+    ({ setup, level } = kept); home(); void hallRooms.backToShelf(homeSettingsButton() ?? null, over);
+  };
   const shown = { ...shownOf(match), hide: hide && (async () => { try { await hide(); announce('Match hidden.'); } catch (error) { announce('This match could not be hidden. Try again.'); throw error; } }), asks: () => announce(lookWords.sure) }, left = (over?: Cover) => { if (own === generation && game === resumed.game) shell.settled(() => back(over)); else over?.close(); };
   if (game !== resumed.game || !openLook('past', undefined, undefined, { ...shown, dark: cover?.dark, left }) && !lookPlain(shown, left)) { cover?.close(); if (game === resumed.game) back(); return; }
   cover?.close();
@@ -5072,7 +5079,8 @@ function lookPlain({ name, day, result, hide, asks }: Omit<Shown, 'left'>, left:
   reading = 'result'; detail.dataset.mode = reading; detail.replaceChildren(el('div', 'play-result')); update();
   let sure = 0; const away: HTMLButtonElement | undefined = hide && button(lookWords.hide, { onPress: () => {
     const word = away!.querySelector('[data-button-label]')!, now = performance.now(); if (away!.getAttribute('aria-busy') === 'true' || sure && now - sure < 500) return;
-    if (!sure) { sure = now; word.textContent = lookWords.sure; asks?.(); return; } setButtonState(away!, { busy: true }); void hide().then(closeGameDialog, () => { setButtonState(away!, {}); word.textContent = lookWords.again; });
+    if (!sure) { sure = now; word.textContent = lookWords.sure; asks?.(); return; } setButtonState(away!, { busy: true }); const opened = gameDialog;
+    void hide().then(() => { if (opened && opened === gameDialog) closeGameDialog(); }, () => { setButtonState(away!, {}); word.textContent = lookWords.again; });
   } });
   openRecording({
     game: past, board: view, anchor: detail, step: index => showHands(past.positionAfter(index)), leave: 'Back to past matches', verdict: `${name}, ${day}. ${result}.`, current: () => board === view && game === past, reduced: () => !replyMotion(),
@@ -5676,6 +5684,9 @@ function lineupChanged(start: ReturnType<typeof startingLineup>, different: bool
 
 // Drop every route back to the previous player's in-memory match, including a Bot reply and a pending Continue.
 function playerChanged() {
+  // Close the former player's profile, shelf and account actions, even on the same Home route.
+  if (hallRooms.open) hallRooms.after(() => {});
+  accountSheet?.close();
   keeping.clear(); clearResult(); homePreviews.clear(); leaveHome();
   const stored = readStored();
   writer.load(stored.save);
@@ -5794,13 +5805,19 @@ const hallRooms = rooms({
     });
   },
   player: () => {
-    const host = people, me = host?.host.me(), kept = ownRecord(), beside = (open: (source: HTMLElement, onClose: () => void) => PeopleSheet) => hallRooms.after(() => openPeopleLayer(onClose => open(homeSettingsButton() ?? root, onClose)));
+    const host = people, me = host?.host.me(), owner = host?.userId, visit = playerRevision();
+    const current = () => host === people && owner === host?.userId && visit === playerRevision();
+    const kept = ownRecord(), beside = (open: (source: HTMLElement, onClose: () => void) => PeopleSheet) => hallRooms.after(() => { if (current()) openPeopleLayer(onClose => open(homeSettingsButton() ?? root, onClose)); });
     if (!host || !me || peopleStatus === 'failed') return { name: text.you, record: async () => kept, kept: kept.badges, signIn: () => { void hallRooms.signIn(homeSettingsButton() ?? root); } };
     return {
       name: me.handle ?? host.user?.name ?? 'Player', record: async () => withOwnBadges((await host.api.record()).record, kept), kept: kept.badges,
       account: {
         leaving: !!host.leaving, icon: figureOf(me.icon, me.handle), picture: () => beside((source, onClose) => chooseFigure(host.host, source, onClose)), blocked: () => beside((source, onClose) => blockedPlayers(host.safety, source, onClose)), remove: () => beside((source, onClose) => deleteAccount(source, host.deletion, onClose)),
-        signOut: async () => { try { await host.signOut(); hallRooms.after(() => {}); } catch { announce('Sign-out cannot finish. Try again.'); } },
+        signOut: async () => {
+          if (!current()) return;
+          try { await host.signOut(); if (playerRevision() === visit) hallRooms.after(() => {}); }
+          catch { if (current()) announce('Sign-out cannot finish. Try again.'); }
+        },
       },
     };
   },

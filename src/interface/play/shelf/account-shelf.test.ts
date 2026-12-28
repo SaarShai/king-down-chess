@@ -117,8 +117,10 @@ it('keeps only unmarked device matches in the shared list and refuses a stale ma
     const open = vi.fn(), host = pastHost({ account: () => account, open, soon: vi.fn(), play: vi.fn(), fault: vi.fn() });
     expect(host.matches()).toEqual([guest]);
     await host.ready!(11);
-    expect(host.matches()).toEqual([marked, guest]);
+    expect(host.matches()).toEqual([{ ...marked, key: { id: 'device1', source: 'device' } }, guest]);
     const first = host.matches()[0];
+    // A slow refresh can replace the shelf after the previous rows have appeared.
+    await host.ready!(11, true);
     host.open(first); expect(open).toHaveBeenCalledOnce();
     const current = open.mock.calls[0][3];
     expect(current()).toBe(true);

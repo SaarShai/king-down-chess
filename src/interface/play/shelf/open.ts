@@ -28,7 +28,7 @@ export const shownOf = ({ king, at, end }: Pick<PastMatch, 'king' | 'at' | 'end'
 export function pastHost({ account, soon, open, fault, ...own }: Pick<PastHost, 'play'> & { account(): AccountSession | undefined; soon(): void; open(match: PastMatch, cover: Cover | undefined, hide: (() => Promise<void>) | undefined, current: () => boolean): void; fault(cover?: Cover): void }): PastHost {
   let shelf: AccountShelf | undefined, of: AccountSession | undefined, last = 0;
   // A visible page can outlive the session that supplied its replay links.
-  const issued = new WeakMap<ShelfMatch, AccountShelf>();
+  const issued = new WeakMap<ShelfMatch, AccountSession>();
   const mine = () => { const session = account(); return session && session === of ? shelf : undefined; };
   return {
     ...own,
@@ -36,13 +36,13 @@ export function pastHost({ account, soon, open, fault, ...own }: Pick<PastHost, 
       const from = mine();
       if (!from) return keptMatches().matches.filter(match => !match.hidden && !match.save.archive);
       const rows = from.matches();
-      for (const row of rows) if (row.key) issued.set(row, from);
+      for (const row of rows) if (row.key) issued.set(row, of!);
       return rows;
     },
     soon(match) {
       soon();
       const from = mine();
-      if (match && !match.save && from && issued.get(match) === from) void from.open(match).catch(() => {});
+      if (match && !match.save && from && issued.get(match) === of) void from.open(match).catch(() => {});
     },
     ready(count, fresh) {
       const session = account(); if (!session) return undefined;
@@ -60,7 +60,7 @@ export function pastHost({ account, soon, open, fault, ...own }: Pick<PastHost, 
       const from = mine(), session = account(), ticket = ++last;
       const current = () => ticket === last && account() === session;
       const stamp = match.save?.archive;
-      if (!here() || (stamp && !session?.owns(stamp)) || (match.key && (!from || issued.get(match) !== from))) {
+      if (!here() || (stamp && !session?.owns(stamp)) || (match.key && (!from || issued.get(match) !== session))) {
         cover?.close(); return;
       }
       const hide = from && (async () => { if (!current()) throw new Error('The player changed.'); await from.hide(match); });

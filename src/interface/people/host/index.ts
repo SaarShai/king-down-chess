@@ -995,9 +995,12 @@ export function onlineHost(options: HostOptions) {
     },
     async signOut() {
       // The account goes now, not after the auth reply. If that reply fails, new calls of the same session still work.
+      // An old account page can still be open after a change in another tab.
+      const expected = session;
+      if (!expected) return;
       stopGame(); epoch++; closeSafety();
-      const client = await auth(), expected = session;
-      if (!expected) { await client.signOut(); reset(); return; }
+      const client = await auth();
+      if (!session || sessionKey(session) !== sessionKey(expected)) return;
       // Bind to the shown session: another tab, or this page, can sign in while the reply waits.
       await client.signOutSession(expected);
       const live = await client.readSession().catch(() => null);

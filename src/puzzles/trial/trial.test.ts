@@ -15,6 +15,13 @@ function wins(p: TacticPuzzle, lans: string[] = []): string[] {
 const right: Record<string, string> = { 'guard-one': 'c3', 'guard-two': 'e2', 'guard-three': 'f5', 'tear-one': 'control', 'tear-two': 'strike', 'tear-three': 'hop', 'king-one': 'shadow', 'king-two': 'spirit', 'king-three': 'sky' };
 
 describe.each(Object.entries(TRIALS))('trial %s', (id, trial) => {
+  it('keeps the launch reach on every trial board and king choice', () => {
+    expect(trialGame(trial).rules.deathTouchReach).toBe(true);
+    if (trial.kind === 'king') for (const king of trial.kings) {
+      expect(trialGame(trial, king).rules.deathTouchReach).toBe(true);
+    }
+  });
+
   it('has one right choice', () => {
     if (trial.kind === 'guard') {
       const game = trialGame(trial), safe = [...Array(64).keys()].filter(square => placeGuard(game, square)?.mates.length === 0);

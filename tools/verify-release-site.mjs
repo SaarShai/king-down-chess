@@ -1,5 +1,5 @@
 import { env, shot, trapErrors, assertNoErrors } from './lib/checks.mjs';
-import { releaseContext, releaseDriver, releaseEngines, releaseRequestFailures, resizeNotice, withReleaseSite } from './lib/release-browser.mjs';
+import { releaseContext, releaseDriver, releaseEngines, releaseSignIn, releaseRequestFailures, resizeNotice, withReleaseSite } from './lib/release-browser.mjs';
 
 const [address, pictures] = process.argv.slice(2);
 if (pictures) process.env.PLAYABLE_OUT = pictures;
@@ -33,7 +33,7 @@ await withReleaseSite(origin, async url => {
         await picture('1-home');
         ok('Settings opens', await driver.openSettings());
         await picture('3-settings');
-        ok('Sign in from Settings offers Google', await driver.openSignIn());
+        ok(`Sign in from Settings offers ${releaseSignIn(url).join(', ')}`, await driver.openSignIn());
         ok('Facebook stays hidden', !await driver.hasFacebook());
         await picture('2-signin');
         ok('Not now returns to Settings', await driver.closeSignIn());
