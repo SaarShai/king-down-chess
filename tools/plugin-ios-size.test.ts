@@ -354,13 +354,24 @@ it.each([
     await clickButton(page, frame.locator('#seat-ready'));
     await frame.locator('[data-screen="board"]:not([hidden])').waitFor();
     await frame.locator('#board[aria-busy="false"]').waitFor();
+    await waitForBoardPaint(frame);
     const measure = () => frame.locator('#game-table').evaluate(e => ({ width: e.querySelector('canvas')!.getBoundingClientRect().width, side: getComputedStyle(e.querySelector('.table-side')!).display === 'grid' }));
     await expect.poll(async () => (await measure()).width).toBeGreaterThanOrEqual(floor);
     expect((await measure()).side).toBe(side);
     const wasShort = await frame.locator('#short-last-move').isVisible();
-    await page.evaluate(() => { (window as any).rejectNextGet = true; });
-    await frame.locator('html').evaluate(() => { const reload = document.querySelector<HTMLButtonElement>('#reload')!; reload.click(); });
-    await frame.locator('#retry').waitFor();
+    // The host logs each call before checking rejectNextGet. Fail Reload and every poll until
+    // Try again sends the second full read. Solo board polls carry since_revision, even when it is 0.
+    await page.evaluate(() => {
+      const host = window as any, start = host.harnessCalls.length;
+      host.fullReads = () => host.harnessCalls.slice(start).filter((c: any) => c.name === 'kingdown_get' && c.arguments?.since_revision === undefined).length;
+      Object.defineProperty(host, 'rejectNextGet', { get: () => host.fullReads() === 1, set() {} });
+    });
+    const fullReads = () => page.evaluate(() => (window as any).fullReads());
+    const retry = frame.locator('#retry');
+    await frame.locator('#reload:enabled').evaluate((button: HTMLButtonElement) => button.click());
+    await retry.waitFor();
+    expect(await fullReads()).toBe(1);
+    expect(await frame.locator('#error').textContent()).toBe('Harness saved-game read failed');
     await expect.poll(() => frame.locator('#board').evaluate(e => { const r = e.getBoundingClientRect(); return Math.abs(e.querySelector('canvas')!.getBoundingClientRect().width - Math.min(r.width, r.height * 960 / 1024)); })).toBeLessThan(2);
     // The error can also make a tall table need the short last-move row.
     const errorHeight = await frame.locator('.page-error').evaluate(e => e.getBoundingClientRect().height);
@@ -371,6 +382,10 @@ it.each([
       expect((await frame.locator('#' + id).evaluate(controlBounds)).accessible).toBe(true);
       expect(await frame.locator('#' + id).evaluate(e => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })).toBe(true);
     }
+    await retry.click();
+    await retry.waitFor({ state: 'hidden' });
+    expect(await fullReads()).toBe(2);
+    expect(await frame.locator('#error').textContent()).toBe('');
   } finally { await page.close(); }
 });
 
