@@ -276,10 +276,19 @@ export class PostgresMatchStore {
  }
  /** `lock` takes the game row for the rest of the transaction; every write takes it first. */
  async load(id: string, { client = this.pool as Client, lock = false, state = false } = {}): Promise<Game> {
-  const game = await client.query(`select ${GAME}${state ? ',state' : ''} from public.games where id=$1${lock ? ' for update' : ''}`, [id]);
-  if (!game.rows[0]) throw new MatchServiceError('NOT_FOUND', 404, 'Game not found');
-  const players = await client.query(`select ${PLAYER} from public.game_players p left join public.profiles pr on pr.id=p.user_id where p.game_id=$1 order by p.seat`, [id]);
-  return { ...game.rows[0], players: players.rows as [Player, Player] };
+  const seats = `select ${PLAYER} from public.game_players p left join public.profiles pr on pr.id=p.user_id where p.game_id=$1`;
+  // A read takes a single snapshot. A writer must first wait for the game lock, then read the seats after that wait.
+  const together = lock ? '' : `, to_json(array(select s from (${seats}) s order by s.seat)) as players`;
+  const result = await client.query(`select ${GAME}${state ? ',state' : ''}${together} from public.games where id=$1${lock ? ' for update' : ''}`, [id]);
+  const game: Game | undefined = result.rows[0];
+  if (!game) throw new MatchServiceError('NOT_FOUND', 404, 'Game not found');
+  if (lock) game.players = (await client.query(seats + ' order by p.seat', [id])).rows as [Player, Player];
+  else for (const player of game.players) {
+   // Restore the two timestamptz fields that pg normally converts outside JSON.
+   if (player.last_seen_at) player.last_seen_at = new Date(player.last_seen_at);
+   if (player.ended_at) player.ended_at = new Date(player.ended_at);
+  }
+  return game;
  }
  /** False when a game with this ID exists already: a resent start keeps the first game. */
  async insert(game: Game, client?: PoolClient): Promise<boolean> {
