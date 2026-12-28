@@ -20,7 +20,7 @@ const KINGS: readonly KingName[] = ['Spirit', 'Flame', 'Frost', 'Stratus', 'Mud'
 /** What hangs over the game while its board is being set: the dark room, and the closed scroll above it. */
 export interface Cover { dark: HTMLCanvasElement; close(): void }
 export interface PastHost {
-  matches(): readonly ShelfMatch[]; /** The board code, and the moves of a match of the account, may come early. */ soon(match?: ShelfMatch): void; /** `cover` is missing when nothing moves. */ open(match: ShelfMatch, cover?: Cover): void; play(): void;
+  matches(): readonly ShelfMatch[]; /** The board code, and the moves of a match of the account, may come early. */ soon(match?: ShelfMatch): void; /** `cover` is missing when nothing moves. */ open(match: ShelfMatch, cover?: Cover, here?: () => boolean): void; play(): void;
   /** Only with an account that keeps matches: the shelf knows this many, or all. It never waits long. `fresh`: ask the account again. */ ready?(count: number, fresh?: boolean): Promise<void> | undefined;
 }
 /** One leaf, and one more behind it. */
@@ -44,8 +44,9 @@ export function pastPage(own: PastHost, leaf = 0): { first(): View; open(page: P
     let picture: ((src: string) => HTMLImageElement) | undefined;
     const take = async (match: ShelfMatch, i: number) => {
       const here = page; if (!here || taking) return; last = from; own.soon(match);
+      const current = () => here.element.open && here.view === made;
       // The film ends on the painted match, and that stands only in the window and on the phone of its picture.
-      if (still() || !endFits() || !picture || !HTMLElement.prototype.showPopover) { own.open(match); return; }
+      if (still() || !endFits() || !picture || !HTMLElement.prototype.showPopover) { own.open(match, undefined, current); return; }
       const get = picture, mine = taking = new AbortController(), top = canvasOf(WIDE, TALL, () => {}), to = top.getContext('2d')!; top.className = 'shelf-film'; top.toggleAttribute('data-phone', phone); top.ariaHidden = 'true'; top.popover = 'manual';
       const room = canvasOf(WIDE, TALL, pen => { pen.drawImage(get(scene), 0, 0); lay(pen, get, i); headings(pen); }), bare = canvasOf(ROLL.w, ROLL.h, pen => { pen.drawImage(get(set.roll), 0, 0, ROLL.w, ROLL.h, 0, 0, ROLL.w, ROLL.h); pen.drawImage(get(set.roll), 200, 0, 40, ROLL.h, ROLL.w - 66, 0, 40, ROLL.h); });
       const paper = canvasOf(ROLL.w, ROLL.h, pen => { pen.drawImage(get(set.roll), 0, 0, ROLL.w, ROLL.h, 0, 0, ROLL.w, ROLL.h); letter(pen, 0, 0, wordsOf(match), ROLL.w); });
@@ -53,7 +54,7 @@ export function pastPage(own: PastHost, leaf = 0): { first(): View; open(page: P
       here.element.addEventListener('close', () => { if (!there) { mine.abort(); close(); } }, { once: true }); document.body.append(top); top.showPopover();
       try {
         const { dark } = await takeScroll(to, { phone, room, paper, bare, cloth: canvasOf(CLOTH.w, CLOTH.h, pen => cloth(pen, get(ROLLS), match.king, 0, 0)), hook: [ROLL.x + CLOTH.x, row(i) + CLOTH.y], foot: feet[i], shade: (pen, part) => { pen.save(); pen.globalAlpha = part; pen.drawImage(get(FOOT), ROLL.x - 13, row(i)); pen.restore(); } }, mine.signal);
-        there = true; own.open(match, { dark, close });
+        there = true; own.open(match, { dark, close }, current);
       } catch { close(); }
     };
     const scene = `${set.folder}${all.length > 1 ? 'wall' : 'niche'}.webp`, headings = (pen: CanvasRenderingContext2D) => { made.words!.forEach(({ text, word }) => write(pen, text, word)); if (more) action(pen, 'Older matches', MID, set.older); };

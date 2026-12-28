@@ -166,3 +166,46 @@ it('ignores a cloud reply from the first visit after switching from A to B and b
   await pending; sync.stop();
   expect(readStored().save?.moves).toEqual(['d2-d4']);
 });
+
+it('deleting B keeps the device totals and the guest and A replays, including after another visit', () => {
+  const open = browser();
+  open(null);
+  saveMove('a2-a3');
+  open('A');
+  saveMove('d2-d4');
+  open('B');
+  saveMove('e2-e4');
+  const matches = [
+    { at: 1, save: { moves: ['a2-a3'] } },
+    { at: 2, save: { moves: ['d2-d4'], archive: { profile: 'first' } } },
+    { at: 3, save: { moves: ['e2-e4'], archive: { profile: 'second' } } },
+  ];
+  localStorage.setItem('kingdown.replay-profile.A', 'first');
+  localStorage.setItem('kingdown.replay-profile.B', 'second');
+  localStorage.setItem('kingdown.matches', JSON.stringify({ matches, badges: { first_win: 1 } }));
+  localStorage.setItem('kingdown.crowns', '{"won":[{"king":"Mud","at":1}]}');
+  localStorage.setItem('kingdown.rivals', '{"scores":{"Mud":{"you":2,"draws":1}}}');
+  open('B');
+  clearDeletedAccount(localStorage, 'B');
+  expect(localStorage.getItem('kingdown.crowns')).toBe('{"won":[{"king":"Mud","at":1}]}');
+  expect(localStorage.getItem('kingdown.rivals')).toBe('{"scores":{"Mud":{"you":2,"draws":1}}}');
+  expect(JSON.parse(localStorage.getItem('kingdown.matches')!)).toEqual({ matches: matches.slice(0, 2), badges: { first_win: 1 } });
+  open(null);
+  expect(readStored().save?.moves).toEqual(['a2-a3']);
+  open('A');
+  expect(readStored().save?.moves).toEqual(['d2-d4']);
+});
+
+it('a legacy browser with no account history keeps unmarked device records on deletion', () => {
+  vi.stubGlobal('localStorage', memoryStorage());
+  changePlayer(localStorage, 'B');
+  localStorage.setItem('kingdown.sync-owner', JSON.stringify({ userId: 'B' }));
+  localStorage.setItem('kingdown.matches', '{"matches":[{"at":1,"save":{"moves":["e2-e4"]}}]}');
+  localStorage.setItem('kingdown.crowns', '{"won":[{"king":"Mud","at":2}]}');
+  localStorage.setItem('kingdown.rivals', '{"scores":{"Mud":{"king":2}}}');
+  const records = () => ['matches', 'crowns', 'rivals'].map(key => localStorage.getItem('kingdown.' + key));
+  const before = records();
+  openLocalPlayer();
+  clearDeletedAccount(localStorage, 'B');
+  expect(records()).toEqual(before);
+});

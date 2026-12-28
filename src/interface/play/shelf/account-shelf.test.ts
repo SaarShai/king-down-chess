@@ -10,7 +10,7 @@ import { PLAY_CONFIG, snapshot } from '../saved';
 import { DraftTurn } from '../turn';
 import { accountShelf, openedMatch, replayedGame, type AccountSession } from './account-shelf';
 import { hideMatch, keptMatches, type PastMatch } from './matches';
-import { pastMatch } from './open';
+import { pastHost, pastMatch } from './open';
 
 const HOUR = 36e5, NOW = Date.UTC(2026, 11, 26, 12), PROFILE = '22222222-2222-4222-8222-222222222222';
 const summary = (n: number, source: ArchiveSource = 'device'): ArchiveSummary => ({ id: source + n, source, finished: new Date(NOW - n * HOUR).toISOString(), kind: source === 'online' ? 'friend' : 'solo', seat: 0, result: 'won', reason: 'checkmate', level: 'club', rival: 'Flame', actions: 1 });
@@ -105,5 +105,53 @@ it('opens matches of earlier versions of the game, and refuses one whose boards 
     const game = replayedGame({ rules, moves, frames }); expect(game && [game.history.length, toFen(game.pos).split(' ', 2)], file).toEqual([moves.length, frames.at(-1).split(' ', 2)]);
     expect(replayedGame({ rules, moves, frames: [...frames.slice(0, -1), initialFen] }), file).toBeUndefined();
     expect(replayedGame({ rules, moves, frames: frames.map((frame, i) => i === 1 ? '8/8/8/8/8/8/8/8 w' : frame) }), file).toBeUndefined();
+  }
+});
+
+it('keeps only unmarked device matches in the shared list and refuses a stale marked scroll', async () => {
+  const marked = local(1, {}), guest = local(2), hidden = { ...local(3), hidden: true };
+  vi.stubGlobal('localStorage', { getItem: (key: string) => key === 'kingdown.matches' ? JSON.stringify({ matches: [marked, guest, hidden] }) : null });
+  try {
+    const { session } = setup([], []);
+    let account: AccountSession | undefined = session();
+    const open = vi.fn(), host = pastHost({ account: () => account, open, soon: vi.fn(), play: vi.fn(), fault: vi.fn() });
+    expect(host.matches()).toEqual([guest]);
+    await host.ready!(11);
+    expect(host.matches()).toEqual([marked, guest]);
+    const first = host.matches()[0];
+    host.open(first); expect(open).toHaveBeenCalledOnce();
+    const current = open.mock.calls[0][3];
+    expect(current()).toBe(true);
+    account = undefined;
+    expect(current()).toBe(false);
+    expect(host.matches()).toEqual([guest]);
+    host.open(first); expect(open).toHaveBeenCalledOnce();
+    host.open(guest); expect(open).toHaveBeenCalledTimes(2);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('a replay arrives only on the page and for the player who asked for it', async () => {
+  const game = new Game(), name = moveNames(game)[0]; game.play(game.legal[0]);
+  for (const change of ['none', 'player', 'page'] as const) {
+    const { session, client } = setup([summary(0)], []);
+    let account = session(), here = true;
+    const open = vi.fn(), fault = vi.fn(), close = vi.fn();
+    const host = pastHost({ account: () => account, open, soon: vi.fn(), play: vi.fn(), fault });
+    await host.ready!(11);
+    const row = host.matches()[0];
+    let release!: (match: ArchiveReplay) => void;
+    client.replay.mockReturnValue(new Promise<ArchiveReplay>(resolve => { release = resolve; }));
+    host.open(row, { close, dark: {} as HTMLCanvasElement }, () => here);
+    if (change === 'player') account = session();
+    if (change === 'page') here = false;
+    release(replayOf(game, [name]));
+    await new Promise<void>(done => setImmediate(done));
+    expect(open, change).toHaveBeenCalledTimes(change === 'none' ? 1 : 0);
+    expect(close, change).toHaveBeenCalledTimes(change === 'none' ? 0 : 1);
+    expect(fault, change).not.toHaveBeenCalled();
+    if (change === 'player') {
+      await host.ready!(11); host.soon(row); host.open(row);
+      expect(client.replay).toHaveBeenCalledOnce();
+    }
   }
 });

@@ -162,6 +162,9 @@ play.restore(saved, { link: openLink, continues, urlRules: !!(preset || kings ||
 // The browser checks (tools/qa.mjs) read the live position; set after restore, so a check that waits for it sees the restored game.
 (window as unknown as Record<string, unknown>).fen = () => toFen(play.game().pos);
 await view.ready();
+const playerChanged = () => play.fromAccount(['settings', 'lessons', 'saved_game'], true);
+watchLocalPlayer(playerChanged);
+if (openLocalPlayer()) playerChanged(); // Another tab can sign out while the pieces load.
 document.documentElement.classList.add('local-ready');
 if ($('asset-status').textContent === 'Loading pieces…') $('asset-status').textContent = '';
 guide.fill(); // after every setRules path (URL preset / save restore)
@@ -170,7 +173,6 @@ play.moments.restore();
 play.refresh();
 if (showHome) home.open();
 if (!fen) play.save(); // pin the random back rank so a reload keeps this game (and keep an opened link's game)
-watchLocalPlayer(() => play.fromAccount(['settings', 'lessons', 'saved_game'], true));
 void import('./account/account').then(m => { account = m; m.changed(); m.startAccount(play.fromAccount, play.savedGames); })
   .catch(() => { /* offline on a first visit: play on without an account */ });
 if (!gameLink && params.has('design')) { // an old Workshop `?design=` link: the Workshop is parked, so the page shows the game

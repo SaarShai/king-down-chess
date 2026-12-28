@@ -116,9 +116,9 @@ try {
         if (logoutPending) return;
         logoutPending = true; logoutGroup.disabled = true; logout.setAttribute('aria-busy', 'true'); logoutError.hidden = true;
         try {
-          await auth.signOut();
+          await auth.signOutSession(session); // A later sign-in belongs to a different screen.
           openLocalPlayer();
-          // A fresh account entry drops the private screen and checks the cleared session.
+          // A fresh account entry drops the private screen and checks whoever is signed in now.
           location.replace('/play/');
         } catch { logoutPending = false; logoutGroup.disabled = false; logout.disabled = false; logout.removeAttribute('aria-busy'); logoutError.hidden = false; }
       };

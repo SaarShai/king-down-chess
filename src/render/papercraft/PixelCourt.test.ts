@@ -52,6 +52,11 @@ it('keeps the ground out of the figures\' pass, and keeps its picture while only
     frame(); expect(renderer.render).toHaveBeenCalledTimes(3);
     court.breathe(); renderer.shadowMap.needsUpdate = true; frame(); expect(renderer.render).toHaveBeenCalledTimes(4);
     renderer.shadowMap.needsUpdate = false; court.breathe(); host.canvas.width = 600; frame(); expect(renderer.render).toHaveBeenCalledTimes(5);
+    // One unrelated refresh during an idle must not turn every pose into another ground draw.
+    const pose = () => { court.breathe('idle'); (world.onBeforeRender as unknown as Hook)(renderer, world, camera); (world.onAfterRender as unknown as Hook)(renderer, world, camera); vi.advanceTimersByTime(100); };
+    host.requestRender(); pose(); pose(); pose(); expect(renderer.render).toHaveBeenCalledTimes(6);
+    renderer.shadowMap.needsUpdate = true; pose(); expect(renderer.render).toHaveBeenCalledTimes(7);
+    renderer.shadowMap.needsUpdate = false; pose(); expect(renderer.render).toHaveBeenCalledTimes(7);
     // The next figures come before the old ones go (a new board after lost graphics): the old one leaves the new one alone.
     const next = new PixelCourt(host as unknown as PaperBoardScene, () => 2);
     court.show(false); next.show(true); court.dispose(); renderer.render.mockClear();

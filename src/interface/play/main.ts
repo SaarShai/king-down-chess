@@ -5805,7 +5805,16 @@ const hallRooms = rooms({
     };
   },
   past: pastHost({ soon: () => { void loadBoardCode().catch(() => {}); }, account: () => people?.recording, fault: cover => hallRooms.after(() => { cover?.close(); homeLoadFault(text.matchFailed); }),
-    open: (match, cover, hide) => hallRooms.after(() => { void loadBoardCode().then(() => openPast(match, cover, hide), () => { cover?.close(); homeLoadFault(); }); }), play: () => hallRooms.after(() => root.querySelector<HTMLElement>('[data-stone=play]')?.click()) }),
+    open(match, cover, hide, current) {
+      const player = playerRevision(), before = generation;
+      hallRooms.after(() => {
+        const route = shell.route;
+        const valid = () => current() && playerRevision() === player && generation === before && shell.route === route && !hallRooms.open;
+        if (!valid()) { cover?.close(); return; }
+        void loadBoardCode().then(() => valid() ? openPast(match, cover, hide) : cover?.close(),
+          () => { cover?.close(); if (valid()) homeLoadFault(); });
+      });
+    }, play: () => hallRooms.after(() => root.querySelector<HTMLElement>('[data-stone=play]')?.click()) }),
 });
 
 async function keepPending(host: OnlineHost, date: string) {

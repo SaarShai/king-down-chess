@@ -295,3 +295,35 @@ it.each([false, true])('a local hand-off cannot follow a changed account while t
   expect(ui.assign).not.toHaveBeenCalled();
   expect(ui.dialog()?.children.some(n => n.textContent.includes('another account'))).toBe(true);
 });
+
+it.each(['Dark', 'position', 'lineup'])('the local handoff protects a %s game before its first move, including a late start', async kind => {
+  const ui = page(), api = { game: vi.fn(async () => view()) } as unknown as OnlineClient;
+  installLocalSolo(api, 'player');
+  const game = new Game('RNBQKBNR');
+  const fen = toFen(game.pos);
+  const save = JSON.stringify({ ...JSON.parse(local([])), back: kind === 'position' ? '' : game.backRank,
+    ...(kind === 'Dark' && { white: 'ai', black: 'human' }),
+    ...(kind === 'lineup' && { arrangement: { army: game.backRank, side: 0, order: game.backRank, fen } }),
+  });
+  await expect(api.game('old-solo')).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
+  records.set('kingdown.save', save);
+  ui.press('Open local game');
+  expect(records.get('kingdown.save')).toBe(save);
+  expect(ui.assign).not.toHaveBeenCalled();
+  ui.press('Cancel');
+  await expect(api.game('old-solo')).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
+  expect(ui.labels()).toEqual(['Continue local game', 'Cancel']);
+  ui.press('Continue local game');
+  await vi.waitFor(() => expect(ui.assign).toHaveBeenCalledExactlyOnceWith('/next.html'));
+  expect(records.get('kingdown.save')).toBe(save);
+});
+
+it('the local handoff can still replace an empty Light start', async () => {
+  const ui = page(), api = { game: vi.fn(async () => view()) } as unknown as OnlineClient;
+  records.set('kingdown.save', JSON.stringify({ ...JSON.parse(local([])), back: 'RNBQKBNR' }));
+  installLocalSolo(api, 'player');
+  await expect(api.game('old-solo')).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
+  ui.press('Open local game');
+  expect(JSON.parse(records.get('kingdown.save')!).moves).toEqual(['e2-e4']);
+  await vi.waitFor(() => expect(ui.assign).toHaveBeenCalledExactlyOnceWith('/next.html'));
+});

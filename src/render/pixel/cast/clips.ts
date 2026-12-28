@@ -368,8 +368,13 @@ export class CastPlayer {
     const loop = this.sheet.marks.ready?.loop;
     return typeof loop === 'number' ? [loop, reel.ms] : loop ? [loop[0], Math.min(loop[1], reel.ms)] : [reel.start(reel.clip.frames.length - 1), reel.ms];
   }
-  /** Begin the calm loop. */
-  stand(): void { const reel = this.reels.get('stand'); if (reel && !this.move && !this.loop && !this.chosen) this.loop = { reel, from: 0, ms: reel.ms, t: 0 }; }
+  /** He has already held the opening still on the board. Keep at most one beat of it when staggering figures. */
+  stand(lead = Infinity): void {
+    const reel = this.reels.get('stand');
+    if (!reel || this.move || this.loop || this.chosen) return;
+    const first = reel.first(0, frame => frame[0] !== this.sheet.rest) ?? 0;
+    this.loop = { reel, from: 0, ms: reel.ms, t: Math.max(0, first - lead) };
+  }
   get standing(): boolean { return !!this.loop && !this.chosen && !this.move; }
   /** The slow beat of the calm loops. True when another drawing shows. `once`: a standing loop ends after one turn. */
   beat(ms: number): boolean {

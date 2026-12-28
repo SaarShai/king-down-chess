@@ -18,7 +18,7 @@ vi.mock('../pixel/cast/load', () => {
 beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal('window', Object.assign(new EventTarget(), { setTimeout, clearTimeout })); vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false, querySelector: () => null })); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 class One implements CastFigure {
-  free = true; player?: CastPlayer; art?: CastTextures; meets?: CastTextures; role?: MeetFigure['role'];
+  free = true; lowUntil?: number; player?: CastPlayer; art?: CastTextures; meets?: CastTextures; role?: MeetFigure['role'];
   root = { position: new Vector3(), visible: true }; square = 0; pieceCode = 1; looks = 1;
   constructor(readonly castName: string) {}
   join(art: CastTextures, player: CastPlayer) { this.art = art; this.player = player; }
@@ -98,9 +98,9 @@ it('does nothing on a hidden page', async () => {
 it('moves a few figures at a time, rests between them, and stops when nobody is there', async () => {
   const all = Array.from({ length: 12 }, () => new One('pawn')), h = host(all), cast = new PixelCast(h);
   for (const f of all) cast.add(f);
-  await vi.advanceTimersByTimeAsync(1200);
+  await vi.advanceTimersByTimeAsync(600);
   expect(all.filter(f => f.player!.idling)).toHaveLength(1);
-  await vi.advanceTimersByTimeAsync(600); expect(h.breathe).toHaveBeenCalled(); expect(all.some(f => f.player!.idling)).toBe(false);
+  await vi.advanceTimersByTimeAsync(200); expect(h.breathe).toHaveBeenCalled(); expect(all.some(f => f.player!.idling)).toBe(false);
   await vi.advanceTimersByTimeAsync(120_000); h.breathe.mockClear();
   await vi.advanceTimersByTimeAsync(60_000); expect(h.breathe).not.toHaveBeenCalled(); expect(vi.getTimerCount()).toBe(0);
   window.dispatchEvent(new Event('pointerdown')); await vi.advanceTimersByTimeAsync(4000); expect(h.breathe).not.toHaveBeenCalled();
@@ -187,9 +187,14 @@ it('staggers the standing drawings on a painted board and reuses the textures th
   const actor = all[began[0].one];
   expect(actor.free).toBe(true);
   h.breathe.mockClear();
-  await watch(1700); // a held drawing, even though the test clip repeats its cell
+  const others = new Set<One>();
+  await watch(1700, () => {
+    for (const f of all) if (f !== actor && f.player!.pose()!.cell !== 0) others.add(f);
+  });
   expect(actor.player!.musing).toBe(true);
-  expect(h.breathe).not.toHaveBeenCalled();
+  expect(others.size).toBeGreaterThan(0);
+  expect(others.has(frozen)).toBe(false);
+  expect(h.breathe.mock.calls.length).toBeLessThanOrEqual(4);
   await watch(700);
   expect(actor.player!.musing).toBe(false);
   expect(h.upload).toHaveBeenCalledTimes(uploads);
@@ -198,7 +203,7 @@ it('staggers the standing drawings on a painted board and reuses the textures th
 
 it('interrupts a breath synchronously, respects a staged position and resumes on a live board', async () => {
   const { all, h, cast, watch, began } = await court(['rook', 'bishop']);
-  await watch(1200);
+  await watch(600);
   expect(all.some(f => f.player!.standing)).toBe(true);
   press('pointerdown');
   expect(all.every(f => f.player!.pose()!.cell === 0 && !f.player!.standing)).toBe(true);
@@ -231,5 +236,57 @@ it('can learn just the idle reel after a timeout, including for a new figure of 
     expect(f.art!.quiet?.art).toBe(painted);
   }
   await watch(12_000); expect(began).toHaveLength(1);
+  cast.dispose();
+});
+
+it('does not draw a held act again when every bystander is still', async () => {
+  const { all, h, cast, watch, began } = await court(['rook']);
+  while (!began.length) await watch(100);
+  await watch(350);
+  h.breathe.mockClear();
+  await watch(1700);
+  expect(all[0].player!.musing).toBe(true);
+  expect(h.breathe).not.toHaveBeenCalled();
+  cast.dispose();
+});
+
+it('keeps a focused board alive at a lower rate during a long think and sleeps on blur', async () => {
+  Object.assign(document, { hasFocus: () => true });
+  const { h, cast, watch, began } = await court(['rook', 'bishop', 'pawn', 'ogre']);
+  await watch(70_000);
+  const acts = began.length;
+  h.breathe.mockClear();
+  await watch(24_000);
+  expect(began.length).toBe(acts);
+  expect(h.breathe.mock.calls.length).toBeGreaterThan(1);
+  expect(h.breathe.mock.calls.length).toBeLessThan(12);
+  press('blur');
+  h.breathe.mockClear();
+  await watch(10_000);
+  expect(h.breathe).not.toHaveBeenCalled();
+  expect(vi.getTimerCount()).toBe(0);
+  press('focus');
+  await watch(10_000);
+  expect(began.length).toBeGreaterThan(acts);
+  cast.dispose();
+});
+
+it('staggers both ranks from the first seconds even when only the offline atlas is available', async () => {
+  const all = Array.from({ length: 32 }, () => new One('queen')), h = host(all);
+  h.phone = () => true;
+  const cast = new PixelCast(h);
+  for (const f of all) cast.add(f);
+  const seen = new Set<One>();
+  for (let i = 0; i < 320; i++) {
+    await vi.advanceTimersByTimeAsync(100);
+    const now = all.filter(f => f.lowUntil);
+    expect(now.filter(f => !seen.has(f)).length).toBeLessThanOrEqual(1);
+    for (const f of now) seen.add(f);
+    if (i === 24) expect(seen.size).toBeGreaterThanOrEqual(3);
+  }
+  expect(seen.size).toBe(all.length);
+  expect(h.breathe.mock.calls.length).toBeLessThan(100);
+  press('pointerdown');
+  expect(all.every(f => !f.lowUntil)).toBe(true);
   cast.dispose();
 });

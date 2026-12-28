@@ -60,6 +60,18 @@ describe.each(sheets)('the sheet of $name', ({ name, art, size, bytes }) => {
       expect(turns).toBeLessThan(50); // of the 84 looks
     }
   });
+  it('begins moving within one beat when already on the board and keeps the same pivot', () => {
+    const player = new CastPlayer(sheet);
+    player.stand(120);
+    if (player.pose()!.cell === sheet.rest) player.beat(120);
+    expect(player.pose()!.cell).not.toBe(sheet.rest);
+    for (let i = 0; i < 50; i++) {
+      expect(player.pose()).toMatchObject({ x: 0, y: 0 });
+      player.beat(120);
+    }
+    expect(player.standing).toBe(false);
+    expect(player.pose()!.cell).toBe(sheet.rest);
+  });
   it('falls, breaks up and is gone', () => {
     const player = new CastPlayer(sheet); if (!player.fall()) return;
     expect(player.pose()!.white).toBe(true);

@@ -8,7 +8,7 @@ import { readClock } from '../solo-clock';
 import { kingLabel } from '../texts';
 import { DraftTurn } from '../turn';
 import { dayOf, keptMatches, resultWords, type PastMatch } from './matches';
-import type { AccountSession, AccountShelf } from './account-shelf';
+import type { AccountSession, AccountShelf, ShelfMatch } from './account-shelf';
 import type { Cover, PastHost } from './past-page';
 import { courtScores } from './scores';
 
@@ -25,26 +25,52 @@ export const landStands = (game: HTMLElement) => new Promise<void>(done => {
 });
 export const shownOf = ({ king, at, end }: Pick<PastMatch, 'king' | 'at' | 'end'>) => ({ name: kingLabel(king, 0), day: dayOf(at), result: resultWords[end].text, tone: resultWords[end].tone });
 /** The shelf of this device, and with `account` also the matches that the account keeps. `open` gets a match with its moves; `fault` says that it did not come. */
-export function pastHost({ account, soon, open, fault, ...own }: Pick<PastHost, 'play'> & { account(): AccountSession | undefined; soon(): void; open(match: PastMatch, cover?: Cover, hide?: () => Promise<void>): void; fault(cover?: Cover): void }): PastHost {
-  let shelf: AccountShelf | undefined, of: AccountSession | undefined;
+export function pastHost({ account, soon, open, fault, ...own }: Pick<PastHost, 'play'> & { account(): AccountSession | undefined; soon(): void; open(match: PastMatch, cover: Cover | undefined, hide: (() => Promise<void>) | undefined, current: () => boolean): void; fault(cover?: Cover): void }): PastHost {
+  let shelf: AccountShelf | undefined, of: AccountSession | undefined, last = 0;
+  // A visible page can outlive the session that supplied its replay links.
+  const issued = new WeakMap<ShelfMatch, AccountShelf>();
   const mine = () => { const session = account(); return session && session === of ? shelf : undefined; };
   return {
-    ...own, matches: () => mine()?.matches() ?? keptMatches().matches.filter(match => !match.hidden),
-    soon(match) { soon(); if (match && !match.save) void mine()?.open(match).catch(() => {}); },
+    ...own,
+    matches() {
+      const from = mine();
+      if (!from) return keptMatches().matches.filter(match => !match.hidden && !match.save.archive);
+      const rows = from.matches();
+      for (const row of rows) if (row.key) issued.set(row, from);
+      return rows;
+    },
+    soon(match) {
+      soon();
+      const from = mine();
+      if (match && !match.save && from && issued.get(match) === from) void from.open(match).catch(() => {});
+    },
     ready(count, fresh) {
       const session = account(); if (!session) return undefined;
       const read = async () => {
         const now = mine(); if (now && !fresh) return now.ready(count);
-        const made = (await import('./account-shelf')).accountShelf(session);
+        const { accountShelf } = await import('./account-shelf');
+        if (account() !== session) return;
+        const made = accountShelf(session);
         if (!now) { shelf = made; of = session; } // until the account answers: the matches of this device
         await made.ready(count); if (account() === session) { shelf = made; of = session; }
       };
       return Promise.race([read().catch(() => {}), new Promise<void>(done => setTimeout(done, 1500))]);
     },
-    open(match, cover) {
-      const from = mine(), hide = from && (() => from.hide(match));
-      if (match.save) { open(match as PastMatch, cover, hide); return; }
-      void (from ? from.open(match) : Promise.resolve(undefined)).then(found => { if (found) open(found, cover, hide); else fault(cover); }, () => fault(cover));
+    open(match, cover, here = () => true) {
+      const from = mine(), session = account(), ticket = ++last;
+      const current = () => ticket === last && account() === session;
+      const stamp = match.save?.archive;
+      if (!here() || (stamp && !session?.owns(stamp)) || (match.key && (!from || issued.get(match) !== from))) {
+        cover?.close(); return;
+      }
+      const hide = from && (async () => { if (!current()) throw new Error('The player changed.'); await from.hide(match); });
+      const finish = (found?: PastMatch) => {
+        if (!current() || !here()) { cover?.close(); return; }
+        if (found) open(found, cover, hide, current); else fault(cover);
+      };
+      if (match.save) finish(match as PastMatch);
+      else if (from && match.key) void from.open(match).then(finish, () => finish());
+      else finish();
     },
   };
 }

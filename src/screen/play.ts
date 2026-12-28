@@ -960,9 +960,29 @@ export function connectPlay(view: BoardView, c: {
 
   /** Sections the account had newer than this device; account/sync.ts already wrote them to the save. */
   function fromAccount(down: string[], switched = false): void {
-    if (switched) { seenAt = 0; saveBlocked = false; recoverySource = undefined; unsaved.clear(); settings.resetSettings(); }
+    if (switched) {
+      // A failed read must leave neither a position to display nor a lesson that returns to the old game.
+      reset();
+      endUrlGame();
+      game = new Game('RNBQKBNR');
+      resigned = linkSide = daily = null;
+      lesson = lessonReturn = null;
+      lessonDone = cloudGame = false;
+      turnStart = seenAt = 0;
+      seat('human', 'ai');
+      saveBlocked = false;
+      recoverySource = replacementRaw = undefined;
+      unsaved.clear();
+      settings.resetSettings();
+      savedJSON = gameJSON(null);
+      loadedTime(null);
+      $<HTMLDialogElement>('over').close('');
+      $('title-continue').hidden = true;
+      sync(game.pos);
+      orient();
+    }
     const stored = readSave();
-    if (stored.unreadable) { keepUnreadableSave(); refresh(); return; }
+    if (stored.unreadable || stored.failed) { keepUnreadableSave(); refresh(); return; }
     const s = stored.save;
     if (switched || down.includes('settings')) {
       if (s) settings.applySettings(s);

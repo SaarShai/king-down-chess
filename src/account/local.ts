@@ -6,7 +6,7 @@ import { replayReserve } from './replay-reserve';
 /** The local keys move together. Each tab keeps the owner of the data that it loads. */
 type LocalStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'length' | 'key'>;
 const LOCAL_KEYS = ['kingdown.save', 'kingdown.lessons', 'kingdown.sync'];
-/** The matches that are over (interface/play/shelf/matches.ts) and the score against each King (interface/play/rivals.ts): they stay on the device, and go with the account that is deleted here. */
+/** The shelf, scores and crowns are shared on the device. They do not move with the local game. */
 export const MATCHES_KEY = 'kingdown.matches', SCORES_KEY = 'kingdown.rivals', CROWNS_KEY = 'kingdown.crowns';
 export const KEPT_KEY = 'kingdown.save.kept', OFFERED_KEY = 'kingdown.save.kept-offered';
 export const deletedAccountKey = (userId: string) => `kingdown.deleted-account.${userId}`;
@@ -96,12 +96,25 @@ export function playerRevision(): number {
 // Pending device writes belong only to the account that produced them. Let a failed read propagate.
 export const deviceOwner = (store: Pick<LocalStore, 'getItem'>) => ownerOf(store)?.userId ?? null;
 
+/** The shelf keeps device totals. Only a replay with this account's profile belongs to it. */
+function removeProfileMatches(store: LocalStore, profile: string): void {
+  const raw = store.getItem(MATCHES_KEY);
+  if (!raw) return;
+  let shelf: { matches?: { save?: { archive?: { profile?: string } } }[] };
+  try { shelf = JSON.parse(raw); } catch { return; }
+  if (!Array.isArray(shelf?.matches)) return;
+  const matches = shelf.matches.filter(match => match?.save?.archive?.profile !== profile);
+  if (matches.length !== shelf.matches.length && store.getItem(MATCHES_KEY) === raw)
+    store.setItem(MATCHES_KEY, JSON.stringify({ ...shelf, matches }));
+}
+
 /** Remove only the deleted account's local copy. Anonymous play and other accounts stay. */
 export function clearDeletedAccount(store: LocalStore, userId: string): void | Promise<void> {
   const owner = ownerOf(store);
   // A device can record full matches with cloud progress off. Only a positive match
   // to the deleted account's local profile lets us remove that last game.
   const profile = store.getItem('kingdown.replay-profile.' + userId);
+  if (profile) removeProfileMatches(store, profile);
   if (profile && (!owner || owner.userId === 'anonymous')) {
     const current = store.getItem(LOCAL_KEYS[0]);
     let linked = false;
@@ -110,7 +123,10 @@ export function clearDeletedAccount(store: LocalStore, userId: string): void | P
     if (linked && store.getItem(LOCAL_KEYS[0]) === current) store.removeItem(LOCAL_KEYS[0]);
   }
   if (owner?.userId === userId) {
-    for (const key of [...LOCAL_KEYS, MATCHES_KEY, SCORES_KEY, CROWNS_KEY]) store.removeItem(key);
+    for (const key of LOCAL_KEYS) store.removeItem(key);
+    // Keep the old deletion rule only for a single-owner store outside the shared browser flow.
+    if (!owner.accounts && !tabs.get(store)?.browser)
+      for (const key of [MATCHES_KEY, SCORES_KEY, CROWNS_KEY]) store.removeItem(key);
     // Keep the account-switch path, without the deleted identity or its pending restore.
     const restore = JSON.parse(store.getItem(COPIES + 'anonymous') ?? 'null');
     store.setItem(OWNER, JSON.stringify({ userId: 'anonymous', restore, accounts: owner.accounts?.filter(id => id !== userId) }));

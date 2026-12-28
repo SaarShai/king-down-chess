@@ -180,9 +180,11 @@ export class PixelCourt {
     if (ground.at(ms) || other) quakeMap.value!.needsUpdate = true;
   }
 
-  /** The figures take their next breath. The kept picture serves only if the board has been at rest: a breath itself does not disturb it. */
-  breathe(): void {
-    if (performance.now() - this.last > 200) this.breath = true; else this.stale = true;
+  /** Only the idle clock knows that no move is playing. A recent ground draw
+   * must not force every subsequent idle pose to draw the ground again.
+   * Other requests, shadows and resizes still invalidate it in drawGround. */
+  breathe(source?: 'idle'): void {
+    if (source === 'idle' || performance.now() - this.last > 200) this.breath = true; else this.stale = true;
     this.ask();
   }
 

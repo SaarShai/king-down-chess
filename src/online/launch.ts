@@ -2,7 +2,8 @@
 import { matchPromotions } from '../rules/readings';
 import { Game } from '../game';
 import { GameRules } from '../game-rules';
-import { readSave, savedGame, writeSave, type Save } from '../screen/save';
+import { readStored } from '../interface/play/saved';
+import { savedGame, writeSave, type Save } from '../screen/save';
 import { inApp } from '../platform';
 import { clearDeletedAccount } from '../account/local';
 import { accountData } from '../account/data';
@@ -56,21 +57,17 @@ const OTHER = 'The games on this device belong to another account. To keep them 
 const BUSY = 'A game is in progress on this device. Finish it before you open another game.';
 /** The one local save slot. Replace only an empty or finished game, of this account or of no account. */
 function localSlot(userId: string): 'none' | 'done' | 'busy' | 'other' {
-  const read = readSave(), access = localAccess(localStorage);
-  if ((access.browser || access.userId !== null) && access.userId !== userId || read.unreadable && read.raw === undefined) return 'other';
-  if (read.unreadable || read.partial) return 'busy';
-  if (!read.save) return 'none';
-  try { return read.save.moves.length && read.save.resigned == null && savedGame(read.save).status === 'playing' ? 'busy' : 'done'; }
-  catch { return 'busy'; }
+  try {
+    const read = readStored(), access = localAccess(localStorage);
+    if ((access.browser || access.userId !== null) && access.userId !== userId || read.kind === 'blocked') return 'other';
+    if (read.kind === 'none') return 'none';
+    return read.kind === 'finished' || read.kind === 'empty' ? 'done' : 'busy';
+  } catch { return 'other'; }
 }
 /** Both pages select the same player's slot. Only older rules need the old board. */
-async function openBoard(userId: string): Promise<void> {
-  try {
-    const { readStored } = await import('../interface/play/saved');
-    if (localSlot(userId) === 'other') return;
-    if (readStored().kind === 'resume') { location.assign('/next.html'); return; }
-  } catch { /* The code did not load. The old page can still open the game. */ }
+function openBoard(userId: string): void {
   if (localSlot(userId) === 'other') return;
+  if (readStored().kind === 'resume') { location.assign('/next.html'); return; }
   // The worker serves /index.html offline only with no query. The tab mark skips the title, as ?title=0 does.
   let url = '/index.html';
   try { sessionStorage.setItem('kingdown.title-seen', '1'); } catch { url += '?title=0'; }
@@ -94,10 +91,10 @@ function openLocal(save: Save, onOpen: () => void, online: boolean, userId: stri
   go.onclick = () => {
     // Another tab can change the local data while the dialog is open.
     const now = localSlot(userId);
-    if (slot === 'busy' && now === 'busy') { void openBoard(userId); return; }
+    if (slot === 'busy' && now === 'busy') { openBoard(userId); return; }
     if (now === 'other' || now === 'busy' || slot === 'busy') { error.textContent = now === 'other' ? OTHER : BUSY; return; }
     if (!writeSave({ ...save, gameAt: Date.now() })) { error.textContent = 'Could not save this game. Free space on this device, then try again.'; return; }
-    onOpen(); void openBoard(userId);
+    onOpen(); openBoard(userId);
   };
   const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancel'; cancel.onclick = () => dialog.close();
   dialog.onclose = () => dialog.remove();

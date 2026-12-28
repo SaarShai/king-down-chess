@@ -104,7 +104,7 @@ export function startAccount(onApply: (down: Section[], switched?: boolean) => v
     body.querySelector('img')?.addEventListener('error', e => (e.target as HTMLElement).remove());
     if (hadFocus) body.querySelector('button')?.focus();
   };
-  const signedOut = () => {
+  const selectPlayer = () => {
     if (openLocalPlayer()) onApply(['settings', 'lessons', 'saved_game'], true);
   };
   const load = (): Promise<Client> => client ??= import('./client').then(m => {
@@ -114,7 +114,7 @@ export function startAccount(onApply: (down: Section[], switched?: boolean) => v
       shown = s ? { userId: s.user.id, accessToken: s.access_token } : null;
       if (user) say('');
       render();
-      if (!s) signedOut();
+      selectPlayer(); // Clear the last board even when a new player's local copy cannot open.
       if ((s?.user.id ?? '') === userId) return;
       sync?.stop();
       sync = null;
@@ -177,7 +177,7 @@ export function startAccount(onApply: (down: Section[], switched?: boolean) => v
       catch { keep('Could not finish sign-out. Check your connection and try again.'); return; }
       if (later(expected)) return;
       sync?.stop(); sync = null; userId = ''; user = null; shown = null;
-      signedOut(); render();
+      selectPlayer(); render();
       keep('Signed out. Your games stay on this device.');
       await refreshProviders();
     } else if (muse && b.dataset.act === 'disconnect-muse') {
@@ -205,7 +205,7 @@ export function startAccount(onApply: (down: Section[], switched?: boolean) => v
       await (await load()).deleteAccount(expected);
       if (later(expected)) return;
       sync?.stop(); sync = null; userId = ''; user = null; shown = null;
-      signedOut(); render();
+      selectPlayer(); render();
       keep('We delete your account in seven days. To keep it, sign in again before then. Your games stay on this device.');
     } catch { say('Could not delete your account. Check your connection and try again.'); }
   });

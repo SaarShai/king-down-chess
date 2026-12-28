@@ -243,7 +243,7 @@ class PixelFigures implements PixelStage {
       if (this.gone || this.cast) return;
       const { scene } = this;
       if (!scene.reducedMotion) for (const name of new Set([...this.figures].map(figure => figure.castName))) paintEarly(name);
-      this.cast = new PixelCast({ figures: this.figures, active: () => this.active() && !scene.paused, still: () => scene.reducedMotion, phone: () => scene.isPhone, idleAllowed: () => !!this.idleAllowed?.(), hurried: () => !!this.hurried?.(), promotes: () => this.promotes?.() ?? '', powers: () => this.powers.names(), breathe: () => this.stone.breathe(), tick: run => scene.registerTick(run), upload: t => scene.renderer.initTexture(t) });
+      this.cast = new PixelCast({ figures: this.figures, active: () => this.active() && !scene.paused, still: () => scene.reducedMotion, phone: () => scene.isPhone, idleAllowed: () => !!this.idleAllowed?.(), hurried: () => !!this.hurried?.(), promotes: () => this.promotes?.() ?? '', powers: () => this.powers.names(), breathe: source => this.stone.breathe(source), tick: run => scene.registerTick(run), upload: t => scene.renderer.initTexture(t) });
       for (const figure of this.figures) this.cast.add(figure);
     }).catch(() => {});
   }
