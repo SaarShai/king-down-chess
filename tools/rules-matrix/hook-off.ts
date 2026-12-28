@@ -11,7 +11,7 @@
  * - `ruleKey`: a Rules patch that removes exactly the hook, where the engine gates the hook on a key
  *   at every site (generation and attack mirror). The caller runs `api.setRules({ ...patch, ...rules })`
  *   on the returned api, so the off keys win over the scenario patch.
- * - `bundle`: an engine bundle with in-memory source mutations of `src/rules/engine.ts` (`loadEngine`).
+ * - `bundle`: an engine bundle with in-memory source mutations of `src/rules/engine.ts` (`loadEngineApi`).
  *   Each anchor matches exactly once. A hook with an attack mirror has the mirror mutated too.
  *
  * Scope of a bundle world: the engine functions (`legalMoves`, `pseudoMoves`, `makeMove`, `isAttacked`,
@@ -22,7 +22,7 @@
  * anchor against its stated line.
  */
 import type { PieceHook } from '../../src/rules/registry';
-import { loadEngine, W } from './bundle';
+import { loadEngineApi } from './bundle';
 import { HOOKS } from './factors';
 import type { Api, Rules, SourceMutation } from './types';
 
@@ -342,7 +342,7 @@ export interface HookOffWorld {
 const cache = new Map<string, Promise<Api>>();
 const bundleOf = (key: string, mutations: readonly SourceMutation[]): Promise<Api> => {
   let p = cache.get(key);
-  if (!p) { p = loadEngine(W, { mutations }).then(r => r.api); cache.set(key, p); }
+  if (!p) { p = loadEngineApi(mutations); cache.set(key, p); }
   return p;
 };
 
