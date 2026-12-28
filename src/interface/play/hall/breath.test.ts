@@ -52,11 +52,22 @@ describe('the Homes that move', () => {
     const move = breath(name, still, land(AIR[name].rows.length)), first = draw(name, 0, move), half = draw(name, 50, move);
     const differ = (a: Uint32Array, b: Uint32Array) => a.reduce((n, dot, at) => n + Number(dot !== b[at]), 0);
     expect(differ(draw(name, ROUND, move), first)).toBe(0); expect(differ(half, first)).toBeGreaterThan(500);
-    for (const frame of [first, half]) for (let y = 0; y < H; y += 7) for (let x = 301; x < 400; x += 3) expect(frame[y * W + x]).toBe(0);
+    for (const frame of [first, half]) for (let y = 0; y < H; y++) {
+      for (let x = 301; x < 400; x++) {
+        if (frame[y * W + x] !== 0) throw new Error(`Covered stone at ${x},${y}`);
+      }
+    }
   });
   it('glides a cloud with its own dots of the same height, and never with the stone', () => {
     const out = draw('b', 0); let moved = 0;
-    for (let at = 0; at < 300 * W; at++) { if (!out[at] || out[at] === 0xffcfe3e5) continue; const from = out[at] - 0xff000000; if (from < 0 || from >= SIZE) continue; moved++; expect(Math.floor(from / W)).toBe(Math.floor(at / W)); expect(from % W > 300 && from % W < 400).toBe(false); }
+    for (let at = 0; at < 300 * W; at++) {
+      if (!out[at] || out[at] === 0xffcfe3e5) continue;
+      const from = out[at] - 0xff000000;
+      if (from < 0 || from >= SIZE) continue;
+      if (Math.floor(from / W) !== Math.floor(at / W)) throw new Error(`Cloud changed rows from ${from} to ${at}`);
+      if (from % W > 300 && from % W < 400) throw new Error(`Cloud used stone from ${from} at ${at}`);
+      moved++;
+    }
     expect(moved).toBeGreaterThan(1000);
   });
   it('has a map beside each picture', () => { for (const file of [...'bcdef'].map(name => `${name}/air`).concat('e/air-lineup')) expect(readFileSync(new URL(`../../../../public/ui/lands/home/${file}.webp`, import.meta.url)).length).toBeGreaterThan(1000); });
