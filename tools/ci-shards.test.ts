@@ -38,6 +38,18 @@ it('assigns every test file once and keeps the five extra WebKit test files', ()
   expect(chromiumBoardJobs).toHaveLength(2);
 });
 
+it('runs the full-size result browser without another test worker on the same runner', () => {
+  const result = 'src/interface/play/turning-point/result.browser.test.ts';
+  for (const jobs of [checkShards(), checkShards({ selection: { mode: 'selected', tests: [result], checks: [] } })]) {
+    expect(jobs.filter(job => job.tests.includes(result))).toMatchObject([{ browser: 'chromium', tests: [result] }]);
+  }
+  const fixture = checkShards({ selection: { mode: 'selected', tests: [], checks: ['plugin-ui'] } });
+  expect(fixture.flatMap(job => job.tests)).toEqual([]);
+  expect(fixture.map(job => [job.browser, job.part])).toEqual([
+    ['chromium', 'opening'], ['chromium', 'board'], ['webkit', 'opening'], ['webkit', 'board'],
+  ]);
+});
+
 it('installs both browsers for the site fixture, including when it runs alone', () => {
   const site = 'src/render/lands/site.browser.test.ts';
   for (const jobs of [checkShards(), checkShards({ selection: { mode: 'selected', tests: [site], checks: [] } })]) {
