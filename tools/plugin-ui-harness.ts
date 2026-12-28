@@ -184,7 +184,7 @@ export async function startHarness({ boardPath = 'plugin-server-dist/board.html'
       else if (req.url === '/board-resource') {
         res.setHeader('Content-Type', 'text/html'); res.setHeader('Content-Security-Policy', framePolicy(resource.meta).csp);
         // Raw source HTML needs Vite's dev environment before app imports read configured defines.
-        const html = sourcePage ? (await readFile('src/plugin/index.html', 'utf8')).replace('<script type="module" src="./app.ts"></script>', '<script type="module">await import("/@vite/env"); window.harnessApp = await import("/src/plugin/app.ts");</script>') : resource.html;
+        const html = sourcePage ? (await readFile('src/plugin/index.html', 'utf8')).replace('<script type="module" src="./app.ts"></script>', '<script type="module">await import("/@vite/env"); window.harnessApp = await import("/src/plugin/app.ts"); document.documentElement.dataset.sourceReady = "";</script>') : resource.html;
         res.end(html.replace('<script type="module">', '<script type="module">await window.harnessBoot;').replace('<head>', `<head>${FRAME_SHIM}`));
       }
       else if (req.url === '/fixture-tool' && req.method === 'POST') {
@@ -233,5 +233,5 @@ export async function remountWidget(page: Page): Promise<void> {
 }
 /** Source module exports must exist before tests call them; an enabled control can precede the import's completion. */
 export async function waitForSourceApp(page: Page): Promise<void> {
-  await page.frameLocator('iframe').locator('html').evaluate("async () => { await window.harnessBoot; window.harnessApp = await import('/src/plugin/app.ts'); }");
+  await page.frameLocator('iframe').locator('html[data-source-ready]').waitFor({ state: 'attached' });
 }

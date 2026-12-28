@@ -573,20 +573,27 @@ it('R8: another game does not drop a failed command for the game it belongs to (
 it('R9: a failed connect shows an enabled Try again that connects again (a.out 9)', async () => {
   const page = await open(), frame = page.frameLocator('iframe');
   try {
-    const mounts = await page.evaluate(() => (window as any).harnessCalls.filter((c: any) => c.name === 'kingdown_games').length);
-    await page.evaluate(() => { (window as any).rejectNextConnect = true; });
+    await page.evaluate(() => { Object.assign(window, { rejectNextConnect: true, harnessBootDelay: 200 }); });
     await remountWidget(page);
+    await sourceReady(page);
+    expect(await html(page).evaluate(() => typeof (window as any).harnessApp?.call)).toBe('function');
     const line = frame.locator('#error, #home-error').filter({ hasText: 'Could not connect to the game' });
     await line.waitFor();
     // The widget offers a Try again that connects again and mounts the page.
     const retry = frame.locator('#retry');
     expect(await retry.isVisible()).toBe(true);
     expect(await retry.isEnabled()).toBe(true);
+    // The old document can still have the source exports. Require a new boot and a new read.
+    const { boots, mounts } = await page.evaluate(() => {
+      const host = window as any;
+      host.harnessBootDelay = 0;
+      return { boots: host.harnessBoots, mounts: host.harnessCalls.filter((c: any) => c.name === 'kingdown_games').length };
+    });
     await retry.click();
-    await sourceReady(page);
+    await page.waitForFunction(n => (window as any).harnessBoots > n, boots);
     await frame.locator('#home-play:not(:disabled)').waitFor({ state: 'attached' });
     await expect.poll(() => line.count()).toBe(0);
-    await expect.poll(() => page.evaluate(n => (window as any).harnessCalls.filter((c: any) => c.name === 'kingdown_games').length, mounts)).toBeGreaterThan(mounts);
+    await expect.poll(() => page.evaluate(() => (window as any).harnessCalls.filter((c: any) => c.name === 'kingdown_games').length)).toBeGreaterThan(mounts);
   } finally { await page.close(); }
 });
 
