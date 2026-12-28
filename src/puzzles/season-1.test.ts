@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { expectDefences } from './defences.test-kit';
 import { POWERS_BALANCED } from '../rules/rules';
 import { TEACHING_PACK } from './index';
 import { judgeTurn, puzzleGame, solutionTurns } from './play';
@@ -6,12 +7,6 @@ import { SEASON_1, SEASON_1_RESERVE, SEASON_1_SETS, seasonPuzzle } from './seaso
 import type { PuzzleTreeNode, TacticPuzzle } from './types';
 
 const board = (fen: string) => fen.split(' ')[0];
-
-/** Each path from the root to an end of the tree, as its actions. */
-function paths(node: PuzzleTreeNode, line: string[] = []): string[][] {
-  const lans = Object.keys(node.moves);
-  return lans.length ? lans.flatMap(lan => paths(node.moves[lan], [...line, lan])) : [line];
-}
 
 describe('season 1: the pack', () => {
   it('has 250 puzzles: 83 sets of three and one reserve, each puzzle once', () => {
@@ -70,25 +65,7 @@ describe.each(SEASON_1.map(p => [p.id, p] as const))('season 1: %s', (_, p: Tact
     expect(game.context.positionKey(game.pos)).toBe(p.endKey);
   });
 
-  it('each defence of the tree: the judge plays on and solves within the turns', () => {
-    for (const line of paths(p.tree!)) {
-      const game = puzzleGame(p), solver = game.pos.turn;
-      let turns = 0;
-      for (const lan of line) {
-        const mover = game.pos.turn;
-        expect(game.playLan([lan]), `${line.join(' ')}: ${lan}`).toBe(1);
-        if (mover !== solver || game.pos.turn === solver) continue;
-        turns++;
-        const verdict = judgeTurn(p, game);
-        if (verdict.kind === 'reply') {
-          expect(verdict.remainingTurns).toBeGreaterThanOrEqual(1);
-          expect(verdict.remainingTurns).toBeLessThanOrEqual((p.turns ?? 1) - turns);
-        } else expect(verdict.kind, line.join(' ')).toBe('solved');
-      }
-      expect(turns).toBeLessThanOrEqual(p.turns ?? 1);
-      expect(judgeTurn(p, game).kind, line.join(' ')).toBe('solved');
-    }
-  }, 60_000); // the largest tree has about 300 actions: each path replays and judges each turn
+  it('each defence of the tree: the judge plays on and solves within the turns', () => expectDefences(p), 60_000);
 
   it('the Bot replies with an action of the tree until the end', () => {
     const game = puzzleGame(p), solver = game.pos.turn;
