@@ -12,7 +12,7 @@ import { battleGame } from './first/battle';
 
 // The page's real reply(), resignation and result words, with the search held by the test.
 const file = new URL('./main.ts', import.meta.url), source = readFileSync(file, 'utf8');
-const names = ['reply', 'takeCrown', 'fallen', 'resultLine'];
+const names = ['reply', 'takeCrown', 'concede', 'fallen', 'resultLine'];
 const code = transformSync(file.pathname, parseSync(file.pathname, source).program.body
   .filter(node => node.type === 'FunctionDeclaration' && names.includes(node.id?.name ?? '')).map(node => source.slice(node.start, node.end)).join('\n')).code;
 const noop = () => {};
@@ -28,7 +28,7 @@ function page({ open = false, offer = true, powers = false } = {}) {
     save: () => { saves.push(JSON.parse(JSON.stringify([scope.crown ?? null, scope.resigned]))); }, showResult: vi.fn(), pacedReplies: () => false, performance, calm: () => true, pieceView: 'figures', boardStyle: 'pixel', boardHost: {},
     screen: {}, clothFits: () => false, findKing: () => 60, rivalName: () => 'Shadow King', arena: {}, sound: true, motion: 'normal', board: undefined, stopGameTime: noop, holdCoach: noop, update: noop, announce: noop, passTurn: noop, lastReplySteps: () => [], replyText: () => '', openingWords: () => '',
     drama: { thinking: noop, replied: noop }, coach: null, turnText: () => '', turnActions: () => [], animate: async () => {}, cards: () => false, effectEndLines: () => [], sentence: () => '', inspected: null, DraftTurn: class {}, endReply: null, colorOf: () => 0,
-    afterPages: undefined, recordFinishedMatch: vi.fn(), crownWaits: () => true, PLAIN_KINGS: ['Spirit', 'Shadow'], forcedColours: () => false, hallLayers: {}, document: { hidden: false },
+    gameHelp: undefined, closeStaleDialogs: vi.fn(), afterPages: undefined, recordFinishedMatch: vi.fn(), crownWaits: () => true, PLAIN_KINGS: ['Spirit', 'Shadow'], forcedColours: () => false, hallLayers: {}, document: { hidden: false },
     sideText: {}, text: { resigned: 'You resigned.', win: 'You win' }, focusFault: noop, crownLine: (rival: string) => `The ${rival} gave up.`, mercyMate: () => '', timedOutGame: false,
   };
   game.context = {}; (game as any).rules = { kings: [null, null] };
@@ -60,6 +60,28 @@ it('counts the win before the King holds out his crown, and shows the result onc
   expect(p.scope.showResult).not.toHaveBeenCalled();
   leave(); await new Promise(done => setTimeout(done));
   expect(p.scope.showResult).toHaveBeenCalledExactlyOnceWith(undefined, true);
+});
+
+it('rejects a late Resign or clock expiry while the crown picture loads', async () => {
+  const p = page();
+  let finish = () => {};
+  let current = () => false;
+  p.scope.afterPages = { crownGiven: (args: { current(): boolean }) => {
+    current = args.current;
+    return new Promise<void>(done => { finish = done; });
+  } };
+  await p.done;
+  expect(p.scope.closeStaleDialogs).toHaveBeenCalledOnce();
+  expect(current()).toBe(true);
+  expect(p.scope.concede(false)).toBe(false);
+  expect(p.scope.concede(true)).toBe(false);
+  expect(p.scope.resigned).toBe(1);
+  expect(p.saves).toEqual([[{ at: 14 }, 1]]);
+  expect(p.scope.recordFinishedMatch).toHaveBeenCalledOnce();
+  p.scope.generation++;
+  expect(current()).toBe(false);
+  finish(); await new Promise(done => setTimeout(done));
+  expect(p.scope.showResult).not.toHaveBeenCalled();
 });
 
 it('leaves the next match alone when the player goes on while the crown is shown', async () => {

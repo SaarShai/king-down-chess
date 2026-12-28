@@ -28,7 +28,7 @@ function phoneScene(pen: CanvasRenderingContext2D, scene: HTMLImageElement): voi
 
 /** A beaten King holds out his crown, between his last turn and the result. The match is saved and won already, so there is one answer:
  * the sword, Escape and Back all lead to the result. Resolves when the page is gone, or at once where it cannot stand or its picture does not come. */
-export async function crownGiven({ king, name, winsCrown, under, layers }: { king: KingName; name: string; winsCrown: boolean; under: HTMLElement; layers?: Layers }): Promise<void> {
+export async function crownGiven({ king, name, winsCrown, under, layers, current }: { king: KingName; name: string; winsCrown: boolean; under: HTMLElement; layers?: Layers; current(): boolean }): Promise<void> {
   const phone = phoneHall();
   if (!phone && !inHall()) return;
   const dx = phone ? -66 : 0, dy = phone ? 276 : 0, scene = `${MATCH}offer-${fileOf(king)}.webp`;
@@ -41,8 +41,8 @@ export async function crownGiven({ king, name, winsCrown, under, layers }: { kin
   let late: ReturnType<typeof setTimeout> | undefined;
   const there = await Promise.race([bring(view).then(() => true, () => false), new Promise<boolean>(done => { late = setTimeout(done, PATIENCE, false); })]);
   clearTimeout(late);
-  if (!there || !under.isConnected) return;
+  if (!there || !under.isConnected || !current()) return;
   await new Promise<void>(done => {
-    void openPage(view, { name: `The ${name} gives up.`, under, layers, closed: done }).then(page => { if (!page) done(); else { came = performance.now(); close = page.close; } }, () => done());
+    void openPage(view, { name: `The ${name} gives up.`, under, layers, closed: done }).then(page => { if (!page) done(); else if (!current()) page.close(); else { came = performance.now(); close = page.close; } }, () => done());
   });
 }

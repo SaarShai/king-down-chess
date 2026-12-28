@@ -14,7 +14,7 @@ describe('the Gauntlet seams of main.ts', () => {
     expect(main).toMatch(/^shell\.start\(\);$/m);
   });
   it('a Gauntlet battle writes its run, never the saved game or its settings', () => {
-    expect(main).toMatch(/gauntletActive \? void gauntletRun\?\.moved\(game, draft\) : writer\.game\(/);
+    expect(main).toMatch(/gauntletActive \? void gauntletRun\?\.moved\(game, draft\)\s*:\s*boardPlayer === playerRevision\(\) && keeping\.save\(snapshot\([^\n]+state => writer\.game\(state, prefs\(\), step\)\)/);
     expect(main).toMatch(/if \(gauntletActive && gauntletPrompt === null\) return; \/\/ a Gauntlet battle keeps the settings/);
     expect(main).toMatch(/const back = gauntletActive \|\| resultSeen;/);
     // The result mark and the score against the Bot kings belong to a normal game only.

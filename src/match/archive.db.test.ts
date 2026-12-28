@@ -58,7 +58,7 @@ const setup = `
 describe.skipIf(!enabled)('new private archive cluster', () => {
  let dir: string, admin: pg.Pool, runtime: pg.Pool, archive: MatchArchive, started = false;
  function run(command: string, args: string[]) {
-   execFileSync(command, args, { cwd: dir, env: { LC_ALL: 'C', PATH: '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin' }, stdio: 'pipe' });
+   execFileSync(command, args, { timeout: 20_000, cwd: dir, env: { LC_ALL: 'C', PATH: '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin' }, stdio: 'pipe' });
  }
  const game = new Game('QRNAKBBS', gameConfig('play').rules('pieces', [null,null], [[],[]]));
  game.play(game.legal[0]);

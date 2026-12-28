@@ -114,22 +114,24 @@ describe('the signs in the stone', () => {
     expect(apart(flight.greys('b2'), draw({}).greys('b2'))).toBeGreaterThan(40);
     expect(draw({ aim: { from, to } }).count).toBe(0);
   });
-  it('walks from the first square to the last, and never prints a boot under a piece', () => {
-    const bone = (d: ReturnType<typeof draw>, name: string) => { const [[x0, y0]] = at(sq(name)).points; let n = 0; for (let y = y0; y < y0 + SIZE; y++) for (let x = x0; x < x0 + SIZE; x++) { const [r, g, b] = d.seen(x, y); if (r > 240 && g > 225 && b > 200) n++; } return n; };
-    const free = draw({ last: [sq('a4'), sq('d4')], walks: [{ from: sq('a4'), to: sq('d4') }], busy: [sq('d4')] });
-    for (const name of ['a4', 'b4', 'c4', 'd4']) expect(bone(free, name), name).toBeGreaterThan(10);
-    expect(bone(free, 'e4')).toBe(0);
-    expect(bone(draw({ last: [sq('a4'), sq('d4')], walks: [{ from: sq('a4'), to: sq('d4') }], busy: [sq('b4'), sq('d4')] }), 'b4')).toBe(0);
+  it('marks only the changed stones without a trail, including an occupied path and a chain', () => {
+    const from = sq('a4'), to = sq('d4'), last = [from, to], bare = draw({ last });
+    expect(bare.count).toBeGreaterThan(0);
+    for (const by of [undefined, [sq('c4'), to]]) {
+      const played = draw({ last, walks: [{ from, to, by }], busy: [sq('b4'), to] });
+      expect(Buffer.from(played.data).equals(Buffer.from(bare.data))).toBe(true);
+      for (const name of ['b4', 'c4']) expect(played.greys(name).every(v => Math.abs(v - 130) < 1e-6), name).toBe(true);
+    }
   });
-  it('looks up the landing stone once for the whole search for the last print', () => {
+  it('does no drawing or landing search for a route on its own', () => {
+    const from = sq('e7'), to = sq('d7');
     let reads = 0;
-    const to = sq('d7'), from = sq('e7');
-    draw({ walks: [{ from, to }], busy: [to] }, null, square => {
+    const result = draw({ walks: [{ from, to }], busy: [to] }, null, square => {
       if (square === to) reads++;
       return at(square);
     });
-    // One for the path, one for the occupied square and one each for search and placement.
-    expect(reads).toBeLessThanOrEqual(4);
+    expect(reads).toBe(0);
+    expect(result.count).toBe(0);
   });
   it('lifts the chosen stone by the height that its piece stands higher', () => {
     const { data } = draw({ chosen: sq('d4') }), [[x, y]] = at(sq('d4')).points, gold = (row: number) => { const i = (row * W + x + 30) * 4; return data[i] > 240 && data[i + 1] > 190; };

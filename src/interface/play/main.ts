@@ -1987,7 +1987,7 @@ async function start(resumed?: { game: Game; draft: DraftTurn; level: Level; pla
     }, player));
     if (!previous.backRank) game.load(game.context.fromFen(toFen(previous.history[0]?.pos ?? previous.pos)));
     draft = new DraftTurn(game);
-    // A direct rematch uses today’s reach even if the last game used the launch rules.
+    // A direct rematch uses the new reach even if the last game used the launch rules.
     matchIsNew ??= touchNews(game.rules);
   }
   if (!resumed && !gauntletActive && !onlineActive) {
@@ -3374,9 +3374,12 @@ function takeCrown(at: number) {
   save(true);
   const own = generation, side = cpu(), winsCrown = crownWaits(game, side);
   recordFinishedMatch();
-  const show = () => { if (own === generation && !ended) showResult(undefined, true); };
+  // A Resign confirmation that opened during the search must not reverse this win.
+  gameHelp?.close(); closeStaleDialogs();
+  const current = () => own === generation && !ended && resigned === side;
+  const show = () => { if (current()) showResult(undefined, true); };
   if (!afterPages || pieceView === 'symbols' || boardStyle !== 'pixel' || document.hidden || forcedColours()) { show(); return; }
-  void afterPages.crownGiven({ king: game.rules.kings[side]?.king ?? PLAIN_KINGS[side], name: rivalName(), winsCrown, under: screen, layers: hallLayers }).then(show, show);
+  void afterPages.crownGiven({ king: game.rules.kings[side]?.king ?? PLAIN_KINGS[side], name: rivalName(), winsCrown, under: screen, layers: hallLayers, current }).then(show, show);
 }
 /** The king of the losing side lies on the board: a checkmate, or a crown that the Bot gave up. */
 function fallen() { return game.status === 'checkmate' || resigned === cpu(); }
@@ -3562,7 +3565,7 @@ function rememberSoloResult() {
 function concede(onTime: boolean): boolean {
   gameHelp?.close();
   // Closing a sheet can expire the clock. The Bot may also have finished while Resign was open.
-  if (ended || (!liveGame && game.status !== 'playing')) return false;
+  if (ended || !liveGame || game.status !== 'playing') return false;
   generation++; engine.cancel(); holdCoach(false); board?.skip(); thinking = false;
   if (onTime) { casting?.cancel(); clearChoice(); selected = inspected = null; }
   while (draft.length) draft.undo(); draft.armed = null; shown = null; board?.setPosition(game.pos, game.context);

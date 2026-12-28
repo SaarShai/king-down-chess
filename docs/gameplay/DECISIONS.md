@@ -9,7 +9,7 @@ Neither is a release receipt. A merge does not tell us which build a player has.
 
 **28 December 2026 · Saar · Ship.** “yes, combine both versions, fix the account bug and test everything thoroughly.” Then “sorry, i don't need to play it. just publish”.
 
-The [combined update](https://github.com/SaarShai/king-down-chess/tree/thousand/combined-28) includes [the new reach](#kd-2026-12-27-near), [the scroll and crown](#kd-2026-12-27-first-update) and the two Bot choices below. The instruction covers the update as a whole. It does not approve a change to account settings or turn on guest play.
+The [combined update](https://github.com/SaarShai/king-down-chess/commit/52e6798fcc1bfbac0123c8481c029f10e79b5f73) includes [the new reach](#kd-2026-12-27-near), [the scroll and crown](#kd-2026-12-27-first-update) and the two Bot choices below. The instruction covers the update as a whole. It does not approve a change to account settings or turn on guest play.
 
 **Replaces:** the trial status of [Earth](#kd-2026-12-27-earth-calm) and [Flight](#kd-2026-12-27-flight-wait) for new solo matches. A saved match keeps its rules and its Bot.
 
@@ -21,7 +21,7 @@ The Earth King likes quiet pawn steps: about nine in his first 20 turns. The `ea
 
 **Replaces:** the Earth King's taste for quiet pawn steps, for Leap with a Queen in his lineup only.
 
-In a test with a Queen, the Earth King scored 48.8 points per 100 instead of 42.4. The result did not hold for every lineup or level. Only the tested lineup and level change. [Tests](../../src/interface/play/bot-earth.test.ts).
+In a test with a Queen, the Earth King scored 48.8 points per 100 instead of 42.4. The result did not hold for every lineup or level. Only the tested lineup and level change. [Tests](https://github.com/SaarShai/king-down-chess/blob/52e6798fcc1bfbac0123c8481c029f10e79b5f73/src/interface/play/bot-earth.test.ts).
 
 ## KD-2026-12-27-FLIGHT-WAIT
 
@@ -31,7 +31,7 @@ As the Sky King, Fierce spent his one Flight on turn 4 on average, mostly for li
 
 **Replaces:** the usual price of Flight, for Fierce only: 60 to 160 on the Bot's scale, or 48 to 128 after the Sky King's own factor.
 
-Across eleven powers at a fixed search depth, Fierce scored 47.2 points per 100 instead of 38.9. Play against people and with a real clock still needs review. [Tests](../../src/interface/play/bot-flight.test.ts).
+Across eleven powers at a fixed search depth, Fierce scored 47.2 points per 100 instead of 38.9. Play against people and with a real clock still needs review. [Tests](https://github.com/SaarShai/king-down-chess/blob/52e6798fcc1bfbac0123c8481c029f10e79b5f73/src/interface/play/bot-flight.test.ts).
 
 ## KD-2026-12-27-FIRST-UPDATE
 
@@ -41,7 +41,7 @@ The win is saved and counted before the crown is shown. The answer to it leads t
 
 Two smaller parts carry earlier answers. On Home the king whom you beat asks for a rematch from the next day on ([MEMORY](#kd-2026-12-23-memory), “yes, build the shadow king's memory”). A player who comes from the film of a piece finds that piece in the first full match. That part is the lead’s answer of 25 December; no direct wording from Saar was recorded.
 
-**Replaces:** the usual first lineup for those players only. It changes no rule, score or crown. [Tests of the crown](../../src/interface/play/crown-wiring.test.ts) · [the rematch](../../src/interface/play/rivals.test.ts) · [the first lineup](../../src/interface/play/new-game.test.ts).
+**Replaces:** the usual first lineup for those players only. It changes no rule, score or crown. [Tests of the crown](https://github.com/SaarShai/king-down-chess/blob/52e6798fcc1bfbac0123c8481c029f10e79b5f73/src/interface/play/crown-wiring.test.ts) · [the rematch](../../src/interface/play/rivals.test.ts) · [the first lineup](../../src/interface/play/new-game.test.ts).
 
 ## KD-2026-12-27-NEAR
 
@@ -49,7 +49,7 @@ Two smaller parts carry earlier answers. On Home the king whom you beat asks for
 
 A match, a save, a link and a Gauntlet run that began before keep the longer reach to their end ([`wall` and `october`](../../src/rules/readings.ts)). Each new match writes down the [edition](../../src/rules/editions.ts) of its deal: the launch is edition 1, and this change is edition 2 with Death Touch at revision 2. The eleven published Daily puzzles with Death Touch keep their boards, their answers and the longer reach, and say “Earlier rules”. The lesson “The King Hunts” has a new board that the shorter reach solves. A player who has a finished match with the longer reach reads one notice before their next match with this power.
 
-**Replaces:** the two squares of [KD-2026-10-09-ROSTER](#kd-2026-10-09-roster) for new matches. [Tests of both reaches](../../src/interface/play/death-touch.test.ts) · [tests of the puzzles](../../src/puzzles/death-touch.test.ts).
+**Replaces:** the two squares of [KD-2026-10-09-ROSTER](#kd-2026-10-09-roster) for new matches. [Tests of both reaches](https://github.com/SaarShai/king-down-chess/blob/52e6798fcc1bfbac0123c8481c029f10e79b5f73/src/interface/play/death-touch.test.ts) · [tests of the puzzles](../../src/puzzles/death-touch.test.ts).
 
 ## KD-2026-12-27-PUZZLE-REVIEW
 
@@ -139,7 +139,7 @@ While the Bot plays, the page counts the seconds of a turn of the same length be
 - **Cards and powers:** Hop, Lift, Mercy, Darkness, Haste and Earthquake. A film plays only for the figure that was drawn: the Queen for Hop and Haste, Knight and Bishop for Lift, the Spirit King, the Shadow King. In an Earthquake a Pawn and a Bishop fly in their own drawings, and other pieces keep their simple hop.
 - **Halls:** the room moves behind the king, never the king or a button. Code draws it, so the six halls need about 0.34 MB, not 57 MB of film.
 
-Every drawing is the approved one, dot for dot. Reduced motion keeps the still pictures. **Replaces:** the plain movements of these kings, cards and powers. It changes no rule. [Tests of the cards](../../src/render/pixel/cast/card-films.test.ts) · [the endings](../../src/render/pixel/cast/endings.test.ts) · [the halls](../../src/interface/play/before/halls/halls.test.ts).
+Every drawing is the approved one, dot for dot. Reduced motion keeps the still pictures. **Replaces:** the plain movements of these kings, cards and powers. It changes no rule. [Tests of the cards](https://github.com/SaarShai/king-down-chess/blob/52e6798fcc1bfbac0123c8481c029f10e79b5f73/src/render/pixel/cast/card-films.test.ts) · [the endings](../../src/render/pixel/cast/endings.test.ts) · [the halls](../../src/interface/play/before/halls/halls.test.ts).
 
 ## KD-2026-12-26-BOTH-CLOCKS
 
