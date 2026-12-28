@@ -72,15 +72,24 @@ describe('the card-takes switch', () => {
   });
 
   it('keeps the tables of the two settings apart', () => {
-    setRules(cards(['Firewall', 'Salvation', 'Strike', 'Burn']));
+    setRules(cards(['Burn']));
     setEvaluator('residual');
-    const pos = fromFen(BURN);
+    // Seeing Burn past the power gate changes Black's choice on this four-piece board.
+    const pos = fromFen('7k/8/3a4/8/8/3B4/8/K7 b - - 0 13');
+    const on = () => search(pos, { maxDepth: 4, cardTakes: true });
+    const off = () => search(pos, { maxDepth: 4 });
     resetSearchState();
-    const cold = search(pos, { maxDepth: 4, cardTakes: true });
+    const coldOn = on();
     resetSearchState();
-    search(pos, { maxDepth: 4 });
-    const warm = search(pos, { maxDepth: 4, cardTakes: true });
-    expect([warm.move, warm.score, warm.nodes]).toEqual([cold.move, cold.score, cold.nodes]);
+    const coldOff = off();
+    expect([coldOn.move, coldOn.score]).not.toEqual([coldOff.move, coldOff.score]);
+    const result = ({ move, score, nodes }: ReturnType<typeof search>) => [move, score, nodes];
+    expect(result(on())).toEqual(result(coldOn));
+    expect(on().nodes).toBeLessThan(coldOn.nodes);
+    resetSearchState();
+    on();
+    expect(result(off())).toEqual(result(coldOff));
+    expect(off().nodes).toBeLessThan(coldOff.nodes);
   });
 
   // A source check: the match worker answers with a move only, so a test cannot read its switch.
