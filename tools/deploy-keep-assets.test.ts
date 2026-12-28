@@ -1,10 +1,14 @@
 // The keep-assets step of the publish (tools/deploy-keep-assets.mjs), against a local site
 // (tools/lib/deploy-site-kit.ts).
 import { afterEach, describe, expect, it, vi } from 'vitest';
-vi.setConfig({ testTimeout: 60_000 }); // each case runs a real script or hook in a child process; under load one takes more than vitest's 5 s
-import { buildFolder, closeSites, keep, keepAssets, oldBuild, pages, runAsync, site, tree } from './lib/deploy-site-kit';
+vi.setConfig({ testTimeout: 60_000 }); // The CLI cases can exceed 5 s under load.
+import { runKeepAssets } from './deploy-keep-assets.mjs';
+import { buildFolder, closeSites, keep as keepCLI, keepAssets, oldBuild, pages, runAsync, runProbe, site, tree } from './lib/deploy-site-kit';
 
 afterEach(closeSites);
+
+// Exercise CLI exits 0, 1 and 2 below. Other cases use the same HTTP and disk checks with short retry delays.
+const keep = (folder: string, url: string) => runProbe(runKeepAssets, folder, url, 0);
 
 describe('deploy-keep-assets.mjs', () => {
   // Each form in which a Vite build names a file under assets/, also with a query or a fragment. The
@@ -25,7 +29,7 @@ describe('deploy-keep-assets.mjs', () => {
 
   it('keeps each file that the live build names, and changes no file of the build', async () => {
     const site_ = await site(live), folder = buildFolder(build());
-    const result = await keep(folder, site_.url);
+    const result = await keepCLI(folder, site_.url);
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain(`serves 14 content-named files under /assets/; 1 are in the build with the same bytes; kept 13: ${kept.join(', ')}`);
     expect(tree(folder)).toEqual({ ...build(), ...Object.fromEntries(kept.map(file => [`assets/${file}`, live()[`assets/${file}`]])), 'assets/kept-files.json': `${JSON.stringify(kept)}\n` });
@@ -93,9 +97,12 @@ describe('deploy-keep-assets.mjs', () => {
     // An HTTP reply gets no second try.
     const gone = live();
     delete gone['assets/lazy-FFFF6666.js'];
-    const missing = await site(() => gone);
-    expect((await keep(buildFolder(build()), missing.url)).status).toBe(1);
+    const missing = await site(() => gone), unchanged = buildFolder(build());
+    const rejected = await keepCLI(unchanged, missing.url);
+    expect(rejected.status).toBe(1);
+    expect(rejected.stderr).toContain(`keep-assets: GET ${path}: expected HTTP 200, got 404`);
     expect(missing.requests.filter(r => r.path === path)).toHaveLength(1);
+    expect(tree(unchanged)).toEqual(build());
     const always = await site(live, { ...reply, drop: 3 }), folder = buildFolder(build());
     const failed = await keep(folder, always.url);
     expect(failed.status).toBe(1);
