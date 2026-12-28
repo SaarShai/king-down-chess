@@ -288,11 +288,11 @@ it('the result card puts the offer beside Rematch; each game end counts once', (
   expect(main.indexOf('matchNews(freshDraft')).toBeLessThan(main.indexOf('noteSetup(setup);'));
   expect(main).toContain('if (matchIsNew) { newsTold(matchIsNew); matchIsNew = undefined; }');
   // Solo checkmate or draw, solo resignation, a live online end. A reload of a finished card does not count, nor a puzzle or Gauntlet battle.
-  // Online has its own counter. All three solo endings share the stale-write guard, and so does the win that the page of a crown keeps first.
+  // Online has its own counter. Both players' last moves, both resignations and the result card share the stale-write guard.
   expect(main.match(/countGame\(gameType\(game\.rules\)\)/g)).toHaveLength(2);
-  expect(main.match(/recordFinishedMatch\(\);/g)).toHaveLength(4);
+  expect(main.match(/recordFinishedMatch\(\);/g)).toHaveLength(5);
   expect(main).toContain('if (!recorded) recordFinishedMatch();');
-  expect(main).toContain('recordFinishedMatch(); recorded = true;');
+  expect(main.match(/recordFinishedMatch\(\); recorded = true;/g)).toHaveLength(2);
   expect(main).toMatch(/if \(save\(true\)\) store\(ARRANGE_KEY, 'null'\);\s*recordFinishedMatch\(\);/);
   // The next level goes with the progress of the finished game, never for the short battle, and one tap starts the match.
   expect(main).toContain("if (!battleAt(game)) countOffer(gameLevel, end === 'win', gameType(game.rules), undefined, !!resultCrown && !resultCrown.ghost);");
