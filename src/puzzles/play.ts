@@ -100,24 +100,27 @@ function judgeByTree(p: TacticPuzzle, game: Game, root: PuzzleTreeNode, solver: 
   }
   // The Bot's turn: one action or more (a free mark, then a move), until the solver is to move.
   const ctx = game.context, lans: string[] = [];
-  let pos = game.pos;
-  while (pos.turn !== solver && !isEnd(node)) {
+  let pos = game.pos, remainingTurns: number;
+  do {
     const principal = p.solutionLans[game.history.length + lans.length];
-    const lan = longestDefence(ctx, pos, node, solver, principal);
-    const next = after(ctx, pos, lan);
-    if (!next) return wrong();
-    pos = next; node = node.moves[lan]; lans.push(lan);
-  }
-  return { kind: 'reply', lans, remainingTurns: turnsLeft(ctx, pos, node, solver) };
+    const best = longestDefence(ctx, pos, node, solver, principal);
+    if (!best) return wrong();
+    pos = best.next; node = node.moves[best.lan]; lans.push(best.lan);
+    remainingTurns = best.remainingTurns;
+  } while (pos.turn !== solver && !isEnd(node));
+  return { kind: 'reply', lans, remainingTurns };
 }
 
 const isEnd = (node: PuzzleTreeNode): boolean => Object.keys(node.moves).length === 0;
 
-/** The position after the action `lan`, or null when it is not legal. */
-function after(ctx: GameRules, pos: Position, lan: string): Position | null {
+/** Sibling actions share the legal moves of this position only. */
+function actions(ctx: GameRules, pos: Position) {
   const legal = ctx.legalMoves(pos);
-  const move = legal.find(m => ctx.toLan(pos, m) === lan) ?? ctx.legacyStrikeForLan(pos, lan, legal);
-  return move ? ctx.makeMove(pos, move) : null;
+  const names = legal.map(move => ctx.toLan(pos, move));
+  return (lan: string) => {
+    const move = legal[names.indexOf(lan)] ?? ctx.legacyStrikeForLan(pos, lan, legal);
+    return move ? ctx.makeMove(pos, move) : null;
+  };
 }
 
 /**
@@ -127,8 +130,9 @@ function after(ctx: GameRules, pos: Position, lan: string): Position | null {
 export function turnsLeft(ctx: GameRules, pos: Position, node: PuzzleTreeNode, solver: Color): number {
   const lans = Object.keys(node.moves);
   if (!lans.length) return 0;
+  const after = actions(ctx, pos);
   const counts = lans.map(lan => {
-    const next = after(ctx, pos, lan);
+    const next = after(lan);
     if (!next) return pos.turn === solver ? Infinity : -Infinity;
     return turnsLeft(ctx, next, node.moves[lan], solver) + (pos.turn === solver && next.turn !== solver ? 1 : 0);
   });
@@ -136,13 +140,15 @@ export function turnsLeft(ctx: GameRules, pos: Position, node: PuzzleTreeNode, s
 }
 
 /** The Bot's action at `node`: the defence that lasts longest; on a tie the written line, then the tree order. */
-function longestDefence(ctx: GameRules, pos: Position, node: PuzzleTreeNode, solver: Color, principal?: string): string {
-  let best = '', most = -Infinity;
+function longestDefence(ctx: GameRules, pos: Position, node: PuzzleTreeNode, solver: Color, principal?: string) {
+  const after = actions(ctx, pos);
+  let best: { lan: string; next: Position; remainingTurns: number } | undefined;
   for (const lan of Object.keys(node.moves)) {
-    const next = after(ctx, pos, lan);
+    const next = after(lan);
     if (!next) continue;
     const n = turnsLeft(ctx, next, node.moves[lan], solver);
-    if (n > most || n === most && lan === principal) { best = lan; most = n; }
+    const most = best?.remainingTurns ?? -Infinity;
+    if (n > most || n === most && lan === principal) best = { lan, next, remainingTurns: n };
   }
   return best;
 }
