@@ -132,6 +132,7 @@ describe('hook off switch: the table', () => {
   it('loads all 18 off worlds within the 60 s preload budget', () => {
     expect(loadMs).toBeLessThan(60_000);
     expect(HOOKS.every(h => worlds.get(h) !== null)).toBe(true);
+    expect(new Set([real.RULES, ...HOOKS.map(h => worlds.get(h)!.api.RULES)]).size).toBe(HOOKS.length + 1);
   });
 
   it('gives the causal test a synchronous provider over the same cached worlds', async () => {

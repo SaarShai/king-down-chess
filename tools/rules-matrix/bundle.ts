@@ -29,21 +29,19 @@ function git(root: string, args: string[]): string {
 export const countOf = (source: string, text: string): number => source.split(text).length - 1;
 
 /**
- * Build and evaluate one bundle of `checkout`. A mutation must match its text exactly once in its
+ * Build and evaluate one bundle. A mutation must match its text exactly once in its
  * file, and its file must be in the bundle; else this throws.
  */
-export async function loadEngine(checkout: string = W, options: { mutations?: readonly SourceMutation[] } = {}): Promise<{ api: Api; identity: EngineIdentity }> {
-  const root = realpathSync(checkout);
+async function buildApi(root: string, mutations: readonly SourceMutation[], inputs?: Map<string, string>): Promise<Api> {
   // The checkout's own esbuild: a mutant bundle builds with the same compiler as the clean one.
   const require = createRequire(join(root, 'package.json'));
   const { build } = require('esbuild') as typeof import('esbuild');
   const byFile = new Map<string, SourceMutation[]>();
-  for (const m of options.mutations ?? []) {
+  for (const m of mutations) {
     const path = realpathSync(join(root, m.file));
     byFile.set(path, [...(byFile.get(path) ?? []), m]);
   }
   const applied = new Set<SourceMutation>();
-  const inputs = new Map<string, string>();
   const result = await build({
     stdin: { contents: ENTRY, resolveDir: root, loader: 'ts' },
     bundle: true, write: false, format: 'cjs', platform: 'node', target: 'node20', logLevel: 'silent',
@@ -61,7 +59,7 @@ export async function loadEngine(checkout: string = W, options: { mutations?: re
             source = source.replace(m.from, () => m.to);
             applied.add(m);
           }
-          inputs.set(relative(root, args.path), source);
+          inputs?.set(relative(root, args.path), source);
           // Each module keeps its own file URL, so relative URL arithmetic stays correct.
           if (source.includes('import.meta.url')) source = source.split('import.meta.url').join(JSON.stringify(pathToFileURL(args.path).href));
           return { contents: source, loader: /\.[cm]?ts$/.test(args.path) ? 'ts' : 'js' };
@@ -69,20 +67,31 @@ export async function loadEngine(checkout: string = W, options: { mutations?: re
       },
     }],
   });
-  const missing = (options.mutations ?? []).filter(m => !applied.has(m));
+  const missing = mutations.filter(m => !applied.has(m));
   if (missing.length) throw new Error(`Mutation target not in the bundle: ${missing.map(m => m.file).join(', ')}`);
   // src/sim/spec.ts reads KING_DOWN_RESULTS_DIR at import time; the bundle writes nothing there.
   const previous = process.env.KING_DOWN_RESULTS_DIR;
   process.env.KING_DOWN_RESULTS_DIR = join(tmpdir(), 'kd-rules-matrix-bundle');
-  let api: Api;
   try {
     const module = { exports: {} as Api };
     new Function('module', 'exports', 'require', result.outputFiles[0].text)(module, module.exports, require);
-    api = module.exports;
+    return module.exports;
   } finally {
     if (previous === undefined) delete process.env.KING_DOWN_RESULTS_DIR;
     else process.env.KING_DOWN_RESULTS_DIR = previous;
   }
+}
+
+/** Extra isolated engines for comparisons that need neither a source digest nor a Git snapshot. */
+export async function loadEngineApi(mutations: readonly SourceMutation[] = []): Promise<Api> {
+  return buildApi(realpathSync(W), mutations);
+}
+
+/** Load an isolated engine and record its source and checkout identity. */
+export async function loadEngine(checkout: string = W, options: { mutations?: readonly SourceMutation[] } = {}): Promise<{ api: Api; identity: EngineIdentity }> {
+  const root = realpathSync(checkout);
+  const inputs = new Map<string, string>();
+  const api = await buildApi(root, options.mutations ?? [], inputs);
   const hash = createHash('sha256');
   for (const path of [...inputs.keys()].sort()) hash.update(`${path}\0${inputs.get(path)}\0`);
   const identity: EngineIdentity = {

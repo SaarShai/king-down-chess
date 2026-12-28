@@ -12,7 +12,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { W, countOf, loadEngine } from './bundle';
+import { W, countOf, loadEngine, loadEngineApi } from './bundle';
 import {
   FAULTS, KNOWN_CHECKS, anchorLine, confirmDigests, readStoredCases, runFaultSuite, spansTwoMechanics,
   type StoredFaultCase, type StoredFaultCases, type SuiteResult,
@@ -62,9 +62,9 @@ describe('planted interaction faults: the stored cases', () => {
     clean = c.api;
     cleanDigest = c.identity.sourceDigest;
     // isKnown confirms a case on a separate clean bundle, never on the engine under test.
-    useCleanEngine((await loadEngine()).api);
+    useCleanEngine(await loadEngineApi());
     // Each mutant bundle is built once.
-    for (const f of FAULTS) mutants.set(f.id, (await loadEngine(W, { mutations: [f.mutation] })).api);
+    for (const f of FAULTS) mutants.set(f.id, await loadEngineApi([f.mutation]));
   }, 60_000);
   afterAll(() => useCleanEngine(null));
 
