@@ -904,7 +904,10 @@ const cases = {
     answer.status = 401;
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await page.locator('.online-status .kd-button', { hasText: 'Sign in again' }).waitFor({ state: 'attached' });
-    if (await page.locator('dialog[open]').count()) { await page.keyboard.press('Escape'); await page.waitForSelector('dialog[open]', { state: 'detached' }); }
+    // onlineRecovery awaits the sheet module after the board has drawn the button.
+    await page.locator('dialog.people-sheet[open]').waitFor();
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('dialog[open]', { state: 'detached' });
     { const faults = await noticeFaults(page); check(!faults.length, `the sign-in notice and its control show whole: ${faults.join(', ')}`); }
     await shot(page, 'notice-auth');
     // A saved send that this device cannot read: the turn needs a check, and Stop checking shows at once.
