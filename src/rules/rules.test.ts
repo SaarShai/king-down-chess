@@ -228,6 +228,7 @@ describe('setup', () => {
  * calls this under its own rule set.
  */
 function crossCheckAttacks(seed: number, trials = 200): void {
+  let checked = 0;
   const rng = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
   const types: PieceType[] = [P, N, B, R, Q, K, A, L, G, M, S, O, C, V, T];
   for (let trial = 0; trial < trials; trial++) {
@@ -246,10 +247,14 @@ function crossCheckAttacks(seed: number, trials = 200): void {
       for (const m of out) attacked.add(m.captures[0]);
       for (let s = 0; s < 64; s++) {
         if (!board[s] || colorOf(board[s]) === by) continue;
-        expect(isAttacked(board, s, by), `trial ${trial} ${sqName(s)} by ${by}`).toBe(attacked.has(s));
+        const actual = isAttacked(board, s, by), expected = attacked.has(s);
+        // Check every target. Format the square and build a matcher only on a mismatch.
+        if (actual !== expected) expect(actual, `trial ${trial} ${sqName(s)} by ${by}`).toBe(expected);
+        checked++;
       }
     }
   }
+  expect(checked).toBeGreaterThan(0);
 }
 
 describe('isAttacked agrees with generated captures on random boards', () => {
@@ -1647,7 +1652,11 @@ describe('Holy Light (Spirit A)', () => {
     expect(genAt(fromFen(fen), 'c4')).not.toContain('c4xd5');
   });
 
-  it('agrees with the generated attacks', () => { crossCheckAttacks(201); });
+  it('agrees with the generated attacks', () => {
+    setRules({ kings: spirit });
+    expect(RULES.kings[WHITE]?.power).toBe('HolyLight');
+    crossCheckAttacks(201);
+  });
 });
 
 describe('Mercy (Spirit B)', () => {
@@ -1680,7 +1689,11 @@ describe('Mercy (Spirit B)', () => {
     expect(isAttacked(reach, parseSq('b6'), WHITE)).toBe(false);
   });
 
-  it('agrees with the generated attacks', () => { crossCheckAttacks(202); });
+  it('agrees with the generated attacks', () => {
+    setRules({ kings: mercy });
+    expect(RULES.kings[WHITE]?.power).toBe('Mercy');
+    crossCheckAttacks(202);
+  });
 });
 
 describe('Death Touch (Shadow A)', () => {
@@ -1704,7 +1717,11 @@ describe('Death Touch (Shadow A)', () => {
     expect(lan(dt, movesFrom(dt, 'd4'))).toContain('Kd4*d5');
   });
 
-  it('agrees with the generated attacks', () => { crossCheckAttacks(203); });
+  it('agrees with the generated attacks', () => {
+    setRules({ kings: touch });
+    expect(RULES.kings[WHITE]?.power).toBe('DeathTouch');
+    crossCheckAttacks(203);
+  });
 });
 
 describe('Darkness (Shadow B)', () => {
@@ -1729,7 +1746,11 @@ describe('Darkness (Shadow B)', () => {
     expect(movesFrom(promo, 'b7').some(m => m.captures.length === 1 && m.promo)).toBe(true);
   });
 
-  it('agrees with the generated attacks', () => { crossCheckAttacks(204); });
+  it('agrees with the generated attacks', () => {
+    setRules({ kings: dark });
+    expect(RULES.kings[WHITE]?.power).toBe('Darkness');
+    crossCheckAttacks(204);
+  });
 });
 
 describe('March (Mud A), always-on reading (marchUses 0)', () => {
