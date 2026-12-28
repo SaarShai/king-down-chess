@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { expectDefences } from './defences.test-kit';
 import { TEACHING_PACK } from './index';
 import { isReachGoal, remaining, stoppingAnswer } from './goal-reach';
 import { breaker, holding, isHoldGoal, type HoldGoal } from './hold';
@@ -14,10 +15,6 @@ import type { PuzzleTreeNode, TacticPuzzle } from './types';
 /** The new puzzles in no set yet, and those that a Daily set holds already. */
 const NEW_PACK = [...WAITING, ...DAILY_NEW];
 const board = (fen: string) => fen.split(' ')[0];
-const paths = (node: PuzzleTreeNode, line: string[] = []): string[][] => {
-  const lans = Object.keys(node.moves);
-  return lans.length ? lans.flatMap(lan => paths(node.moves[lan], [...line, lan])) : [line];
-};
 
 describe('the new puzzles', () => {
   it('repeat no id, title or board of the Daily, of Learn or of each other', () => {
@@ -71,18 +68,7 @@ describe.each(NEW_PACK.filter(p => !p.sleeps).map(p => [p.id, p] as const))('new
     if (p.endKey !== undefined) expect(game.context.positionKey(game.pos)).toBe(p.endKey);
   });
 
-  it('each defence of the tree still loses in time', () => {
-    for (const line of paths(p.tree!)) {
-      const game = puzzleGame(p), solver = game.pos.turn;
-      for (const lan of line) {
-        const mover = game.pos.turn;
-        expect(game.playLan([lan]), `${line.join(' ')}: ${lan}`).toBe(1);
-        if (mover === solver && game.pos.turn !== solver) expect(judgeTurn(p, game).kind, line.join(' ')).not.toBe('wrong');
-      }
-      if (p.goal === 'stuck' && game.pos.turn === solver) expect(game.status, line.join(' ')).toBe('stalemate');
-      else expect(judgeTurn(p, game).kind, line.join(' ')).toBe('solved');
-    }
-  }, p.id === 'have-my-seat' || p.id === 'wall-in-between' ? 120_000 : 60_000);
+  it('each defence of the tree still loses in time', () => expectDefences(p), 60_000);
 
   it('the tree holds each legal defence', () => {
     const solver = puzzleGame(p).pos.turn;
