@@ -135,6 +135,24 @@ it('keeps the hat of the Rook one: his story throws it and keeps the fall withou
 describe.each(quiet)('the quiet moment $clip of the $name', ({ name, clip }) => {
   const turn = clip === 'idle' ? 0 : 1;
   const sheet = sheets.get(name)!, reel = new Reel(sheet.clips[clip], marksOf(name, clip));
+  it('sleeps through held drawings and keeps the painted duration without footsteps', () => {
+    const player = new CastPlayer(sheet);
+    expect(player.muse(turn)).toBe(true);
+    let elapsed = 0;
+    const seen: number[] = [];
+    while (player.musing && elapsed < reel.ms + 1) {
+      const wait = player.museWait;
+      expect(wait).toBeGreaterThan(0);
+      seen.push(player.pose()!.cell);
+      player.update(wait);
+      elapsed += wait;
+      expect(player.contacts).toBe(0);
+    }
+    const cells = sheet.clips[clip].frames.map(f => f[0]);
+    expect(seen).toEqual(cells.filter((c, i) => c !== cells[i - 1]));
+    expect(elapsed).toBeCloseTo(Math.ceil(reel.ms), 0);
+    expect(player.musing).toBe(false);
+  });
   it('plays one time, as it was painted, and he stands again', () => {
     const player = new CastPlayer(sheet); expect(player.muse(turn)).toBe(true); expect(player.musing).toBe(true); let end = 0;
     run(player, reel.ms + 100, t => { if (!player.busy) return; end = t; const [cell, x, y] = sheet.clips[clip].frames[reel.index(t)]; expect(player.pose()).toMatchObject({ cell, x, y }); });

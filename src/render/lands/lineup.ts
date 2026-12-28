@@ -1,7 +1,9 @@
+import { write } from './imprint';
 import './lineup.css';
 import type { Press } from '../../interface/play/lineup-choice';
 import { drawLineupName } from '../../interface/play/lineup-button';
-import { isReady, ready, sizeOf, write } from '../../interface/play/page/letters';
+import { inkBox, paperPlace } from './sword-grid';
+import { isReady, ready, sizeOf } from '../../interface/play/page/letters';
 
 
 type At = readonly [x: number, y: number];
@@ -48,15 +50,14 @@ const UNDER = 20;
 /** An arrow of one stroke, three dots thick. */
 function arrow(pen: CanvasRenderingContext2D, x: number, y: number, way: -1 | 1, down: boolean): void {
   pen.fillStyle = down ? '#8a3917' : '#2b1825'; if (down) { x += way; y++; }
-  for (let k = -7; k <= 7; k++) pen.fillRect(x + way * (4 - Math.abs(k)) - 1, y + k, 3, 1);
+  for (let k = -7; k <= 7; k++) inkBox(pen, x + way * (4 - Math.abs(k)) - 1, y + k, 3, 1);
 }
 /** Draws the strip on the paper that hangs at `corner`, and lays its buttons there. False while the lineup is not to be chosen: the scroll shows what it always shows. */
 export function hangLineup(pen: CanvasRenderingContext2D, [x, y]: At, game: HTMLElement, again: () => void, own?: Form): boolean {
   const strip = stripIn(game); if (!strip) return false;
   if (strip.hidden) strip.hidden = false;
   // One dot of this canvas can be less than a pixel of the page, and the paper hangs higher when you hold cards.
-  const { canvas } = pen, { e, f } = pen.getTransform(), dot = parseFloat(canvas.style.width) / canvas.width || 1, form = own ?? row(Math.max(23, Math.ceil(22 / dot)));
-  const [left, top] = [canvas.style.left, canvas.style.top].map(side => parseFloat(side) || 0);
+  const { canvas } = pen, { e, f, dot, left, top } = paperPlace(pen), form = own ?? row(Math.max(23, Math.ceil(22 / dot)));
   const [start, up, space, high] = form.places.name;
   const reach = Math.ceil(44 / dot), mark = strip.querySelector<HTMLButtonElement>('.lineup-save')!.hidden ? 0 : reach;
   const places = { ...form.places, save: [start, up, reach, high], name: [start + mark, up, space - mark, high] };
@@ -76,13 +77,13 @@ export function hangLineup(pen: CanvasRenderingContext2D, [x, y]: At, game: HTML
   arrow(pen, x + form.back[0], y + form.back[1] - 1, -1, down === 'back'); arrow(pen, x + form.next[0], y + form.next[1] - 1, 1, down === 'next');
   const centre = start + Math.floor(space / 2);
   drawLineupName(pen, name, x + centre, y + form.name[1], space, form.size ?? 24, true, saved ?? undefined, reach);
-  const [u, v, wide, tall] = form.line; pen.fillStyle = '#b9825c'; pen.fillRect(x + u, y + v, wide, tall);
+  const [u, v, wide, tall] = form.line; pen.fillStyle = '#b9825c'; inkBox(pen, x + u, y + v, wide, tall);
   write(pen, 'Shuffle', { face, size: sizeOf(form.size ? 18 : 20, face), tone: down === 'shuffle' ? '#9c3b14' : '#6d321e', x: x + form.shuffle[0], y: y + form.shuffle[1] + 1 + Number(down === 'shuffle') });
   if (picked != null) {
     const at = game.querySelector(`.play-square[data-square="${picked}"]`)?.getBoundingClientRect(), page = canvas.getBoundingClientRect(); if (!at) return true;
     const from = Math.round((at.x + at.width / 2 - page.x) / dot - SWAP[0].length / 2), below = Math.round((at.bottom - page.y) / dot) - UNDER;
-    pen.save(); pen.setTransform(1, 0, 0, 1, 0, 0);
-    SWAP.forEach((dots, v) => [...dots].forEach((ink, u) => { if (ink !== '.') { pen.fillStyle = SWAP_INK[ink]; pen.fillRect(from + u, below + v, 1, 1); } })); pen.restore();
+    pen.save(); pen.translate(-e, -f);
+    SWAP.forEach((dots, v) => [...dots].forEach((ink, u) => { if (ink !== '.') { pen.fillStyle = SWAP_INK[ink]; inkBox(pen, from + u, below + v, 1, 1); } })); pen.restore();
   }
   return true;
 }

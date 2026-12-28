@@ -208,8 +208,8 @@ describe('nnue v2 export', () => {
     const d = buildData(BASE);
     expect(d.meta.count).toBe(32);
     expect(sha(d.bin)).toBe('24d298df700971b67e5e069a94bcadd4bf2baf9b99e7e02eb70091a98f1fd09d');
-    // The meta holds the rules of each preset: since KD-2026-12-25-ICE-WALL it names iceWallUses (the data bytes did not change).
-    expect(sha(metaText(d.meta))).toBe('d7ffe45df219f56e11338bcfe9f198c06d1b8f0a168612e0f9ae0a59b3461ec5');
+    // The meta holds the rules of each preset: since KD-2026-12-25-ICE-WALL it names iceWallUses (the data bytes did not change); since KD-2026-12-27-NEAR it no longer names deathTouchReach, in three presets (the data bytes did not change).
+    expect(sha(metaText(d.meta))).toBe('00f2b84ba8c49c61405eee4c7107ae336464e5548fe31a2b42722b5b8fd352c5');
   }, 120_000);
 
   it('--teacher-net: the teacher search runs the residual evaluator with the v2 blob, and the meta records it', () => {

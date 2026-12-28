@@ -1814,6 +1814,8 @@ export type CandidateRequest = Readonly<{
    * phone then plays the best move in silence, so the level is strongest where it should be kindest.
    */
   steady?: true;
+  /** The Earth King without his taste for quiet pawn steps, for one turn. Needs `king`. */
+  calm?: true;
   /** The king plays his own way (`tempers.ts`; needs `king`). Without it nothing here changes. */
   temper?: true;
   /** With `temper`: the one move that this king remembers (`recalled` in `tempers.ts`). */
@@ -1899,6 +1901,8 @@ export interface SearchOptions {
   finish?: boolean;
   /** Keep opening Freeze unless all alternatives allow an immediate mate. */
   saveFreeze?: boolean;
+  /** What an unspent Flight is worth to its owner in this search, in place of `HOLD_DEFAULT.Flight`. */
+  flightHold?: number;
 }
 export interface SearchResult {
   move: Move | null; score: number; depth: number;
@@ -2265,6 +2269,11 @@ function withSearchContext<T>(run: () => T): T {
   }
 }
 
+/** `SearchOptions.flightHold`, for both sides: a Bot also counts the Flight that he can still meet. The search context restores the old prices. */
+function holdFlight(price: number): void {
+  hold = hold.map(side => ({ ...side, values: { ...side.values, Flight: price } }));
+}
+
 function applyPersonaHold(turn: Color, king: KingName | undefined): void {
   if (!king || !isKingName(king)) return;
   const entries = Object.entries(KING_HOLD_MULTIPLIERS[king]) as [keyof typeof HOLD_DEFAULT, number][];
@@ -2288,6 +2297,7 @@ export function searchOwned(owner: object, rules: Rules, pos: Position, opts: Om
   return withSearchContext(() => {
     Object.assign(RULES, rules);
     setDesignValue(rules.design);
+    if (opts.flightHold !== undefined) holdFlight(opts.flightHold);
     applyPersonaHold(pos.turn, opts.candidates?.king);
     const context = top ? tableContext(pos, opts) : undefined;
     const seed = context && owned?.owner === owner && sameTableContext(owned, context) ? owned.tables : undefined;
@@ -2305,6 +2315,7 @@ export function searchOwned(owner: object, rules: Rules, pos: Position, opts: Om
 export function search(pos: Position, opts: SearchOptions = {}): SearchResult {
   const top = scratchDepth === 0;
   const result = withSearchContext(() => {
+    if (opts.flightHold !== undefined) holdFlight(opts.flightHold);
     applyPersonaHold(pos.turn, opts.candidates?.king);
     const context = top ? tableContext(pos, opts) : undefined;
     tables = top ? spareTables : newSearchTables();
@@ -2342,6 +2353,7 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
     (request.careless !== undefined && (!request.gentle || !Number.isInteger(request.careless) || request.careless < GENTLE_PROFILE.slipMax || request.careless > 1000)) ||
     (request.often !== undefined && (!request.careless || !Number.isInteger(request.often) || request.often < 1 || request.often > 100)) ||
     (request.steady !== undefined && (request.steady !== true || !FEEL_PROFILES[request.skill].attention)) ||
+    (request.calm !== undefined && (request.calm !== true || request.king === undefined)) ||
     (request.temper !== undefined && (request.temper !== true || request.king === undefined)) ||
     (request.last !== undefined && (!request.temper || ![request.last.from, request.last.to].every(s => Number.isInteger(s) && s >= 0 && s < 64))) ||
     (request.prior !== undefined && (!Number.isInteger(request.prior) || request.prior < 1 || request.prior > 200 || request.king === undefined)) ||
@@ -2411,7 +2423,7 @@ function searchCore(pos: Position, opts: SearchOptions): SearchResult {
     const add = ownPower(request.king!, powerOf(pos.turn)) && !handAt[pos.turn].length ? momentOf(pos, rootMoves, powerOf(pos.turn), request.skill, request.last) : undefined;
     if (add) for (const m of rootMoves) { const cp = add(m); if (cp) (moment ??= new Map()).set(m, cp); }
   }
-  const priorCp = request?.prior && request.king && !multi && !broad && !forced && !opts.rootMoves ? taste?.budget ?? request.prior : 0;
+  const priorCp = request?.prior && request.king && !(request.calm && KING_SIGNATURE[request.king] === 'pawnMarch') && !multi && !broad && !forced && !opts.rootMoves ? taste?.budget ?? request.prior : 0;
   if (priorCp && taste) for (const m of rootMoves) { if (!m.power && !m.pass && !holdsSearchTurn(m) && taste.points(m) >= OWN_KIND) signature.add(m); }
   else if (priorCp) {
     const cue = Cue[KING_SIGNATURE[request!.king!]], features = rootFeatures(pos);
@@ -2750,7 +2762,7 @@ function nominate(pos: Position, principal: Move, best: number, request: Candida
     // in deep-losing moves (strictly <= 20 cp fail-soft loss).
     if (styled && !row.spends && loss <= 20) {
       featureFn ??= rootFeatures(pos);
-      const pts = stylePoints(featureFn(row.move, false), request.king, request.archetype);
+      const pts = stylePoints(featureFn(row.move, false) & (request.calm ? ~Cue.pawnMarch : -1), request.king, request.archetype);
       if (pts > 0 && (!bestStyled || pts > (bestStyled.style ?? 0) || (pts === bestStyled.style && rankNomination(row, bestStyled) < 0))) {
         bestStyled = { ...row, style: pts };
       }
@@ -2932,7 +2944,7 @@ function finishCandidates(pos: Position, result: SearchResult, request: Candidat
       for (const row of rows) {
         if (expired()) return;
         row.features = features(row.move, row.spends);
-        row.style = taste ? taste.points(row.move) : stylePoints(row.features, request.king, request.archetype);
+        row.style = taste ? taste.points(row.move) : stylePoints(row.features & (request.calm ? ~Cue.pawnMarch : -1), request.king, request.archetype);
       }
       if (expired()) return;
       if (taste) available = ownMistakes(taste, available.map(row => ({ ...row, style: taste.points(row.move) })), result.score, profile);

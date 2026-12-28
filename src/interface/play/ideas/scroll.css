@@ -1,0 +1,85 @@
+/* Use the same paper and ink as the Guide. The text field stays native for selection,
+   dictation and the phone keyboard, even where the hall is scaled down. */
+:root:not(#_#_#_#_#_#_) :is(.look-page, .idea-panel) .idea-form {
+  --scale: var(--hall-k, 1);
+  position: absolute; box-sizing: border-box; left: 121px; top: 284px; width: 476px; height: 533px;
+  display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto; gap: 18px;
+  text-align: center; color: #2b1825; font: 400 21px/1.22 'Alegreya Sans', sans-serif;
+  & > * { all: unset; display: block; box-sizing: border-box; }
+  & .cut-word { margin-inline: auto; }
+  & h2 { font-size: 32px; font-weight: 700; }
+  & textarea {
+    text-align: left; padding: .65em .8em; width: 100%; height: 100%; overflow: auto;
+    font: 400 calc(16px / min(1, var(--scale))) 'Alegreya Sans', sans-serif; line-height: 1.36; text-rendering: geometricPrecision;
+    background: #fcf4e1; border: 2px solid #ac8e67; white-space: pre-wrap; overflow-wrap: anywhere;
+    cursor: text; user-select: text; -webkit-user-select: text; resize: none; touch-action: pan-y;
+  }
+  & textarea:focus { border-color: #825018; }
+  & p { min-height: 2.5em; align-content: center; font-size: 19px; color: #59444b; text-wrap: balance; }
+  & button {
+    display: grid; place-items: center; justify-self: center; width: 244px; height: max(52px, calc(44px / var(--scale)));
+    background: #19233b; border: 3px solid #bf8b38; outline: 2px solid #231727;
+    color: #ffe399; text-align: center; font-size: 22px; font-weight: 700; cursor: pointer;
+    touch-action: manipulation;
+  }
+  & button:focus-visible { outline: 4px solid #231727; outline-offset: 2px; }
+  & button:active { background: #0e1628; }
+  & button:disabled { cursor: progress; }
+  &[data-sent] { grid-template-rows: auto minmax(0, 1fr) auto auto; }
+  & blockquote {
+    font: 400 calc(19px / min(1, var(--scale)))/1.42 'Alegreya Sans', sans-serif;
+    overflow: auto; align-self: center; max-height: 100%; padding: .5em;
+    white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text;
+    text-wrap: balance;
+  }
+  & blockquote:focus-visible { outline: 2px solid #825018; }
+  & .idea-seal {
+    position: relative; justify-self: center; width: 145px; height: 178px;
+    background: url('/ui/lands/guide/idea-seal.png') no-repeat;
+    filter: drop-shadow(2px 5px 1px #47241255);
+    /* The largest Spirit crown in shelf/court-parts.ts, pressed in the wax. */
+    &::before {
+      content: ''; position: absolute; left: 40px; top: 42px; width: 64px; height: 69px;
+      background: url('/ui/lands/shelf/crowns.webp') -386px -70px no-repeat;
+      filter: sepia(1) saturate(4) hue-rotate(317deg) brightness(.85) drop-shadow(1px 3px 0 #48070a);
+    }
+  }
+  &[data-sent] p { min-height: 0; color: inherit; }
+  & p:focus { outline: none; }
+}
+:root:not(#_#_#_#_#_#_) .look-page[data-phone] .idea-form {
+  --scale: var(--hall-k, 0.666667);
+  left: 90px; top: 398px; width: 405px; height: 748px;
+  gap: 34px; font-size: 26px;
+  & h2 { font-size: 38px; }
+  & p { font-size: 23px; }
+  & button { width: 280px; font-size: 28px; }
+}
+:root:not(#_#_#_#_#_#_) :is(.look-page, .idea-panel) .idea-form[data-short] {
+  gap: 8px; font-size: 22px;
+  & h2 { font-size: 28px; }
+  & p { font-size: 20px; }
+  & textarea { padding-block: .3em; }
+}
+
+:root:not(#_#_#_#_#_#_) .idea-entry {
+  min-height: 44px; display: flex; align-items: center; justify-content: center; gap: .5em;
+  & canvas { height: 44px; width: auto; image-rendering: pixelated; }
+}
+:root:not(#_#_#_#_#_#_) .settings-sheet .idea-entry {
+  width: 100%; background: #19233b; color: #ffe399; border: 2px solid #bf8b38;
+}
+:root:not(#_#_#_#_#_#_) .idea-panel {
+  grid-column: 1 / -1; overflow: auto; flex: 1; width: 100%; height: 100%;
+  display: grid; grid-template-rows: auto minmax(0, 1fr); align-content: start;
+  & > button { justify-self: start; color: inherit; min-height: 44px; }
+  & .idea-form {
+    --scale: 1;
+    position: relative; inset: auto; margin: 0 auto; width: min(100%, 500px); height: min(100%, 540px);
+    min-height: 300px; background: #efe6d2; gap: 12px; padding: 18px; font-size: 17px;
+    &[data-sent] { min-height: 390px; }
+    & h2 { font-size: 24px; }
+    & p { font-size: 16px; }
+    & button { width: min(100%, 210px); height: 46px; }
+  }
+}

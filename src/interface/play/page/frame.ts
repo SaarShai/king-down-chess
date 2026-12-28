@@ -39,9 +39,13 @@ export interface View {
   paint?(pen: CanvasRenderingContext2D, pressed: string, picture: (src: string) => HTMLImageElement): void;
   /** Group related keys after placing them and before restoring keyboard focus. */
   lay?(ground: HTMLElement): void;
+  /** What moves in the scene while the page rests (before/halls). A step to another scene ends it. */
+  life?(art: HTMLCanvasElement): Life;
   /** Controls that are no simple key (a slider): they bring their own places. */
   parts?: readonly HTMLElement[];
 }
+/** `drawn`: the page has drawn on the scene again. `end`: the last drawing stays on the page until its next one. */
+export interface Life { drawn(): void; end(): void }
 /** light: the page goes dark, and the new one lights up. leaf: a leaf of the book turns. cut: at once. */
 export type Way = 'light' | 'leaf' | 'cut';
 /** The history of the browser. In the game this is the shell: { open: shell.openLayer, view: shell.openLayerView, back: shell.backLayerViews, close: shell.closeLayer }. */
@@ -81,6 +85,8 @@ export async function openPage(first: View, { name, from, under = document.query
   element.className = 'look-page'; element.setAttribute('aria-label', name); canvas.className = 'look-art'; canvas.ariaHidden = 'true'; canvas.width = wide; canvas.height = tall; element.toggleAttribute('data-phone', phone); pen.imageSmoothingEnabled = false; ground.className = 'look-ground'; element.append(canvas, ground);
   const steps: { view: View; way: Way }[] = [{ view: first, way: 'light' }]; let at = 0, pressed = '', lies = '', gone = false, way: AbortController | undefined;
 
+  let life: Life | undefined, lives = '';
+  const calm = () => { life?.end(); life = undefined; lives = ''; }, wake = () => { const { view } = steps[at]; if (gone || lives === view.scene) return; calm(); life = view.life?.(canvas); lives = view.scene; };
   const set = (text: string, word: Words, box?: Box, dip = 0) => {
     const { room, most = 1, ...look } = word, x = word.x ?? box![0] + box![2] / 2, y = word.y ?? box![1] + box![3] / 2, made = room ? fit(text, look.size, room, most, look.face) : { size: look.size, lines: text.split('\n') };
     const step = look.step ?? Math.round(made.size * 1.15), up = word.y === undefined ? Math.round((made.lines.length - 1) * step / 2) : 0;
@@ -90,6 +96,7 @@ export async function openPage(first: View, { name, from, under = document.query
     const { view } = steps[at]; if (view.scene !== lies) { lies = view.scene; element.style.setProperty('--around', around(picture(lies))); } pen.clearRect(0, 0, wide, tall); pen.drawImage(picture(view.scene), 0, 0); view.paint?.(pen, pressed, picture);
     for (const line of view.words ?? []) set(line.text, line.word);
     for (const key of view.keys) if (key.word) set(key.text, key.word, key.at, pressed === key.id ? 2 : 0);
+    if (lives === view.scene) life?.drawn();
   };
   /** The real headings and buttons of the view. The focus stays on the key with the same name; else it goes to the heading. */
   const lay = () => {
@@ -108,13 +115,14 @@ export async function openPage(first: View, { name, from, under = document.query
   };
   /** From the canvas as it is to the view that counts now. The buttons change at once, and a touch ends the way. */
   const change = async (kind: Way, back: boolean) => {
+    if (kind !== 'cut' || steps[at].view.scene !== lives) calm();
     way?.abort(); const mine = way = new AbortController(), { signal } = mine, leaf = phone ? PHONE_BOOK : [0, 0] as const, cut = () => pen.getImageData(leaf[0], leaf[1], WIDE, TALL), before = kind === 'leaf' ? cut() : undefined; lay();
     if (before) { draw(); await turnLeaf(pen, before, cut(), { back, book, signal, at: leaf }); }
     else if (kind === 'light' && !still()) {
       const forget = onTouch(() => mine.abort()); signal.addEventListener('abort', () => settle(canvas)); await dim(canvas, LIGHT);
       if (!signal.aborted) { draw(); await dim(canvas, [...LIGHT].reverse()); } forget();
     }
-    if (way === mine) { way = undefined; if (!gone) draw(); }
+    if (way === mine) { way = undefined; if (!gone) { draw(); wake(); } }
   };
   /** Shows a step that is known already: the shell calls this for Back and for Forward. */
   const land = async (to: number) => {
@@ -123,7 +131,7 @@ export async function openPage(first: View, { name, from, under = document.query
     if (gone) return; at = to; await change(kind, back);
   };
   const leave = () => {
-    if (gone) return; gone = true; leaving?.(); way?.abort(); fits(); element.inert = true; element.dataset.leaving = '';
+    if (gone) return; gone = true; leaving?.(); way?.abort(); calm(); fits(); element.inert = true; element.dataset.leaving = '';
     const end = () => { settle(element); element.close(); element.remove(); if (under) settle(under); over?.removeEventListener('close', leave); closed?.(); if (![...document.querySelectorAll('dialog[open]')].some(one => one !== over)) opener()?.focus({ preventScroll: true }); };
     void layers?.close(); if (!stands()) { end(); return; }
     light(element, under, false, end);
@@ -152,7 +160,7 @@ export async function openPage(first: View, { name, from, under = document.query
 
   draw(); lay(); document.body.append(element); element.showModal(); (ground.querySelector<HTMLElement>('h1') ?? element).focus({ preventScroll: true });
   layers?.open(leave, element, () => { if (!at) return false; void land(0); return true; });
-  light(element, under, true);
+  light(element, under, true); wake();
   return page;
 }
 const dim = (part: Element, light: readonly number[]) => new Promise<void>(done => held(part, light.map(part => ({ filter: `brightness(${part})` })), { channel: 'light', done: () => done() }));

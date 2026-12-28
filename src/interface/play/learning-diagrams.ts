@@ -11,11 +11,14 @@ export function diagramFor(subject: LearnSubject, side: Color = 0, context?: Gam
   const darknessPawn = subject.kind === 'piece' && subject.type === P && context?.rules.kings[side]?.power === 'Darkness';
   const kingPower = subject.kind === 'piece' && subject.type === K ? context?.rules.kings[side]?.power : undefined;
   const activeKing = kingPower === 'Mercy' || kingPower === 'DeathTouch' || kingPower === 'Darkness' && context?.rules.darknessKingStep2 ? kingPower : null;
-  const id = activeKing === 'Darkness' ? 'darknessKing' : activeKing === 'Mercy' ? 'mercy' : activeKing === 'DeathTouch' ? 'deathtouch' : darknessPawn ? 'darkness' : exampleId(subject), config = examples[id as keyof typeof examples] as Example;
+  const id = activeKing === 'Darkness' ? 'darknessKing' : activeKing === 'Mercy' ? 'mercy' : activeKing === 'DeathTouch' ? 'deathtouch' : darknessPawn ? 'darkness' : exampleId(subject);
   const card = subject.kind === 'card', power = activeKing ?? (darknessPawn ? 'Darkness' : subject.kind === 'power' ? subject.id : null);
   const kings: [null | { king: keyof typeof KINGS; power: PowerName }, null | { king: keyof typeof KINGS; power: PowerName }] = [null, null];
   if (power) kings[side] = { king: Object.entries(KINGS).find(([, values]) => (values as readonly string[]).includes(power))![0] as keyof typeof KINGS, power };
   const rules = new GameRules({ ...POWERS_BALANCED, ...context?.rules, kings, hands: card ? side ? [[], subject.id === 'MirrorB' ? ['MirrorB', 'Freeze'] : [subject.id]] : [subject.id === 'MirrorB' ? ['MirrorB', 'Freeze'] : [subject.id], []] : [[], []] });
+  const config: Example = id === 'deathtouch' && !rules.rules.deathTouchReach
+    ? { pieces: [['king', 'c2'], ['pawn', 'c3', 'b']], marks: ['c2', 'c3'], text: 'The King captures the pawn next to it and stays on c2.' }
+    : examples[id as keyof typeof examples];
   const square = (q: string) => side ? parseSq(q) ^ 56 : parseSq(q);
   const board = new Uint8Array(64);
   board[square('a1')] = piece(K, side); board[square('h8')] = piece(K, (side ^ 1) as Color);

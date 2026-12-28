@@ -16,6 +16,8 @@ import { choiceOf, clockWords, pairOf, SPEED_TIMES, type ClockPair } from '../so
 import { kingLabel, panelText, powerLines, text } from '../texts';
 import { clockView, valueOf } from './clock';
 import { strike } from './first-light';
+import { hallLife } from './halls/alive';
+import type { HallName } from './halls/halls.worker';
 import { closeKey, drawClose, EDGE, evenLines, fileOf, GOLD, heading, LANDS, MATCH, PAIR, part, PARTS, powerKey, ROW, RULE_ROOM, ruleLines, ruleSize, ruleWords, sign, SIGNS, sink, WHITE } from './kings';
 
 /** THE PAGES BEFORE A MATCH, behind the switch of the new Home (hall/asked.ts), in the pictures that Saar approved on 26 December.
@@ -247,7 +249,7 @@ export async function openBefore(host: BeforeHost): Promise<boolean> {
     const PLACES: Record<Level, Key['at']> = { casual: [136, 790, 112, 84], clever: [300, 786, 118, 88], club: [474, 786, 114, 88] }, MIDDLE: Record<Level, number> = { casual: 192, clever: 359, club: 531 };
     const BOWLS: Record<Level, number> = { casual: 125, clever: 292, club: 464 };
     const view: View = {
-      phone, get scene() { return hall(now()).scene; }, get pictures() { return hall(now()).pictures; }, get words() { return [phone ? heading(kingLabel(now(), 0), 292, 110) : heading(kingLabel(now(), 0), 359, 34)]; },
+      phone, life: art => hallLife(fileOf(now()) as HallName, phone, art), get scene() { return hall(now()).scene; }, get pictures() { return hall(now()).pictures; }, get words() { return [phone ? heading(kingLabel(now(), 0), 292, 110) : heading(kingLabel(now(), 0), 359, 34)]; },
       get keys(): Key[] {
         const power = powerOf(host.seats(), false);
         if (phone) return [{ id: 'last', at: PHONE_KEYS.last, text: words.last, press: () => void walk(-1) }, { id: 'next', at: PHONE_KEYS.next, text: words.next, press: () => void walk(1) },

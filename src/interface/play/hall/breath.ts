@@ -53,7 +53,24 @@ const ink = (tone: string) => { const n = parseInt(tone.slice(1), 16); return (0
 /** `still` is the picture and `air` its map, both as dots; the drawing at time `f` holds only the dots that differ from the picture. No flake covers a figure, a word or a stone (red 255). */
 export function breath(name: Breathing, still: Uint32Array, air: Uint8ClampedArray): (out: Uint32Array, f: number) => void {
   const { slides, rows, drifts } = AIR[name], colours = rows.map(row => row.tones.map(ink)), moving: number[] = [], stepping: number[] = [];
-  for (let at = 0; at < W * H; at++) { if (air[at * 4 + 1]) moving.push(at); if (air[at * 4 + 2]) stepping.push(at); }
+  for (let at = 0; at < W * H; at++) {
+    const shade = air[at * 4 + 2];
+    if (name === 'b') {
+      // The cloud map includes the bottom three rows of each title shadow.
+      if ((at >= 183 * W && at < 186 * W) || (at >= 294 * W && at < 297 * W)) continue;
+      // The first colour row covers rectangular parts of the frozen board. Only the water and floes below shimmer.
+      if (shade >> 4 === 1) continue;
+    }
+    if (name === 'd' && shade >> 4 === 2) {
+      // End the ripples at different dots in the last twelve before the still water.
+      // Keep the two dots shared with the wide painting still on every frame.
+      const x = at % W, y = Math.floor(at / W), side = Math.min(x, W - 1 - x), bottom = H - 1 - y;
+      if (side < 12 && side < 2 + roll(y, 1) * 10) continue;
+      if (bottom < 12 && bottom < 2 + roll(x >> 2, 2) * 10) continue;
+    }
+    if (air[at * 4 + 1]) moving.push(at);
+    if (shade) stepping.push(at);
+  }
   const flakes = drifts.map(({ count, box: [x0, x1, y0, y1], go, shapes, seed, tone }) => ({ box: [x0, x1, y0, y1], tone: tone.map(ink), shapes: shapes.map(shape => shape.split(' ').map(dot => [...dot].map(Number))),
     all: Array.from({ length: count }, (_, i) => ({ x: roll(i, seed + 1) * (x1 - x0), y: roll(i, seed + 2) * (y1 - y0), vx: go[0] * (roll(i, seed + 3) < .65 ? 1 : 2), vy: go[1] * (roll(i, seed + 4) < .7 ? 1 : 2), sx: 3 + roll(i, seed + 5) * 9, sy: 2 + roll(i, seed + 6) * 6, late: roll(i, seed + 7) * 2 * Math.PI, shape: Math.floor(roll(i, seed + 8) * shapes.length) % shapes.length })) }));
   return (out, f) => {

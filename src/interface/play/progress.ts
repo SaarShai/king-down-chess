@@ -3,7 +3,9 @@
  * with Powers or Cards, and the answer to the old "Try Powers + Cards" offer. New Game folds Powers and Cards into "More"
  * until the player knows them; the result card offers one new thing at a time: king powers, then cards. No DOM.
  */
+import { MATCHES_KEY } from '../../account/local';
 import { FIRST_DEAL } from '../../first-deal';
+import type { Rules } from '../../rules/rules';
 import { isRetry, hasCards, hasPowers, type GameType, type Level } from './saved';
 
 export const PROGRESS_KEY = 'kingdown.progress';
@@ -135,7 +137,7 @@ export const offeredLevel = (level: Level, store = local()): Level | undefined =
 export const metPowers = (store = local()) => readOffers(store).met;
 
 const NEWS_KEY = 'kingdown.match-news';
-export type News = 'powers' | 'cards';
+export type News = 'powers' | 'cards' | 'touch';
 const told = new Set<News>();
 /**
  * What the first line of this match calls new: king powers in the first match that has them, cards in the first match
@@ -160,7 +162,22 @@ export function powersMet(store = local()): boolean {
 }
 export function newsTold(news: News, store = local()): void {
   told.add(news);
-  try { store?.setItem(NEWS_KEY, ''); } catch { /* This visit remembers it. */ }
+  try { if (news === 'touch') store?.setItem(TOUCH_KEY, '1'); else store?.setItem(NEWS_KEY, ''); } catch { /* This visit remembers it. */ }
+}
+
+const TOUCH_KEY = 'kingdown.touch-news';
+/**
+ * Death Touch lost its second square after the launch (rules/editions.ts, edition 2). The first new match with it says so, to a
+ * player who has a finished match with the longer reach on this device. It stays news until their first turn, as above.
+ */
+export function touchNews(rules: Pick<Rules, 'kings' | 'deathTouchReach'>, store = local()): News | undefined {
+  const touch = (kings: Rules['kings'] | undefined) => !!kings?.some(king => king?.power === 'DeathTouch');
+  if (rules.deathTouchReach || !touch(rules.kings) || told.has('touch')) return undefined;
+  try {
+    if (store?.getItem(TOUCH_KEY)) return undefined;
+    const past = (JSON.parse(store?.getItem(MATCHES_KEY) ?? 'null') as { matches?: { save?: { rules?: Rules } }[] } | null)?.matches ?? [];
+    return past.some(({ save }) => save?.rules?.deathTouchReach && touch(save.rules.kings)) ? 'touch' : undefined;
+  } catch { return undefined; }
 }
 
 const ARMY_KEY = 'kingdown.drawn-army';

@@ -13,10 +13,10 @@ const fixture = `<!doctype html><meta name="viewport" content="width=device-widt
   const extra = location.search.includes('extra');
   const book = hallGuide({section:'Live cards'}, {
     go: (section, entry) => book.update({section, entry}),
-    lastPlace: kind => extra ? {
+    ideas: extra ? { place: kind => ({
       key: {id:'idea', text:'Your '+kind, at:[430,221,134,90], press() { document.title = kind; }},
       paint(pen) { pen.fillStyle = '#edddbb'; pen.fillRect(437,224,120,84); },
-    } : undefined,
+    }) } : undefined,
   });
   book.open(await openPage(book.first(), {name:book.name}));
 </script>`;

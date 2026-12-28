@@ -63,6 +63,27 @@ it('keeps the Pixel button box and card lettering while reading text uses the li
     await page.setViewportSize({ width: 320, height: 568 });
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await check();
+    // One selection replaces two labels together. Both must lose their previous size
+    // before either gets its new size, and the name beside them must stay untouched.
+    const changes = await page.evaluate(async () => {
+      const match = document.createElement('section');
+      match.className = 'play-game';
+      const labels = ['Pawn', 'e2', 'Shadow King'].map(text => {
+        const label = document.createElement('span'); label.textContent = text; match.append(label); return label;
+      });
+      document.body.append(match);
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const seen: string[] = [];
+      const watch = new MutationObserver(records => {
+        for (const { target, oldValue } of records) seen.push((oldValue ? 'clear ' : 'size ') + target.textContent);
+      });
+      watch.observe(match, { subtree: true, attributeFilter: ['data-pxt'], attributeOldValue: true });
+      labels[0].textContent = 'Knight'; labels[1].textContent = 'b1';
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      watch.disconnect();
+      return seen;
+    });
+    expect(changes).toEqual(['clear Knight', 'clear b1', 'size Knight', 'size b1']);
   } finally {
     await browser?.close();
     await server.close();

@@ -4,14 +4,17 @@ import { parseSync, transformSync } from 'rolldown/utils';
 import { describe, expect, it, vi } from 'vitest';
 import { Game } from '../../game';
 import { clipsOf } from '../clips/lesson';
-import { PLAIN_KINGS, S, colorOf, parseRule, parseSq, sqName, typeOf } from '../../rules/engine';
-import { DEFAULT_RULES, POWERS_BALANCED } from '../../rules/rules';
+import { LETTERS, PLAIN_KINGS, S, colorOf, parseRule, parseSq, sqName, typeOf } from '../../rules/engine';
+import { DEFAULT_RULES, POWERS_BALANCED, isLineup } from '../../rules/rules';
+import { promotionChoices } from './help/promotion';
 import { PRESETS, designCode, fromPreset } from '../../workshop/model';
 import * as reasons from './help/reasons';
 import { armKey, DraftTurn, isDirect } from './turn';
 import { said } from './scroll';
 import { cardUsed } from './rival/hand';
 import { foot, say } from './say';
+import { hitTwice } from '../../render/tap';
+import { Greetings } from '../../render/voices';
 import { calmTurn } from './speech';
 import { lessonWords } from '../lesson-words';
 import { readTask } from './task';
@@ -137,6 +140,59 @@ function bind(names: string[], scope: object) {
     .map(node => source.slice(node.start, node.end)).join('\n');
   runInNewContext(transformSync(file.pathname, code).code, scope);
 }
+
+it('keeps the same Ogre question through a poll and rejects obsolete answers', () => {
+  const game = new Game('RNBQKBNR');
+  game.load(game.context.fromFen('4k2r/1m4pp/2O5/8/8/8/1PP3PP/4K2R w - - 0 9'));
+  const draft = new DraftTurn(game), target = parseSq('b7'), options = draft.at(parseSq('c6'), target);
+  let press: (action: string) => void, mounted: unknown;
+  const scope = {
+    game, draft, player: 0, ended: false, thinking: false, onlineState: { view: { game_id: 'match', revision: 3 } },
+    choice: [], choiceSquare: -1, choiceCancel: undefined, choiceCurrent: undefined, askBox: undefined,
+    choiceBox: { append() {}, replaceChildren() {}, isConnected: true }, byKeys: false, screen: { dataset: { sword: '' } },
+    targetChoice: (_square: string, pick: typeof press) => { press = pick; }, closeX: () => ({ classList: { add() {} } }),
+    reading: 'normal', form: 'compact', notice: '', boardNotice: '', scroll: null, saveBlocked: () => false,
+    detail: { firstElementChild: { getAttribute: () => 'compact' }, contains: (node: unknown) => node === mounted, querySelector: () => null },
+    cells: { [target]: { focus() {} } }, sqName, text, choicePrompt: () => 'Capture or push?', requireNewPress() {}, update() {}, announce() {}, stage: vi.fn(),
+  };
+  bind(['showChoice', 'clearChoice', 'keepChoiceReader'], scope);
+  const page = scope as typeof scope & { showChoice(square: number, moves: typeof options): void; keepChoiceReader(): boolean };
+  const open = () => {
+    page.showChoice(target, [...options]);
+    expect(page.keepChoiceReader()).toBe(false);
+    mounted = page.choiceCancel;
+    return press;
+  };
+  const first = open();
+  page.onlineState = { view: { ...page.onlineState.view } };
+  expect(page.keepChoiceReader()).toBe(true);
+  const second = open();
+  first('Capture'); second('Push'); second('Capture');
+  expect(page.stage).toHaveBeenCalledExactlyOnceWith(options.find(m => m.shove));
+  const otherSeat = open(); page.player = 1; otherSeat('Push');
+  const otherMatch = open(); page.onlineState = { view: { game_id: 'other', revision: 3 } }; otherMatch('Push');
+  const newTurn = open(); page.draft = new DraftTurn(game); newTurn('Capture');
+  const newSquare = open(); page.choiceSquare++; newSquare('Capture');
+  const newRevision = open(); page.onlineState = { view: { game_id: 'other', revision: 4 } }; newRevision('Capture');
+  expect(page.stage).toHaveBeenCalledTimes(1);
+});
+
+it('the painted picker keeps first occurrences in lineup order and selects the corresponding move', () => {
+  const game = new Game('BARKLBRO', { promotionSet: 'lineup:BARKLBRO:BARKLBRO' });
+  game.load(game.context.fromFen('7k/4P2p/8/8/8/8/1P6/K7 w - - 0 1'));
+  const draft = new DraftTurn(game), choices = promotionChoices(draft.at(parseSq('e7'), parseSq('e8')));
+  const newPiece = vi.fn(), pick = vi.fn();
+  const scope: any = { game, draft, isLineup, structuredClone, afterPages: { newPiece }, drawMarks() {},
+    board: { setPosition() {}, play: async () => {} }, PAINTED_ROW: [...'QRBNALMGSO'].map(letter => LETTERS.indexOf(letter)),
+    screen: {}, player: 0, readingText, text, rises: null, inspected: null, selected: null };
+  bind(['choosePainted'], scope);
+  scope.choosePainted(choices, {}, 2, pick, vi.fn());
+  const picker = newPiece.mock.calls[0][0];
+  expect(picker.names).toEqual(['Bishop', 'Archer', 'Rook', 'Paladin', 'Ogre']);
+  expect(picker.first).toBe(2);
+  picker.onPick(1);
+  expect(pick).toHaveBeenCalledWith(1);
+});
 
 it('clears Gauntlet eligibility and invalidates a pending check when its save disappears', () => {
   const getItem = vi.fn(() => null);
@@ -657,6 +713,77 @@ describe('a tap on an enemy with a piece selected', () => {
   });
 });
 
+describe('five presses on your own piece', () => {
+  /** The real press code with the real rule for a second hit and the real count of the jokes, on a clock of its own. */
+  function board(fen: string, { selected = null as number | null, thinking = false } = {}) {
+    const game = new Game('RNBQKBNR', { ...DEFAULT_RULES, hands: [[], []] });
+    game.load(game.context.fromFen(fen));
+    const draft = new DraftTurn(game), book = new Greetings(), said: string[] = [], start = game.pos;
+    let now = 0;
+    const hits = hitTwice(() => now);
+    const scope = {
+      game, draft, player: 0, selected, inspected: selected, thinking, ended: false, playingAction: null,
+      gauntletPrompt: null, fault: null, saveBlocked: () => false, coach: null, skipBoard() {}, endSeal() {},
+      cells: Array.from({ length: 64 }, () => ({ classList: { toggle() {} } })), arrangement: null, lastActions: [], notice: '',
+      onlineGameNotice: undefined, shown: null, armedResource: () => null, gameHelp: { close() {}, showRefusal() {} }, reading: 'normal',
+      choice: [], clearChoice() {}, text, ...reasons, lockedLine: () => undefined, stagedLine: () => undefined,
+      arena: { target: (square: number) => book.change(square), tap: (square: number) => book.tap(square, 'rook', now, line => { said.push(line.slice(5)); return true; }) },
+      refuse: vi.fn(), sideText: {}, learningEntry: () => ({ short: 'Its rule.' }), typeOf, colorOf, S, isDirect, sqName, PLAIN_KINGS,
+      afterStage: vi.fn(), showChoice: vi.fn(), stage: vi.fn((move: Parameters<typeof draft.stage>[0]) => draft.stage(move)), refusalForTap: () => 'Not there.', trySpotlight: null, gauntletRun: null,
+      cue() {}, freezeArmed: () => false, swapInRow: () => false, update() {}, helpAvoid: () => [], enemyRule: (_c: unknown, _p: unknown, _s: number, short: string) => short,
+      onlineActive: false, announce: vi.fn(), nameOf: () => 'Piece', whereLine: () => '', hitAgain: (square: number) => hits(square + 64 * game.history.length),
+    };
+    bind(['tap'], scope);
+    const press = (at: string, gap: number, times = 5, deliberate = true) => {
+      for (let i = 0; i < times; i++) { now += gap; (scope as typeof scope & { tap(square: number, deliberate?: boolean): void }).tap(parseSq(at), deliberate); }
+    };
+    const still = () => { expect(draft.length).toBe(0); expect(draft.position).toEqual(start); expect(game.history).toHaveLength(0); for (const act of [scope.stage, scope.showChoice, scope.afterStage]) expect(act).not.toHaveBeenCalled(); };
+    return { scope, draft, said, press, still };
+  }
+  const quiet = '4k3/8/8/8/8/8/PPP5/RN2K3 w - - 0 1';
+
+  it.each([60, 120, 300, 400])('brings the joke and never a move with %i ms between the presses', gap => {
+    const page = board(quiet);
+    page.press('a1', gap);
+    expect(page.said).toEqual(['tap-1', 'poke-1']);
+    page.still();
+  });
+
+  it('keeps the piece chosen through quick presses', () => {
+    const page = board(quiet);
+    page.press('b1', 100);
+    expect(page.scope.selected).toBe(parseSq('b1'));
+    page.still();
+  });
+
+  it('makes no move when another piece of yours was chosen first', () => {
+    const page = board(quiet, { selected: parseSq('a1') });
+    page.press('b1', 100);
+    expect(page.scope.selected).toBe(parseSq('b1'));
+    page.still();
+  });
+
+  it('adds nothing to a move that the first press made', () => {
+    const page = board(quiet, { selected: parseSq('a2') });
+    page.press('a3', 100);
+    expect(page.scope.stage).toHaveBeenCalledOnce();
+    expect(page.draft.length).toBe(1);
+    expect(page.said).toEqual([]);
+  });
+
+  it.each([
+    ['an enemy', 'e8', {}, true],
+    ['an empty square', 'd5', {}, true],
+    ['your piece while the other side thinks', 'a1', { thinking: true }, true],
+    ['the end of a drag', 'a1', {}, false],
+  ] as const)('says nothing for five quick hits on %s', (_label, at, state, deliberate) => {
+    const page = board(quiet, state);
+    page.press(at, 100, 5, deliberate);
+    expect(page.said).toEqual([]);
+    page.still();
+  });
+});
+
 it('puts the raised card down when another card is pressed, also a locked one', () => {
   const noop = () => {}, game = new Game('RNBQKBNR', { ...POWERS_BALANCED, hands: [['Flight', 'Salvation'], []] });
   const draft = new DraftTurn(game);
@@ -907,4 +1034,20 @@ it('leaves the handover to the sheath without a pass or return chime', () => {
   passTurn(true);
   expect(handOver.mock.calls.map(([out]) => out)).toEqual([true, false, true]);
   expect(cue).not.toHaveBeenCalled();
+});
+
+it('separates a friend who must reopen the match from a lost connection or our own pending confirmation', () => {
+  const ctx = {} as { setupHeadline: (state: object, ms: number) => string };
+  bind(['setupHeadline'], ctx);
+  const name = (seat: number, ready: boolean[], connection = 'online', age = 30_000) =>
+    ctx.setupHeadline({ view: { seat, ready }, connection }, age);
+  expect(name(0, [true, false], 'online', 5000)).toBe('Getting the match ready');
+  expect(name(0, [true, false])).toBe('Waiting for your friend');
+  expect(name(1, [false, false])).toBe('Waiting for your friend');
+  expect(name(0, [false, false])).toBe('Getting the match ready');
+  expect(name(1, [true, false])).toBe('Getting the match ready');
+  expect(name(1, [true, true])).toBe('Getting the match ready');
+  expect(name(0, [true, false], 'offline')).toBe('You’re offline');
+  expect(name(0, [true, false], 'down')).toBe('Can’t reach the match');
+  expect(name(1, [true, false], 'auth')).toBe('Sign in to continue');
 });

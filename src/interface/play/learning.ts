@@ -4,7 +4,7 @@ import { A, G, K, KINGS, L, M, O, P, S, type Color, type PieceType, type PowerNa
 import type { CardName } from '../../rules/rules';
 import { CARD_CATALOG, type ReleasedCardId } from '../../content/cards';
 import { cardName, cardText, powerText, POWER_NAME, usesAllowed } from '../../powers-ui';
-import { cardLine, pieceRule, pieces, powerLines, text } from './texts';
+import { cardLine, pieceRule, pieces, powerLine, text } from './texts';
 import type { DraftTurn } from './turn';
 import { learningNotes } from './learning-content';
 import { pieceArt } from './piece-art';
@@ -28,7 +28,7 @@ export function effectRule(subject: Exclude<LearnSubject, { kind: 'piece' }>, co
 }
 export function learningEntry(subject: LearnSubject, context: GameRules, pos?: Position, side: Color = 0, cardIndex?: number) {
   const isPiece = subject.kind === 'piece', name = isPiece ? pieces[subject.type].name : subject.kind === 'power' ? POWER_NAME[subject.id] : cardName(subject.id);
-  let full: string, uses = '', king = '', short = isPiece ? pieces[subject.type].short : subject.kind === 'card' ? cardLine(subject.id) : powerLines[subject.id]!;
+  let full: string, uses = '', king = '', short = isPiece ? pieces[subject.type].short : subject.kind === 'card' ? cardLine(subject.id) : powerLine(subject.id, context.rules);
   const power = context.rules.kings[side]?.power;
   // A Darkness king on either side removes en passant for both sides (engine genClassic; the Darkness pawns give none).
   const passant = context.rules.classicChess && !context.rules.kings.some(k => k?.power === 'Darkness');
@@ -45,7 +45,7 @@ export function learningEntry(subject: LearnSubject, context: GameRules, pos?: P
     if (subject.type === K) {
       if (power === 'Mercy' || power === 'DeathTouch') {
         full = `${power === 'DeathTouch' ? 'Moves 1 square in any direction. ' : ''}${complete(powerText(power, context.rules))} Only a King can capture a Guard.`;
-        short = power === 'Mercy' ? `Moves 1 or 2 squares. Captures only pawns and Guards next to him.${context.rules.kings[side ^ 1]?.power === 'Mercy' ? '' : ' The other King can check him.'}` : powerLines[power]!;
+        short = power === 'Mercy' ? `Moves 1 or 2 squares. Captures only pawns and Guards next to him.${context.rules.kings[side ^ 1]?.power === 'Mercy' ? '' : ' The other King can check him.'}` : powerLine(power, context.rules);
       } else if (power === 'Darkness' && context.rules.darknessKingStep2) {
         const r = context.rules;
         short = 'Moves 1 safe square, or 2 if both are empty.';
@@ -62,6 +62,10 @@ export function learningEntry(subject: LearnSubject, context: GameRules, pos?: P
     } else uses = pos && cardIndex != null && (pos.used?.[side] ?? 0) >> cardIndex & 1 ? 'Used in this match' : '1 use';
   }
   let [limits, against] = learningNotes[isPiece ? name : subject.id];
+  if (subject.kind === 'power' && subject.id === 'DeathTouch' && context.rules.deathTouchReach) {
+    limits = `${text.earlierRules} 2 squares away, he reaches only straight ahead and back. That reach can give check. The enemy cannot use a power or a card on him.`;
+    against = 'Stay off the 2 squares ahead of him and behind him, or put a piece between.';
+  }
   if (isPiece && passant) limits = limits.replace('There is no en passant.', 'En passant is allowed.');
   if (isPiece && subject.type === P && context.rules.kings[side]?.power === 'Darkness') limits += ' With Darkness it moves forward or diagonally forward, and captures only straight ahead.';
   if (isPiece && subject.type === P && context.rules.kings[side]?.power === 'March') limits += ' With March it can always move 2 squares forward, if both are empty.';

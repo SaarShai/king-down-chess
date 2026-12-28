@@ -1,4 +1,4 @@
-import { widthOf, write } from '../../interface/play/page/letters';
+import { write } from './imprint';
 
 /** THE NAME OF THE PIECE IN YOUR HAND before its rule, in the darker ink: "Ogre: moves or captures 1 square." A new player learns there what the piece is called. It runs on in the same rows, so the letters stay as large as they were. */
 const PIECE = /^(Pawn|Knight|Bishop|Rook|Queen|King|Archer|Paladin|Guard|Maester|Beast|Ogre)$/;
@@ -14,7 +14,5 @@ export function partsOf(row: string): [name: string, rest: string] | undefined {
 }
 /** A row of the letters of the page, with the name in ink. */
 export function writeNamed(pen: CanvasRenderingContext2D, text: string, look: Parameters<typeof write>[2]): void {
-  const parts = partsOf(text); if (!parts) { write(pen, text, look); return; }
-  const wide = widthOf(text, look.size, look.face), x = look.x - Math.floor(wide * (look.anchor ?? .5));
-  write(pen, parts[0], { ...look, tone: 'ink', x, anchor: 0 }); write(pen, parts[1], { ...look, x: x + wide - widthOf(parts[1], look.size, look.face), anchor: 0 });
+  write(pen, text, look, partsOf(text));
 }

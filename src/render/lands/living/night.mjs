@@ -157,11 +157,14 @@ const KINDS = {
   /** A thing on a string, painted in some positions from left to right (one strip). `flame` holds the strips dim, middle and bright. */
   swing(p, e) {
     const sheets = p.sheets.map(n => e.pic[n]), n = p.poses, w = sheets[0].w / n, h = sheets[0].h, spring = new Spring(p.tight, p.damp), x = p.pin[0] / e.W; let v = 0, shown = 0;
+    // A lantern at the edge of the stage has less room to swing.
+    // Map the full spring to its painted arc so it never hits a hard stop.
+    const [first, last] = p.arc ?? [0, n - 1];
     return {
       now: () => shown,
       step(ms) { const a = ms / e.loop * TAU; v = spring.follow(e.wind.at(ms, x, p.near) * p.lean + p.idle * Math.sin(a * p.beat + p.seed * 1.9), TICK); },
       draw(ms) {
-        const k = clamp(Math.round((v * .5 + .5) * (n - 1)), 0, n - 1), a = ms / e.loop * TAU, f = Math.sin(a * 4 + p.seed) + .6 * Math.sin(a * 9 + p.seed * 3) + .3 * Math.sin(a * 23), s = sheets[sheets.length < 3 ? 0 : f < -.55 ? 0 : f > .75 ? 2 : 1]; shown = k;
+        const k = first + Math.round(clamp(v * .5 + .5, 0, 1) * (last - first)), a = ms / e.loop * TAU, f = Math.sin(a * 4 + p.seed) + .6 * Math.sin(a * 9 + p.seed * 3) + .3 * Math.sin(a * 23), s = sheets[sheets.length < 3 ? 0 : f < -.55 ? 0 : f > .75 ? 2 : 1]; shown = k;
         const X = p.pin[0] - p.hold[0], Y = p.pin[1] - p.hold[1];
         for (let y = 0; y < h; y++) { const V = Y + y; if (V < 0 || V >= e.H) continue; for (let u = 0; u < w; u++) { const U = X + u; if (U < 0 || U >= e.W) continue; const c = s.d[y * s.w + k * w + u]; if (opaque(c)) e.out[V * e.W + U] = c; } }
       },

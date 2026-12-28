@@ -25,7 +25,7 @@ const resourceLimit: Record<string, RegExp> = {
   Strike: /like a Queen, without a capture/, Haste: /without captures/, Flight: /any empty square in (your|its own) half/,
   Sacrifice: /pawn into a (piece you lost|lost piece)/, March: /pawns can move 2 empty squares ahead/, Leap: /Rook, Bishop or Queen (jumps|can jump) over (friendly|Bot’s) pawns/,
   HolyLight: /awns cannot check (your|Bot’s) King\. .*ieces on his 4 sides are safe/, Mercy: /captures only pawns and Guards\. Only pawns capture your pieces next to him|moves 1 or 2 squares\. Only your pawns can capture pieces next to him/,
-  DeathTouch: /captures in place.*2 ahead or back if clear/, Darkness: /1 or 2( squares)?\. .*also move diagonally,( but)? capture only ahead/,
+  DeathTouch: /captures pieces next to him without moving/, Darkness: /1 or 2( squares)?\. .*also move diagonally,( but)? capture only ahead/,
   Salvation: /lost piece.*first row/, MirrorB: /without losing it/, Firewall: /Nobody can capture your pieces next turn/, EarthQuake: /push the pieces around it/,
   Burn: /like a Queen.*4 centre squares/, FireStarter: /like a Queen.*enemy’s first row/, Control: /like your piece next to it/, Rally: /different pieces, without captures/,
   MorphP: /Knight or a Bishop/, Mimic: /like another of your pieces, without a capture/, Vault: /Rook, Bishop or Queen jumps over 1 piece/,
@@ -37,7 +37,7 @@ const exceptions: Record<string, RegExp[]> = {
   [M]: [/first or last row/, /cannot capture a Guard/], [S]: [/when your King is safe/], [O]: [/cannot push a King/, /must be empty/],
   Freeze: [/not the king/, /can still give check/], IceWall: [/not the king/, /can still push/], Strike: [/except a pawn or the king/], Haste: [/optional/], Flight: [/not the king/, /not to your first row/],
   Sacrifice: [/not a pawn or guard/], March: [/capture diagonally/], Leap: [/still block the path/], HolyLight: [/not diagonally/], Mercy: [/captures only a pawn or guard/, /except by pawns/],
-  DeathTouch: [/empty square/], Darkness: [/capture only straight ahead/, /must be empty/], Salvation: [/not a pawn or guard/], MirrorB: [/never Mirror/], Firewall: [/Pushes and checkmate still work/],
+  DeathTouch: [/all 8 squares/], Darkness: [/capture only straight ahead/, /must be empty/], Salvation: [/not a pawn or guard/], MirrorB: [/never Mirror/], Firewall: [/Pushes and checkmate still work/],
   EarthQuake: [/Kings stay/, /frozen piece/], Burn: [/No pawn, guard or king/], FireStarter: [/No pawn, guard or king/], Control: [/No pawns, kings/],
   Rally: [/optional/], MorphP: [/frozen pawn cannot/], Mimic: [/No pawns or kings/], Vault: [/1 piece only/], Curse: [/King/, /pawn/], SkyLift: [/pawn/i, /king/i],
 };
@@ -107,8 +107,8 @@ it.each([0, 1] as const)('King help and its legal example use the power on side 
     const guide = pieceGuide(rules, K, side);
     expect(guide.captures).toMatch(power === 'Mercy' ? /pawns and Guards/ : power === 'Darkness' ? /1 square/ : /in place/);
     expect(pieceGuide(rules, K, side ? 0 : 1).moves).toBe('Moves 1 square in any direction.');
-    expect(entry.full).toMatch(power === 'Mercy' ? /1–2 squares/ : power === 'Darkness' ? /2 squares/ : /without moving/);
-    expect(entry.limits).toContain(power === 'Mercy' ? 'except by pawns' : power === 'Darkness' ? 'empty' : 'without moving');
+    expect(entry.full).toMatch(power === 'Mercy' ? /1–2 squares/ : power === 'Darkness' ? /2 squares/ : /stays on its square/);
+    expect(entry.limits).toContain(power === 'Mercy' ? 'except by pawns' : power === 'Darkness' ? 'empty' : 'stays on its square');
     expect(demo.rules.rules.kings[side]?.power).toBe(power);
     expect(demo.rules.legalMoves(frame.before)).toContainEqual(move);
     if (power === 'DeathTouch') { expect(move.from).toBe(move.to); expect(move.captures).toHaveLength(1); }
@@ -242,8 +242,8 @@ it('keeps the reviewed lessons and their exceptions together, with a separate na
   const { lessonLine, lessonText } = await import('../lesson-words');
   const { default: catalogue } = await import('../lesson-words.json');
   const { SealRound } = await import('./seals');
-  expect(Object.keys(catalogue)).toHaveLength(115);
-  expect(Object.values(catalogue).filter(text => 'second' in text)).toHaveLength(42);
+  expect(Object.keys(catalogue)).toHaveLength(116);
+  expect(Object.values(catalogue).filter(text => 'second' in text)).toHaveLength(43);
   for (const { puzzle, goal } of CAMPAIGN) {
     const wide = lessonLine(puzzle.id, goal, false);
     expect(wide).toBe(lessonText(puzzle.id)?.line);

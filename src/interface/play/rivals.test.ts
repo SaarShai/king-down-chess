@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { Game } from '../../game';
 import { kingLabel } from './texts';
-import { countRival, rivalEnding, rivalScore, RIVALS_KEY } from './rivals';
+import { countRival, rematchKing, rivalEnding, rivalScore, RIVALS_KEY } from './rivals';
 
 const shadow = kingLabel(undefined, 1), spirit = kingLabel(undefined, 0);
 function memory(raw: string | null = null) {
@@ -39,6 +39,18 @@ it('a second tab finishing the same save counts once, identical play in a new ga
   countRival(11, spirit, 'win', secondTab);
   expect(rivalScore(11, spirit, store)).toEqual({ you: 2, king: 0, draws: 0 });
   expect(rivalScore(12, spirit, store)).toBeUndefined();
+});
+
+it('a king you beat asks for a rematch from the next day on, until you finish another match', () => {
+  const store = memory(), won = new Date(2026, 11, 27, 23, 50).getTime(), late = won + 5 * 60_000, morning = won + 20 * 60_000;
+  expect(rematchKing(store, morning)).toBeUndefined();
+  countRival(won, shadow, 'win', store);
+  expect(rematchKing(store, late), 'the same evening').toBeUndefined();
+  expect(rematchKing(store, morning)).toBe('Shadow');
+  expect(rematchKing(store, morning + 40 * 86_400_000), 'he does not forget').toBe('Shadow');
+  for (const [i, end] of (['mate', 'resign', 'time', 'draw'] as const).entries()) { countRival(won + i + 1, shadow, end, store); expect(rematchKing(store, morning), end).toBeUndefined(); }
+  countRival(won + 9, kingLabel('Mud', 1), 'win', store); expect(rematchKing(store, morning)).toBe('Mud');
+  expect(rematchKing(memory('{'), morning)).toBeUndefined(); expect(rematchKing(undefined, morning)).toBeUndefined();
 });
 
 it('only a handed-over player turn permits a resignation, even for Black', () => {

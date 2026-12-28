@@ -22,7 +22,7 @@ const solvedTo = (n: number): LearnState => CAMPAIGN.slice(0, n).reduce((s, step
 /** A run with fake screens and a fake page: each call is in `log`. */
 function harness({ saved = null, search = '?learn=1', warm = 0, afterWarmup = false, practice = false, toMap }: { saved?: LearnState | null; search?: string; warm?: number; afterWarmup?: boolean; practice?: boolean; toMap?: () => boolean } = {}) {
   const log: string[] = [];
-  const games: Game[] = [], hints: (BoardHint | null)[] = [], notices: string[] = [], said: string[] = [];
+  const games: Game[] = [], tiers: string[] = [], hints: (BoardHint | null)[] = [], notices: string[] = [], said: string[] = [];
   let state = saved, map: { onPlay(i: number): void; onBack(): void } | null = null, mapState: LearnState | null = null;
   let cheer: { view: CheerView; actions: { onNext(): void; onMap(): void } } | null = null;
   let strip: { index: number; actions: { onHint?(): void } } | null = null;
@@ -49,7 +49,7 @@ function harness({ saved = null, search = '?learn=1', warm = 0, afterWarmup = fa
   const host: LearnHost = {
     afterWarmup,
     ...(practice && { practice: (_back: () => void, replay?: 0 | 2) => { log.push(`opening ${replay ?? 'next'}`); return view('opening'); } }),
-    play: async ({ game, prompt }) => { games.push(game); log.push(`play ${prompt}`); },
+    play: async ({ game, prompt, boss }) => { games.push(game); tiers.push(boss.tier); log.push(`play ${prompt}`); },
     notice: line => notices.push(line),
     solved: line => log.push(`solved ${line}`),
     home: () => log.push('home'),
@@ -61,7 +61,7 @@ function harness({ saved = null, search = '?learn=1', warm = 0, afterWarmup = fa
   };
   const run = mountLearn(host, search, screens, env);
   return {
-    run, log, games, hints, notices, said,
+    run, log, games, tiers, hints, notices, said,
     get state() { return state; }, set state(s) { state = s; }, get map() { return map!; }, get mapState() { return mapState; },
     get cheer() { return cheer; }, get strip() { return strip; }, get complete() { return complete; }, get completeHints() { return completeHints; },
     board: () => games.at(-1)!,
@@ -165,6 +165,13 @@ describe('the run', () => {
     h.cheer!.actions.onNext();
     expect(h.board().pos).toEqual(puzzleGame(CAMPAIGN[3].puzzle).pos);
     expect(h.state!.solved).toHaveLength(2);
+  });
+
+  it('the board follows the book through the returning Queen puzzle and the last cards', () => {
+    const h = harness({ practice: true, warm: 3, saved: solvedTo(20) });
+    for (const index of [5, 0, 17, 19]) h.map.onPlay(index);
+    expect(h.tiers).toEqual(['Puzzle 7', 'Puzzle 8', 'Puzzle 20', 'Puzzle 22']);
+    expect(harness({ search: '?learn=18' }).tiers).toEqual(['Puzzle 18']);
   });
 
   it('the next puzzle is an opening board while one is left, also for a player with campaign wins', () => {

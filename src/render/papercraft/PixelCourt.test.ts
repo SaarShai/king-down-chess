@@ -3,6 +3,7 @@ import { BoxGeometry, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene } from '
 import { blockOf, PixelCourt } from './PixelCourt';
 import type { PaperBoardScene } from './PaperBoardScene';
 import { edge } from '../lands/light';
+import { wall, type Painting } from '../lands/painted';
 
 it('gives a pixel of the board the size of a figure\'s pixel, in whole device pixels', () => {
   // A 1x and a 2x desk, then a 2x and a 3x phone.
@@ -51,10 +52,45 @@ it('keeps the ground out of the figures\' pass, and keeps its picture while only
     frame(); expect(renderer.render).toHaveBeenCalledTimes(3);
     court.breathe(); renderer.shadowMap.needsUpdate = true; frame(); expect(renderer.render).toHaveBeenCalledTimes(4);
     renderer.shadowMap.needsUpdate = false; court.breathe(); host.canvas.width = 600; frame(); expect(renderer.render).toHaveBeenCalledTimes(5);
+    // One unrelated refresh during an idle must not turn every pose into another ground draw.
+    const pose = () => { court.breathe('idle'); (world.onBeforeRender as unknown as Hook)(renderer, world, camera); (world.onAfterRender as unknown as Hook)(renderer, world, camera); vi.advanceTimersByTime(100); };
+    host.requestRender(); pose(); pose(); pose(); expect(renderer.render).toHaveBeenCalledTimes(6);
+    renderer.shadowMap.needsUpdate = true; pose(); expect(renderer.render).toHaveBeenCalledTimes(7);
+    renderer.shadowMap.needsUpdate = false; pose(); expect(renderer.render).toHaveBeenCalledTimes(7);
     // The next figures come before the old ones go (a new board after lost graphics): the old one leaves the new one alone.
     const next = new PixelCourt(host as unknown as PaperBoardScene, () => 2);
     court.show(false); next.show(true); court.dispose(); renderer.render.mockClear();
     expect(frame()).toEqual([false, true]); expect(renderer.render).toHaveBeenCalledTimes(1);
     next.show(false); renderer.render.mockClear(); frame(); expect(renderer.render).not.toHaveBeenCalled();
   } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+});
+
+it('hides only the painted coordinates through both seats and the change of land', () => {
+  vi.stubGlobal('window', globalThis);
+  const previous = wall.now;
+  try {
+    const camera = new PerspectiveCamera();
+    camera.position.set(0, 15, 10); camera.lookAt(0, 0, 0);
+    const host = { scene: new Scene(), camera, flipped: false, coordinatesVisible: true, restingCamera: () => camera,
+      renderer: { shadowMap: { enabled: false } }, setDrawn() {}, requestRender() {},
+      canvas: { width: 4, height: 4, clientWidth: 4, getBoundingClientRect: () => ({ left: 0, top: 0, width: 4 }) } };
+    const court = new PixelCourt(host as unknown as PaperBoardScene, () => 1);
+    const ink = court as unknown as { hang(w: number, h: number, b: number): void; rail: Mesh;
+      uniforms: Record<string, { value: { image: { data: Uint8Array } } }> };
+    const sheet = (colour: number) => ({ width: 4, height: 4, data: new Uint8Array(64).fill(colour) });
+    const panel = (n: number) => ({ dot: 1, cols: 4, rows: 4, squares: sheet(1), rim: sheet(2),
+      letters: sheet(n), turned: sheet(n + 1), front: [1, .5, 0] }) as unknown as Painting;
+    wall.now = panel(10); wall.now.next = panel(20);
+    ink.rail = new Mesh();
+    const colour = (name: string) => ink.uniforms[name].value.image.data[0];
+    const frame = () => { ink.hang(4, 4, 1); return ['paintInk', 'paintInkB', 'paintRim'].map(colour); };
+    expect(frame()).toEqual([10, 20, 2]);
+    host.coordinatesVisible = false;
+    expect(frame()).toEqual([0, 0, 2]);
+    host.flipped = true;
+    expect(frame()).toEqual([0, 0, 2]);
+    host.coordinatesVisible = true;
+    expect(frame()).toEqual([11, 21, 2]);
+    court.dispose();
+  } finally { wall.now = previous; vi.unstubAllGlobals(); }
 });

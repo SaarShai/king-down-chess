@@ -1,6 +1,8 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { askStrip, fitAnswerPage } from '../../interface/play/ask-strip';
 import { ready } from '../../interface/play/page/letters';
 import { answerCells, railCells, isLong, SHEETS, type Answers } from './answers';
+import { matchFit } from './fit';
 
 const wideOf = (text: string, size: number) => text.length * size * .55;
 const cellsOf = (ask: Answers, sheet: keyof typeof SHEETS, finger: number) => answerCells(ask, SHEETS[sheet], finger, wideOf);
@@ -41,4 +43,39 @@ it('the choice rail keeps the final name and both arrows clear of one another on
       for (const { place } of cells) expect(Math.min(place[2], place[3])).toBeGreaterThanOrEqual(finger);
     }
   }
+});
+
+it('pages four returns, forwards only visible choices and keeps the focused answer across a resize', () => {
+  class Control extends EventTarget {
+    children: Control[] = []; dataset = {}; hidden = false; ariaLabel = ''; ariaDisabled = '';
+    setAttribute() {}
+    append(...parts: Control[]) { this.children.push(...parts); }
+    click() { this.dispatchEvent(new Event('click')); }
+  }
+  const doc = { createElement: () => new Control(), activeElement: null as HTMLButtonElement | null };
+  vi.stubGlobal('document', doc);
+  try {
+    const pressed: string[] = [];
+    const button = (textContent: string) => ({ textContent, click() { pressed.push(textContent); } }) as HTMLButtonElement;
+    const strip = askStrip(back.prompt, ['Knight', 'Bishop', 'Rook', 'Queen'].map(button), button('Cancel'))!;
+    const [knight, bishop, rook, queen, previous, next, cancel] = [...strip.children] as HTMLButtonElement[];
+    const visible = () => [knight, bishop, rook, queen].filter(b => !b.hidden).map(b => b.ariaLabel);
+    previous.click(); expect(visible()).toEqual(['Knight', 'Bishop']);
+    knight.click(); bishop.click(); next.click(); next.click();
+    expect(visible()).toEqual(['Rook', 'Queen']);
+    knight.click(); rook.click(); queen.click();
+    doc.activeElement = queen;
+    fitAnswerPage(strip, false); expect(visible()).toEqual(['Queen']);
+    fitAnswerPage(strip, true); expect(visible()).toEqual(['Rook', 'Queen']);
+    previous.click(); cancel.click();
+    expect(pressed).toEqual(['Knight', 'Bishop', 'Rook', 'Queen', 'Cancel']);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it.each([[360, 640], [390, 664], [718, 937], [1440, 900]])('separates both names and both arrows at %i by %i', (w, h) => {
+  const fit = matchFit(w, h, 2)!, dot = fit.lower.dot, finger = Math.ceil(44 / dot);
+  const { cells, arrows } = railCells({ ...back, answers: ['Knight', 'Bishop'], first: 0 }, fit.cols === 585 ? SHEETS.short : SHEETS.low, finger);
+  expect(arrows[0].x + finger / 2).toBe(cells[0].place[0]);
+  expect(arrows[1].x - finger / 2).toBe(cells[1].place[0] + cells[1].place[2]);
+  for (const { place } of cells) expect(Math.min(place[2], place[3]) * dot).toBeGreaterThanOrEqual(44);
 });

@@ -80,6 +80,6 @@ export function challengeOffered({ app, kind, guest, join }: { app: boolean; kin
 export type PersonPlate = 'accept' | 'decline' | 'open' | 'rematch' | 'challenge' | 'new-game' | 'friend' | 'home';
 /** `friend`: the other player has an account and is not a friend yet (docs/specs/friends). */
 export function personCardPlates(rematch: Rematch, { challenge, friend = false }: { challenge: boolean; friend?: boolean }): PersonPlate[] {
-  const first: PersonPlate[] = rematch === 'theirs' ? ['accept', 'decline'] : rematch === 'accepted' ? ['open'] : rematch !== 'mine' && rematch !== 'closed' ? ['rematch'] : [];
+  const first: PersonPlate[] = rematch === 'theirs' ? ['accept', 'decline'] : rematch === 'accepted' ? ['open'] : rematch !== 'mine' && rematch !== 'closed' && rematch !== 'refused' ? ['rematch'] : [];
   return [...first, challenge ? 'challenge' : 'new-game', ...friend ? ['friend' as const] : [], 'home'];
 }

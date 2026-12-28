@@ -30,7 +30,8 @@ export type Phase = 'loading' | 'waiting' | 'setup' | 'your-move' | 'staged' | '
 export type Connection = 'online' | 'offline' | 'down' | 'auth';
 /** One notice at a time; the next player action clears it. */
 export type Notice = { kind: 'stale' | 'illegal' | 'offline' | 'refused' | 'draw-declined' | 'signed-in'; code?: ErrorCode; message?: string };
-export type Rematch = 'none' | 'mine' | 'theirs' | 'declined' | 'closed' | 'accepted';
+/** `refused`: the other player said no, and this player cannot ask again. */
+export type Rematch = 'none' | 'mine' | 'theirs' | 'declined' | 'refused' | 'closed' | 'accepted';
 
 export interface PeopleState {
   /** The same engine game that the shared board reads. */
@@ -125,7 +126,7 @@ export function peopleController(options: ControllerOptions) {
   function rematch(): Rematch {
     if (!view || view.status !== 'finished') return 'none';
     if (view.rematch_game_id) return 'accepted';
-    if (view.rematch_allowed === false || view.opponent?.deleted) return 'closed';
+    if (view.rematch_allowed === false || view.opponent?.deleted) return declined && view.rematch_offer == null && !view.opponent?.deleted ? 'refused' : 'closed';
     if (view.rematch_offer === view.seat) return 'mine';
     if (view.rematch_offer != null) return 'theirs';
     return declined ? 'declined' : 'none';

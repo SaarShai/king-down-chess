@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { GameService } from './service';
+import { MATCH_PARTS } from './parts';
 import * as matchModule from './index';
 import * as setupModule from './setup';
 import { createMatch, createPinnedMatch, loadMatch, type LocalMatch } from './index';
@@ -162,6 +163,23 @@ suite('game setup through PostgreSQL', () => {
   expect((await admin.query('select options from public.games where id=$1', [next.game_id])).rows[0].options).toEqual(options);
   expect((await service.inbox(a)).filter(v => v.game_id === next.game_id)).toHaveLength(1);
   await expect(service.command(b, created.game_id, command(8, { type: 'rematch', choice: 'offer' }))).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
+  // Each player confirms the king of the new match, while an invitation brings no king (match/parts.ts).
+  expect(next).toMatchObject({ ready: [false, false] });
+ }, 30_000);
+ it.each([false, true])('starts a rematch with the king of the player who offered it, and waits only for a lineup that player still makes: %s', async arrangement => {
+  const games = new GameService(service.store, undefined, undefined, { ...MATCH_PARTS, kingWithInvite: true }), options = { ...DEFAULT_OPTIONS, arrangement, kingPowers: true };
+  const created = await games.create(a, { kind: 'friend', options }), joined = await games.join(b, (await games.invite(a, created.game_id)).token);
+  const choose = (actor: string, game: string, rev: number, king: string, power: string) => games.command(actor, game, command(rev, { type: 'choose', choice: { king: { king, power }, order: joined.draw! }, ready: true }));
+  await choose(a, created.game_id, 1, 'Shadow', 'Darkness'); await choose(b, created.game_id, 2, 'Spirit', 'Mercy');
+  await games.command(a, created.game_id, command(3, { type: 'resign' }));
+  await games.command(b, created.game_id, command(4, { type: 'rematch', choice: 'offer' }));
+  const id = (await games.command(a, created.game_id, command(5, { type: 'rematch', choice: 'accept' }))).rematch_game_id!;
+  const next = await games.view(a, id);
+  expect(next).toMatchObject({ status: 'setup', seat: 1, ready: [!arrangement, false] }); expect(next.choices![0]).toBeNull(); // hidden until both are ready
+  expect((await games.view(b, id)).choices![0]!.king).toEqual({ king: 'Spirit', power: 'Mercy' });
+  const chosen = await games.command(a, id, command(0, { type: 'choose', choice: { king: { king: 'Mud', power: 'March' }, order: next.draw! }, ready: true }));
+  if (arrangement) expect(chosen).toMatchObject({ status: 'setup', ready: [false, true] });
+  else expect(chosen).toMatchObject({ status: 'playing', turn: 0, kings: [{ king: 'Spirit', power: 'Mercy' }, { king: 'Mud', power: 'March' }] });
  }, 30_000);
  it('keeps the first-turn deadline of a Daily human rematch with no seat choice', async () => {
   for (const options of [{ ...DEFAULT_OPTIONS, fairy: false, arrangement: false, classic: true }, undefined]) {

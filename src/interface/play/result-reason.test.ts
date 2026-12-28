@@ -74,9 +74,10 @@ function act(game: Game, power: string, to: string) {
 }
 
 it('names the king’s power that made the capture', () => {
-  const touch = match('8/8/8/3k4/8/3Q4/8/5K2 b - - 0 1', 'Kd5*d3', powers('Mercy', 'DeathTouch'));
+  const touch = match('8/8/8/3k4/8/3Q4/8/5K2 b - - 0 1', 'Kd5*d3', { ...powers('Mercy', 'DeathTouch'), deathTouchReach: true }); // a match from before the first update
   expect(resultReason(touch, 0, lost)).toMatchObject({ text: 'Death Touch captured your Queen on move 1.', kind: 'power' });
   expect(text(touch, 1, lost)).toBe('Your Death Touch captured the Queen on move 1.');
+  expect(text(match('8/8/8/3k4/3Q4/8/8/5K2 b - - 0 1', 'Kd5*d4', powers('Mercy', 'DeathTouch')), 1, lost)).toBe('Your Death Touch captured the Queen on move 1.');
 });
 
 it('credits Death Touch with a mate only when the King has that power', () => {
@@ -85,7 +86,7 @@ it('credits Death Touch with a mate only when the King has that power', () => {
   expect(step.status).toBe('checkmate');
   expect(text(step, 0)).toBe('Your King gave checkmate on move 1.');
   expect(text(step, 1)).toBe('The King gave checkmate on move 1.');
-  const touch = match('3rkr2/8/8/4K3/8/8/8/8 w - - 0 1', 'Ke5-e6', powers('DeathTouch', 'March'));
+  const touch = match('3rkr2/8/8/4K3/8/8/8/8 w - - 0 1', 'Ke5-e6', { ...powers('DeathTouch', 'March'), deathTouchReach: true });
   expect(touch.status).toBe('checkmate');
   expect(text(touch, 1)).toBe('You were ahead when Death Touch gave checkmate.');
 });

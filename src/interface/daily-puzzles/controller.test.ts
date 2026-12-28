@@ -505,9 +505,10 @@ describe('the run on the game page', () => {
     ['same-address', /^Tap a card to read its rule\.$/],
     ['a-place-in-line', /^Sacrifice .*pawn.*Beast/],
     ['in-passing', /^Sacrifice .*pawn.*Archer or Paladin/],
-    ['negative-space', /^Control .*capture/i],
+    ['negative-space', /^Earlier rules\. Control .*capture/i],
+    ['a-measured-reply', /^Earlier rules: your King also reaches 2 squares ahead or back\.$/],
     ['a-place-for-each', /^Hop .*1 piece/],
-    ['table-for-two', /^Tap a card to read its rule\.$/],
+    ['table-for-two', /^Earlier rules\. Tap a card to read its rule\.$/],
   ] as const)('opens %s with a card rule and no winning card or square', (id, line) => {
     location.href = 'https://kingdown.dev/?daily=1&id=' + id;
     const h = host(), run = mountDailyPuzzles(h, () => day);
@@ -524,7 +525,12 @@ describe('the run on the game page', () => {
     const { dailyCardRule } = await import('./card-rule');
     for (const p of SEASON_1) {
       const game = puzzleGame(p);
-      const tip = dailyCardRule(game), hand = game.rules.hands[game.pos.turn];
+      const line = dailyCardRule(game), hand = game.rules.hands[game.pos.turn];
+      // The puzzles with Death Touch keep its longer reach, and say so before all else.
+      const earlier = game.rules.kings.some(king => king?.power === 'DeathTouch');
+      expect(!!line?.startsWith('Earlier rules'), p.id).toBe(earlier);
+      const tip = earlier && !line!.startsWith('Earlier rules. ') ? undefined : line?.replace('Earlier rules. ', '');
+      if (earlier && !tip) expect(line, p.id).toMatch(/^Earlier rules: (your|Bot’s) King also reaches 2 squares ahead or back\.$/);
       if (!hand.length && tip) expect(tip, p.id).toMatch(/^Bot can bring back its (Rook|Beast)\.$/);
       else expect(!!tip, p.id).toBe(!!hand.length);
       // The choice between two cards is part of the puzzle.

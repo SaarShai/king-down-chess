@@ -1,5 +1,7 @@
+import { write } from './imprint';
+import { clearLayer, inkBox, placeLayer, type SwordGrid } from './sword-grid';
 import { clockTimes, type ClockTimes } from '../../interface/play/clock-times';
-import { drop, fit, isReady, ready, widthOf, write, type Look } from '../../interface/play/page/letters';
+import { drop, fit, isReady, ready, widthOf, wrap, type Look } from '../../interface/play/page/letters';
 import { text } from '../../interface/play/texts';
 
 /** THE CLOCKS ON THE SCROLL (26 December): over Look back and the last two moves stands the time of your turn, the time of the match, or both. A pocket watch hangs at the upper corner for each.
@@ -13,7 +15,7 @@ type Pen = CanvasRenderingContext2D;
 type Get = (name: string, then: () => void) => HTMLImageElement | undefined;
 
 const lerp = (at: number, xs: readonly number[], ys: readonly number[]) => { for (let i = 1; i < xs.length; i++) if (at <= xs[i]) return ys[i - 1] + (ys[i] - ys[i - 1]) * Math.max(0, at - xs[i - 1]) / (xs[i] - xs[i - 1]); return ys.at(-1)!; };
-const paint = (g: Pen, ink: string, x: number, y: number, w = 1, h = 1) => { g.fillStyle = ink; g.fillRect(x, y, w, h); };
+const paint = (g: Pen, ink: string, x: number, y: number, w = 1, h = 1) => { g.fillStyle = ink; inkBox(g, x, y, w, h); };
 const disc = (g: Pen, x: number, y: number, r: number, ink: string) => { for (let v = -r; v <= r; v++) { const w = Math.floor(Math.sqrt(r * r + r * .8 - v * v)); paint(g, ink, x - w, y + v, 2 * w + 1); } };
 
 /** A hand of the watch, cut at the middle of each dot. The long one of a running clock draws a short gold light behind it. */
@@ -102,14 +104,25 @@ function smallWatch(g: Pen, x: number, y: number, short: number, long: number, l
 /** The same clocks on one low row, 276 dots wide, with its middle at (x, y): the short scroll has no room for the large watches. The ten marks lie on the line below them. */
 export function drawSmallClocks(g: Pen, x: number, y: number, { times, foe, fell, calm }: Face, get: (name: string) => HTMLImageElement | undefined): void {
   const { turn, match, period } = times, rests = foe !== undefined, both = turn !== undefined && match !== undefined, line = y + 5, tick = (ms: number) => calm ? Math.ceil(ms / 1000) : ms / 1000, round = 2 * Math.PI, down = fell !== undefined;
-  const big = both ? 16 : 17, lead = both ? 30 : 32; // both together need every dot of the paper
-  const one = (from: number, wide: number, said: string, time: string | undefined, low: boolean, left: number, hands: [number, number], live: boolean) => {
-    const tone = low ? 'red' : 'ink', slot = time === undefined ? 0 : Math.max(...'0123456789'.split('').map(digit => widthOf(digit, big, 'strong') + 1)) * time.replace(/\D/g, '').length + widthOf(time.replace(/\d/g, '').trim() || '.', big, 'strong') + 5, size = both ? 14 : 15, parts = said.split(' ').map(part => [part, widthOf(part, size, 'strong')] as const), words = parts.reduce((sum, [, w]) => sum + w, 0) + 6 * (parts.length - 1), at = from + ((wide - lead - words - (time === undefined ? 0 : slot + 5)) >> 1);
-    smallWatch(g, at + 14, y, ...hands, live, get); let next = at + lead; for (const [part, w] of parts) { word(g, part, next + (w >> 1), line, tone, size); next += w + 6; } if (time !== undefined) number(g, time, at + lead + 5 + words + (slot >> 1), line, big, tone);
+  const big = both ? 16 : 17, lead = both ? 31 : 32;
+  const one = (from: number, wide: number, said: string, time: string, low: boolean, left: number, hands: [number, number], live: boolean) => {
+    // Budget the same digit slots as number(). The second watch must stay
+    // clear of the seconds even at 15:00 or during a long rival name.
+    const tone = low ? 'red' : 'ink', size = both ? 14 : 15;
+    const digit = Math.max(...'0123456789'.split('').map(c => widthOf(c, big, 'strong') + 1));
+    const seconds = time.endsWith('s');
+    const places = Math.max(seconds ? 2 : 4, time.replace(/\D/g, '').length);
+    const slot = digit * places + (seconds ? widthOf('s', big, 'strong') + 5 : widthOf(':', big, 'strong') + 2);
+    const room = wide - lead - slot - 4;
+    const rows = wrap(said, size, room, 'strong'), words = Math.max(...rows.map(row => widthOf(row, size, 'strong')));
+    const at = from + ((room - words) >> 1);
+    smallWatch(g, at + 14, y, ...hands, live, get);
+    rows.forEach((row, i) => word(g, row, at + lead + (words >> 1), line + (2 * i - rows.length + 1) * 7, tone, size));
+    number(g, time, at + lead + words + 4 + (slot >> 1), line, big, tone);
     if (low && left > 0) for (let j = 0; j < 10; j++) { const step = both ? 10 : 13, mark = at + lead + j * step, w = Math.round((step - 2) * Math.max(0, Math.min(1, tick(left) - j))); paint(g, '#dab586', mark, y + 14, step - 2, 2); if (w) { paint(g, '#bc412b', mark, y + 13, w, 2); paint(g, '#671726', mark, y + 15, w); } }
   };
-  if (turn !== undefined) { const left = down ? 0 : turn, s = tick(left); one(both ? x - 144 : x - 138, both ? 150 : 276, down ? text.clockUp : foe ?? text.clockTurn, turnTime(left), down || !rests && left <= LOW, left, [-round * s * 1000 / period, -round * s / 5], !down); }
-  if (match !== undefined) { const s = tick(match); one(both ? x + 8 : x - 138, both ? 122 : 276, text.clockMatch, matchTime(match), match <= LOW, match, [-round * s / 300, -round * s / 60], match > 0 && !down); }
+  if (turn !== undefined) { const left = down ? 0 : turn, s = tick(left); one(both ? x - 140 : x - 138, both ? 142 : 276, down ? text.clockUp : foe ?? text.clockTurn, turnTime(left), down || !rests && left <= LOW, left, [-round * s * 1000 / period, -round * s / 5], !down); }
+  if (match !== undefined) { const s = tick(match); one(both ? x + 8 : x - 138, both ? 130 : 276, text.clockMatch, matchTime(match), match <= LOW, match, [-round * s / 300, -round * s / 60], match > 0 && !down); }
 }
 /** What is left of a turn of `period` for the Bot, who began so long ago. He has no end on the clock, so a long thought keeps the last second. */
 export const hisLeft = (period: number, gone: number): number => Math.max(1000, period - gone);
@@ -120,21 +133,27 @@ export class Clocks {
   private frame = 0; private last = 0; private before?: number; private fell?: number; /** When the Bot began his turn. */ private his?: number; private at = ''; private small = false;
   constructor(private readonly game: HTMLElement, private readonly get: Get) { this.canvas.className = 'kd-sword kd-clocks'; this.canvas.ariaHidden = 'true'; this.canvas.width = 2 * HALF; this.canvas.height = ABOVE + BELOW; if (!isReady()) void ready().then(this.wake); }
   /** Hangs them with the middle of their row at (x, y), in dots of the drawing. */
-  hang(after: Element, x: number, y: number, dot: number, origin: { x: number; y: number }, small = false): void {
-    this.small = small; const at = `${x} ${y}`; if (this.at !== at) { this.at = at; Object.assign(this.canvas.style, { left: `${(x - HALF) * dot - origin.x}px`, top: `${(y - ABOVE) * dot - origin.y}px`, width: `${2 * HALF * dot}px`, height: `${(ABOVE + BELOW) * dot}px` }); }
+  hang(after: Element, x: number, y: number, grid: SwordGrid, small = false): void {
+    this.small = small;
+    const at = `${x} ${y} ${grid.pixel} ${grid.x} ${grid.y}`;
+    if (this.at !== at) {
+      this.at = at;
+      placeLayer(this.canvas, grid, x - HALF, y - ABOVE, 2 * HALF, ABOVE + BELOW);
+      this.last = 0;
+    }
     if (!this.canvas.isConnected) after.after(this.canvas); this.wake();
   }
   take(): void { cancelAnimationFrame(this.frame); this.frame = 0; this.canvas.remove(); }
   readonly wake = (): void => { if (!this.frame && this.canvas.isConnected) this.frame = requestAnimationFrame(this.draw); };
   private readonly draw = (now: number): void => {
-    this.frame = 0; if (!this.canvas.isConnected) return; const times = clockTimes(this.game.querySelector(':scope > .play-clock')), g = this.canvas.getContext('2d')!; if (!times || !isReady()) { g.clearRect(0, 0, this.canvas.width, this.canvas.height); return; }
+    this.frame = 0; if (!this.canvas.isConnected) return; const times = clockTimes(this.game.querySelector(':scope > .play-clock')), g = this.canvas.getContext('2d')!; if (!times || !isReady()) { clearLayer(g); return; }
     const { turn } = times, calm = document.documentElement.dataset.motion === 'reduce', low = Math.min(turn ?? Infinity, times.match ?? Infinity) <= LOW || this.fell !== undefined;
     // At zero the engine plays what stands on the board, and the clock is full again: the scroll still says for a second what happened.
     if (turn !== undefined && this.before !== undefined && this.fell === undefined && this.before <= 250 && (turn <= 0 || turn > this.before + 1000)) this.fell = now;
     if (this.fell !== undefined && now - this.fell >= STAYS && (turn ?? 1) > 0) this.fell = undefined; this.before = turn;
     const waits = this.game.dataset.tray === 'wait'; this.his = waits ? this.his ?? now : undefined;
     if (now - this.last >= (low ? FRAME - 4 : 96)) {
-      this.last = now; g.clearRect(0, 0, this.canvas.width, this.canvas.height); const foe = waits ? this.game.querySelector('.play-opp .play-opponent-name')?.textContent?.trim() ?? '' : undefined;
+      this.last = now; clearLayer(g); const foe = waits ? this.game.querySelector('.play-opp .play-opponent-name')?.textContent?.trim() ?? '' : undefined;
       (this.small ? drawSmallClocks : drawClocks)(g, HALF, ABOVE, { times: waits && turn !== undefined ? { ...times, turn: hisLeft(times.period, now - this.his!) } : times, foe, calm, ...this.fell !== undefined && { fell: now - this.fell } }, name => this.get(name, this.wake));
     }
     if (times.running || this.fell !== undefined || waits && turn !== undefined) this.wake(); else if (now !== this.last) { this.last = 0; this.wake(); }

@@ -40,6 +40,7 @@ const files = (tab: Tab) => tab.evaluate(() => Promise.all((window as unknown as
 test.each([true, false])('Share makes one Daily clip and each exit restores focus (video support %s)', async video => {
   const { tab, faults } = await solve(TRIAL, video), key = tab.locator('.look-page [data-key=share]'), share = tab.locator('.shelf-clip-share'); await key.waitFor(); expect(await clips(tab)).toBe(0);
   await tab.waitForTimeout(600); await key.press('Enter'); await tab.locator('.shelf-clip').waitFor(); expect(await tab.locator('.shelf-clip').textContent()).not.toMatch(/answer/i); // it shows a wrong move, and no word
+  expect(await tab.getByRole('dialog', { name: 'Daily puzzle' }).getByRole('heading').textContent()).toBe('Daily puzzle');
   expect(await share.getAttribute('aria-disabled')).toBe('true');
   await tab.waitForFunction(() => document.querySelector('.shelf-clip-share')?.ariaDisabled !== 'true'); expect(await share.textContent()).toBe('Save'); await share.press('Enter'); await tab.waitForFunction(() => document.querySelector('.shelf-clip-share')?.textContent === 'Saved');
   const made = await files(tab); expect(made).toHaveLength(1); expect(video ? ['mp4', 'GIF89a'] : ['GIF89a']).toContain(made[0]);

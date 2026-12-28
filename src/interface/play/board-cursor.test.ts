@@ -95,6 +95,26 @@ describe('installBoardCursor', () => {
     expect(t.frames.length).toBeGreaterThan(0);
   });
 
+  it('updates after a late camera fit, then releases the board on blur', () => {
+    const t = fakeBoard();
+    let shift = 0, watching = false, resize = () => {};
+    Object.assign(t.doc.defaultView!, { ResizeObserver: class {
+      constructor(callback: () => void) { resize = callback; }
+      observe() { watching = true; }
+      disconnect() { watching = false; }
+    } });
+    const remove = installBoardCursor(t.doc, () => square => ({ ...flat(square), x: flat(square).x + shift }));
+    t.fire('focusin');
+    for (let frame = 0; frame < 30; frame++) t.frames.shift()?.();
+    expect(t.frames).toHaveLength(0);
+    expect(watching).toBe(true);
+    shift = -20; resize();
+    expect(t.layer.firstElementChild.getAttribute('points')).toBe('170.0,330.0 220.0,330.0 220.0,280.0 170.0,280.0');
+    t.fire('focusout');
+    expect(watching).toBe(false);
+    remove();
+  });
+
   it('hides when the board has no projection (the painted board, or a board that went away)', () => {
     const t = fakeBoard();
     installBoardCursor(t.doc, () => undefined);

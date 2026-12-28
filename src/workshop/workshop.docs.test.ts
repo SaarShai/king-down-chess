@@ -15,7 +15,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ANCHOR_DESIGNS, anchorOf } from './anchors';
+import { ANCHOR_DESIGNS } from './anchors';
 
 const root = join(import.meta.dirname, '../..');
 const DOC = 'docs/WORKSHOP.md';
@@ -104,7 +104,9 @@ describe('the Workshop doc', () => {
   });
 
   it('the anchor table cites no tracker file, and the Archer far2 cites its run pv-A-af2', () => {
-    const sources = ANCHOR_DESIGNS.map(({ name, design }) => [name, anchorOf(design)!.source] as const);
+    const lines = read('src/workshop/anchors.ts').split('\n');
+    const sources = ANCHOR_DESIGNS.map(({ name }) => [name, lines.find(line => line.startsWith(`  ['${name}', `))?.split('], // ')[1] ?? ''] as const);
+    expect(sources.filter(([, source]) => !source)).toEqual([]);
     expect(sources.filter(([, source]) => TRACKER.test(source))).toEqual([]);
     expect(Object.fromEntries(sources)['Archer far2']).toBe('pv-A-af2');
   });

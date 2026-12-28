@@ -11,7 +11,7 @@ const role = (piece: number, king: KingName) => {
   return name in VOICE_LINES ? name : undefined;
 };
 const count = (name: string, moment: VoiceMoment) => VOICE_LINES[name]?.[moment] ?? 0;
-/** Everyone's first line comes before any second line. */
+/** Everyone's first line comes before any second line. The opening line of this match comes before them all (`warm`). */
 const MOMENTS: VoiceMoment[] = ['tap', 'take', 'fall', 'check', 'poke', 'move', 'power', 'leave', 'again', 'win', 'lose', ...SPECIAL];
 const special = (moment: VoiceMoment) => SPECIAL.includes(moment as Special);
 const scriptOf = (cast: Iterable<string>) => [1, 2, 3, 4].flatMap(n => MOMENTS.flatMap(moment => [...cast].filter(name => count(name, moment) >= n).map(name => `${name}-${moment}-${n}`)));
@@ -78,9 +78,17 @@ let loudUntil = -Infinity, wordsUntil = -Infinity;
 /** The same moment as `loudUntil` while a raised weapon holds the voices back for its blow. */
 let raisedUntil = NaN;
 let greetings = new Greetings();
+/** The line that each king opened his last match with. A visit begins with any of them, and each match takes the next. */
+const openers = new Map<string, number>();
+let opener: number | undefined;
+function openerOf(king: KingName) {
+  const name = kings[king], lines = count(name, 'start');
+  if (opener === undefined && lines) openers.set(name, opener = ((openers.get(name) ?? Math.floor(Math.random() * lines)) + 1) % lines);
+  return opener;
+}
 
-/** Fetch one clip at a time. */
-export function warm(board: Uint8Array, you: Color, king: KingName) {
+/** Fetch one clip at a time. `opens`: the match is new, so its king's opening line comes first. */
+export function warm(board: Uint8Array, you: Color, king: KingName, opens = false) {
   if (loading && !loading.ended || !isSoundEnabled() || document.hidden) return;
   const ctx = getSharedAudioContext();
   if (!ctx) return;
@@ -89,7 +97,8 @@ export function warm(board: Uint8Array, you: Color, king: KingName) {
     const name = role(typeOf(code), king);
     if (name) cast.add(name);
   }
-  const script = scriptOf(cast);
+  const script = scriptOf(cast), nth = opens ? openerOf(king) : undefined;
+  if (nth !== undefined) script.unshift(`${kings[king]}-start-${nth + 1}`);
   if (loading) { queued = () => load(ctx, script); return; }
   load(ctx, script);
 }
@@ -187,9 +196,9 @@ export function tap(square: number, piece: number, king: KingName) {
 }
 
 /** The later in this list, the more it matters: a line that waits gives way to one that matters as much or more. */
-const WEIGHT: VoiceMoment[] = ['move', 'take', 'fall', 'again', 'leave', ...SPECIAL, 'power', 'check', 'lose', 'win'];
+const WEIGHT: VoiceMoment[] = ['start', 'move', 'take', 'fall', 'again', 'leave', ...SPECIAL, 'power', 'check', 'lose', 'win'];
 /** A blow first, then a breath, then the voice. A walk is quiet, so its line comes at once. */
-const PAUSE: Partial<Record<VoiceMoment, number>> = { move: 120, power: 350, back: 350, given: 350, leap: 350, castle: 350, win: 1600, lose: 1600 };
+const PAUSE: Partial<Record<VoiceMoment, number>> = { start: 400, move: 120, power: 350, back: 350, given: 350, leap: 350, castle: 350, win: 1600, lose: 1600 };
 /** Some lines are asked for before the sound that they answer: the horn, the push, the crown. Such a line waits for that sound.
  * When it does not come in so many ms (no motion, another board), the line speaks without it. */
 const ANSWERS: Partial<Record<VoiceMoment, readonly [cue: string, ms: number]>> = {
@@ -238,12 +247,14 @@ export function say(piece: PieceName | null, king: KingName, moment: VoiceMoment
     const at = performance.now(), from = line.from ??= at - asked >= answers![1] ? at - pause : undefined;
     // Nothing follows the last word of a match, so it may wait for the fall of the king and the flourish.
     if (from !== undefined && at - from > pause + (QUIET[moment] ?? AFTER_BLOW) + late) { waiting = undefined; return; }
-    if (from === undefined || at < from + pause || at < loudUntil + AFTER_LOUD || at < wordsUntil + BREATH || at - accentAt < (QUIET[moment] ?? 0)) { line.timer = setTimeout(attempt, 60); return; }
+    if (from === undefined || at < from + pause || at < loudUntil + AFTER_LOUD || moment === 'start' && !clips.has(id) || at < wordsUntil + BREATH || at - accentAt < (QUIET[moment] ?? 0)) { line.timer = setTimeout(attempt, 60); return; }
     waiting = undefined;
     if (start(id)) { if (special(moment) && turns.get(key) !== said + 1) owed++; turns.set(key, said + 1); }
   }
   return true;
 }
+/** A new match stands on the screen: your king greets his enemy, once. His line can still be on its way for a moment; later than that it stays out. */
+export const open = (king: KingName) => say('king', king, 'start', { nth: openerOf(king) });
 /** Does this king have a line for that moment? */
 export const has = (king: KingName, moment: VoiceMoment) => count(kings[king], moment) > 0;
 /** A tap or a quick End turn makes the board jump to its end. A horn, a push or a blow that was still to come never sounds:
@@ -311,4 +322,4 @@ export function stop(cancel = true) {
   tellSpeech(after);
   makeRoomForVoice(active!.source.context as AudioContext, after);
 }
-export function reset() { stop(false); if (!active) wordsUntil = -Infinity; greetings = new Greetings(); turns = new Map(); busyUntil = owed = 0; accentAt = spokeAt = loudUntil = -Infinity; }
+export function reset() { stop(false); if (!active) wordsUntil = -Infinity; greetings = new Greetings(); turns = new Map(); opener = undefined; busyUntil = owed = 0; accentAt = spokeAt = loudUntil = -Infinity; }

@@ -14,7 +14,7 @@ export const filmFits = (subject: LearnSubject, own: boolean, powers: readonly (
     : subject.kind === 'card' ? subject.id !== 'March' || !powers.includes('March') : own;
 
 /** Null without a clip, or when its code does not load: then the page of the Guide opens instead. */
-export async function clipWindow(o: { entry: { id: string; name: string }; line: string; still(): boolean; here(): boolean; onClose(): void; onGuide(): void }): Promise<HTMLDialogElement | null> {
+export async function clipWindow(o: { entry: { id: string; name: string; deathTouchReach?: boolean }; line: string; still(): boolean; here(): boolean; onClose(): void; onGuide(): void }): Promise<HTMLDialogElement | null> {
   let box: HTMLElement | null = null;
   const line = el('p', 'clip-line', o.line);
   try {

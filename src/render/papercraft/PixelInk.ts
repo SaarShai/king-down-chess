@@ -22,9 +22,9 @@ const enum Shape { Light = 1, Shade, Burst, Beam, Blade, Flame, Bolt }
  * All sizes are art pixels from an anchor that lies on a whole device pixel; y goes up. */
 export class PixelInk {
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
-  private readonly place = new THREE.InstancedBufferAttribute(new Float32Array(ROOM * 4), 4);
-  private readonly source = new THREE.InstancedBufferAttribute(new Float32Array(ROOM * 4), 4);
-  private readonly paint = new THREE.InstancedBufferAttribute(new Float32Array(ROOM * 4), 4);
+  private readonly place: THREE.InstancedBufferAttribute;
+  private readonly source: THREE.InstancedBufferAttribute;
+  private readonly paint: THREE.InstancedBufferAttribute;
   private readonly view = new THREE.Vector2();
   private readonly tone = new THREE.Color();
   private readonly tones = new Map<string, readonly [number, number, number]>();
@@ -35,7 +35,9 @@ export class PixelInk {
 
   /** `order` is the place among the figures, which draw at 3: less is the floor, more is the air in front of everybody. */
   /** `table`: the cells of another sheet. Such a sheet can have thin colour, as ice and light have. */
-  constructor(atlas: THREE.Texture, private readonly canvas: HTMLCanvasElement, order = 21, private readonly table?: Record<string, Cell>) {
+  constructor(atlas: THREE.Texture, private readonly canvas: HTMLCanvasElement, order = 21, private readonly table?: Record<string, Cell>, room = ROOM) {
+    const buffer = () => new THREE.InstancedBufferAttribute(new Float32Array(room * 4), 4);
+    this.place = buffer(); this.source = buffer(); this.paint = buffer();
     const geometry = new THREE.InstancedBufferGeometry(), quad = new THREE.PlaneGeometry();
     geometry.index = quad.index;
     geometry.setAttribute('position', quad.attributes.position);
@@ -264,7 +266,7 @@ export class PixelInk {
   }
 
   private push(x: number, y: number, w: number, h: number, sx: number, sy: number, sw: number, sh: number, r: number, g: number, b: number, a: number): void {
-    if (this.count >= ROOM) return;
+    if (this.count >= this.place.count) return;
     const z = this.grain.value, i = this.count++;
     // Round each edge, not each size: neighbours meet on every screen.
     const left = this.x + Math.round(x * z), low = this.y + Math.round(y * z);

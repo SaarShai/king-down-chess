@@ -94,6 +94,9 @@ async function friend(host: string, guest: string) {
   await expect(accounts.setHandle(before, { handle: `joe-2009-${tag}` })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   // One handle wanted twice at once; and a handle wanted while its owner leaves it: the lock lets nobody take it.
   const [d, e] = [await user(), await user()];
+  // A name that looks like another player's name is taken too, also when it is that player's old one. A new look of the name that a player has now is free.
+  for (const twin of [`ann3_${tag}`, `ann_${tag}`]) await expect(accounts.setHandle(b, { handle: twin }), twin).rejects.toMatchObject({ code: 'HANDLE_TAKEN' });
+  const look = await user(`lo-ok-${tag}`); expect((await accounts.setHandle(look, { handle: `look_${tag}` })).handle).toBe(`look_${tag}`);
   const race = await Promise.allSettled([accounts.setHandle(d, { handle: `dee-${tag}` }), accounts.setHandle(e, { handle: `dee-${tag}` })]);
   expect(race.map(result => result.status).sort()).toEqual(['fulfilled', 'rejected']);
   await admin.query("update public.profiles set handle_changed_at=now()-interval '91 days' where id=$1", [a]);
@@ -561,11 +564,23 @@ async function friend(host: string, guest: string) {
  });
 
  it('keeps alert choices with defaults and partial changes', async () => {
-  const x = await user();
-  expect(await accounts.notificationPrefs(x)).toEqual({ turn: { email: true, push: false }, reminder: { email: true, push: false }, game_finished: { email: false, push: false } });
-  await Promise.all([accounts.setNotificationPrefs(x, { turn: { push: true } }), accounts.setNotificationPrefs(x, { turn: { email: false } })]);
-  expect((await accounts.setNotificationPrefs(x, { game_finished: { email: true } }))).toEqual({ turn: { email: false, push: true }, reminder: { email: true, push: false }, game_finished: { email: true, push: false } });
-  for (const bad of [{ digest: { email: true } }, { turn: { sms: true } }, { turn: { email: 'no' } }]) await expect(accounts.setNotificationPrefs(x, bad), JSON.stringify(bad)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  const x = await user(), before = await user();
+  // The "your turn" emails are off: the choices are those of the servers before 0030, and no email choice is stored.
+  const off = new AccountService(accounts.store, false);
+  expect(await off.notificationPrefs(before)).toEqual({ turn: { email: true, push: false }, reminder: { email: true, push: false }, game_finished: { email: false, push: false } });
+  await Promise.all([off.setNotificationPrefs(before, { turn: { push: true } }), off.setNotificationPrefs(before, { turn: { email: false } })]);
+  expect(await off.setNotificationPrefs(before, { game_finished: { email: true } })).toEqual({ turn: { email: false, push: true }, reminder: { email: true, push: false }, game_finished: { email: true, push: false } });
+  await off.here(before);
+  expect((await admin.query('select email_choice from public.notification_prefs where user_id=$1 and email_choice is not null', [before])).rows).toEqual([]);
+  expect((await admin.query('select from public.alert_state where user_id=$1', [before])).rows).toEqual([]);
+  const on = new AccountService(accounts.store, true);
+  expect(await on.notificationPrefs(x)).toEqual({ turn: { email: false, push: false }, reminder: { email: false, push: false }, game_finished: { email: false, push: false } });
+  await Promise.all([on.setNotificationPrefs(x, { turn: { push: true } }), on.setNotificationPrefs(x, { turn: { email: true } })]);
+  expect((await on.setNotificationPrefs(x, { game_finished: { email: true } }))).toEqual({ turn: { email: true, push: true }, reminder: { email: false, push: false }, game_finished: { email: true, push: false } });
+  // The push choice alone stores no email choice, so nobody can take it for a yes.
+  await on.setNotificationPrefs(x, { reminder: { push: true } });
+  expect((await admin.query("select email_choice,push from public.notification_prefs where user_id=$1 and kind='reminder'", [x])).rows).toEqual([{ email_choice: null, push: true }]);
+  for (const bad of [{ digest: { email: true } }, { turn: { sms: true } }, { turn: { email: 'no' } }]) await expect(on.setNotificationPrefs(x, bad), JSON.stringify(bad)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
  });
 
  it('gives the runtime role what the services need and no more', async () => {

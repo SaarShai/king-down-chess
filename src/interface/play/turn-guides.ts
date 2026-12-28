@@ -9,7 +9,7 @@ import { blockRows, blocks, markBlock, squareRows, type Grid } from './pixel-mar
 import { targetOf } from './turn';
 import { bendSide, shotCurve } from './first/flight';
 import { warnings } from './warn';
-import { guideFloor, type FloorRow } from '../../render/papercraft/guide-floor';
+import { floorArrow, guideFloor, type FloorRow } from '../../render/papercraft/guide-floor';
 
 /** `pick`: a piece the armed card or power can use. `card`: an empty square it can go to; `special`: a piece it acts on. */
 type Cue = 'inspect' | 'attack' | 'actor' | 'move' | 'capture' | 'special' | 'pick' | 'card' | 'both';
@@ -92,6 +92,7 @@ export function signsOf(info: Guides, warning: { at: number; from: number } | un
     else if (kind === 'special' && to !== undefined) out.push({ square, kind: 'push', to });
     else if (kind === 'special' && ask && (ask === 'freeze' || figures)) out.push({ square, kind: ask });
     else if (kind === 'pick' && figures) out.push({ square, kind: 'choose' });
+    else if (sword && (kind === 'special' || kind === 'pick')) out.push({ square, kind: 'target' });
     else if (kind === 'move' || kind === 'card') out.push({ square, kind: 'step' });
   }
   if (info.held !== undefined && !out.some(s => s.kind === 'picked' || s.square === info.held)) out.push({ square: info.held, kind: 'picked' });
@@ -175,7 +176,7 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
   const paper = board ? paperProjection(bounds?.canvas, true) : null;
   // The marks share the blocks of the pixel board (PixelCourt.ts), which count from the canvas's lower left corner.
   const fine = swordHere();
-  const unit = box.width / 8, grain = board ? fine ? paperBlock() : markBlock(unit) : 0, line = Math.max(1, Math.round(unit * .045 / grain));
+  const unit = box.width / 8, dot = board ? paperBlock() : 0, grain = fine ? dot : markBlock(unit, dot), line = Math.max(1, Math.round(unit * .045 / grain));
   const grid = grain && bounds ? { grain, line, x: bounds.canvas.left - box.left, y: bounds.canvas.bottom - box.top } : undefined;
   // The pixel board says it in its stone. A sign that lies there gets no second mark above it, only its empty group.
   const signs = match && (grid || signsLie()) && !pickNames ? signsOf(info, warnings.get(host), figuresNow(), swordAsked()) : [], told = new Set(signs.map(s => s.square));
@@ -192,7 +193,7 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
   };
   const below = !pickNames && labels.length === 1 && host.closest?.('[data-seal=shot], [data-seal=chain]');
   const warning = warnings.get(host);
-  const key = [fine, ...signs.map(s => s.kind + s.square), warning?.at, warning?.from, pickNames, !!below, grain, point(at(0)), point(at(63)), ...info.squares.entries(), ...info.routes, ...outcomes.map(o => Object.values(o).join()), ...labels.map(n => `${n.first}:${n.last}:${n.side}:${n.text}:${!!n.under}`)].join('|');
+  const key = [fine, ...signs.map(s => s.kind + s.square), warning?.at, warning?.from, pickNames, !!below, grain, dot, point(at(0)), point(at(63)), ...info.squares.entries(), ...info.routes, ...outcomes.map(o => Object.values(o).join()), ...labels.map(n => `${n.first}:${n.last}:${n.side}:${n.text}:${!!n.under}`)].join('|');
   if (layer?.dataset.key === key && floors.get(layer) === floor) return;
   if (!layer) {
     layer = svg('svg', { class: 'turn-guides', 'aria-hidden': 'true', focusable: 'false' });
@@ -219,6 +220,11 @@ export function showGuides(host: HTMLElement, player: Color, info: Guides | null
       const a = at(route[i - 1]), b = at(route[i]);
       const length = Math.hypot(b.x - a.x, b.y - a.y);
       if (length < 1) continue;
+      if (grid && floor && match) {
+        floorArrow(rows, a, b, squareQuad(route[i], at), route[i] === info.held, grid, dot);
+        art.append(svg('g', { class: 'guide-route' }));
+        continue;
+      }
       if (grid) {
         const reach = fine ? reachOf(a, b, squareQuad(route[i], at), unit) : 1 - unit * .31 / length, tip = between(a, b, reach), tick = unit * .12, ux = (b.x - a.x) / length * tick, uy = (b.y - a.y) / length * tick;
         const arrow: [Point, Point][] = [[a, tip], [tip, { x: tip.x - ux + uy, y: tip.y - uy - ux }], [tip, { x: tip.x - ux - uy, y: tip.y - uy + ux }]];

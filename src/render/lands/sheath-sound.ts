@@ -1,3 +1,4 @@
+import { onDrama } from '../../interface/play/drama';
 import { getSharedAudioContext, hasSharedAudioContext, traceAudio } from '../audio-context';
 import { isSoundEnabled, onSoundChange, soundOutput } from '../sfx';
 import { slowLink } from '../slow-link';
@@ -30,6 +31,8 @@ export function stop(): void {
   playing?.stop();
   playing = undefined;
 }
+// A fast reply can return control before the next canvas paint.
+onDrama('handOver', ({ yours }) => { if (yours) stop(); });
 onSoundChange(on => { if (!on) stop(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
 

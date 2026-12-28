@@ -15,7 +15,7 @@ import { CAMPAIGN, CAMPAIGN_ACTS, actOf } from '../../puzzles/campaign';
 import { isComplete, type LearnState } from '../../puzzles/campaign-store';
 import { ARCHER_RULE } from '../../puzzles/teaching-pack';
 
-import { TOTAL, actTrail, nextOpeningPuzzle, isOpen, puzzleOrder, puzzleScore, mapTarget } from './trail';
+import { TOTAL, actTrail, practiceNumber, nextOpeningPuzzle, isOpen, puzzleOrder, puzzleScore, mapTarget } from './trail';
 export { TOTAL, isOpen, mapTarget, solvedCount } from './trail';
 const ROMAN = ['I', 'II', 'III'] as const;
 
@@ -229,7 +229,7 @@ export function renderStrip(index: number, actions: StripActions): LearnView<num
     const view = stripView(at);
     bar.title = view.label;
     bar.dataset.puzzle = String(at + 1);
-    bar.dataset.lesson = String(CAMPAIGN_ACTS.flatMap(act => actTrail(act, 0)).indexOf(at) + 1); // its number in the open book: the three opening boards are numbers 1 to 3
+    bar.dataset.lesson = String(practiceNumber(at));
     const actInfo = actOf(at)!, state = actions.progress?.();
     const trail = el('span', 'kd-learn-trail');
     trail.setAttribute('aria-hidden', 'true');

@@ -9,11 +9,12 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { pack } from './cast-sheets.mjs';
 
-const OUT = fileURLToPath(new URL('../src/render/pixel/cast/sheets/film/', import.meta.url)), MOST = 75 * 1024;
-const [from, rise, second, ...only] = process.argv.slice(2); if (!from || !rise || !second) { console.error('usage: film-sheets.mjs <packed movements> <promotion> <second way of the Paladin> [film ...]'); process.exit(2); }
+// Or: film-sheets.mjs --rows <rows.json> <folder under sheets/> [film ...]   The rows are written as in FILMS, with whole paths.
+const rows = process.argv[2] === '--rows' ? process.argv[3] : undefined, OUT = fileURLToPath(new URL(`../src/render/pixel/cast/sheets/${rows ? process.argv[4] : 'film'}/`, import.meta.url)), MOST = 75 * 1024;
+const [from, rise, second, ...only] = rows ? ['/', '/', '/', ...process.argv.slice(5)] : process.argv.slice(2); if (!from || !rise || !second) { console.error('usage: film-sheets.mjs <packed movements> <promotion> <second way of the Paladin> [film ...]'); process.exit(2); }
 /** Which folders make a film. `more` is what the player has to know and the folder does not say: `there`, when he stands on the square. `leap`: [from, to], in
  * which he comes beside the one he hits when he does not stand there; `leave`, `enter`: where one capture of a chain goes over into the next one. */
-const FILMS = {
+const FILMS = rows ? JSON.parse(readFileSync(rows, 'utf8')) : {
   paladin: { a: ['paladin/attack', { there: 1175, medal: 1175, leap: [290, 390] }] },
   // His second way: he levers the other one into the air. One file for each of the two who were drawn with it: one file for both is over the limit.
   'paladin-2': { a: [join(second, 'attack'), { there: 1614, leap: [532, 633] }], 'fall-pawn': [join(second, 'fall-pawn')] },
@@ -41,7 +42,11 @@ const KEYS = ['medal', 'course', 'courseDown', 'courseLast', 'backUp', 'hold', '
   // From here on nobody of the Pawn is left; what the numbers of a floor picture mean (red, green, blue, strength); the round shade stays away, the floor picture has it.
   'swap', 'codes', 'floor_only',
   // The bolt leaves the bow, and it hits.
-  'release', 'hit'];
+  'release', 'hit',
+  // The film's own moments: when a beaten king is on the ground.
+  'moments',
+  // How far the drawings go, and when he is in the air.
+  'reach', 'leaves', 'lands'];
 
 const raw = async file => { const { data, info } = await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true }); return { data, w: info.width, h: info.height }; };
 const hex = ({ data }, p) => { if (data[p + 3] % 255) throw new Error('a half clear pixel'); return data[p + 3] ? '#' + data.subarray(p, p + 3).toString('hex') : ''; };
@@ -65,18 +70,22 @@ async function film(name, parts) {
     return add(cell);
   };
   for (const [clip, part] of Object.entries(parts)) {
-    if (clip === 'arm') continue;
+    if (clip === 'arm' || clip === 'show') continue;
     const folder = part[0].startsWith('/') ? part[0] : join(from, part[0]), m = JSON.parse(readFileSync(join(folder, 'movement.json'), 'utf8')), { drawings, end } = m, frames = [], first = drawings[0].at; if (m.looks && m.looks !== 'right') throw new Error(`${name}: ${clip} looks to the left`);
     for (const [i, d] of drawings.entries()) { const next = drawings[i + 1]?.at ?? end; if (!(next > d.at)) throw new Error(`${name}: ${clip} ${d.file} has no time`); frames.push([cut(await read(folder, d.file), d.foot), d.x ?? 0, d.y ?? 0, Math.round((next - d.at) * 1e4) / 1e4]); }
     const own = { ...m.front === 'taken' && { above: 'taken' }, ...Object.fromEntries(KEYS.filter(k => m[k] !== undefined && m[k] !== null).map(k => [k, m[k]])), ...m.chain, ...part[1] };
     if (m.contact != null) own.contact = m.contact;
     if (/changes only with the drawing/.test(m.note ?? '') && m.hold === undefined) own.held = true;
     if (clip.startsWith('fall') || clip === 'thing') own.start ??= -(m.contact ?? 0);
+    // `share`: the x of these drawings is the share of the way, and so many dots are the whole of it.
+    if (own.share) { own.reach = own.share; own.held = true; own.course = thin(drawings.map(d => [d.at, +(d.x / own.share).toFixed(5), +(d.x / own.share).toFixed(5)])); delete own.share; }
     if (first) own.first = first; // the clock of its drawings begins later
     // The shadow: its width, and where it lies when that is not under his foot.
-    const wide = Array.isArray(m.shadow) ? m.shadow : typeof m.shadow === 'string' && existsSync(join(folder, m.shadow)) ? JSON.parse(readFileSync(join(folder, m.shadow), 'utf8')).drawings.map(d => [d.at, d.width]) : drawings.some(d => d.shadow) ? drawings.map(d => [d.at, d.shadow[2]]) : undefined;
+    const wide = Array.isArray(m.shadow) ? m.shadow : typeof m.shadow === 'string' && existsSync(join(folder, m.shadow)) ? JSON.parse(readFileSync(join(folder, m.shadow), 'utf8')).drawings.map(d => [d.at, d.width]) : drawings.some(d => d.shadow) ? drawings.map(d => [d.at, d.shadow?.[2] ?? 0]) : undefined;
     if (wide) own.shadow = thin(wide);
     const floor = drawings.flatMap(d => d.shadowAt ? [[d.at, ...d.shadowAt]] : d.shadow && (d.shadow[0] !== d.x || d.shadow[1]) ? [[d.at, d.shadow[0], d.shadow[1]]] : []); if (floor.length) own.floor = floor;
+    // The shade of a thing that lies beside him: [ms, [x, y, how wide], ...].
+    if (drawings.some(d => d.more)) own.more = thin(drawings.map(d => [d.at, ...d.more ?? []]));
     if (typeof m.shade === 'string') own.shade = JSON.parse(readFileSync(join(folder, m.shade), 'utf8')).drawings.map(d => [d.at, d.x, d.half]);
     if (clip === 'a' && own.contact !== undefined && !drawings.some(d => d.at === own.contact)) throw new Error(`${name}: the contact ${own.contact} is on no drawing`);
     clips[clip] = { loop: false, painted: true, frames }; marks[clip] = own;
@@ -88,6 +97,15 @@ async function film(name, parts) {
     const ink = '#' + Buffer.from(data.ink).toString('hex'), n = white.indexOf(ink); if (n < 0) throw new Error('the arm has no ink');
     marks.arm = { ...data, ink: n, cells };
   }
+  if (parts.show) { // Light, wind, stones: pictures with their own times. The same in both armies, and a dot may be half clear.
+    const cells = {}; for (const [n, { file, foot }] of Object.entries(parts.show.pictures)) {
+      const { data, w, h } = await raw(file), numbers = new Uint8Array(w * h); for (let p = 0; p < numbers.length; p++) { const at = p * 4, a = data[at + 3], x = a && '#' + data.subarray(at, at + (a < 255 ? 4 : 3)).toString('hex'); if (x) numbers[p] = code(x, x); }
+      if (numbers.some(Boolean)) cells[n] = cut({ numbers, w, h }, foot);
+    }
+    marks.show = parts.show.list.filter(s => s[0] in cells).map(([n, ...s]) => [cells[n], ...s]);
+    // A picture that nobody shows is for the code: it gets its name.
+    const kept = Object.entries(cells).filter(([n]) => !parts.show.list.some(s => s[0] === n)); if (kept.length) marks.pictures = Object.fromEntries(kept);
+  }
   if (white.length > 255) throw new Error(`${name}: ${white.length} colours`);
   // Tall ones first, in rows; the width that gives the smallest file.
   let best;
@@ -95,7 +113,7 @@ async function film(name, parts) {
     if (made.some(c => c.w > w)) continue; let x = 0, y = 0, tall = 0; const cells = [];
     for (const [i, c] of [...made.entries()].sort(([i, a], [j, b]) => b.h - a.h || i - j)) { if (x + c.w > w) { x = 0; y += tall; tall = 0; } cells[i] = [x, y, c.w, c.h, c.pivot, ...c.below ? [c.below] : []]; x += c.w; tall = Math.max(tall, c.h); }
     const h = y + tall, numbers = new Uint8Array(w * h); made.forEach((c, i) => { for (let j = 0; j < c.h; j++) numbers.set(c.numbers.subarray(j * c.w, (j + 1) * c.w), (cells[i][1] + j) * w + cells[i][0]); });
-    const file = pack({ numbers, w, h, data: { mirror: false, rest: clips.a.frames.at(-1)[0], codes: white.length, fx: [], cells, clips, marks: { film: marks }, colours: { white: white.map(c => c || '#000000'), black: black.map(c => c || '#000000') } } });
+    const file = pack({ numbers, w, h, data: { mirror: false, rest: (clips.a ?? Object.values(clips)[0]).frames.at(-1)[0], codes: white.length, fx: [], cells, clips, marks: { film: marks }, colours: { white: white.map(c => c || '#000000'), black: black.map(c => c || '#000000') } } });
     if (!best || file.length < best.length) best = file;
   }
   return { file: best, notes: `${Object.entries(clips).map(([k, c]) => `${k} ${c.frames.length}`).join(', ')}, ${made.length} drawings, ${white.length - 1} colours${best.length > MOST ? ' | MORE THAN 75 KB' : ''}` };

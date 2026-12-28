@@ -115,3 +115,41 @@ it('does not move you when your turn comes during the check, and a second tap do
   const tap = back.page.openNextGame(); void back.page.openNextGame(); back.marks.delete('data-watching'); await tap;
   expect(back.waitingGames).toHaveBeenCalledTimes(2); expect(back.page.shell.go).not.toHaveBeenCalled(); expect(back.page.home).not.toHaveBeenCalled();
 });
+
+it.each(['draw', 'checking'])('keeps the %s controls attached through an unchanged poll and retires stale presses', kind => {
+  const checking = kind === 'checking';
+  const original = { phase: checking ? 'checking' : 'your-move', connection: 'online', view: { game_id: 'one', revision: 3 },
+    draw: 'theirs', ...(checking && { request: 'turn', check: { game: 'one', tries: 2, canDiscard: true } }) };
+  let state = original, mounted: ReturnType<typeof node> | undefined;
+  const controller = { state: () => state, check: vi.fn(), answerDraw: vi.fn() };
+  const replaceChildren = vi.fn(), onlineDecision = vi.fn();
+  const scope = {
+    onlineActive: true, onlineState: original, people: { controller }, answersFor: new WeakMap(), onlineDecision,
+    reading: 'normal', shown: null, reader: { toggleAttribute() {} }, detail: { querySelector: () => mounted, replaceChildren },
+    ended: false, thinking: checking, choice: [], draft: {}, selected: null, asked: null, fault: null, placeTurnClock() {},
+    el: node, button: (label: string, opts: { onPress(): void }) => ({ label, click: opts.onPress }),
+  };
+  bind(['sameQuestion', 'onlineActions', 'renderReader'], scope);
+  type Answers = Omit<ReturnType<typeof node>, 'children'> & { children: { label: string; click(): void }[] };
+  const page = scope as typeof scope & { onlineActions(s: object): Answers; renderReader(block: Answers): void };
+  const first = page.onlineActions(state);
+  mounted = Object.assign(first, { parentElement: { hasAttribute: (key: string) => key === 'role' } });
+  state = structuredClone(original);
+  const next = page.onlineActions(state);
+  expect(next).toBe(first);
+  page.renderReader(next);
+  expect(replaceChildren).not.toHaveBeenCalled();
+  const [main, other] = first.children.slice(-2);
+  expect([main.label, other.label]).toEqual(checking ? ['Check again', 'Stop checking'] : ['Accept draw', 'Decline draw']);
+  main.click(); other.click();
+  expect(onlineDecision).toHaveBeenCalledExactlyOnceWith(checking ? 'discard' : 'draw', checking ? other : main, original);
+  const direct = checking ? controller.check : controller.answerDraw;
+  expect(direct).toHaveBeenCalledOnce();
+  for (const change of [{ view: { ...original.view, revision: 4 } }, { view: { ...original.view, game_id: 'two' } }, { connection: 'offline' },
+    { notice: { kind: 'stale' } }, { claim: 'win' }, { request: 'draw' }, { check: { game: 'one', tries: 1, canDiscard: false } }]) {
+    state = { ...original, ...change };
+    expect(page.onlineActions(state)).not.toBe(first);
+    main.click(); other.click();
+  }
+  expect(onlineDecision).toHaveBeenCalledOnce(); expect(direct).toHaveBeenCalledOnce();
+});

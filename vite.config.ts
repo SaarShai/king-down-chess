@@ -1,6 +1,7 @@
 import { browserTests } from './tools/lib/test-tiers.mjs';
 import { sourceErrorForms } from './tools/lib/error-forms.mjs';
 import { FILMS } from './src/render/lands/giant-films.ts';
+import { shaderPack } from './tools/lib/shader-pack.ts';
 import { netPack } from './tools/lib/net-pack.ts';
 import { pixelSheet } from './tools/lib/pixel-sheet.ts';
 import { isCharacterRuntimePublic, isCharacterRuntimeStartup } from './tools/lib/character-runtime-public.mjs';
@@ -32,7 +33,8 @@ const onDemand = /\/src\/(?:account\/client|online\/entry|interface\/play\/portr
 // The old title keeps its still kings when their motion is not cached (src/ui/title.ts).
 // The films of the Guide come with the Guide: a long press on a piece opens the words without them (play/clip-window.ts).
 // The small figures are for a Paper board only (render/papercraft/StandIn.ts); offline its letters stand in.
-const firstUse = /\/src\/(?:(?:interface\/painted-board|interface\/crown\/(?:fall|preview|quiet|court|replay)|interface\/finish\/run|interface\/clips\/lesson|interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/(?:first\/(?:finale|hop)|field-guide\/page|rival\/(?:seat|deal|opening)|title\/(?:sky|wind))|interface\/people\/screens\/landing|ai\/what-if-coach|render\/(?:crowd|voices|music|lands\/(?:early|Land)|pixel\/cast\/flat)|render\/papercraft\/(?:Footprints|Landscape|PixelCast|ReadyPose|small-figures|decree\/Stage))\.ts|render\/papercraft\/lib\/paper-post\.js|render\/painted\/title-kings\.mjs)$/;
+// The account parts of the first update (finished matches, progress, ideas) need the server, and progress brings every Daily puzzle: nobody downloads them before their first use.
+const firstUse = /\/src\/(?:(?:account\/(?:progress|recording)|interface\/play\/ideas\/(?:place|plain|scroll)|interface\/painted-board|interface\/crown\/(?:fall|preview|quiet|court|replay)|interface\/finish\/run|interface\/clips\/lesson|interface\/(?:gauntlet|daily-puzzles)\/controller|interface\/play\/(?:first\/(?:finale|hop)|turning-point\/index|field-guide\/page|rival\/(?:seat|deal|opening)|title\/(?:sky|wind))|interface\/people\/screens\/landing|ai\/what-if-coach|render\/(?:crowd|voices|music|lands\/(?:early|Land)|pixel\/cast\/flat)|render\/papercraft\/(?:Footprints|Landscape|PixelCast|ReadyPose|small-figures|decree\/Stage))\.ts|render\/papercraft\/lib\/paper-post\.js|render\/painted\/title-kings\.mjs)$/;
 const launchArt = /^interface\/(?:stone-refined-light|king-down-logo|computer-king-[123]-96|reveal\/hero-(?:portrait|square|wide))\.webp$/;
 // /index.html uses these textures. Painted on the current page uses stone-refined-light.
 // Match sources because the small board and the old full board share a filename.
@@ -47,7 +49,8 @@ const publicArt = /^(?:audio\/(?:(?:armour|board)\/[\w-]+\.wav|(?:foley|crowd|ca
 // enter the cache when a player chooses Paper (public/sw.js, STYLE_FILES).
 // The previous Home backgrounds and trial card faces cache the first time those screens request them.
 const optionalPixelArt = /^ui\/pixel-art\/(?:home-(?:wide|tall)|card-(?:giftring|crashlanding)(?:-small)?)\.webp$/;
-const launchPublic = /^(?:ui\/(?:(?:pixel|pixel-art|marks)\/[\w-]+\.webp|icons\/[\w-]+\.svg|stone-board\.webp)|fonts\/[\w-]+\.woff2|icons\/crown-192\.png|manifest\.webmanifest|character-runtime\/index\.json)$/;
+// The plain lineup uses the scroll even when the sword scenery has not loaded.
+const launchPublic = /^(?:ui\/(?:lands\/sword\/scroll\.webp|(?:pixel|pixel-art|marks)\/[\w-]+\.webp|icons\/[\w-]+\.svg|stone-board\.webp)|fonts\/[\w-]+\.woff2|icons\/crown-192\.png|manifest\.webmanifest|character-runtime\/index\.json)$/;
 // The art that only Paper and Painted show on this page: the painted card faces and the Painted board skin. A page that
 // shows one of them asks the worker for it (public/sw.js, STYLE_FILES); Pixel, the first look, never shows it.
 const paintedOwn = /^(?:ui\/card-faces\/[\w-]+\.webp|ui\/stone-board\.webp|interface\/(?:stone-refined-light|dusk|dusk-phone|pass-small)\.webp)$/;
@@ -301,7 +304,7 @@ export default defineConfig(({ command }) => {
       if (/\/src\/(?:turn|screen\/save|account\/(?:local|sync)|ai\/skill)\.ts$/.test(id)) return 'local-state';
     } }, input: { signup: fileURLToPath(new URL('./src/early/account.ts', import.meta.url)), early: fileURLToPath(new URL('./early.html', import.meta.url)), index: fileURLToPath(new URL('./index.html', import.meta.url)), next: fileURLToPath(new URL('./next.html', import.meta.url)), ...(process.env.KINGDOWN_TEST_PAGES === '1' ? { people: fileURLToPath(new URL('./people.html', import.meta.url)), moments: fileURLToPath(new URL('./moments.html', import.meta.url)), 'play-scenes': fileURLToPath(new URL('./play-scenes.html', import.meta.url)) } : {}) } } },
   css: { postcss: { plugins: [sharedSeatSelectors()] } },
-  plugins: [interfaceLayers(), sharedWorkerFiles(), pixelSheet(), netPack(), { name: 'field-guide',
+  plugins: [interfaceLayers(), sharedWorkerFiles(), pixelSheet(), netPack(), shaderPack(), { name: 'field-guide',
     resolveId(id) { if (id === 'virtual:field-guide') return '\0field-guide'; },
     async load(id) {
       if (id !== '\0field-guide') return;

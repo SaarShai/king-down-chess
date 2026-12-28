@@ -27,6 +27,18 @@ const card = (key: string, headline: string, detail: string, watchOut: string, o
   origin, tap, start, moves, captions, blocked, cross,
 });
 
+export const nearTouch: Example = {
+  id: 'power/DeathTouch', headline: 'Your King captures an enemy piece next to him without moving.',
+  facts: [
+    { label: 'Reach', text: 'All 8 squares around your King count, also the diagonals.' },
+    { label: 'Moves', text: 'Your King can also move 1 square. He must stay out of check.' },
+  ],
+  watchOut: 'Your King cannot reach across an empty square.',
+  origin: 'b2', tap: 'd3', start: '7k/6p1/8/4p3/3b4/3K4/8/8', moves: ['Kd3*d4'],
+  captions: ['The King captures the Bishop and stays out of reach of the pawn.'],
+  blocked: '7k/6p1/8/3bp3/8/3K4/8/8', cross: 'd5',
+};
+
 export const examples = [
   piece('P', 'Step 1 ahead or 2 from the start row. Capture diagonally ahead.',
     'From its starting row a pawn can move two squares on a clear path. ' + newPromotionText,

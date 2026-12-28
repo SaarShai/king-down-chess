@@ -1,1 +1,1 @@
-export function skyPlace(pen: OffscreenCanvasRenderingContext2D, spec: unknown, read: (file: string) => Promise<ImageData>): Promise<{ draw(ms: number): void }>;
+export function skyPlace(pen: Pick<OffscreenCanvasRenderingContext2D, 'putImageData'> & { extend?(image: ImageData): void }, spec: unknown, read: (file: string) => Promise<ImageData>): Promise<{ draw(ms: number): void }>;

@@ -57,5 +57,5 @@ it('keeps the migration lists ordered with one number per migration', () => {
   const listed = (file: string) => [...read(file).matchAll(/'(\d{4}_\w+\.sql)'/g)].map(match => match[1]);
   expect(listed('tools/plugin-db/bootstrap-test.mjs')).toEqual(files);
   expect(listed('tools/plugin-db/migrate.ts')).toEqual(files.slice(1));
-  expect(files.slice(-4)).toEqual(['0029_profile_reads.sql', '0032_picture_after_game.sql', '0038_friends.sql', '0039_lineup_saves.sql']);
+  expect(files.slice(-5)).toEqual(['0033_report_notice.sql', '0037_match_archive.sql', '0038_friends.sql', '0039_lineup_saves.sql', '0040_player_ideas.sql']);
 });

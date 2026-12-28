@@ -51,10 +51,13 @@ export const createSchema = z.strictObject({
   options: optionsSchema.optional(),
   level: z.enum(['beginner', 'casual', 'club', 'strong']).optional(),
   colour: z.enum(['white', 'black', 'random']).optional(), // default White
+  /** The sender's king and power, sent with a friend game. The server keeps them as the choice of the sender's seat. */
+  king: choiceSchema.shape.king.unwrap().optional(),
   // The engine worker validates the content; this only bounds the shape.
   setup: z.strictObject({ backRank: z.string().max(8).optional(), fen: z.string().max(4096).optional(), preset: z.enum(['current', '2017', '2021']).optional(), kings: z.string().max(100).optional() }).optional(),
 }).refine(input => [input.recipient_id, input.recipient_handle, input.open_link].filter(v => v !== undefined).length <= 1)
   .refine(input => input.kind === 'friend' || !input.recipient_id && !input.recipient_handle && !input.open_link)
+  .refine(input => input.kind === 'friend' || !input.king)
   .refine(input => !(input.options && input.setup))
   .refine(input => input.kind === 'solo' || (!!input.options || input.mode === 'ranked') && !input.setup)
   .refine(input => input.mode !== 'ranked' || input.kind === 'random' && !input.setup && !input.level && (input.colour === undefined || input.colour === 'random')

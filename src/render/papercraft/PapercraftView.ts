@@ -54,6 +54,7 @@ import { PaperVfx, checkmateTimeline, timelineLeadMs, type PaperTimelineSpec, ty
 import { CARD_PAPER_TIMELINE, resolveActionVfxId } from './vfx/paper-cards';
 import { knightArc } from './vfx/Dive';
 import type { BoardCast } from './PixelStage';
+import { idleMatch } from '../pixel/cast/idle';
 import type { Medal } from './PixelMeet';
 import { isPowerStep, powerArc } from './vfx/Elements';
 import { clearBehind } from './vfx/Arrow';
@@ -355,7 +356,9 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
   let pixels = options.figures?.(scene, cache, breathing);
   /** What the figures ask the page: the sound of a sole, and whether the player has time to look. */
   const frames = new FrameSounds();
-  const connect = () => { if (pixels) { pixels.tread = (name, running, contacts) => { if (!score?.owns && options.armourSounds !== false && !page.hidden && !frames.tread(name, contacts) && !(running && frames.footfall())) cues.footfall(name); }; pixels.hurried = () => !!options.sceneHooks?.hurried?.(); pixels.promotes = () => rules.rules.promotionSet; } };
+  const connect = () => { if (pixels) {
+    pixels.idleAllowed = () => !intro && !muster.finish && selection[0] == null && waiting == null && idleMatch(element);
+    pixels.tread = (name, running, contacts) => { if (!score?.owns && options.armourSounds !== false && !page.hidden && !frames.tread(name, contacts) && !(running && frames.footfall())) cues.footfall(name); }; pixels.hurried = () => !!options.sceneHooks?.hurried?.(); pixels.promotes = () => rules.rules.promotionSet; } };
   connect();
   scene.pixels = pixels; marks.signs = !!pixels;
   element.dataset.figures = pixels ? 'pixel' : 'paper';
@@ -788,6 +791,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (hoveredSquare != null) cards.get(hoveredSquare)?.piece.setLift(0);
     }
     scene.setReducedMotion(next);
+    if (next) pixels?.hush();
     vfx.setReducedMotion(next);
     syncEffects(false);
     if (next && ready?.last) void ready.card.piece.play(ready.last);
@@ -1192,7 +1196,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (king && fx()) pixels!.sign(king.piece, tag === 'Firewall' ? 'stamp' : 'power');
     };
     const cast: BoardCast | undefined = pixels ? pixels.powers.begin(before, action, factor()) : decrees.stage?.begin(before, action, factor());
-    if (movement) { movement.cast(false, 0, !!cast?.lift); followDrawings(); }
+    if (movement) { movement.cast(false, 0, !!cast?.lift, cast?.filmed); followDrawings(); }
     if (cast) {
       if (!cast.stride) showPower(); // March keeps its cue on the first step.
       if (cast.lead) await wait(cast.lead);
@@ -1230,12 +1234,13 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       if (step.kind === 'pushes') {
         // Earth Quake: each pushed piece slides one square, the nearest first.
         burst();
+        if (cast?.quake) { activeCaptures = [action.to]; drawMarks(); } // The drawn stone breaks here: no ring lies on it.
         for (const slide of step.slides) {
           const c = cards.get(slide.from);
           if (!c) continue;
           c.piece.square = slide.to;
           const wave = cast?.quake?.launch(slide.from), pace = wave && cast ? cast.pace : factor();
-          const ms = motionOn() ? TIMING.push * pace : 0, delay = (wave?.delay ?? slide.delayMs) * pace;
+          const ms = motionOn() ? (wave?.ms ?? TIMING.push) * pace : 0, delay = (wave?.delay ?? slide.delayMs) * pace;
           const push = () => glide(c.piece, slide.from, slide.to, ms, wave?.hop);
           others.push(delay && ms ? wait(delay).then(() => live() && motionOn() ? push() : undefined) : push());
         }
@@ -1248,8 +1253,10 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
         await cast.lift.carry(glide, mover.piece, other?.piece);
         if (!live()) return;
         movement?.land(); cast.hit(action.to);
-        if (other) land(other, action.from, pieceNameOf(other.piece.pieceCode), false);
-        land(mover, action.to);
+        if (!cast.filmed) {
+          if (other) land(other, action.from, pieceNameOf(other.piece.pieceCode), false);
+          land(mover, action.to);
+        }
       } else if (step.kind === 'castle') {
         // Castling: the king and the rook each turn, walk and turn back, at the same time (one thump, the king's).
         const rook = cards.get(step.rook.from);
@@ -1579,7 +1586,10 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
     // A win over the Bot shows its king from near, and a little slower. The whole of it stays under the result's 3 s. A loss
     // has less time (the 3 s start with the Bot's move), so it stays small.
     const near = pixels && !card.symbol && side !== (scene.flipped ? 1 : 0) && options.soloResult?.(), slow = factor() * (near ? 1.2 : 1);
+    // His own film goes on after he is on the ground, but the winner does not wait for the end of it.
+    const lands = card.symbol ? undefined : pixels?.falls(card.piece).down; let stands!: () => void; const grounded = new Promise<void>(done => { stands = done; });
     const drawn = card.symbol ? undefined : pixels?.topple(card.piece, slow, () => {
+      stands();
       if (!live()) return;
       options.sceneHooks?.onKingImpact?.(square, true);
       scene.kickCamera(KING_LAND.thump);
@@ -1594,12 +1604,12 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       const close = near ? pixels?.closeOn(element, square, factor()) : undefined;
       if (!close) {
         salute();
-        if (king != null) crown(king, 'cheer', KNEEL_MS + 160);
+        if (king != null) crown(king, 'cheer', lands! + 160);
         return drawn;
       }
       const end = () => { skips.delete(end); close.end(); };
       skips.add(end);
-      await drawn;
+      await (lands === KNEEL_MS ? drawn : Promise.race([drawn, grounded]));
       if (!live()) { end(); return; }
       // The board steps back to the winner, who raises his arms.
       const back = close.back();
@@ -1687,7 +1697,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
 
   function finish() {
     muster.finish?.();
-    if (busy) pixels?.cancel();
+    if (busy) pixels?.cancel(false, true);
     aim.cancel();
     setHover(null);
     if (busy || !ready) clearSelectionLift();
@@ -1740,7 +1750,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       // A replay shows the end of a move that it has just played: a living figure may still end his fall there.
       const same = !busy && !skipped && !fallen && context === rules && sameLineup(position, next);
       if (!same) { if (busy) score?.cancel(); score = undefined; }
-      pixels?.cancel(same);
+      pixels?.cancel(same, context === rules && sameLineup(position, next));
       picker.cancelDrag();
       syncPickTarget();
       setHover(null);
@@ -1842,6 +1852,10 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       return rules.markKind((by ^ 1) as Color, by as Color, kind === 'protected') !== '';
     },
     clearEffect(square) { if (square == null) effects.clear(); else effects.delete(square); syncEffects(false); },
+    foresee(move) {
+      const slice = () => { if (disposed || busy || !position || !motionOn() || contextLost || pixels?.foresee(position, move, 3) !== false) return; setTimeout(slice, 16); };
+      setTimeout(slice, 150); // The card has left the hand, and the board stands as before it.
+    },
     setMotion(speed, reducedMotion = null) {
       pace = speed;
       reduced = reducedMotion ?? (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -1860,7 +1874,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       return true;
     },
     // The play screen's hold (the checkmate's 90 ms): the scene's ticks stop, then go on.
-    pause() { scene.setPaused(true); },
+    pause() { pixels?.hush(); scene.setPaused(true); },
     resume() { scene.setPaused(false); scene.requestRender(); },
     setSymbols(next) {
       muster.finish?.();
@@ -1879,6 +1893,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       const isNew = square != null && square !== selection[0];
       const isArrangementRing = square != null && !!plain?.rings.some(r => r.square === square && r.role === 'target' && !r.shape);
       const immovableTap = isNew && targets.length === 0 && captures.length === 0 && cards.has(square!) && !isArrangementRing && (!position || !movableSquares().has(square!));
+      if (isNew) pixels?.hush();
       if (isNew && cards.has(square!)) foley.select();
       if (isNew && position && pixels && motionOn() && options.armourSounds !== false) frames.warmWalk(position.board[square!], kings[colorOf(position.board[square!])]);
       // The painted collapses its captures would play load now (a Paladin that may give itself up: its own too).
@@ -1892,7 +1907,7 @@ export function mountPapercraftBoard(element: HTMLElement, onSquare: (square: nu
       selection = [square, targets, captures]; applySelection();
       if (immovableTap) shudderPiece(square!);
     },
-    hold(square) { if (square !== waiting) { waiting = square; applyWait(); } },
+    hold(square) { if (square !== waiting) { pixels?.hush(); waiting = square; applyWait(); } },
     rally(squares) { if (pixels && !symbols && !reduced && motionOn()) for (const [square, wait] of squares) cards.get(square)?.piece.hop(wait); },
     back(from, to) {
       const piece = cards.get(to)?.piece;

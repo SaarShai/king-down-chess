@@ -105,6 +105,14 @@ const button = (scope, name) => scope.getByRole('button', { name, exact: true })
 const dialog = (page, name) => page.getByRole('dialog', { name, exact: true });
 const guideSections = ['Pieces', 'Kings', 'Cards', 'Rules'];
 
+// The staging project enables GitHub and email. Every other host must still offer Google.
+export function releaseSignIn(url) {
+  const origin = new URL(url).origin;
+  if (origin === 'https://kingdown-staging.vercel.app') return ['github', 'email'];
+  if (origin === 'https://kingdown.dev') return ['google', 'github', 'apple', 'email'];
+  return ['google'];
+}
+
 export function releaseDriver(page, url, touch = false) {
   const action = async locator => { await sheetRests(page); await (touch ? locator.tap() : locator.click()); };
   const setup = page.locator(PANEL); // a match with a friend; with ?custom=1 also one against the Bot
@@ -120,6 +128,17 @@ export function releaseDriver(page, url, touch = false) {
   const home = page.locator(HOME);
   const play = home.locator(PLAY).and(button(home, /^Play (?:the (?:Archer|Beast) exercise|a short battle against the Bot|against the Bot)$/));
   const skip = button(page, 'Skip to the battle');
+  // Skip is in the layout before the entrance loads. A tap on the dark strip is deliberately ignored.
+  const pressSkip = async control => {
+    const settled = page.locator('.play-game[data-state=ready]:not([data-waits]):not(:has([data-mustering], .kd-muster))');
+    const target = control.and(settled.locator('.battle-skip'));
+    await target.waitFor();
+    await page.waitForFunction(() => {
+      const strip = document.querySelector('.play-game .play-opp:has(.battle-skip)');
+      return strip && Number(getComputedStyle(strip).opacity) > 0;
+    });
+    await action(target);
+  };
   const waitHome = () => home.locator(`:is(${PLAY}, ${RESUME})`).first().waitFor();
   const guide = dialog(page, text.guide);
   const guideSection = name => button(guide, name).and(guide.locator(`[data-key="${name}"]`));
@@ -149,10 +168,10 @@ export function releaseDriver(page, url, touch = false) {
         (await Promise.all(['Play a friend', 'Daily Puzzles', /^Learn\b/, text.settingsLabel]
           .map(name => button(home, name).isVisible()))).every(Boolean);
     },
-    // Google is the way that most players have: another way in its place is not enough.
     async openSignIn() {
       await action(button(settingsSheet, text.signIn));
-      await button(signInChoices, signInText.way('google')).waitFor();
+      assert.equal(new URL(page.url()).origin, new URL(url).origin);
+      for (const way of releaseSignIn(url)) await button(signInChoices, signInText.way(way)).waitFor();
       return true;
     },
     async hasFacebook() { return button(signInChoices, signInText.way('facebook')).isVisible(); },
@@ -225,12 +244,10 @@ export function releaseDriver(page, url, touch = false) {
       return await grid.getByRole('gridcell').count() === 64;
     },
     async skipToMatch() {
-      await action(skip);
+      await pressSkip(skip);
       const toMatch = button(page, 'Skip to a full match');
       await toMatch.waitFor();
-      // Exercise the settled button here. The entrance also forwards an early press to Skip.
-      const battle = page.locator('.play-game[data-state=ready]:not(:has([data-mustering], .kd-muster))');
-      await action(toMatch.and(battle.locator('.battle-skip')));
+      await pressSkip(toMatch);
       await square('e2 White Pawn').waitFor();
       return !await skip.count() && !await toMatch.count() && await grid.getByRole('gridcell').count() === 64;
     },

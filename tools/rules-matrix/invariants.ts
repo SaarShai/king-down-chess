@@ -98,7 +98,7 @@ function reflectFiles(pos: Position): Position {
   if (pos.haste !== undefined) v.haste = pos.haste ^ 7;
   if (pos.beastRun) v.beastRun = { ...pos.beastRun, sq: pos.beastRun.sq ^ 7 };
   if (pos.ep !== undefined) v.ep = pos.ep ^ 7;
-  if (pos.marks) v.marks = pos.marks.map(k => k && { ...k, sq: k.sq ^ 7 }) as unknown as Position['marks'];
+  if (pos.marks) v.marks = pos.marks.map(k => k && { ...k, sq: k.sq ^ 7, ...(k.ring && { ring: k.ring.map(q => q ^ 7) }) }) as unknown as Position['marks'];
   return v;
 }
 
@@ -113,7 +113,7 @@ function mirrored(pos: Position): Position {
   if (pos.drawn) flip.drawn = swapPair(pos.drawn);
   if (pos.last) flip.last = swapPair(pos.last);
   if (pos.waiting) flip.waiting = swapPair(pos.waiting);
-  if (pos.marks) flip.marks = swapPair(pos.marks).map(k => k && { ...k, sq: k.sq ^ 56 }) as unknown as Position['marks'];
+  if (pos.marks) flip.marks = swapPair(pos.marks).map(k => k && { ...k, sq: k.sq ^ 56, ...(k.ring && { ring: k.ring.map(q => q ^ 56) }) }) as unknown as Position['marks'];
   if (pos.lost) flip.lost = [...pos.lost.slice(16), ...pos.lost.slice(0, 16)];
   if (pos.haste !== undefined) flip.haste = pos.haste ^ 56;
   if (pos.beastRun) flip.beastRun = { ...pos.beastRun, sq: pos.beastRun.sq ^ 56 };

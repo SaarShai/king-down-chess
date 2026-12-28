@@ -59,7 +59,7 @@ const BREAKS = new Map([
   'Capture|the Queen', 'Capture|three pieces', 'Trap|the King', 'The Last|Ride', 'The Shield|That Stays', 'Trade|Places', 'Arrow Over|the Wall', 'Safe by|the King', 'The King|Hunts', 'The Long|March', 'From|the Sky',
   'Fire in|the Centre', 'Trade in|the Air', 'Borrowed|Move', 'The Archer|Flies', 'Return|and Rise', 'No Help|Coming', 'Shoot over a pawn|with the Archer.', 'Make a chain of|captures with|the Beast.',
   'Play the black Beast.|Checkmate in|two turns.', 'The Ogre can|push a Guard.', 'The Paladin jumps|over its friends.', 'Only a king can|capture a Guard.', 'The Maester|trades squares|with a friend.',
-  'The Archer returns.|Checkmate in|one turn.', 'Your King protects|the piece|in front of it.', 'Death Touch hits|2 squares ahead.', 'Haste lets one|piece move twice.', 'Ice Wall first,|then move.',
+  'The Archer returns.|Checkmate in|one turn.', 'Your King protects|the piece|in front of it.', 'Capture without|moving your King.', 'Haste lets one|piece move twice.', 'Ice Wall first,|then move.',
   'With March, each|pawn can go|2 squares.', 'With Flight,|a piece jumps into|your half.', 'Burn captures|in the 4 centre|squares.', 'Lift trades|the squares of|2 pieces.', 'Hop lets your|Queen jump|one piece.',
   'Control: move|as a neighbour.', 'Mimic: copy|another piece.', 'Two captured|pieces can|come back.', 'Strike, then|Freeze.', 'Flight, then|Firewall.',
 ].map(text => [text.replaceAll('|', ' '), text.split('|')]));

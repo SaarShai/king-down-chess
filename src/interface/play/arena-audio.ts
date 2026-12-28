@@ -36,15 +36,27 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
   let speaking = storedChoice(VOICES, VOICES_DEFAULT ? ['on', 'off'] : ['off', 'on']) === 'on';
   let cast: DramaEvents['matchStart'] | undefined;
   let voices: typeof import('../../render/voices') | undefined, loadingVoices = false;
+  /** A new match, not a puzzle or an exercise: your king has an opening line. Armies that the players still place have not met. */
+  const opens = () => !!cast && !cast.resumed && !cast.over && !cast.arranging && cast.mode !== 'puzzle' && cast.mode !== 'try';
   const canSpeak = () => sound && speaking && match && !document.hidden;
   function warmVoices() {
     if (!game || !cast || !ready || !canSpeak() || loadingVoices || !hasSharedAudioContext()) return;
-    if (voices) { voices.warm(game().pos.board, cast.you, cast.kings[cast.you]); return; }
+    if (voices) { voices.warm(game().pos.board, cast.you, cast.kings[cast.you], opens() && !opened); return; }
     loadingVoices = true;
     void import('../../render/voices').then(module => {
       voices = module;
-      if (cast && canSpeak()) voices.warm(game().pos.board, cast.you, cast.kings[cast.you]);
+      if (!cast || !canSpeak()) return;
+      voices.warm(game().pos.board, cast.you, cast.kings[cast.you], opens() && !opened);
+      if (greets) greet();
     }).catch(() => {}).finally(() => { loadingVoices = false; });
+  }
+  /** `greets`: the board stands, and the voices are still on their way. `opened`: he has had his turn to speak. */
+  let greets = false, opened = false;
+  function greet() {
+    greets = false;
+    if (opened || !cast || !opens() || !canSpeak()) return;
+    if (voices) { opened = true; voices.open(cast.kings[cast.you]); }
+    else greets = loadingVoices;
   }
   let enabled = crowdAvailable && storedChoice(KEY, ['on', 'off']) === 'on';
   let match = false, ready = false, online = false, epoch = 0;
@@ -88,7 +100,7 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
     online = mode === 'online';
     match = !over;
     moves = [];
-    bites = 0; landed = true; mated = false;
+    bites = 0; landed = true; mated = false; greets = opened = false;
     audience?.reset();
     warm();
   });
@@ -98,6 +110,7 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
     return !!(canSpeak() && cast) && !!voices?.say(piece, cast.kings[cast.you], moment, { nth, horn, live });
   };
   onDrama('moveStaged', move => {
+    greets = false; // the match has begun without his word
     if (!powered) voices?.drop(); // a line about the move before is too late now; the king's power is told before its move
     powered = false;
     horn = move.check !== null;
@@ -110,6 +123,7 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
     if (!move.cast) say(move.piece, 'move');
   });
   onDrama('replyMove', move => {
+    greets = false;
     voices?.drop();
     mated = move.mate;
     horn = move.check !== null && !online; // a live reply has no horn
@@ -182,6 +196,8 @@ export function arenaAudio(sound: boolean, game?: ReadBoard, crowdAvailable = CR
   return {
     revealed,
     boardReady(inLearn = false) { ready = true; warm(); score.ready(inLearn); },
+    /** The light has come up over a new match, and the player can move. */
+    open: greet,
     unlock() { score.gesture(); warm(); },
     menu: score.overlay,
     get music() { return score.enabled; },

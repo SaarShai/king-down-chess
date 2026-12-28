@@ -554,7 +554,7 @@ try {
     assert.equal((await http(guest, '/api/guest', undefined, 409)).code, 'SEAT_CLAIMED', 'The old key is refused');
     assert.equal((await http(guest, `/api/games/${game.id}`, undefined, 409)).code, 'SEAT_CLAIMED');
     row.third = await boardMove(page, game.id, () => http(C, `/api/games/${game.id}`));
-    // The result card of the person game: main's plates, with Challenge a friend in the slot of the one offer.
+    // A closed rematch makes Play a friend the primary action. The link still works.
     {
       const view = await http(A, `/api/games/${game.id}`);
       await http(A, `/api/games/${game.id}/commands`, { command_id: randomUUID(), expected_revision: view.revision, action: { type: 'resign' } });
@@ -566,7 +566,7 @@ try {
       await page.locator('.play-result-actions [data-guest="challenge"]:not(.motion-copy)').waitFor(); // a copy of each button moves in first (motion)
       const plates = actions.locator('button:visible:not(.motion-copy) [data-button-label]');
       const labels = await plates.allTextContents();
-      assert.deepEqual(labels, ended.rematch_allowed === false ? [LOOK_BACK, 'Challenge a friend', 'Home'] : ['Rematch', 'Home', LOOK_BACK, 'Challenge a friend']);
+      assert.deepEqual(labels, ended.rematch_allowed === false ? ['Play a friend', 'Home', LOOK_BACK] : ['Rematch', 'Home', LOOK_BACK, 'Challenge a friend']);
       await page.locator('.play-result .crown-print[data-net=link]').waitFor();
       row.result_plates = labels;
       await shot(page, `guest-result-card-${viewport.name}`);

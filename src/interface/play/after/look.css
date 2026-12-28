@@ -29,10 +29,10 @@
 .play-game[data-look=after] > .kd-sword { visibility: hidden; }
 .play-game[data-look=match] > .kd-sword { clip-path: polygon(0 0, 718px 0, 718px 712px, 192px 712px, 192px 937px, 0 937px); }
 .play-game[data-look] :is(.turn-guides, .past-veil) { visibility: hidden; }
-/* A past match has its name on the scroll, so the sign of the rival does not stand behind it. */
-.play-game[data-look-shelf] > .kd-sword { clip-path: polygon(0 150px, 718px 150px, 718px 712px, 192px 712px, 192px 937px, 0 937px); }
-/* On a phone his name stands at the top too, and all of the bar lies below the board, under the page. */
-@media (width: 390px) { .play-game[data-look-shelf] > .kd-sword { clip-path: inset(96px 0 310px); } }
+/* A past match has its name on the scroll, so the sign of the rival does not stand behind it. The sword has the size of the window, so the cut is in shares of it. */
+.play-game[data-look-shelf] > .kd-sword { clip-path: polygon(0 16.01%, 100% 16.01%, 100% 75.98%, 26.74% 75.98%, 26.74% 100%, 0 100%); }
+/* On a phone the paper has his name, and the page has all of the bar: nothing of the sword is left to show. */
+.play-game[data-fit=phone][data-look-shelf] > .kd-sword { visibility: hidden; }
 /* In the match on a phone the paper hangs where your King stands: he goes as it covers him (`--look` is half its breadth in dots), and only the menu stays beside it. A tap anywhere on the paper closes it. */
 .after-look-match[data-phone]:not(.after-look-past) > .after-look-shut { left: 12px; top: 840px; width: 476px; height: 157px; }
 @media (width: 390px) {

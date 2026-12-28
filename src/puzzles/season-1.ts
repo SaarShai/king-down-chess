@@ -23,8 +23,12 @@ interface SeasonData {
 
 const season = data as unknown as SeasonData;
 
+/** The published puzzles with Death Touch began under its long reach (rules/readings.ts, `wall`), and six of them need it. They keep it,
+ *  every wrong try included, so a started set, its seals and its streak go on. The page says that these are earlier rules. */
+const published = (p: TacticPuzzle): TacticPuzzle => p.rules.kings?.some(k => k?.power === 'DeathTouch') ? { ...p, rules: { ...p.rules, deathTouchReach: true } } : p;
+
 /** The 250 puzzles of Season 1: the 249 of the sets, then the reserve. */
-export const SEASON_1: readonly TacticPuzzle[] = season.puzzles;
+export const SEASON_1: readonly TacticPuzzle[] = season.puzzles.map(published);
 /** The 83 sets in play order: Seal I, Seal II, Seal III. */
 export const SEASON_1_SETS: readonly (readonly [string, string, string])[] = season.sets;
 /** The spare puzzle: in no set. It can replace a puzzle of `day` at seal `seal`. */

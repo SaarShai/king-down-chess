@@ -87,9 +87,15 @@ export function light({ scene }: Stage, actors: Actor[], king: KingName | undefi
     if (king) image.style.opacity = String(clamp((1490 - t)/210));
     veil.style.opacity = String(clamp(((king ? 2950 : 4900)-t)/330));
     call.style.transform = cell ? '' : 'translate(-50%,-50%) scale(' + (1-.22*(1-show)) + ')';
-    g.clearRect(0,0,innerWidth,innerHeight);
+    g.clearRect(0,0,cell ? canvas.width * cell : innerWidth,cell ? canvas.height * cell : innerHeight);
     g.globalCompositeOperation = 'lighter';
     const unit = span/8.6;
+    // Only the new light needs a readback. The previous frame has already been cleared.
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    function include(cx: number, cy: number, reach: number) {
+      left = Math.min(left, cx - reach); right = Math.max(right, cx + reach);
+      top = Math.min(top, cy - reach); bottom = Math.max(bottom, cy + reach);
+    }
     function glow(cx: number, cy: number, r: number, strength: number, warm: boolean) {
       if (!g || !r) return;
       g.globalAlpha = strength;
@@ -101,6 +107,7 @@ export function light({ scene }: Stage, actors: Actor[], king: KingName | undefi
     }
     if (!king && show) {
       // Fanned shafts of sunset behind the gilt crown.
+      include(x, y, span * .64);
       g.save();
       g.translate(x,y);
       const beam = g.createLinearGradient(0,0,0,-span*.62);
@@ -122,6 +129,8 @@ export function light({ scene }: Stage, actors: Actor[], king: KingName | undefi
       if (u >= 1) continue;
       const pt = scene.boardGroup.localToWorld(p.root.position.clone()).project(scene.camera);
       const cx = box.left + (1+pt.x)*box.width/2, cy = box.top + (1-pt.y)*box.height/2;
+      // Even the outer sparks of the Beast reach less than two units.
+      include(cx, cy, 2 * unit);
       const intensity = beast ? .34 : hero ? .62 : .34;
       if (beast && t > m.end) {
         const f = clamp((t-m.end)/390);
@@ -151,7 +160,7 @@ export function light({ scene }: Stage, actors: Actor[], king: KingName | undefi
         g.fillRect(cx+Math.sin(a)*d,cy+Math.cos(a)*d*.5-unit*u*(1-u)*3,unit*.04,unit*.09);
       }
     }
-    if (cell) dither(g);
+    if (cell) dither(g, 4, left / cell, top / cell, right / cell, bottom / cell);
   }
   return { draw, remove() { observer.disconnect(); veil.remove(); } };
 }

@@ -1,4 +1,5 @@
 /** Shared controls for the account settings and the game menu. */
+import { ideasEnabled } from '../../ideas/feature';
 import { button, closeX, choiceGroup, switchRow } from '../ui/kit.js';
 import { apiOrigin, inApp } from '../../platform';
 import { text } from './texts';
@@ -172,6 +173,9 @@ export function settingsSheet(s: Settings, o: { account: HTMLElement; onClose():
   }
   o.account.classList.add('settings-account');
   body.append(o.account, group, about); dialog.append(head, body);
+  if (ideasEnabled) void import('./ideas/plain').then(({ ideaButton }) => {
+    about.before(ideaButton('feedback', body));
+  }).catch(() => { /* The offline shell may lack the form. */ });
   dismissSheet(dialog, o.onClose);
   swipeSheet(dialog, head, o.onClose);
   return dialog;

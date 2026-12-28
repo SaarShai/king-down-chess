@@ -62,12 +62,12 @@ it('describes the pawn exception only where Mercy actually shelters the piece', 
 it('never offers a king capture of a Guard that the enemy King shelters', () => {
   const line = 'Moves 1 square. Never captures. Only a King can capture it.';
   const rule = (power: 'Mercy' | 'HolyLight', fen: string, at: string) => {
-    const game = new Game('RNBQKBNR', rulesOf('both', [{ king: 'Shadow', power: 'DeathTouch' }, { king: 'Spirit', power }], [['Control'], ['Control']]));
+    const game = new Game('RNBQKBNR', { ...rulesOf('both', [{ king: 'Shadow', power: 'DeathTouch' }, { king: 'Spirit', power }], [['Control'], ['Control']]), deathTouchReach: true });
     game.load(game.context.fromFen(fen));
     expect(game.legal.some(m => m.captures.includes(parseSq(at)))).toBe(at === 'h5');
     return enemyRule(game.context, game.pos, parseSq(at), line);
   };
-  // Death Touch reaches a Guard two squares ahead, or next to it, but not while the enemy King stands beside that Guard.
+  // In a match from before the first update Death Touch reaches a Guard two squares ahead, or next to it, but not while the enemy King stands beside that Guard.
   expect(rule('Mercy', '8/8/5k2/4g3/8/4K3/8/8 w - - 0 9', 'e5')).toBe('Mercy protects it from capture, even by a King. Move 1 square, never capture.');
   expect(rule('HolyLight', '8/8/4k3/4g3/8/4K3/8/8 w - - 0 9', 'e5')).toBe('Holy Light protects it from capture, even by a King. Move 1 square, never capture.');
   expect(rule('Mercy', '8/8/1k6/7g/8/7K/8/8 w - - 0 9', 'h5')).toBe(line);

@@ -24,6 +24,8 @@ export function powerRefusal(draft: DraftTurn, from: number, to: number) {
     if (target === K && rules.kings[turn ^ 1]?.power === 'HolyLight' && dx === Number(power !== 'Darkness'))
       return 'Holy Light protects the enemy King from pawns.';
   }
+  if (actor === K && power === 'DeathTouch' && !rules.deathTouchReach && !adjacent(from, to))
+    return 'Death Touch reaches only the squares next to your King.';
   if (actor === K && power === 'DeathTouch' && two && rules.deathTouchReachForwardBack) {
     if (dx) return 'Death Touch reaches 2 squares only straight ahead or back.';
     if (board[(from + to) / 2]) return 'Death Touch needs an empty square between your King and the piece.';

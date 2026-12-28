@@ -1,7 +1,8 @@
+import { feedbackTitle, ideasEnabled } from '../../../ideas/feature';
 import type { Setting, Settings } from '../menus';
 import { aboutLinks, supportsVibration } from '../menus';
-import type { Page, View } from '../page/frame';
-import { fit, widthOf, write, type Tone } from '../page/letters';
+import type { Page, View, Words } from '../page/frame';
+import { fit, sizeOf, textScale, widthOf, type Tone } from '../page/letters';
 import { chevron, diamond, fill } from '../field-guide/draw';
 import { text } from '../texts';
 import { openLineupList } from '../lineup-list';
@@ -41,11 +42,13 @@ export function settingsPage(read: () => Settings, account: () => Account | unde
       { id: 'pause', text: text.thinkPause, on: now.thinkPause, set: now.setThinkPause },
     ];
     const look: Row[] = [{ id: 'coords', text: text.coordinates, on: now.coords, set: now.setCoords }, ...now.danger === undefined ? [] : [{ id: 'danger', text: 'Danger marks', on: now.danger, set: now.setDanger } satisfies Row]];
-    if (phone) return onPhone(now, own, look, rows, film, words, () => page?.back(), lineups, show, view => { if (read().pieceView === view) return; now.setPieceView(view); show(); });
+    // The door to the form about the whole game stands at Home only, as the account does. Its row takes the place of a heading.
+    const ideas = ideasEnabled && own ? () => { void import('../ideas/scroll').then(({ feedbackView }) => page?.go(feedbackView(phone, () => page?.back())), () => { /* A later press asks again. */ }); } : undefined;
+    if (phone) return onPhone(ideas, now, own, look, rows, film, words, () => page?.back(), lineups, show, view => { if (read().pieceView === view) return; now.setPieceView(view); show(); });
     // Five rows are the approved measure. One more makes all of them a little closer.
-    const step = rows.length > 5 ? Math.floor(176 / (rows.length - 1)) : 44, places: (Row & { y: number; h: number; size: 18 | 20 })[] = [
+    const audio = ideas ? 662 : 695, step = Math.min(44, Math.floor((871 - audio) / (rows.length - (ideas ? 0 : 1)))), places: (Row & { y: number; h: number; size: 18 | 20 })[] = [
       ...look.map((row, i) => ({ ...row, y: 574 + 44 * i, h: 44, size: 20 as const })),
-      ...rows.map((row, i) => ({ ...row, y: 695 + i * step, h: step, size: 18 as const })),
+      ...rows.map((row, i) => ({ ...row, y: audio + i * step, h: step, size: 18 as const })),
     ];
     const views = [['figures', text.figures, 452], ['symbols', text.symbols, 560]] as const, links = aboutLinks(), spots = [174, 296, 420, 544];
     return {
@@ -53,7 +56,7 @@ export function settingsPage(read: () => Settings, account: () => Account | unde
       words: [
         { text: text.settings, as: 'h1', word: { size: 34, x: 42, y: 45, anchor: 0, tone: SNOW, edge: EDGE } }, ...own ? [{ text: own.name, as: 'h2' as const, word: { size: 20 as const, x: LEFT, y: 421, anchor: 0 as const, tone: SNOW, edge: EDGE } }] : [],
         ...now.lineupChanged ? [] : [{ text: 'Appearance', as: 'h2' as const, word: { size: 16 as const, x: LEFT, y: 481, anchor: 0 as const, tone: DIM } }],
-        { text: text.pieceView, word: { size: 20, x: LEFT, y: 531, anchor: 0, tone: SILVER, edge: EDGE } }, { text: 'Sound & Motion', as: 'h2', word: { size: 16, air: 1, x: LEFT, y: 661, anchor: 0, tone: DIM, edge: EDGE } },
+        { text: text.pieceView, word: { size: 20, x: LEFT, y: 531, anchor: 0, tone: SILVER, edge: EDGE } }, ...ideas ? [] : [{ text: 'Sound & Motion', as: 'h2' as const, word: { size: 16 as const, air: 1, x: LEFT, y: 661, anchor: 0 as const, tone: DIM, edge: EDGE } }],
       ],
       keys: [
         { id: 'close', at: [642, 16, 60, 60], text: 'Close settings', press: () => page?.back() },
@@ -62,13 +65,15 @@ export function settingsPage(read: () => Settings, account: () => Account | unde
         ...now.lineupChanged ? [{ id: 'lineups', at: [96, 447, 526, 66] as const, text: 'Lineups', word: { x: LEFT, y: 481, size: 20 as const, anchor: 0 as const, tone: SILVER, edge: EDGE }, press: lineups }] : [],
         ...views.map(([value, word, x]) => ({ id: value, at: [x - 54, 513, 108, 40] as const, text: word, name: `${text.pieceView}: ${word}`, marks: { 'aria-pressed': String(now.pieceView === value) }, word: now.pieceView === value ? { size: 16, air: 1, x: x + 5, y: 527, tone: GOLD, edge: EDGE } : { size: 16, face: 'regular' as const, x, y: 530, tone: '#a6bad6' as const, edge: EDGE }, press: () => { if (read().pieceView === value) return; now.setPieceView(value); show(); } })),
         ...places.map(({ id, text: word, on, set, y, h, size }) => ({ id, at: [96, y - Math.floor(h / 2), 526, h] as const, text: word, marks: { role: 'switch', 'aria-checked': String(on) }, word: { size, x: LEFT, y, anchor: 0 as const, tone: SILVER, edge: EDGE }, press: () => { set(!on); show(); } })),
+        ...ideas ? [{ id: 'ideas', at: [96, audio + rows.length * step - Math.floor(step / 2), 526, step] as const, text: feedbackTitle, word: { x: LEFT, y: audio + rows.length * step, size: 18 as const, anchor: 0 as const, tone: SILVER, edge: EDGE }, press: ideas }] : [],
         ...links.map(({ name, href }, i) => ({ id: name, at: [spots[i] - 56, 886, 112, 44] as const, text: name, marks: { role: 'link' }, word: { size: 16, face: 'regular' as const, x: spots[i], y: 909, tone: DIM, edge: EDGE }, press: () => words(href) })),
       ],
       paint(pen, pressed, picture) {
         const controls = picture(CONTROLS), line = (y: number, tone: string, spot = false) => { fill(pen, tone, LEFT, y, 511, 1); fill(pen, EDGE, LEFT, y + 1, 511, 1); if (spot) { diamond(pen, EDGE, 359, y, 4); diamond(pen, '#f0c25c', 359, y, 3); fill(pen, GOLD, 359, y - 2, 1, 2); } };
         line(451, THIN); line(508, RULE, true); line(553, THIN); line(597, THIN); line(641, RULE, true);
         if (now.lineupChanged) chevron(pen, 600, 481, 1, 7, SILVER, EDGE);
-        rows.forEach((_, i) => { if (i) line(695 + i * step - Math.floor(step / 2), THIN); }); line(891, '#212e48');
+        rows.forEach((_, i) => { if (i) line(audio + i * step - Math.floor(step / 2), THIN); }); line(891, '#212e48');
+        if (ideas) { const y = audio + rows.length * step; line(y - Math.floor(step / 2), THIN); chevron(pen, 600, y, 1, 7, SILVER, EDGE); }
         if (own) pen.drawImage(controls, 0, 0, 176, 46, 441, 400 + (pressed === 'account' ? 2 : 0), 176, 46);
         if (own?.own) chevron(pen, Math.round(LEFT + widthOf(own.name, 20)) + 16 + (pressed === 'own' ? 2 : 0), 421, 1, 5, '#f0c25c', EDGE, 2);
         fill(pen, EDGE, 397, 512, 219, 37); fill(pen, RULE, 398, 513, 217, 35); fill(pen, '#0c111c', 399, 514, 215, 33);
@@ -82,35 +87,44 @@ export function settingsPage(read: () => Settings, account: () => Account | unde
 
 
 const SIGNS = '/ui/lands/sword/cloth/phone/signs.webp';
-function onPhone(now: Settings, own: Account | undefined, look: readonly Row[], rows: readonly Row[], film: readonly HTMLElement[], words: (href: string) => void, back: () => void, lineups: () => void, show: () => void, choose: (view: Settings['pieceView']) => void): View {
+function onPhone(ideas: (() => void) | undefined, now: Settings, own: Account | undefined, look: readonly Row[], rows: readonly Row[], film: readonly HTMLElement[], words: (href: string) => void, back: () => void, lineups: () => void, show: () => void, choose: (view: Settings['pieceView']) => void): View {
   // From the ledge under the gears to the last visible row on a short phone. At 375 × 667
   // each of the eleven rows has 78 dots (44.3 CSS px). Leave space above the links:
   // touch correction can otherwise send a tap at the foot of Pause to Credits.
-  const step = rows.length > 5 ? 70 : 78, half = step / 2, low = 1228 - half;
+  // With the row of ideas one more has to fit, so all come closer: 72 dots, or 66 on a phone that can vibrate.
+  const step = ideas ? 2 * Math.floor(837 / (4.5 + look.length + rows.length) / 2) : rows.length > 5 ? 70 : 78, half = step / 2, low = 1228 - half;
   const player = 373, lineup = player + step, first = lineup + step, names: Tone = 'cream';
-  const second = first + look.length * step + 30, sound = second + 68;
+  const second = first + look.length * step + (ideas ? half + 4 : 30), sound = second + (ideas ? half + 4 : 68), idea = sound + rows.length * step;
+  const size = sizeOf(24 * textScale()), choice = Math.min(size, 28), small = size > 24 ? 'bold' as const : 'regular' as const;
+  // A long switch label can use two lines within its original row. Leave the whole stud clear.
+  const label = (word: string): Words => ({
+    x: 73, anchor: 0, tone: names,
+    ...widthOf(word, size) <= 360 ? { size } : { size: Math.min(size, 32), room: 270, most: 2, step: 34 },
+  });
   const places = [...look.map((row, i) => ({ ...row, y: first + step * (i + 1) })), ...rows.map((row, i) => ({ ...row, y: sound + step * i }))], line = (text: string, x: number, y: number, size: number, tone: Tone, face: 'bold' | 'regular' = 'bold') => ({ text, word: { size, face, tone, edge: '#0d0918', x, y, anchor: 0 as const } });
   const views = [['figures', text.figures, 318, [255, 126]], ['symbols', text.symbols, 451, [386, 130]]] as const, account = fit(own?.name ?? '', 24, 230);
   return {
     phone: true, scene: `${FOLDER}phone/settings.webp`, pictures: [SIGNS], parts: film,
-    words: [{ ...line(text.settings, 28, 112, 36, names), as: 'h1' }, ...own ? [{ ...line(own.name, 73, player, account.size, names), as: 'h2' as const }] : [], ...now.lineupChanged ? [] : [line('Appearance', 73, lineup, 24, 'mist', 'regular')], line(text.pieceView, 73, first, 24, names), { ...line('Sound & Motion', 73, second + 18, 24, 'mist', 'regular'), as: 'h2' }],
+    words: [{ ...line(text.settings, 28, 112, 36, names), as: 'h1' }, ...own ? [{ ...line(own.name, 73, player, account.size, names), as: 'h2' as const }] : [], ...now.lineupChanged ? [] : [line('Appearance', 73, lineup, size, 'mist', small)], line(text.pieceView, 73, first, size, names), ...ideas ? [] : [{ ...line('Sound & Motion', 73, second + (size > 24 ? 21 : 18), choice, 'mist', small), as: 'h2' as const }]],
     keys: [
       { id: 'close', at: [500, 73, 78, 78], text: 'Close settings', press: back },
       ...own?.own ? [{ id: 'own', at: [66, player - half, 268, step] as const, text: own.name, press: own.own }] : [],
       ...own ? [{ id: 'account', at: own.own ? [340, player - half, 179, step] as const : [66, player - half, 453, step] as const, text: own.word, name: own.own || own.name === 'Account' ? own.word : `${own.name}, ${own.word}`, word: { size: 28, x: 431, y: player, tone: 'sun' as const }, press: () => own.press() }] : [],
-      ...now.lineupChanged ? [{ id: 'lineups', at: [66, lineup - half, 453, step] as const, text: 'Lineups', word: { x: 73, y: lineup, size: 24 as const, anchor: 0 as const, tone: names }, press: lineups }] : [],
-      ...views.map(([value, word, x, [left, wide]]) => { const on = now.pieceView === value; return { id: value, at: [left, first - half, wide, step] as const, text: word, name: `${text.pieceView}: ${word}`, marks: { 'aria-pressed': String(on) }, word: { size: 24, face: on ? 'bold' as const : 'regular' as const, x, y: first, tone: on ? 'sun' as const : 'mist' as const }, press: () => choose(value) }; }),
-      ...places.map(({ id, text: word, on, set, y }) => ({ id, at: [66, y - half, 453, step] as const, text: word, marks: { role: 'switch', 'aria-checked': String(on) }, press: () => { set(!on); show(); } })),
-      ...aboutLinks().map(({ name, href }, i) => ({ id: name, at: [46 + 124 * i, low - half, 120, step] as const, text: name, marks: { role: 'link' }, word: { size: 24, face: 'regular' as const, x: 106 + 124 * i, y: low, tone: 'mist' as const }, press: () => words(href) })),
+      ...now.lineupChanged ? [{ id: 'lineups', at: [66, lineup - half, 453, step] as const, text: 'Lineups', word: { x: 73, y: lineup, size, anchor: 0 as const, tone: names }, press: lineups }] : [],
+      ...views.map(([value, word, x, [left, wide]]) => { const on = now.pieceView === value; return { id: value, at: [left, first - half, wide, step] as const, text: word, name: `${text.pieceView}: ${word}`, marks: { 'aria-pressed': String(on) }, word: { size: choice, face: on ? 'bold' as const : small, x, y: first, tone: on ? 'sun' as const : 'mist' as const }, press: () => choose(value) }; }),
+      ...places.map(({ id, text: word, on, set, y }) => ({ id, at: [66, y - half, 453, step] as const, text: word, word: label(word), marks: { role: 'switch', 'aria-checked': String(on) }, press: () => { set(!on); show(); } })),
+      ...ideas ? [{ id: 'ideas', at: [66, idea - half, 453, step] as const, text: feedbackTitle, word: { x: 73, y: idea, size, anchor: 0 as const, tone: names }, press: ideas }] : [],
+      ...aboutLinks().map(({ name, href }, i) => ({ id: name, at: [46 + 124 * i, low - half, 120, step] as const, text: name, marks: { role: 'link' }, word: { size: Math.min(size, 26), face: small, x: 106 + 124 * i, y: low, tone: 'mist' as const }, press: () => words(href) })),
     ],
     paint(pen, pressed, picture) {
       const signs = picture(SIGNS);
       if (now.lineupChanged) chevron(pen, 503, lineup, 1, 10, SILVER, EDGE, 4);
+      if (ideas) chevron(pen, 503, idea, 1, 10, SILVER, EDGE, 4);
       for (const y of [first - half, second]) { fill(pen, '#827260', 75, y, 435, 1); diamond(pen, '#ffcc63', 292, y, 4); }
       if (own) pen.drawImage(signs, 134, 0, 24, 28, 493, player - 12 + (pressed === 'account' ? 2 : 0), 24, 28);
       if (own?.own) chevron(pen, 73 + widthOf(own.name, account.size) + 16 + (pressed === 'own' ? 2 : 0), player, 1, 6, '#ffcc63', '#0d0918', 2);
-      for (const [value, word, x] of views) if (now.pieceView === value) { const wide = widthOf(word, 24); fill(pen, '#fbc656', x - (wide >> 1), first + 19, wide + 1, 2); }
-      for (const { id, text: word, on, y } of places) { const dip = pressed === id ? 2 : 0; write(pen, word, { size: fit(word, 24, 360).size, tone: names, x: 73, y: y + dip, anchor: 0 }); pen.drawImage(signs, on ? 0 : 67, 0, 67, 31, 446, y - 15 + dip, 67, 31); }
+      for (const [value, word, x] of views) if (now.pieceView === value) { const wide = widthOf(word, choice); fill(pen, '#fbc656', x - (wide >> 1), first + 19, wide + 1, 2); }
+      for (const { id, on, y } of places) pen.drawImage(signs, on ? 0 : 67, 0, 67, 31, 446, y - 15 + (pressed === id ? 2 : 0), 67, 31);
     },
   };
 }

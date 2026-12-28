@@ -7,7 +7,13 @@ export function pollDelay(view: PollView, waitingMs: number, hidden: boolean, { 
   if (hidden || !view) return;
   if (view === 'waiting for a join') return waitingMs < 120000 ? 5000 : 15000;
   if (view.status === 'finished' || view.status === 'aborted') return;
-  if (view.status === 'waiting' || view.status === 'setup') return waitingMs < 120000 ? 5000 : 15000;
+  if (view.status === 'waiting' || view.status === 'setup') {
+    // The open powers match needs to see the join, then each automatic king confirmation.
+    // Each phase gets a short fast start before returning to the usual idle schedule.
+    if (activeBoard && view.kind === 'friend' && view.options?.kingPowers && !view.options.arrangement && waitingMs < 30_000)
+      return view.status === 'waiting' ? 2000 : 1000;
+    return waitingMs < 120000 ? 5000 : 15000;
+  }
   // A solo game reads every 5 seconds for 2 minutes after its newest command (or its start), then every 15 seconds.
   // With no known time it stays at 5 seconds.
   if (view.kind === 'solo') {

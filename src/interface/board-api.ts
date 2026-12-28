@@ -29,6 +29,8 @@ export interface Board {
   /** Remove the lasting mark at a square, or all marks. Restore the position's own marks. */
   clearEffect(square?: number): void;
   /** Set speed and reduced motion. Null follows the system setting. Reduced motion keeps slides. */
+  /** This move comes when its card has landed: the board gets ready for it in small slices. */
+  foresee?(move: Move): void;
   setMotion(speed: Pace, reducedMotion?: boolean | null): void;
   /** End current playback at once. Its play promise still resolves and shows the final position. */
   /** `counts` false: Undo takes the move back, and a blow that has not landed stays silent. */

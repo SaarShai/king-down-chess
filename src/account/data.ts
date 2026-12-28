@@ -47,14 +47,14 @@ export function accountData(userId: string, storage: AccountStore, locks = brows
       if (state.session !== id) storage.setItem(key, JSON.stringify({ generation: crypto.randomUUID(), session: id, deleted: false }));
       return session;
     }),
-    close: async (remove: () => void, current?: () => Promise<AccountSession | null>) => {
+    close: async (remove: () => void | Promise<void>, current?: () => Promise<AccountSession | null>) => {
       const captured = await opening;
       return locked(async () => {
         const session = current ? await current() : null, state = read();
         if (current && !session) throw new AccountDataClosed();
         if (captured.deleted || state.deleted || captured.generation !== state.generation) throw new AccountDataClosed();
         storage.setItem(key, JSON.stringify({ ...state, session: session ? sessionKey(session) : state.session, deleted: true }));
-        remove();
+        await remove();
       });
     },
   };

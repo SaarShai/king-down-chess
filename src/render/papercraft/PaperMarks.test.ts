@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { HIT_RING, PLAIN as C, type PlainMarks } from '../plain-marks';
+import { cueInStone } from '../lands/stone';
 import { PaperMarks, TUNE, drawInkSheet, highlightsToPlainMarks, isLightSquare, lastMoveWash, planMarks } from './PaperMarks';
 import { BOARD_SIZE, BOARD_Y, PAPER_BG, TILE_SIZE, squareToWorld, type PaperPieceHandle, type PaperSceneHost } from './types';
 
@@ -246,6 +247,42 @@ describe('highlightsToPlainMarks', () => {
 
 describe('PaperMarks', () => {
   const layout: [string, number][] = [['d5', TILE_SIZE], ['f6', TILE_SIZE * 1.7], ['f7', TILE_SIZE], ['b7', TILE_SIZE], ['h5', TILE_SIZE], ['e8', TILE_SIZE]];
+
+  it('moves only a quiet focused step off the ink sheet while its stone target exists', () => {
+    const marks = new PaperMarks(host({ layout }).host, { createCanvas });
+    const path = { squares: [sq('d5'), sq('d6')], color: C.move };
+    const focus = (paths: PlainMarks['paths']) => {
+      marks.setMarks({ paths, rings: [], steps: [] });
+      return !!marks.root.getObjectByName('ink-sheet')?.visible;
+    };
+    try {
+      marks.signs = true;
+      expect(focus([path])).toBe(true);
+      cueInStone([{ square: sq('d6'), kind: 'step' }]);
+      expect(focus([path])).toBe(false);
+      expect(marks.root.getObjectByName('sign-sheet')?.visible).toBe(true);
+      expect(focus([{ ...path, color: C.enemy }])).toBe(true);
+      expect(focus([{ ...path, squares: [...path.squares, sq('d7')] }])).toBe(true);
+      expect(focus([path])).toBe(false);
+      cueInStone([]);
+      expect(focus([path])).toBe(true);
+    } finally { marks.dispose(); cueInStone([]); }
+  });
+
+  it('transfers the quiet path and its plain focus ring together during Pixel movement', () => {
+    const { host: h } = host({ layout });
+    Object.assign(h, { pixels: { pitch: 72 } });
+    const marks = new PaperMarks(h, { createCanvas });
+    try {
+      marks.signs = true;
+      marks.setMarks({ paths: [{ squares: [sq('d5'), sq('d6')], color: C.move }], steps: [],
+        rings: [{ square: sq('d6'), role: 'focus', color: C.move }] });
+      expect(marks.root.getObjectByName('ink-sheet')?.visible).toBe(false);
+      expect(marks.root.getObjectByName('sign-sheet')?.visible).toBe(true);
+      marks.setMarks(null);
+      expect(marks.root.getObjectByName('sign-sheet')?.visible).toBe(false);
+    } finally { marks.dispose(); }
+  });
 
   for (const flipped of [false, true]) for (const isPhone of [false, true]) {
     it(`draws every mark kind in <= 30 calls (flip=${+flipped}, phone=${+isPhone})`, () => {

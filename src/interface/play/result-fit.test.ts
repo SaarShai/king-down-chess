@@ -6,6 +6,63 @@ import { expect, it } from 'vitest';
 const main = readFileSync(new URL('./main.ts', import.meta.url), 'utf8'), body = parseSync('main.ts', main).program.body;
 const source = (name: string) => { const node = body.find(node => node.type === 'FunctionDeclaration' && node.id?.name === name)!; return main.slice(node.start, node.end); };
 
+it('either seat can open friend setup from the result when a direct rematch is closed', () => {
+  const press = runInNewContext(transformSync('main.ts', source('resultNewGame')).code + '\nresultNewGame', {
+    text: { newGame: 'New match' },
+    button: (label: string, props: object) => ({ label, ...props, classList: { add() {} }, setAttribute() {} }),
+    openNewGame: (_: unknown, options: object) => options,
+  });
+  for (const seat of [0, 1]) {
+    const view = { kind: 'friend', seat, status: 'finished', rematch_allowed: false };
+    const again = press({ view, rematch: 'closed' });
+    expect(again.onPress()).toEqual({ fromResult: true, opponent: 'person' });
+    expect(again).toMatchObject({ label: 'Play a friend', kind: 'main' });
+    expect(press({ view: { ...view, rematch_allowed: true }, rematch: 'none' }).kind).not.toBe('main');
+  }
+});
+
+it.each([true, false])('keeps the pressed friend action when the website answers %s', async on => {
+  let focused = true, blur: (() => void) | undefined;
+  const calls: string[] = [];
+  const make = runInNewContext(transformSync('main.ts', [source('whenResultFree'), source('resultNewGame')].join('\n')).code + '\nresultNewGame', {
+    button: (label: string, props: object) => ({
+      label, ...props, dataset: {}, isConnected: true, setAttribute() {},
+      matches: (selector: string) => selector === ':focus' && focused,
+      addEventListener: (type: string, run: () => void) => { if (type === 'blur') blur = run; },
+    }),
+    openNewGame: (_: unknown, options: { opponent: string }) => calls.push(options.opponent),
+    challengeFriend: () => calls.push('challenge'),
+  });
+  const state = { view: { kind: 'friend' }, rematch: 'closed' };
+  const answer = Promise.resolve(on), action = make(state, false, answer);
+  await answer;
+  expect(action).toMatchObject({ label: 'Play a friend', kind: 'main' });
+  action.onPress();
+  expect(calls).toEqual(['person']);
+  focused = false; blur?.();
+  action.onPress();
+  expect(calls).toEqual(['person', on ? 'challenge' : 'person']);
+  expect(make(state, on)).toMatchObject({ label: 'Play a friend', kind: 'main' });
+});
+
+it('keeps a touch that starts before focus through the click, or releases it on cancellation', () => {
+  const events = new EventTarget(), tasks: (() => void)[] = [];
+  const window = Object.assign(events, { setTimeout: (run: () => void) => tasks.push(run) });
+  const guard = runInNewContext(transformSync('main.ts', source('whenResultFree')).code + '\nwhenResultFree', { window, AbortController });
+  const pointer = (name: string) => Object.assign(new Event(name), { isPrimary: true, button: 0, pointerId: 7 });
+  for (const end of ['pointerup', 'pointercancel']) {
+    const button = Object.assign(new EventTarget(), { isConnected: true, matches: () => false });
+    const update = guard(button);
+    let label = 'Look back';
+    button.dispatchEvent(pointer('pointerdown'));
+    update(() => { label = 'Show my mistake'; });
+    events.dispatchEvent(pointer(end));
+    expect(label).toBe('Look back');
+    tasks.shift()!();
+    expect(label).toBe('Show my mistake');
+  }
+});
+
 /** fitResult on a stub card: the action row moves up `step` px for each part that the fit takes away. */
 function fit({ detailBottom, cardBottom, padding, rowBottom, step = 30, line = false, tight = 0, printTop }: { detailBottom: number; cardBottom: number | null; padding: number; rowBottom: number; step?: number; line?: boolean; tight?: number; printTop?: number }) {
   const card = { dataset: { fit: '' } as Record<string, string>,

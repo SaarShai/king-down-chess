@@ -259,6 +259,16 @@ it.each(['token', 'cache', 'reply'] as const)('control: a token refresh of the s
     expect(h.home).not.toHaveBeenCalled(); expect(h.host.signedIn).toBe(true);
   }
 });
+it('an old Sign out press cannot log out a new player while the new account loads', async () => {
+  const h = await setup();
+  h.unnoticed('bob', 'bob');
+  h.event({ user: { id: 'bob' }, access_token: 'bob' });
+  expect(h.host.signedIn).toBe(false);
+  await h.host.signOut();
+  await h.host.signIn();
+  expect(h.host.userId).toBe('bob');
+});
+
 it('control: a sign-out that fails keeps Alice signed in, and her calls work', async () => {
   const h = await setup(); h.failSignOut(); await expect(h.host.signOut()).rejects.toThrow('offline');
   expect(h.host.signedIn).toBe(true); await h.calls.invite(); await h.host.refresh();

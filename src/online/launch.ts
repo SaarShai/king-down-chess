@@ -2,9 +2,11 @@
 import { matchPromotions } from '../rules/readings';
 import { Game } from '../game';
 import { GameRules } from '../game-rules';
-import { readSave, savedGame, writeSave, type Save } from '../screen/save';
+import { readStored } from '../interface/play/saved';
+import { savedGame, writeSave, type Save } from '../screen/save';
 import { inApp } from '../platform';
 import { clearDeletedAccount } from '../account/local';
+import { accountData } from '../account/data';
 import { localAccess } from '../account/local';
 import { toFen } from '../rules/setup';
 import { matchesReplayedFen, needsServerPreview } from '../account-game/engine-identity';
@@ -55,15 +57,18 @@ const OTHER = 'The games on this device belong to another account. To keep them 
 const BUSY = 'A game is in progress on this device. Finish it before you open another game.';
 /** The one local save slot. Replace only an empty or finished game, of this account or of no account. */
 function localSlot(userId: string): 'none' | 'done' | 'busy' | 'other' {
-  const read = readSave(), owner = localAccess(localStorage).userId;
-  if (owner !== null && owner !== userId || read.unreadable && read.raw === undefined) return 'other';
-  if (read.unreadable || read.partial) return 'busy';
-  if (!read.save) return 'none';
-  try { return read.save.moves.length && read.save.resigned == null && savedGame(read.save).status === 'playing' ? 'busy' : 'done'; }
-  catch { return 'busy'; }
+  try {
+    const read = readStored(), access = localAccess(localStorage);
+    if ((access.browser || access.userId !== null) && access.userId !== userId || read.kind === 'blocked') return 'other';
+    if (read.kind === 'none') return 'none';
+    return read.kind === 'finished' || read.kind === 'empty' ? 'done' : 'busy';
+  } catch { return 'other'; }
 }
-/** The worker serves /index.html offline only with no query. The tab mark skips the title, as ?title=0 does. */
-function openBoard(): void {
+/** Both pages select the same player's slot. Only older rules need the old board. */
+function openBoard(userId: string): void {
+  if (localSlot(userId) === 'other') return;
+  if (readStored().kind === 'resume') { location.assign('/next.html'); return; }
+  // The worker serves /index.html offline only with no query. The tab mark skips the title, as ?title=0 does.
   let url = '/index.html';
   try { sessionStorage.setItem('kingdown.title-seen', '1'); } catch { url += '?title=0'; }
   location.assign(url);
@@ -84,13 +89,12 @@ function openLocal(save: Save, onOpen: () => void, online: boolean, userId: stri
   const error = document.createElement('p'); error.setAttribute('role', 'alert');
   const go = document.createElement('button'); go.type = 'button'; go.textContent = slot === 'busy' ? 'Continue local game' : 'Open local game';
   go.onclick = () => {
-    if (slot === 'busy') { openBoard(); return; }
     // Another tab can change the local data while the dialog is open.
     const now = localSlot(userId);
-    if (now === 'other' || now === 'busy') { error.textContent = now === 'other' ? OTHER : BUSY; return; }
+    if (slot === 'busy' && now === 'busy') { openBoard(userId); return; }
+    if (now === 'other' || now === 'busy' || slot === 'busy') { error.textContent = now === 'other' ? OTHER : BUSY; return; }
     if (!writeSave({ ...save, gameAt: Date.now() })) { error.textContent = 'Could not save this game. Free space on this device, then try again.'; return; }
-    // The old local board supports all account solo rules and either side.
-    onOpen(); openBoard();
+    onOpen(); openBoard(userId);
   };
   const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancel'; cancel.onclick = () => dialog.close();
   dialog.onclose = () => dialog.remove();
@@ -161,9 +165,17 @@ export async function installAccountControls(auth: Pick<Client, 'deleteAccount' 
     return deleted === null ? 'Could not disconnect Muse. Try again later.' : 'Muse is disconnected. We deleted the games you started in Muse.';
   });
   control('Delete my account', 'Delete your account in seven days? To keep it, sign in again before then.', async () => {
+    let gate: ReturnType<typeof accountData> | undefined;
+    try {
+      if (expected && localStorage.getItem('kingdown.replay-profile.'+expected.userId)) gate = accountData(expected.userId,localStorage);
+    } catch { /* Storage can be blocked. */ }
     await auth.deleteAccount(expected);
     // The records of this account on this device go too, as on the new page. The request is in: a blocked storage does not undo it.
-    if (expected) try { clearDeletedAccount(localStorage, expected.userId); } catch { /* The account goes all the same. */ }
+    if (expected) try {
+      const clear = () => clearDeletedAccount(localStorage,expected.userId);
+      if (gate) await gate.close(clear,async () => expected);
+      else await clear();
+    } catch { /* The account goes all the same. */ }
     location.replace('/play/'); return 'We delete your account in seven days.';
   });
   section.append(note); document.querySelector('#settings-sheet .new-game-body')!.append(section);

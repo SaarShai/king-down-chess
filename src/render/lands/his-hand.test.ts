@@ -5,7 +5,7 @@ import { expect, it } from 'vitest';
 import * as dots from '../../interface/play/page/dots';
 import { open as openLetters, widthOf } from '../../interface/play/page/letters';
 import { cardLine, opponentLines, powerLines } from '../../interface/play/texts';
-import { brief, friendOf, HIS, HIS_PHONE, HIS_WINDOW, places, sayBoth, sayShort, wrapMove } from './his-hand';
+import { brief, cardPrompt, friendOf, HIS, HIS_PHONE, HIS_WINDOW, places, sayBoth, sayShort, wrapMove } from './his-hand';
 import type { Box } from './sword';
 import { seats } from '../../interface/play/rival/hand';
 import { paintOrder } from './card-front';
@@ -77,4 +77,17 @@ it('keeps a title above a short rule on the paper, and lets a long one run on in
 it('keeps the words of a move beside its sign, and gives a card its name alone when more has no room', () => {
   openLetters(dots); expect(wrapMove('Fire Starter: Beast captures Rook', 66)).toEqual(['Fire', 'Starter']); expect(wrapMove('Earthquake on e1', 66)).toEqual(['Earth-', 'quake']); expect(wrapMove('Hop: Rook', 66)).toEqual(['Hop:', 'Rook']);
   for (const card of ['Earthquake', 'Sacrifice', 'Salvation', 'Firewall', 'Control', 'Ice Wall', 'Fire Starter']) for (const row of wrapMove(`${card}: Beast captures Rook`, 66)) expect(widthOf(row, 14, 'strong'), row).toBeLessThanOrEqual(70);
+});
+
+it('keeps the next tap on the small paper even below a clock', () => {
+  openLetters(dots);
+  for (const [card, cue] of [['Firewall', 'Tap your King.'], ['Freeze', 'Choose an enemy piece.'], ['Vault', 'Choose one of your pieces.']] as const) {
+    const body = powerLines[card]!, { rows, head } = cardPrompt(cue, body);
+    expect(rows.slice(0, head).join(' ')).toBe(cue);
+    expect(rows.slice(head).join(' ')).toBe(body);
+    expect(rows.length).toBeLessThanOrEqual(3);
+    for (const row of rows) expect(widthOf(row, 14, 'bold')).toBeLessThanOrEqual(276);
+  }
+  const ask = 'Tap a marked gap between two enemies.';
+  expect(cardPrompt(ask, powerLines.CrashLanding!).rows.join(' ')).toContain(ask);
 });

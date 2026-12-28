@@ -19,7 +19,7 @@ def paint(levels, table):
     out = np.zeros((*levels.shape, 4), 'uint8')
     for i, (ink, k) in enumerate(table): out[levels == i + 1] = [*rgb(ink), round(255 * k)]
     return Image.fromarray(out)
-for name, first, count in (('up', 0, 6), ('arch', 6, 6), ('down', 12, 7), ('run', 25, 4)):
+for name, first, count in (('up', 0, 6), ('arch', 6, 6), ('down', 12, 7), ('run', 25, 4), ('sole', 33, 4)):
     for i in range(count): levels, foot = cut(first + i); art[f'fire-{name}-{i}'] = (paint(levels, [(ink, 1) for ink in INKS]), foot)
 for name, n, less in (('high-0', 50, 0), ('high-1', 51, 0), ('high-2', 52, 0), ('mid', 51, 1), ('low', 50, 2)):
     levels, foot = cut(n); art[f'fire-light-{name}'] = (paint(np.clip(levels - less, 0, 4), LIGHT), foot)

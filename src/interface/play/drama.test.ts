@@ -334,11 +334,22 @@ it('says the count of the Beast exercise after each capture', () => {
 });
 
 it('counts each finished full match once, and never a short battle or one more try from a turn', () => {
-  for (const act of [(at: Page) => at.concede(false), (at: Page) => at.showResult()]) for (const [battle, again, times] of [[undefined, false, 1], [{}, false, 0], [undefined, true, 0]] as const) {
-    const countGame = vi.fn(), { at } = match('7k/5Q2/8/8/8/8/8/K7 b - - 0 1', { known: { countGame, battleAt: () => battle, secondTry: () => again } });
+  for (const [fen, act] of [
+    ['4k3/8/8/8/8/8/8/R3K3 w - - 0 1', (at: Page) => at.concede(false)],
+    ['7k/5Q2/8/8/8/8/8/K7 b - - 0 1', (at: Page) => at.showResult()],
+  ] as const) for (const [battle, again, times] of [[undefined, false, 1], [{}, false, 0], [undefined, true, 0]] as const) {
+    const countGame = vi.fn(), { at } = match(fen, { known: { countGame, battleAt: () => battle, secondTry: () => again } });
     act(at);
     expect(countGame).toHaveBeenCalledTimes(times);
   }
+});
+
+it('cannot resign a stalemate during the final move animation', () => {
+  const countGame = vi.fn(), { at } = match('7k/5Q2/8/8/8/8/8/K7 b - - 0 1', { known: { countGame, battleAt: () => undefined } });
+  expect(at.concede(false)).toBe(false);
+  expect(countGame).not.toHaveBeenCalled();
+  at.showResult();
+  expect(countGame).toHaveBeenCalledOnce();
 });
 
 it('time that runs out under the open promotion sheet ends the match once', () => {

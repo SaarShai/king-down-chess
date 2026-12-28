@@ -123,8 +123,8 @@
     &[data-layout=wide] .play-result :is(.result-tools > .kd-button[data-place=paper], button.crown-print) { flex-direction: column; gap: 2px; font-size: min(1rem, 16px); }
     /* On a low screen a sign and two lines fill the whole height of the paper. */
     &[data-layout=wide][data-form=compact] .play-result :is(.result-tools > .kd-button[data-place=paper], button.crown-print) { gap: 0; font-size: clamp(14px, var(--aw) / 16, min(1rem, 16px)); line-height: 1; }
-    /* "Challenge a friend" and "Show my mistake" take two lines under their sign: all signs of that row start at the same height. */
-    @media (max-width: 480px) { & .play-result:has([data-guest=challenge], .play-result-turn) :is(.result-tools > .kd-button[data-place=paper], button.crown-print) { justify-content: flex-start; padding-top: max(0px, (var(--ah) - 2 * var(--rod) - 26px - 2.1em) / 2); } }
+    /* Reserve two lines for a long review. The primary friend button is outside this row. */
+    @media (max-width: 480px) { & .play-result:is([data-long-review], :has(.play-result-new[data-guest=challenge])) :is(.result-tools > .kd-button[data-place=paper], button.crown-print) { justify-content: flex-start; padding-top: max(0px, (var(--ah) - 2 * var(--rod) - 26px - 2.1em) / 2); } }
     /* Share is built inside the words above (crown/share.ts) and stands second in this row. */
     & .play-result .play-result-body.play-result-body.play-result-body button.crown-print {
       position: absolute; left: calc(var(--ax) - var(--vx) + 6px + var(--look) * var(--cell)); top: calc(var(--ay) - var(--vy) + var(--rod)); right: auto; bottom: auto; align-self: auto; justify-self: auto; height: calc(var(--ah) - 2 * var(--rod)); translate: none;

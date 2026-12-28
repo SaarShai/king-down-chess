@@ -30,7 +30,7 @@ revoke all on function kingdown_jobs.call(text) from public, anon, authenticated
 
 -- Daily deadlines, the 3-day first-turn cancel and invitations that ran out.
 select cron.schedule('kingdown-tick', '* * * * *', $$select kingdown_jobs.call('/internal/tick')$$);
--- The MVP sends no email. Remove alert jobs from an older release.
+-- Remove alert jobs from an older release.
 do $$ begin
   if exists(select from cron.job where jobname='kingdown-outbox') then perform cron.unschedule('kingdown-outbox'); end if;
   if exists(select from cron.job where jobname='kingdown-reminders') then perform cron.unschedule('kingdown-reminders'); end if;
@@ -41,3 +41,15 @@ select cron.schedule('kingdown-daily', '17 3 * * *', $$select kingdown_jobs.call
 select cron.schedule('kingdown-cron-history', '47 3 * * *', $$delete from cron.job_run_details where end_time < now() - interval '7 days'$$);
 
 commit;
+
+-- The email to the owner about a player's report (src/online/report-notice.ts), each 5 minutes. After the owner's yes and
+-- migration 0033, run this line alone, without its two dashes:
+--   select cron.schedule('kingdown-reports', '*/5 * * * *', $$select kingdown_jobs.call('/internal/reports')$$);
+-- To stop it: select cron.unschedule('kingdown-reports');
+
+-- "Your turn" emails (src/online/turn-messages.ts), each 5 minutes. This job is not in the block above, so that nobody
+-- turns the emails on by running this file again. When the owner has said yes, and the steps in supabase/README.md
+-- (Turn messages: 0030) are done, run this line alone, without its two dashes:
+--   select cron.schedule('kingdown-turn-messages', '*/5 * * * *', $$select kingdown_jobs.call('/internal/messages')$$);
+-- To stop all of these emails at once:
+--   select cron.unschedule('kingdown-turn-messages');

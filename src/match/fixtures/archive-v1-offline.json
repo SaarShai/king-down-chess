@@ -1,0 +1,276 @@
+[
+  {
+    "mode": "pieces",
+    "record": {
+      "version": 1,
+      "id": "00000000-0000-4000-8000-000000000001",
+      "seat": 0,
+      "level": "club",
+      "ending": "resigned",
+      "finishedMs": 1700000000000,
+      "playedMs": 32100,
+      "moves": [
+        "Lb1xh7",
+        "Lb8xb2",
+        "Lh7xh8",
+        "Lb2xc2",
+        "Md1xc2",
+        "d7-d6",
+        "a2-a3",
+        "Md8<>e8",
+        "Mc2-d1",
+        "Bc8-d7",
+        "Md1<>e1",
+        "b7-b5",
+        "e2-e3",
+        "d6-d5",
+        "f2-f4",
+        "Me8<>d8",
+        "f4-f5",
+        "Bd7xf5"
+      ],
+      "rows": [
+        "RLBMNRKO",
+        "RLBMNRKO"
+      ],
+      "kings": [
+        null,
+        null
+      ],
+      "hand": [],
+      "finalFen": "r2mnrk1/p1p1ppp1/8/1p1p1b2/8/P3P3/3P2PP/R1BNMRKO w - - 0 10"
+    },
+    "frames": [
+      "rlbmnrko/pppppppp/8/8/8/8/PPPPPPPP/RLBMNRKO w - - 0 1",
+      "rlbmnrko/pppppppL/8/8/8/8/PPPPPPPP/R1BMNRKO b - - 0 1",
+      "r1bmnrko/pppppppL/8/8/8/8/PlPPPPPP/R1BMNRKO w - - 0 2",
+      "r1bmnrk1/ppppppp1/8/8/8/8/PlPPPPPP/R1BMNRKO b - - 0 2",
+      "r1bmnrk1/ppppppp1/8/8/8/8/P1lPPPPP/R1BMNRKO w - - 0 3",
+      "r1bmnrk1/ppppppp1/8/8/8/8/P1MPPPPP/R1B1NRKO b - - 0 3",
+      "r1bmnrk1/ppp1ppp1/3p4/8/8/8/P1MPPPPP/R1B1NRKO w - - 0 4",
+      "r1bmnrk1/ppp1ppp1/3p4/8/8/P7/2MPPPPP/R1B1NRKO b - - 0 4",
+      "r1bnmrk1/ppp1ppp1/3p4/8/8/P7/2MPPPPP/R1B1NRKO w - - 1 5",
+      "r1bnmrk1/ppp1ppp1/3p4/8/8/P7/3PPPPP/R1BMNRKO b - - 2 5",
+      "r2nmrk1/pppbppp1/3p4/8/8/P7/3PPPPP/R1BMNRKO w - - 3 6",
+      "r2nmrk1/pppbppp1/3p4/8/8/P7/3PPPPP/R1BNMRKO b - - 4 6",
+      "r2nmrk1/p1pbppp1/3p4/1p6/8/P7/3PPPPP/R1BNMRKO w - - 0 7",
+      "r2nmrk1/p1pbppp1/3p4/1p6/8/P3P3/3P1PPP/R1BNMRKO b - - 0 7",
+      "r2nmrk1/p1pbppp1/8/1p1p4/8/P3P3/3P1PPP/R1BNMRKO w - - 0 8",
+      "r2nmrk1/p1pbppp1/8/1p1p4/5P2/P3P3/3P2PP/R1BNMRKO b - - 0 8",
+      "r2mnrk1/p1pbppp1/8/1p1p4/5P2/P3P3/3P2PP/R1BNMRKO w - - 1 9",
+      "r2mnrk1/p1pbppp1/8/1p1p1P2/8/P3P3/3P2PP/R1BNMRKO b - - 0 9",
+      "r2mnrk1/p1p1ppp1/8/1p1p1b2/8/P3P3/3P2PP/R1BNMRKO w - - 0 10"
+    ]
+  },
+  {
+    "mode": "powers",
+    "record": {
+      "version": 1,
+      "id": "00000000-0000-4000-8000-000000000002",
+      "seat": 1,
+      "level": "club",
+      "ending": "resigned",
+      "finishedMs": 1700000000001,
+      "playedMs": 32100,
+      "moves": [
+        "!F:c8",
+        "a2-a3",
+        "f7-f6!H",
+        "--",
+        "d2-d4",
+        "d7-d5",
+        "Mc1<>d1",
+        "Ob8>c7-d6",
+        "Ob1>b2-b3",
+        "Ng8-h6",
+        "Bc1xh6",
+        "g7xh6",
+        "h2-h3",
+        "Oc7-c6",
+        "h3-h4",
+        "Mc8-d7",
+        "g2-g3",
+        "Md7<>d6"
+      ],
+      "rows": [
+        "SOMBRMNK",
+        "SOMBRMNK"
+      ],
+      "kings": [
+        {
+          "king": "Frost",
+          "power": "Freeze"
+        },
+        {
+          "king": "Flame",
+          "power": "Haste"
+        }
+      ],
+      "hand": [],
+      "finalFen": "s2brm1k/pp1pp2p/2om1p1p/3p4/3P3P/PP4P1/1OP1PP2/S2MRMNK w - - 0 9 p18/u1.1"
+    },
+    "frames": [
+      "sombrmnk/pppppppp/8/8/8/8/PPPPPPPP/SOMBRMNK w - - 0 1",
+      "sombrmnk/pppppppp/8/8/8/8/PPPPPPPP/SOMBRMNK w - - 0 1 p1/u1.0/mc8w/f",
+      "sombrmnk/pppppppp/8/8/8/P7/1PPPPPPP/SOMBRMNK b - - 0 1 p2/u1.0/mc8w",
+      "sombrmnk/ppppp1pp/5p2/8/8/P7/1PPPPPPP/SOMBRMNK b - - 0 1 p3/u1.1/mc8w/hf6",
+      "sombrmnk/ppppp1pp/5p2/8/8/P7/1PPPPPPP/SOMBRMNK w - - 1 2 p4/u1.1",
+      "sombrmnk/ppppp1pp/5p2/8/3P4/P7/1PP1PPPP/SOMBRMNK b - - 0 2 p5/u1.1",
+      "sombrmnk/ppp1p1pp/5p2/3p4/3P4/P7/1PP1PPPP/SOMBRMNK w - - 0 3 p6/u1.1",
+      "sombrmnk/ppp1p1pp/5p2/3p4/3P4/P7/1PP1PPPP/SOBMRMNK b - - 1 3 p7/u1.1",
+      "s1mbrmnk/ppo1p1pp/3p1p2/3p4/3P4/P7/1PP1PPPP/SOBMRMNK w - - 0 4 p8/u1.1",
+      "s1mbrmnk/ppo1p1pp/3p1p2/3p4/3P4/PP6/1OP1PPPP/S1BMRMNK b - - 0 4 p9/u1.1",
+      "s1mbrm1k/ppo1p1pp/3p1p1n/3p4/3P4/PP6/1OP1PPPP/S1BMRMNK w - - 1 5 p10/u1.1",
+      "s1mbrm1k/ppo1p1pp/3p1p1B/3p4/3P4/PP6/1OP1PPPP/S2MRMNK b - - 0 5 p11/u1.1",
+      "s1mbrm1k/ppo1p2p/3p1p1p/3p4/3P4/PP6/1OP1PPPP/S2MRMNK w - - 0 6 p12/u1.1",
+      "s1mbrm1k/ppo1p2p/3p1p1p/3p4/3P4/PP5P/1OP1PPP1/S2MRMNK b - - 0 6 p13/u1.1",
+      "s1mbrm1k/pp2p2p/2op1p1p/3p4/3P4/PP5P/1OP1PPP1/S2MRMNK w - - 1 7 p14/u1.1",
+      "s1mbrm1k/pp2p2p/2op1p1p/3p4/3P3P/PP6/1OP1PPP1/S2MRMNK b - - 0 7 p15/u1.1",
+      "s2brm1k/pp1mp2p/2op1p1p/3p4/3P3P/PP6/1OP1PPP1/S2MRMNK w - - 1 8 p16/u1.1",
+      "s2brm1k/pp1mp2p/2op1p1p/3p4/3P3P/PP4P1/1OP1PP2/S2MRMNK b - - 0 8 p17/u1.1",
+      "s2brm1k/pp1pp2p/2om1p1p/3p4/3P3P/PP4P1/1OP1PP2/S2MRMNK w - - 0 9 p18/u1.1"
+    ]
+  },
+  {
+    "mode": "cards",
+    "record": {
+      "version": 1,
+      "id": "00000000-0000-4000-8000-000000000003",
+      "seat": 0,
+      "level": "club",
+      "ending": "resigned",
+      "finishedMs": 1700000000002,
+      "playedMs": 32100,
+      "moves": [
+        "Be1-c3!X",
+        "Sb8-f4!X",
+        "!IP:c2=N",
+        "!IP:e7=B",
+        "Bc3xg7",
+        "Kh8xg7",
+        "Nc2-a4!",
+        "La8xg2",
+        "La1xa7",
+        "Lg2xh2",
+        "B@a1!R",
+        "Be7-e5!",
+        "La7xb7",
+        "Mc8xb7",
+        "Kh1xh2",
+        "L@h8!R",
+        "Mc1<>d1",
+        "Lh8xb2"
+      ],
+      "rows": [
+        "LSMQBRGK",
+        "LSMQBRGK"
+      ],
+      "kings": [
+        null,
+        null
+      ],
+      "hand": [
+        "Strike",
+        "Mimic",
+        "MorphP",
+        "Salvation"
+      ],
+      "finalFen": "3qbrg1/1mpp1pkp/8/4b3/N4s2/8/Pl1PPP1K/BSQM1RG1 w - - 0 10 u15.15/lPPPLppp"
+    },
+    "frames": [
+      "lsmqbrgk/pppppppp/8/8/8/8/PPPPPPPP/LSMQBRGK w - - 0 1",
+      "lsmqbrgk/pppppppp/8/8/8/2B5/PPPPPPPP/LSMQ1RGK b - - 1 1 u2.0/l",
+      "l1mqbrgk/pppppppp/8/8/5s2/2B5/PPPPPPPP/LSMQ1RGK w - - 2 2 u2.2/l",
+      "l1mqbrgk/pppppppp/8/8/5s2/2B5/PPNPPPPP/LSMQ1RGK b - - 0 2 u6.2/l",
+      "l1mqbrgk/ppppbppp/8/8/5s2/2B5/PPNPPPPP/LSMQ1RGK w - - 0 3 u6.6/l",
+      "l1mqbrgk/ppppbpBp/8/8/5s2/8/PPNPPPPP/LSMQ1RGK b - - 0 3 u6.6/lp",
+      "l1mqbrg1/ppppbpkp/8/8/5s2/8/PPNPPPPP/LSMQ1RGK w - - 0 4 u6.6/lBp",
+      "l1mqbrg1/ppppbpkp/8/8/N4s2/8/PP1PPPPP/LSMQ1RGK b - - 1 4 u7.6/lBp",
+      "2mqbrg1/ppppbpkp/8/8/N4s2/8/PP1PPPlP/LSMQ1RGK w - - 0 5 u7.6/lPBp",
+      "2mqbrg1/Lpppbpkp/8/8/N4s2/8/PP1PPPlP/1SMQ1RGK b - - 0 5 u7.6/lPBpp",
+      "2mqbrg1/Lpppbpkp/8/8/N4s2/8/PP1PPP1l/1SMQ1RGK w - - 0 6 u7.6/lPPBpp",
+      "2mqbrg1/Lpppbpkp/8/8/N4s2/8/PP1PPP1l/BSMQ1RGK b - - 1 6 u15.6/lPPpp",
+      "2mqbrg1/Lppp1pkp/8/4b3/N4s2/8/PP1PPP1l/BSMQ1RGK w - - 2 7 u15.7/lPPpp",
+      "2mqbrg1/1Lpp1pkp/8/4b3/N4s2/8/PP1PPP1l/BSMQ1RGK b - - 0 7 u15.7/lPPppp",
+      "3qbrg1/1mpp1pkp/8/4b3/N4s2/8/PP1PPP1l/BSMQ1RGK w - - 0 8 u15.7/lPPLppp",
+      "3qbrg1/1mpp1pkp/8/4b3/N4s2/8/PP1PPP1K/BSMQ1RG1 b - - 0 8 u15.7/lPPLpppl",
+      "3qbrgl/1mpp1pkp/8/4b3/N4s2/8/PP1PPP1K/BSMQ1RG1 w - - 1 9 u15.15/lPPLppp",
+      "3qbrgl/1mpp1pkp/8/4b3/N4s2/8/PP1PPP1K/BSQM1RG1 b - - 2 9 u15.15/lPPLppp",
+      "3qbrg1/1mpp1pkp/8/4b3/N4s2/8/Pl1PPP1K/BSQM1RG1 w - - 0 10 u15.15/lPPPLppp"
+    ]
+  },
+  {
+    "mode": "both",
+    "record": {
+      "version": 1,
+      "id": "00000000-0000-4000-8000-000000000004",
+      "seat": 1,
+      "level": "club",
+      "ending": "resigned",
+      "finishedMs": 1700000000003,
+      "playedMs": 32100,
+      "moves": [
+        "Mb1-c3!O",
+        "Rh8-h4!V!Z",
+        "Rf1-f6!V",
+        "Sd8-c6!O",
+        "Rf6xc6",
+        "Rf8xf2!V",
+        "Bg1xf2",
+        "R@d8!R",
+        "Rc6xc7",
+        "Rh4xh2",
+        "Rc7xd7",
+        "Rh2xg2",
+        "Rd7xd8",
+        "Rg2xf2",
+        "Rd8xc8",
+        "Rf2xe2",
+        "Rc8xb8",
+        "Ka8*b8"
+      ],
+      "rows": [
+        "KMNSARBR",
+        "KMNSARBR"
+      ],
+      "kings": [
+        {
+          "king": "Mud",
+          "power": "March"
+        },
+        {
+          "king": "Shadow",
+          "power": "DeathTouch"
+        }
+      ],
+      "hand": [
+        "Salvation",
+        "MirrorB",
+        "Control",
+        "Vault"
+      ],
+      "finalFen": "k3a1b1/pp2pppp/8/8/8/2M5/PPPPr3/K1NSA2R w - - 0 10 u12.15/lPPPPBRppnrms"
+    },
+    "frames": [
+      "kmnsarbr/pppppppp/8/8/8/8/PPPPPPPP/KMNSARBR w - - 0 1",
+      "kmnsarbr/pppppppp/8/8/8/2M5/PPPPPPPP/K1NSARBR b - - 1 1 u4.0/l",
+      "kmnsarb1/pppppppp/8/8/7r/2M5/PPPPPPPP/K1NSARBR w - - 2 2 u4.2/l",
+      "kmnsarb1/pppppppp/5R2/8/7r/2M5/PPPPPPPP/K1NSA1BR b - - 3 2 u12.2/l",
+      "kmn1arb1/pppppppp/2s2R2/8/7r/2M5/PPPPPPPP/K1NSA1BR w - - 4 3 u12.6/l",
+      "kmn1arb1/pppppppp/2R5/8/7r/2M5/PPPPPPPP/K1NSA1BR b - - 0 3 u12.6/ls",
+      "kmn1a1b1/pppppppp/2R5/8/7r/2M5/PPPPPrPP/K1NSA1BR w - - 0 4 u12.14/lPs",
+      "kmn1a1b1/pppppppp/2R5/8/7r/2M5/PPPPPBPP/K1NSA2R b - - 0 4 u12.14/lPrs",
+      "kmnra1b1/pppppppp/2R5/8/7r/2M5/PPPPPBPP/K1NSA2R w - - 1 5 u12.15/lPs",
+      "kmnra1b1/ppRppppp/8/8/7r/2M5/PPPPPBPP/K1NSA2R b - - 0 5 u12.15/lPps",
+      "kmnra1b1/ppRppppp/8/8/8/2M5/PPPPPBPr/K1NSA2R w - - 0 6 u12.15/lPPps",
+      "kmnra1b1/pp1Rpppp/8/8/8/2M5/PPPPPBPr/K1NSA2R b - - 0 6 u12.15/lPPpps",
+      "kmnra1b1/pp1Rpppp/8/8/8/2M5/PPPPPBr1/K1NSA2R w - - 0 7 u12.15/lPPPpps",
+      "kmnRa1b1/pp2pppp/8/8/8/2M5/PPPPPBr1/K1NSA2R b - - 0 7 u12.15/lPPPpprs",
+      "kmnRa1b1/pp2pppp/8/8/8/2M5/PPPPPr2/K1NSA2R w - - 0 8 u12.15/lPPPBpprs",
+      "kmR1a1b1/pp2pppp/8/8/8/2M5/PPPPPr2/K1NSA2R b - - 0 8 u12.15/lPPPBppnrs",
+      "kmR1a1b1/pp2pppp/8/8/8/2M5/PPPPr3/K1NSA2R w - - 0 9 u12.15/lPPPPBppnrs",
+      "kR2a1b1/pp2pppp/8/8/8/2M5/PPPPr3/K1NSA2R b - - 0 9 u12.15/lPPPPBppnrms",
+      "k3a1b1/pp2pppp/8/8/8/2M5/PPPPr3/K1NSA2R w - - 0 10 u12.15/lPPPPBRppnrms"
+    ]
+  }
+]

@@ -17,7 +17,7 @@ const king = (name: string, power: string): KingChoice => ({ king: name, power }
 /** The pieces-only game. */
 const plain = (): void => { setRules(); };
 /** The official readings for a game with king powers or cards. */
-const official = (kings: Kings = [null, null], hands: [CardName[], CardName[]] = [[], []]): void => { setRules({ ...POWERS_BALANCED, kings, hands }); };
+const official = (kings: Kings = [null, null], hands: [CardName[], CardName[]] = [[], []], earlier: Partial<Rules> = {}): void => { setRules({ ...POWERS_BALANCED, ...earlier, kings, hands }); };
 const lans = (pos: Position): string[] => legalMoves(pos).map(m => toLan(pos, m)).sort();
 const has = (pos: Position, lan: string): boolean => lans(pos).includes(lan);
 const play = (pos: Position, lan: string): Position => {
@@ -141,7 +141,12 @@ describe('rules edge cases: what the engine does and the documents say', () => {
     // A defended Queen and a Guard beside the king are captured; the king stays.
     expect(captures(fromFen('4k3/8/8/8/8/1n6/3q4/4K3 w - - 0 1'))).toEqual(['Ke1*d2']);
     expect(captures(fromFen('4k3/8/8/8/8/8/4g3/4K3 w - - 0 1'))).toEqual(['Ke1*e2']);
-    // Two squares straight ahead over an empty square; never two squares to the side.
+    // Nothing two squares away, and no check from there.
+    expect(captures(fromFen('4k3/8/8/8/8/4n3/8/4K3 w - - 0 1'))).toEqual([]);
+    expect(inCheck(fromFen('8/8/8/4k3/8/4K3/8/8 b - - 0 1'), BLACK)).toBe(false);
+    expect(has(fromFen('8/8/4k3/8/8/4K3/8/8 b - - 0 1'), 'Ke6-e5')).toBe(true);
+    // A match from before the first update: two squares straight ahead over an empty square; never two squares to the side.
+    official([king('Shadow', 'DeathTouch'), null], [['Firewall'], ['Firewall']], { deathTouchReach: true });
     expect(captures(fromFen('4k3/8/8/8/8/4n3/8/4K3 w - - 0 1'))).toEqual(['Ke1*e3']);
     expect(captures(fromFen('4k3/8/8/8/8/8/8/2n1K3 w - - 0 1'))).toEqual([]);
     // The reach gives check. The Death Touch king can step into it; the other king cannot.

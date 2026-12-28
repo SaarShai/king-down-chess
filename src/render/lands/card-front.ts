@@ -1,3 +1,4 @@
+import { clearLayer, gridOf, inkBox, placeLayer } from './sword-grid';
 import { reducedMotion } from '../../interface/play/fx';
 import './card-front.css';
 import { imprint, sizeFor } from './imprint';
@@ -50,12 +51,12 @@ export function glow(step: number): HTMLCanvasElement {
 }
 /** One plate for every card, so that nothing of it changes while the light climbs. */
 function plate(g: CanvasRenderingContext2D, x: number, y: number, art: HTMLImageElement | undefined, name: string): void {
-  const block = (inset: number, cut: number, ink: string, down = 0) => { g.fillStyle = ink; for (let k = 0; k < TALL - 2 * inset; k++) { const off = Math.max(0, cut - k, cut - (TALL - 2 * inset - 1 - k)); g.fillRect(x + inset + off, y + inset + k + down, WIDE - 2 * (inset + off), 1); } };
+  const block = (inset: number, cut: number, ink: string, down = 0) => { g.fillStyle = ink; for (let k = 0; k < TALL - 2 * inset; k++) { const off = Math.max(0, cut - k, cut - (TALL - 2 * inset - 1 - k)); inkBox(g, x + inset + off, y + inset + k + down, WIDE - 2 * (inset + off), 1); } };
   block(0, 6, 'rgba(14, 8, 26, .75)', 6); block(0, 6, '#100b19'); block(1, 5, '#ffc940'); block(2, 4, '#0f0c1e');
-  g.fillStyle = '#ffffed'; g.fillRect(x + 6, y + 1, 142, 1); g.fillRect(x + 1, y + 6, 1, 23); g.fillRect(x + 152, y + 5, 1, 12);
+  g.fillStyle = '#ffffed'; inkBox(g, x + 6, y + 1, 142, 1); inkBox(g, x + 1, y + 6, 1, 23); inkBox(g, x + 152, y + 5, 1, 12);
   if (art) { const wide = Math.round(art.naturalWidth * 90 / art.naturalHeight); g.save(); g.beginPath(); g.rect(x + 3, y + 3, 148, 90); g.clip(); g.imageSmoothingEnabled = false; g.drawImage(art, 0, 0, art.naturalWidth, art.naturalHeight, x + 77 - Math.round(wide / 2), y + 3, wide, 90); g.restore(); }
-  g.fillStyle = '#ffcf62'; g.fillRect(x + 3, y + 92, 148, 1); g.fillStyle = '#ffda65'; g.fillRect(x + 7, y + 118, 140, 1);
-  for (const at of [4, 149]) { for (const [r, ink] of [[4, '#311728'], [3, '#ffe071']] as const) { g.fillStyle = ink; for (let k = -r; k <= r; k++) { const half = Math.round((r - 1) * (1 - Math.abs(k) / r)); g.fillRect(x + at - half, y + 5 + k, 2 * half + 1, 1); } } g.fillStyle = '#fffbd5'; g.fillRect(x + at - 1, y + 4, 1, 1); }
+  g.fillStyle = '#ffcf62'; inkBox(g, x + 3, y + 92, 148, 1); g.fillStyle = '#ffda65'; inkBox(g, x + 7, y + 118, 140, 1);
+  for (const at of [4, 149]) { for (const [r, ink] of [[4, '#311728'], [3, '#ffe071']] as const) { g.fillStyle = ink; for (let k = -r; k <= r; k++) { const half = Math.round((r - 1) * (1 - Math.abs(k) / r)); inkBox(g, x + at - half, y + 5 + k, 2 * half + 1, 1); } } g.fillStyle = '#fffbd5'; inkBox(g, x + at - 1, y + 4, 1, 1); }
   imprint(g, name, x + WIDE / 2, y + 105, sizeFor(name, 18, 138, 12), 'gold', .5);
 }
 
@@ -86,9 +87,9 @@ export class CardFront {
   show(hand: readonly FrontCard[] | undefined, art: (n: number) => HTMLImageElement | undefined): void {
     if (!hand) { this.canvas.remove(); this.known = ''; this.to = []; return; } const { at, front } = this.lay(hand), { canvas, pen, tick, sword } = this;
     if (front < 0 || !hand[front] || hand[front].spent || hand[front].away) { canvas.remove(); return; } if (canvas.previousSibling !== sword) sword.after(canvas);
-    const dot = parseFloat(sword.style.width) / sword.width;
-    Object.assign(canvas.style, { position: 'absolute', zIndex: '2', maxWidth: 'none', left: `${parseFloat(sword.style.left) + LEFT * dot}px`, top: `${parseFloat(sword.style.top) + TOP * dot}px`, width: `${ROOM[0] * dot}px`, height: `${ROOM[1] * dot}px`, pointerEvents: 'none', imageRendering: 'pixelated' });
-    const x = at[front][0] - WIDE / 2 - LEFT, y = at[front][1] - TALL / 2 - TOP, step = tick < 4 ? GOES[tick] : COMES[tick]; pen.clearRect(0, 0, ...ROOM); plate(pen, x, y, art(front), hand[front].name);
+    placeLayer(canvas, gridOf(sword)!, LEFT, TOP, ...ROOM);
+    Object.assign(canvas.style, { position: 'absolute', zIndex: '2', maxWidth: 'none', pointerEvents: 'none', imageRendering: 'pixelated' });
+    const x = at[front][0] - WIDE / 2 - LEFT, y = at[front][1] - TALL / 2 - TOP, step = tick < 4 ? GOES[tick] : COMES[tick]; clearLayer(pen); plate(pen, x, y, art(front), hand[front].name);
     // The light ends below the letters of the board.
     if (step) { pen.save(); pen.beginPath(); pen.rect(0, 714 - TOP, ROOM[0], ROOM[1]); pen.clip(); pen.drawImage(glow(step), x - 14, y - 14); pen.restore(); imprint(pen, hand[front].name, x + WIDE / 2, y + 105, sizeFor(hand[front].name, 18, 138, 12), 'gold', .5); }
   }

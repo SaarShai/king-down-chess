@@ -14,14 +14,20 @@ import { consentConfig, renderConsent, websiteConfig } from '../src/plugin/conse
 import { GameService } from '../src/match/service.ts';
 import { PluginService } from '../src/plugin/service.ts';
 import { PostgresMatchStore } from '../src/match/store.ts';
+import { recordingOperations } from '../src/api/archive-readiness.ts';
 import { createApiHandler, createInternalHandler, sessionVerifier } from '../src/api/http.ts';
+import { createStopEmails } from '../src/api/stop-emails.ts';
 import { resendSender } from '../src/online/mail.ts';
+import { STOP_PATH, TURN_EMAILS } from '../src/online/turn-messages.ts';
 import { createWebAccountAccess } from '../src/api/account-access.ts';
+import { PROGRESS_FOLLOWS } from '../src/account/progress-switch.ts';
 import { AccountService } from '../src/online/accounts.ts';
 import { SafetyService } from '../src/online/safety.ts';
 import { ART_HEADERS, artType } from './plugin-art-headers.mjs';
 import { stagingConfig } from './staging-config.mjs';
 import { createAdmission } from '../src/api/admission.ts';
+import { ideasEnabled } from '../src/ideas/feature.ts';
+import { createIdeaWriter } from '../src/ideas/server.ts';
 import { createErrorWriter } from '../src/diagnostics/server.ts';
 import { createFunnelWriter } from '../src/diagnostics/funnel-server.ts';
 import { createCurrentUserCheck } from '../src/api/current-user.ts';
@@ -58,6 +64,7 @@ export const ENABLED_WEB_OPERATIONS = new Set([
   'DELETE /api/me/deletion',
   'GET /api/me/notifications',
   'PUT /api/me/notifications',
+  ...(PROGRESS_FOLLOWS ? ['POST /api/me/progress'] : []),
   'GET /api/relations',
   'POST /api/relations',
   'DELETE /api/relations',
@@ -83,7 +90,7 @@ export const ENABLED_WEB_OPERATIONS = new Set([
  *  SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY. `muse` (default: tools/muse-connector.mjs) serves the Muse connector
  *  with the same OAuth setup and its own resource, /muse/mcp. Both can be on: each listed OAuth client maps to the
  *  resource of one connector (kingdown_oauth.client_resources). */
-export async function configurePlugin(env = process.env, { localDev = false, serverless = false, websiteKeys, websiteCurrentUser, chatgpt = CHATGPT_DEFAULT, muse = MUSE_DEFAULT } = {}) {
+export async function configurePlugin(env = process.env, { localDev = false, serverless = false, websiteKeys, websiteCurrentUser, chatgpt = CHATGPT_DEFAULT, muse = MUSE_DEFAULT, turnEmails = TURN_EMAILS } = {}) {
   // A parked build has no MCP handler code (see the import below), so it cannot serve the plugin.
   if (chatgpt && import.meta.env?.KINGDOWN_CHATGPT === false) throw new Error('This build parks the ChatGPT plugin; build it with chatgpt: true to serve the plugin');
   if (muse && import.meta.env?.KINGDOWN_MUSE === false) throw new Error('This build parks the Muse connector; build it with muse: true to serve it');
@@ -189,20 +196,23 @@ export async function configurePlugin(env = process.env, { localDev = false, ser
       toolTry: (actor, tool) => service.toolTry(actor, tool),
     } });
   } catch (error) { serveMuse = false; console.error('King Down Muse startup failed', { build, ...diagnostic(error) }); }
-  // The deletion notice needs both mail settings (tools/deploy-plugin-env.mjs sets both or neither).
-  const internal = createInternalHandler({ games, publicOrigin, secret: env.KINGDOWN_INTERNAL_SECRET, send: env.RESEND_API_KEY && env.KINGDOWN_MAIL_FROM ? resendSender(env) : undefined });
+  // The emails need both mail settings (tools/deploy-plugin-env.mjs sets both or neither).
+  const internal = createInternalHandler({ games, publicOrigin, secret: env.KINGDOWN_INTERNAL_SECRET, send: env.RESEND_API_KEY && env.KINGDOWN_MAIL_FROM ? resendSender(env) : undefined, reportsTo: env.KINGDOWN_REPORTS_TO, turnEmails });
   // tools/plugin-server-build.mjs sets this for a build with a site; the server from source keeps web solo games.
   const localSolo = typeof __KINGDOWN_SOLO_LAUNCH__ === 'boolean' && __KINGDOWN_SOLO_LAUNCH__;
-  const api = createApiHandler({ games, accounts: new AccountService(store), safety: new SafetyService(store), players: service, publicOrigin,
+  const accounts = new AccountService(store, turnEmails), stopEmails = turnEmails ? createStopEmails({ accounts, secret, publicOrigin }) : undefined;
+  const api = createApiHandler({ games, accounts, safety: new SafetyService(store), players: service, publicOrigin,
     ...(import.meta.env?.KINGDOWN_ERROR_RECORDER !== false && { recordError: createErrorWriter(pool, typeof __KINGDOWN_BUILD__ === 'string' ? __KINGDOWN_BUILD__ : ''), build: typeof __KINGDOWN_BUILD__ === 'string' ? __KINGDOWN_BUILD__ : '' }),
+    ...(ideasEnabled && { ideas: createIdeaWriter(pool) }),
     localSolo, muse: serveMuse, admit: createAdmission(), funnel,
     currentUser: websiteCurrentUser ?? (page ? createCurrentUserCheck({ supabaseUrl: page.supabaseUrl, publishableKey: page.publishableKey }, fetch, { localLoopback: localOnline }) : undefined),
     webAccountAccess: createWebAccountAccess(pool, store.contactEnabled === 'account'),
-    verify: env.SUPABASE_URL ? sessionVerifier(env.SUPABASE_URL, websiteKeys, { localLoopback: localOnline }) : undefined, operations: localDev && websiteKeys === undefined && !localOnline ? WEB_OPERATIONS : ENABLED_WEB_OPERATIONS });
+    verify: env.SUPABASE_URL ? sessionVerifier(env.SUPABASE_URL, websiteKeys, { localLoopback: localOnline }) : undefined, operations: localDev && websiteKeys === undefined && !localOnline ? WEB_OPERATIONS : await recordingOperations(ENABLED_WEB_OPERATIONS, pool) });
   // `startedAt`: the request start, before startup work, for the daily job's time budget.
   const handler = async (req, res, startedAt = Date.now()) => {
     const path = req.url?.startsWith('/') && URL.canParse(req.url, publicOrigin) ? new URL(req.url, publicOrigin).pathname : '';
     if (/^\/internal(\/|$)/.test(path)) return internal(req, res, startedAt);
+    if (stopEmails && path === STOP_PATH) return stopEmails(req, res);
     if (/^\/api(?:\/|$)/.test(path)) return api(req, res);
     if (museHandler && (MUSE_PATHS.includes(path) || path === '/authorize' || path === '/consent.mjs')) return museHandler(req, res);
     // A connector that failed at startup is unavailable, not absent: the function adapter retries its setup.

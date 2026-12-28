@@ -5,7 +5,7 @@ import type { Layers, Page, View } from '../page/frame';
 import type { Account } from './settings-page';
 import type { Player } from './player-page';
 import type { Cover, PastHost } from '../shelf/past-page';
-import { homeStands, night, phoneHall } from './asked';
+import { homeStands, night } from './asked';
 import { text } from '../texts';
 
 /** The rooms beside the hall that open over it and leave the address alone: Settings, and Sign in behind it or on its own. Every way in gives false when the painted page cannot stand; the caller then opens the sheet of today. */
@@ -35,7 +35,7 @@ export function rooms(own: RoomsOf) {
   /** Privacy, Terms, Support and Credits: one step further, in the letters of the game. When the page does not come, the browser opens it as before. */
   const words = (href: string) => void step(async () => { const { bringText, textPage } = await import('./text-page'); return textPage(await bringText(href), name => words(href.replace(/[\w-]+\.html.*$/, `${name}.html`))); }, () => { location.href = href; });
   const mine = (): Player => ({ ...own.player(), past: () => { void made.past(); }, numbers: () => { void made.numbers(); }, sheet: () => after(own.plainAccount) });
-  const pastShelf = async (leaf = 0) => { const { pastPage } = await import('../shelf/past-page'); return shelf = pastPage(own.past, leaf); };
+  const pastShelf = async (leaf = 0, fresh = false) => { const { pastPage, LEAVES } = await import('../shelf/past-page'); await own.past.ready?.(leaf + LEAVES, fresh); return shelf = pastPage(own.past, leaf); };
   const made = {
     /** A player signed in or out, or the account has answered. */
     refresh: () => refresh?.(), get open() { return !!page; }, after,
@@ -50,11 +50,11 @@ export function rooms(own: RoomsOf) {
     },
     /** The player's own page, one step behind Settings. */
     async player(): Promise<void> {
-      if (phoneHall() && own.player().account?.leaving) { after(own.plainAccount); return; }
+      if (own.player().account?.leaving) { after(own.plainAccount); return; }
       await step(async () => (await import('./player-page')).playerPage(mine()), () => after(own.plainAccount));
     },
     /** The shelf with the past matches: a step behind the player's own page. */
-    past: () => step(pastShelf, () => {}),
+    past: () => step(() => pastShelf(0, true), () => {}),
     /** The player's matches in numbers: the other step behind his own page. */
     numbers: () => step(async () => { const { numbersPage, ownNumbers } = await import('../shelf/numbers-page'); return numbersPage({ numbers: ownNumbers, play: own.past.play }); }, () => {}),
     /** Home after a match that earned a badge: its statue lands on the shelf, once. `won`: the badges of the match against a person that has just ended. */

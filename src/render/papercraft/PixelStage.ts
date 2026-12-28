@@ -36,9 +36,11 @@ export interface BoardCast {
   readonly pace: number;
   /** The figure stays where it is until the contact, `contact` milliseconds after its start. */
   readonly fixed: boolean;
+  /** An approved film shows it: no dust, dip or sound of the board comes on top. */
+  readonly filmed?: boolean;
   readonly contact?: number;
   readonly hold?: number;
-  readonly quake?: { launch(square: number): { delay: number; hop: number } | undefined };
+  readonly quake?: { launch(square: number): { delay: number; hop: number; /** how long the way is */ ms?: number } | undefined };
   readonly stride?: (ms: number, position: () => number | undefined) => void;
   readonly lift?: {
     carry<P extends PaperPieceHandle>(glide: Glide<P>, piece: P, other?: P): Promise<unknown>;

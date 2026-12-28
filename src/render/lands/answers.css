@@ -8,3 +8,19 @@
 }
 /* The paper holds the question alone. */
 :root:not(#_#_#_#_#_#_#_#_#_#_#_#_#_) .play-game[data-sword]:has(> .ask-strip) > :is(.play-reader, .match-scroll, .scroll-foot, .play-foot) { visibility: hidden !important; & * { visibility: hidden !important; } }
+/* Capture or Push puts Cancel on the paper. Enlarge the hit area about its label, clear of the hand below. */
+:root:not(#_#_#_#_#_#_#_#_#_#_#_#_#_) .play-game[data-sword][data-asked] > .play-reader .play-choice-cancel {
+  min-height: 44px;
+  top: max(0px, var(--s-words-y) + min(0px, var(--s-words-h) / 2 - 22px));
+}
+:root:not(#_#_#_#_#_#_#_#_#_#_#_#_#_) .play-game[data-sword][data-asked]:is([data-fit=window], [data-fit=wide]):has(.play-his-card) > .play-reader .play-choice-cancel {
+  top: clamp(0px, var(--s-words-y), var(--s-cards-y) - max(44px, var(--s-words-h)) - var(--s-dot) * 1px);
+}
+/* The landscape reader starts 14px down. Leave 10px between the clock and the question. */
+:root[data-gui=pixel] .play-game[data-log][data-clock][data-state=choice][data-form=compact][data-layout=wide]:not([data-sword]) > .play-reader > .play-detail:has(.play-choices) {
+  --answers-top: calc(var(--t-clock-y) + var(--t-clock-h) - 4px);
+  position: absolute;
+  inset-inline: 0;
+  top: var(--answers-top);
+  max-height: calc(100% - var(--answers-top));
+}

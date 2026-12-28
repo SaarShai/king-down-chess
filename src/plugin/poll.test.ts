@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import type { View } from '../match/protocol';
+import { DEFAULT_OPTIONS } from '../match/setup';
 import { pollDelay, pollSince, runPoll, type PollTarget } from './poll';
 const view = (change: Partial<View> = {}) => ({ game_id: 'g1', kind: 'friend', status: 'playing', speed: 'daily', turn: 1, seat: 0, opponent: { last_seen_ms: null }, last_commands: [], server_now: '2026-10-11T12:00:00.000Z', ...change }) as View;
 
@@ -28,6 +29,19 @@ it('uses the wait and game schedule, with the owner’s recent-opponent rule', (
   expect(pollDelay(view({ last_commands: [{ seq: 2, seat: 0, at: '2026-10-11T12:00:00.000Z', action: { type: 'join' } }] }), 0, false)).toBe(30000);
   for (const current of [view({ status: 'finished' }), view({ status: 'aborted' }), undefined]) expect(pollDelay(current, 0, false)).toBeUndefined();
   expect(pollDelay(view(), 0, true)).toBeUndefined();
+});
+
+it('quickly follows a powers link through both confirmations only on the open match page', () => {
+  const options = { ...DEFAULT_OPTIONS, kingPowers: true, arrangement: false };
+  for (const status of ['waiting', 'setup'] as const) {
+    const game = view({ status, options }), page = { activeBoard: true };
+    expect(pollDelay(game, 0, false, page)).toBe(status === 'waiting' ? 2000 : 1000);
+    expect(pollDelay(game, 0, true, page)).toBeUndefined();
+    expect(pollDelay(game, 0, false)).toBe(5000);
+    expect(pollDelay(game, 30_000, false, page)).toBe(5000);
+    expect(pollDelay(game, 120_000, false, page)).toBe(15000);
+    expect(pollDelay({ ...game, options: { ...options, arrangement: true } }, 0, false, page)).toBe(5000);
+  }
 });
 
 it('polls an inactive opponent in a live human game every 15 seconds', () => {

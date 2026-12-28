@@ -59,6 +59,12 @@ export function countRival(at: number, name: string, end: Ending, store: Store |
 /** All finished games against one king: the gallery of New game shows them. */
 export const rivalRecord = (name: string, store: Store | undefined = local()) => read(store)?.scores[name];
 
+/** The king who remembers you (KD-2026-12-23-MEMORY): you won your last match, against him, on an earlier day. Any finished match after it lets him go. */
+export function rematchKing(store: Store | undefined = local(), now = Date.now()): KingName | undefined {
+  const last = read(store)?.last;
+  return last?.end === 'win' && last.at < new Date(now).setHours(0, 0, 0, 0) ? (Object.keys(KINGS) as KingName[]).find(id => kingLabel(id, 0) === last.name) : undefined;
+}
+
 export function rivalScore(at: number, name: string, store: Store | undefined = local()) {
   const data = read(store);
   if (data?.last?.at === at && data.last.name === name) return data.scores[name];

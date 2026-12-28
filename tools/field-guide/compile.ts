@@ -10,7 +10,7 @@ import { POOL, toFen, toFenWithImplicitPly } from '../../src/rules/setup';
 import { targetOf } from '../../src/interface/play/turn';
 import { kingDisplayName } from '../../src/king-label';
 import scenes from './scenes.json';
-import { examples, type Example } from './examples';
+import { examples, nearTouch, type Example } from './examples';
 
 interface Step {
   fen: string; stateKey: string; origin?: string; legalDigest: string; caption: string; trace: string[];
@@ -40,7 +40,8 @@ export function compileGuide(input: Scene[] = scenes) {
   check(input.map(s => s.id).sort().join() === [...subjects].sort().join(), 'live roster changed');
   const entries = input.map(({ id, headline, facts, watchOut, demos, contractDigest, copyDigest }) => {
     check(digest([headline, facts, watchOut]) === copyDigest, id + ' approved wording changed');
-    const entry = compileEntry(id, demos);
+    // The reviewed scene belongs to the original two-square rule, even in a later build.
+    const entry = compileEntry(id, demos, id === nearTouch.id ? true : undefined);
     check(digest(entry) === contractDigest, id + ' differs from its approved PF48 contract');
     const shown = id === 'power/March' ? facts.map(f => f.label === 'Promote' ? { ...f, text: newPromotionText } : f) : facts;
     return { ...entry, headline, facts: shown, watchOut };
@@ -73,7 +74,14 @@ export function compileBook() {
   const expected = [...subjects, ...Array.from('PNBRQK', key => 'piece/' + key),
     ...RELEASED_CARDS.map(c => 'card/' + c.id).filter(id => !subjects.includes(id))];
   check(guide.entries.map(e => e.id).sort().join() === expected.sort().join(), 'missing or duplicate subject');
-  return guide;
+  const { id, headline, facts, watchOut } = nearTouch;
+  const wall = guide.entries.find(e => e.id === id)!;
+  // A match or a puzzle of before the first update opens this page. It says so first.
+  const long = { ...wall, facts: [{ label: 'Earlier rules', text: 'In a new match your King reaches only the 8 squares around him.' }, ...wall.facts], deathTouchReach: true };
+  const near = { ...compileEntry(id, nearTouch, false), headline, facts, watchOut, deathTouchReach: false };
+  const reach = topicRules(id).context.rules.deathTouchReach;
+  return { ...guide, entries: guide.entries.map(e => e.id === id ? reach ? long : near : e),
+    otherTouch: reach ? near : long };
 }
 
 function buildDemo(context: GameRules, e: Example): Scene['demos'] {
@@ -99,14 +107,15 @@ function buildDemo(context: GameRules, e: Example): Scene['demos'] {
   }
   const blocked = frame(e.blocked + ' w - - 0 1', e.watchOut, []);
   blocked.blocked = moves[0];
+  if (id === nearTouch.id) blocked.attempt = { from: tap, aim: e.cross, source: 'ordinary' };
   blocked.marker = { type: 'cross', square: e.cross };
   return [{ kind: 'signature', origin, tap, frames },
     { kind: 'edge', origin, tap: e.cross, frames: [blocked, ...frames] }];
 }
 
 // Use the same rules as the board. Mirror needs one real card to copy in its example.
-function compileEntry(id: string, input: Scene['demos'] | Example) {
-  const { section, key, power, king, card, context } = topicRules(id);
+function compileEntry(id: string, input: Scene['demos'] | Example, deathTouchReach?: boolean) {
+  const { section, key, power, king, card, context } = topicRules(id, deathTouchReach);
   const demos = Array.isArray(input) ? input : buildDemo(context, input);
   const name = card?.name ?? (king ? POWER_NAME[power] : NAMES[LETTERS.indexOf(key)]);
   const icons: Record<string, { label: string; image: string }> = {};

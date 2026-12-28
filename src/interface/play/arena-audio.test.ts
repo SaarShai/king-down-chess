@@ -8,7 +8,7 @@ import { getSharedAudioContext, resetSharedAudioContextForTest } from '../../ren
 
 const crowd = vi.hoisted(() => ({ warm: vi.fn(), turn: vi.fn(), end: vi.fn(), stop: vi.fn(), reset: vi.fn() }));
 vi.mock('../../render/crowd', () => crowd);
-const voices = vi.hoisted(() => ({ warm: vi.fn(), say: vi.fn(), has: vi.fn(() => true), move: vi.fn(), target: vi.fn(), tap: vi.fn(), fade: vi.fn(), drop: vi.fn(), skipped: vi.fn(), end: vi.fn(), stop: vi.fn(), reset: vi.fn() }));
+const voices = vi.hoisted(() => ({ warm: vi.fn(), open: vi.fn(), say: vi.fn(), has: vi.fn(() => true), move: vi.fn(), target: vi.fn(), tap: vi.fn(), fade: vi.fn(), drop: vi.fn(), skipped: vi.fn(), end: vi.fn(), stop: vi.fn(), reset: vi.fn() }));
 vi.mock('../../render/voices', () => voices);
 /** Each test has its own listeners: those of the test before hear nothing more. */
 const heard = vi.hoisted(() => [] as (() => void)[]);
@@ -264,4 +264,34 @@ it('keeps the word and the counts when a puzzle opens its board again after a re
   drama.left();
   expect(voices.reset).toHaveBeenCalledOnce();
   vi.useRealTimers();
+});
+
+it('lets your own king open a new match once, and no puzzle, exercise, continued or finished match', async () => {
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }));
+  vi.stubGlobal('AudioContext', class { state = 'running'; });
+  getSharedAudioContext();
+  voices.open.mockClear(); voices.warm.mockClear();
+  const game = new Game(), audio = arenaAudio(true, () => game), mine = game.rules.kings[0]?.king ?? 'Spirit';
+  const enter = (mode: Parameters<typeof drama.start>[3], ended = false, arranging = false) => {
+    drama.left(); drama.start(game, game.pos, 0, mode, ended, arranging);
+    audio.boardReady(); audio.open();
+  };
+  enter('bot');
+  expect(voices.open, 'the voices are still on their way').not.toHaveBeenCalled();
+  await vi.dynamicImportSettled();
+  expect(voices.open.mock.calls).toEqual([[mine]]);
+  expect(voices.warm.mock.lastCall?.[3], 'his line loads first').toBe(true);
+  audio.open(); audio.warm();
+  expect(voices.open).toHaveBeenCalledOnce();
+  expect(voices.warm.mock.lastCall?.[3]).toBe(false);
+  for (const mode of ['puzzle', 'try'] as const) enter(mode);
+  enter('bot', true); enter('bot', false, true);
+  expect(voices.open).toHaveBeenCalledOnce();
+  enter('online');
+  expect(voices.open).toHaveBeenCalledTimes(2);
+  audio.setVoices(false); enter('bot');
+  expect(voices.open).toHaveBeenCalledTimes(2);
+  audio.setVoices(true);
+  game.play(game.legal[0]); enter('bot');
+  expect(voices.open).toHaveBeenCalledTimes(2);
 });

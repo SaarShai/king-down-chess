@@ -68,9 +68,11 @@ it('diagram frames use real back ranks and both sides', () => {
   a.frames[0].before.board.fill(0); expect(b.frames[0].before.board.some(Boolean)).toBe(true);
 });
 it('Guide and Help lines match the engine (rules-round page 3)', () => {
-  // Death Touch gives check two squares forward or back over an empty square.
-  const death = learningEntry({ kind: 'power', id: 'DeathTouch' }, context).limits;
-  expect(death).not.toContain('It adds no attacked square.'); expect(death).toContain('That reach can give check.');
+  // A match from before the first update keeps the longer Death Touch, which gives check two squares forward or back over an empty square.
+  const death = (rules = context) => learningEntry({ kind: 'power', id: 'DeathTouch' }, rules).limits;
+  expect(death()).toContain('all 8 squares'); expect(death()).not.toContain('2 squares away');
+  const before = death(new GameRules({ ...POWERS_BALANCED, deathTouchReach: true }));
+  expect(before).toMatch(/^Earlier rules\./); expect(before).toContain('That reach can give check.');
   // A Darkness king on either side removes en passant in a Classic game.
   for (const side of [0, 1] as const) {
     const kings: [null | { king: 'Shadow'; power: 'Darkness' }, null | { king: 'Shadow'; power: 'Darkness' }] = [null, null]; kings[side] = { king: 'Shadow', power: 'Darkness' };

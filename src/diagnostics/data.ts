@@ -84,7 +84,7 @@ const fixedRoutes = new Set([
  '/', '/index.html', '/play', '/play/friend', '/play/profile', '/play/settings', '/g/:game', '/j', '/other',
  '/api/status', '/api/client-errors', '/api/games', '/api/games/find', '/api/lobby', '/api/friends',
  '/api/invites/preview', '/api/invites/redeem', '/api/me/games', '/api/me/profile',
- '/api/me/settings', '/api/me/handle', '/api/me/record', '/api/blocks',
+ '/api/me/settings', '/api/me/progress', '/api/me/handle', '/api/me/record', '/api/blocks',
  '/api/me/deletion', '/api/me/notifications', '/api/relations', '/api/reports',
  '/api/guest', '/api/guest/join', '/api/guest/claim', '/api/f',
 ]);

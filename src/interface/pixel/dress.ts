@@ -45,8 +45,8 @@ function pick(el: HTMLElement): string {
   return 't' + near(italic ? TEXT.italic : bold ? TEXT.bold : TEXT.regular, px) + (italic ? 'i' : bold ? 'b' : '');
 }
 /** Every text under this part gets its letters. */
-function spell(root: HTMLElement) {
-  const words = letters(root);
+function spell(...roots: HTMLElement[]) {
+  const words = roots.flatMap(letters);
   for (const el of words) { delete el.dataset.pxt; delete el.dataset.serif; delete el.dataset.fitText; delete el.dataset.tracked; }
   const sizes = words.map(pick);
   words.forEach((el, i) => { el.dataset.pxt = sizes[i]; });
@@ -96,13 +96,12 @@ function read(words: HTMLElement[]) {
     el.dataset.fitText = size <= min ? 'tight' : '';
   });
 }
-function draw(root: HTMLElement) {
-  if (!root.isConnected) return;
-  for (const svg of root.querySelectorAll<SVGElement>('svg.table-icon:not([data-ico]), svg.kd-icon:not([data-ico])')) {
+function draw(...roots: HTMLElement[]) {
+  for (const root of roots) for (const svg of root.querySelectorAll<SVGElement>('svg.table-icon:not([data-ico]), svg.kd-icon:not([data-ico])')) {
     const name = svg.dataset.icon ? KIT[svg.dataset.icon] ?? svg.dataset.icon : drawn(svg.querySelector('path')?.getAttribute('d') ?? '');
     if (name) svg.dataset.ico = name;
   }
-  const words = spell(root);
+  const words = spell(...roots);
   for (const el of words) {
     if (el.matches('.home-seat-name[title]') && el.firstChild instanceof Text && el.clientWidth) {
       const node = el.firstChild;
@@ -119,6 +118,9 @@ function draw(root: HTMLElement) {
       if (lines(el) > room) el.dataset.tracked = '';
     }
   }
+  for (const root of roots) drawPictures(root);
+}
+function drawPictures(root: HTMLElement) {
   const images = [...root.querySelectorAll<HTMLImageElement>('img')]; if (root instanceof HTMLImageElement) images.push(root);
   fit(images);
   ground();
@@ -293,7 +295,14 @@ function changed(records: MutationRecord[]) {
     else if (type === 'characterData') { if (target.parentElement && (!target.parentElement.dataset.pxt || target.parentElement.matches('[data-serif=label], [data-serif=control]'))) roots.add(target.parentElement); }
     else if (target instanceof HTMLElement) roots.add(target);
   }
-  for (const root of roots) if (![...roots].some(other => other !== root && other.contains(root))) draw(root);
+  // A selection updates several separate labels together. Measure them in one pass
+  // instead of forcing a fresh layout for each label.
+  const match: HTMLElement[] = [], connected = [...roots].filter(root => root.isConnected);
+  for (const root of connected) {
+    if (connected.some(other => other !== root && other.contains(root))) continue;
+    if (root.closest('.play-game')) match.push(root); else draw(root);
+  }
+  if (match.length) draw(...match);
   for (const svg of trails) trail(svg);
 }
 const again = () => { cancelAnimationFrame(waiting); waiting = requestAnimationFrame(() => draw(document.body)); };

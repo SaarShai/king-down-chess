@@ -2,6 +2,8 @@ import './look.css';
 import { drawBottom, drawTop, type Outcome } from './end';
 import { PLATE, drawLookPhone } from './look-phone';
 import { fit, isReady, ready, widthOf, write } from '../page/letters';
+import { write as print } from '../../../render/lands/imprint';
+import { clearLayer, gridOf, inkBox, placeLayer, watchCourt } from '../../../render/lands/sword-grid';
 import { edge } from '../../../render/lands/light';
 import { lookInStone, type LookMarks } from '../../../render/lands/stone';
 import { picture } from '../../../render/lands/sword';
@@ -25,9 +27,9 @@ export interface LookHost {
   /** Starts the match again from this step. Missing with a friend: then you only look. */
   play?(step: number): void;
   /** `past`: a match from the shelf (shelf/past-page.ts). Its scroll names it, and opens out of the dark room where it was wound up. */
-  past?: { name: string; day: string; result: string; tone: `#${string}`; dark?: HTMLCanvasElement;
+  past?: { name: string; day: string; result: string; tone: `#${string}`; /** Only with an account that keeps matches: takes this one from the player's shelf. */ hide?(): Promise<void>; /** The sword asks first: a hidden match does not come back. */ asks?(): void; dark?: HTMLCanvasElement;
     /** The page is closed. With `cover` the dark room and the wound-up scroll still lie over everything, until the caller takes them away. */ left(cover?: { dark: HTMLCanvasElement; close(): void }): void };
-  friend?: string; words: { title: string; play: string; moves: string; close: string };
+  friend?: string; words: { title: string; play: string; hide: string; sure: string; again: string; moves: string; close: string };
   close(): void;
 }
 /** The middle of the plate, and the half length of the way of the gem. */
@@ -92,41 +94,75 @@ export function lookPage(host: LookHost) {
   let index = seatOf(host.from), list = kind !== 'after', pressed = '', row = 0, began = 0, closing = 0, asked = 0, gone = false;
   /** The seat of a step of the record: a card and the move after it have one. */
   function seatOf(step = Infinity): number { const at = turns.findIndex(turn => turn.step >= step); return at < 0 ? all : at + 1; }
-  const stepOf = (at: number) => at ? turns[at - 1].step : 0, moveOf = (at: number) => at ? turns[at - 1].move : 1, may = () => !!host.play && index < all, isCost = () => !!cost && index === seatOf(cost.step);
+  const stepOf = (at: number) => at ? turns[at - 1].step : 0, moveOf = (at: number) => at ? turns[at - 1].move : 1, may = () => index < all ? !!host.play : !!past?.hide, isCost = () => !!cost && index === seatOf(cost.step);
   /** The first line of a past match is its name: the move of the board stands in the middle, and only the last one stands below. */
   const seen = (move: number) => past ? Math.max(1, Math.min(move, rows - 1)) : middleRow(move, rows);
   row = seen(moveOf(index));
 
   const get = (name: string) => picture(name, draw), pen = canvas.getContext('2d')!;
+  // The review dialog keeps the zoom and touch rectangles of its own
+  // layout. Its drawing uses the court's pitch expressed inside that zoom.
+  let releaseCourt: (() => void) | undefined;
+  function fitReview(): void {
+    if ((kind !== 'match' && !phone) || tray || past || !game.hasAttribute('data-sword')) return;
+    // The browser bars can change the zoom of the dialog while the
+    // board keeps the same width and pixel pitch.
+    let pixel = 0, x = 0, y = 0;
+    const fit = () => {
+      const box = page.getBoundingClientRect(), match = game.getBoundingClientRect(), zoom = box.width / set.wide;
+      if (!zoom || !pixel || gone) return;
+      placeLayer(canvas, {
+        dot: 1, pixel: pixel / zoom, left: 0, top: 0,
+        x: (x + match.left - box.left) / zoom, y: (y + match.top - box.top) / zoom,
+      }, 0, 0, set.wide, set.tall);
+      if (skyWatch) fitDecree();
+      else draw();
+    };
+    const stop = watchCourt(game, (pitch, left, bottom) => {
+      pixel = pitch; x = left; y = bottom; fit();
+    });
+    // On height-only changes the board moves without a resize event
+    // of its own. Read the final placement after the layout pass.
+    let settled = 0;
+    const reflow = () => {
+      fit();
+      window.clearTimeout(settled);
+      settled = window.setTimeout(fit, 250);
+    };
+    window.addEventListener('resize', reflow);
+    releaseCourt = () => { window.clearTimeout(settled); window.removeEventListener('resize', reflow); stop(); };
+  }
   /** The plate, its way, its cuts and its gem (moves-slider/paint.py, `slider`). */
   function slider(x: number, y: number): void {
     const put = (name: string, dx: number, dy: number) => { const image = get(name); if (image) pen.drawImage(image, x + dx, y + dy); }, k = seat(index, all);
     put('ends/slider', -251, -37);
     for (const [on, side, name] of [[index > 0, -1, 'less'], [index < all, 1, 'more']] as const) if (on) { const image = get('ends/slider-on'); if (image) { pen.save(); pen.translate(x, y + (pressed === name ? 1 : 0)); if (side < 0) pen.scale(-1, 1); pen.drawImage(image, 212, -14); pen.restore(); } }
-    ['#ffe894', '#ffce57', '#ffb32c', '#ff9d20', '#f08514', '#d56211', '#9d330c'].forEach((ink, j) => { pen.fillStyle = ink; pen.fillRect(x - HALF, y + 7 + j, k + HALF + 1, 1); });
-    for (const { x: at, long } of cutsOf(turns)) { const h = long ? 8 : 4; pen.fillStyle = '#070917'; pen.fillRect(x + at - 1, y + 20, 3, h); pen.fillStyle = at <= k ? '#dfbf8f' : '#a2acc9'; pen.fillRect(x + at - (long ? 1 : 0), y + 20, long ? 2 : 1, h); }
+    ['#ffe894', '#ffce57', '#ffb32c', '#ff9d20', '#f08514', '#d56211', '#9d330c'].forEach((ink, j) => { pen.fillStyle = ink; inkBox(pen, x - HALF, y + 7 + j, k + HALF + 1, 1); });
+    for (const { x: at, long } of cutsOf(turns)) { const h = long ? 8 : 4; pen.fillStyle = '#070917'; inkBox(pen, x + at - 1, y + 20, 3, h); pen.fillStyle = at <= k ? '#dfbf8f' : '#a2acc9'; inkBox(pen, x + at - (long ? 1 : 0), y + 20, long ? 2 : 1, h); }
     if (isReady()) {
       const said = index ? `Move ${turns[index - 1].move} / ${rows}` : 'Start';
-      write(pen, said, { face: 'strong', size: 20, tone: 'silver', x, y: y - 16 });
-      if (host.friend) { const wide = Math.ceil(widthOf(said, 20, 'strong') / 2) + 14, room = 176 - wide, { size } = fit(host.friend, 18, room, 1, 'strong'); if (widthOf(host.friend, size, 'strong') <= room) { pen.fillStyle = '#171a30'; pen.fillRect(x - 180, y - 28, 178 - wide, 21); write(pen, host.friend, { face: 'strong', size, tone: 'silver', x: x - 126, y: y - 16 }); } }
+      print(pen, said, { face: 'strong', size: 20, tone: 'silver', x, y: y - 16 });
+      if (host.friend) { const wide = Math.ceil(widthOf(said, 20, 'strong') / 2) + 14, room = 176 - wide, { size } = fit(host.friend, 18, room, 1, 'strong'); if (widthOf(host.friend, size, 'strong') <= room) { pen.fillStyle = '#171a30'; inkBox(pen, x - 180, y - 28, 178 - wide, 21); print(pen, host.friend, { face: 'strong', size, tone: 'silver', x: x - 126, y: y - 16 }); } }
     }
     put('ends/slider-gem', k - 18, 10 - 18); if (slide.matches(':focus-visible')) ring(x + k, y + 10); if (cost) put('ends/slider-tab', seat(seatOf(cost.step) - 1, all) - 8, 25);
   }
   /** Four bright corners round the gem while the keyboard holds it. */
-  function ring(x: number, y: number): void { pen.fillStyle = '#ffe7a8'; for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) for (let k = 6; k < 17; k++) pen.fillRect(x + sx * k, y + sy * (23 - k), 1, 2); }
+  function ring(x: number, y: number): void { pen.fillStyle = '#ffe7a8'; for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) for (let k = 6; k < 17; k++) inkBox(pen, x + sx * k, y + sy * (23 - k), 1, 2); }
   /** Three pairs of moves on the sheet that slides behind the rolled ends. `x` is the way from the scroll's own place. */
   function sheet(to: CanvasRenderingContext2D, dx: number, dy: number): void {
+    const scale = phone && kind === 'after' ? sky?.scale ?? 1 : 1;
+    const high = Math.max(14, Math.min(20, Math.floor(PAPER.pitch * scale) - 4));
     const [wx, wy, ww, wh] = PAPER.window; to.save(); to.beginPath(); to.rect(wx + dx, wy + dy, ww, wh); to.clip(); to.translate(dx, dy);
-    to.fillStyle = '#cd9969'; to.fillRect(410, 24, 1, 100);
+    to.fillStyle = '#cd9969'; inkBox(to, 410, 24, 1, 100);
     for (let number = Math.max(1, Math.floor(row) - 2); number <= Math.min(rows, Math.ceil(row) + 2); number++) {
       const y = PAPER.row + Math.round((number - row) * PAPER.pitch); if (y < -10 || y > 145) continue;
-      if (number < rows) { to.fillStyle = '#dab286'; to.fillRect(195, y + 18, 393, 1); to.fillStyle = '#fff1ca'; to.fillRect(195, y + 19, 393, 1); }
-      const first = turns.findIndex(turn => turn.move === number), known = first < index; if (isReady()) write(to, `${number}.`, { face: 'strong', size: 20, tone: known ? '#79442e' : '#937053', x: 224, y, anchor: 1 });
+      if (number < rows) { to.fillStyle = '#dab286'; inkBox(to, 195, y + 18, 393, 1); to.fillStyle = '#fff1ca'; inkBox(to, 195, y + 19, 393, 1); }
+      const first = turns.findIndex(turn => turn.move === number), known = first < index; if (isReady()) print(to, `${number}.`, { face: 'strong', size: high, tone: known ? '#79442e' : '#937053', x: 224, y, anchor: 1 });
       for (let at = first; at >= 0 && at < all && turns[at].move === number; at++) {
         const { side, text } = turns[at], x = PAPER.columns[side], now = at + 1 === index;
         if (now) { tag(to, x - 16, y); }
         // A long move stands in two small lines.
-        if (isReady()) { const one = fit(text, 20, PAPER.room - 4, 1, 'strong', 14), set = widthOf(text, one.size, 'strong') > PAPER.room - 4 ? fit(text, 14, PAPER.room - 4, 2, 'strong') : one; write(to, set.lines, { face: 'strong', size: set.size, step: 14, tone: at < index ? 'ink' : '#886850', x: x + 4, y: y - 7 * (set.lines.length - 1), anchor: 0 }); }
+        if (isReady()) { const one = fit(text, high, PAPER.room - 4, 1, 'strong', 14), set = widthOf(text, one.size, 'strong') > PAPER.room - 4 ? fit(text, 14, PAPER.room - 4, 2, 'strong') : one; print(to, set.lines, { face: 'strong', size: set.size, step: 14 / scale, tone: at < index ? 'ink' : '#886850', x: x + 4, y: y - (7 / scale) * (set.lines.length - 1), anchor: 0 }); }
       }
     }
     to.restore(); if (past && isReady()) {
@@ -137,8 +173,8 @@ export function lookPage(host: LookHost) {
   }
   /** The gold tag of the move that the board shows. */
   function tag(to: CanvasRenderingContext2D, x: number, y: number): void {
-    for (let v = -15; v <= 15; v++) { const from = x + Math.round(Math.abs(v) * 10 / 15); to.fillStyle = '#ab5422'; to.fillRect(from, y + v, x + 170 - from + 1, 1); if (Math.abs(v) < 15) { to.fillStyle = v === -14 ? '#fff29a' : '#ffbe4e'; to.fillRect(from + 1, y + v, x + 170 - from - 1, 1); } }
-    for (const [r, ink] of [[4, '#80311e'], [2, '#ec4216']] as const) { to.fillStyle = ink; for (let v = -r; v <= r; v++) to.fillRect(x + 10 - (r - Math.abs(v)), y + v, 2 * (r - Math.abs(v)) + 1, 1); }
+    for (let v = -15; v <= 15; v++) { const from = x + Math.round(Math.abs(v) * 10 / 15); to.fillStyle = '#ab5422'; inkBox(to, from, y + v, x + 170 - from + 1, 1); if (Math.abs(v) < 15) { to.fillStyle = v === -14 ? '#fff29a' : '#ffbe4e'; inkBox(to, from + 1, y + v, x + 170 - from - 1, 1); } }
+    for (const [r, ink] of [[4, '#80311e'], [2, '#ec4216']] as const) { to.fillStyle = ink; for (let v = -r; v <= r; v++) inkBox(to, x + 10 - (r - Math.abs(v)), y + v, 2 * (r - Math.abs(v)) + 1, 1); }
   }
   const [left, top, broad, deep] = set.paper, whole = document.createElement('canvas'); whole.width = broad; whole.height = deep;
   /** The paper of the match, wound up by `travel` dots at each end (scroll-slider/motion.py, `wind`). */
@@ -147,7 +183,9 @@ export function lookPage(host: LookHost) {
     if (!phone) to.drawImage(image, 0, 0);
     // The paper of the phone is 16 dots shorter and four rows higher: both come out of its even middle.
     else for (const [from, at] of [[0, 0], [254, 238]] as const) { to.drawImage(image, from, 0, 238, 40, at, 0, 238, 40); for (let y = 40; y < deep - 40; y += 10) { const h = Math.min(10, deep - 40 - y); to.drawImage(image, from, 40, 238, h, at, y, 238, h); } to.drawImage(image, from, 113, 238, 40, at, deep - 40, 238, 40); }
-    const dx = set.sheet[0] - PAPER.x, dy = set.sheet[1] - PAPER.y; sheet(to, dx, dy);
+    const dx = set.sheet[0] - PAPER.x, dy = set.sheet[1] - PAPER.y;
+    const open = !travel && gridOf(canvas);
+    if (!open) sheet(to, dx, dy);
     to.fillStyle = '#2b1721'; for (let k = 0; k < 7; k++) for (const s of [-1, 1]) to.fillRect(600 + dx + s * k - 1, 70 + dy + k - 1, 3, 3);
     const extra = Math.round(Math.sqrt(110 + .47 * travel) - Math.sqrt(110)), end = travel ? 30 + extra : 30, wide = Math.max(2 * end, broad - 2 * travel), x = left + Math.floor((broad - wide) / 2), y = top - up;
     const part = (from: number, w: number, at: number, shade: boolean) => { if (w <= 0) return; if (shade) { pen.save(); pen.globalAlpha = .77; pen.filter = 'brightness(0)'; pen.drawImage(whole, from, 0, w, deep, x + at, y + set.shade, w, deep); pen.restore(); } else pen.drawImage(whole, from, 0, w, deep, x + at, y, w, deep); };
@@ -155,6 +193,12 @@ export function lookPage(host: LookHost) {
       if (wide > 2 * end) part(travel + end, broad - 2 * travel - 2 * end, end, shade);
       part(0, 14, 0, shade); for (let j = 0; j < extra; j++) part(13, 1, 14 + j, shade); part(14, 16, 14 + extra, shade);
       part(broad - 30, 16, wide - end, shade); for (let j = 0; j < extra; j++) part(broad - 14, 1, wide - end + 16 + j, shade); part(broad - 14, 14, wide - 14, shade);
+    }
+    if (open) {
+      pen.save();
+      pen.translate(x, y);
+      sheet(pen, dx, dy);
+      pen.restore();
     }
   }
   /** After the match: the decree with the hourglass, and what happened at this moment. */
@@ -180,7 +224,7 @@ export function lookPage(host: LookHost) {
     for (const button of [moves, shut]) button.style.top = sky ? `${Math.round(sky.y + 87 * scale)}px` : '';
     draw();
   }
-  const skyWatch = phone && kind === 'after' && game.dataset.fit === 'phone' ? new ResizeObserver(fitDecree) : undefined;
+  const skyWatch = phone && kind === 'after' ? new ResizeObserver(fitDecree) : undefined;
   skyWatch?.observe(game);
   function afterPhone(): void {
     const { half } = PLATE;
@@ -188,7 +232,7 @@ export function lookPage(host: LookHost) {
       count: index ? `Move ${turns[index - 1].move} / ${rows}` : 'Start', less: index > 0, more: index < all, held: slide.matches(':focus-visible'), friend: host.friend, bare: may() });
   }
   function draw(): void {
-    if (gone) return; pen.clearRect(0, 0, set.wide, set.tall); if (kind === 'after' && phone) { afterPhone(); return; }
+    if (gone) return; clearLayer(pen); if (kind === 'after' && phone) { afterPhone(); return; }
     if (tray) {
       const mid = set.wide / 2, down = may() && pressed === 'play' ? 3 : 0;
       if (kind === 'after') decree();
@@ -242,18 +286,24 @@ export function lookPage(host: LookHost) {
     if (open) for (let x = 0; x < wide; x++) { const k = Math.max(0, Math.min(1, Math.min(x + .5 - left, right - x - .5) / soft)); if (k) { to.fillStyle = `rgba(0, 0, 0, ${k * k * (3 - 2 * k)})`; to.fillRect(x, 0, 1, set.tall); } }
     pen.drawImage(night, 0, 0);
   }
+  /** What the sword does: the match goes on from an earlier moment, and at its end it can leave the shelf, after a second press. A double tap is one press. */
+  let hiding = false, missed = false, sure = 0; const word = () => index < all ? words.play : missed ? words.again : sure ? words.sure : words.hide;
+  async function hide(): Promise<void> {
+    if (hiding || sure && performance.now() - sure < 500) return; if (!sure) { sure = performance.now(); play.textContent = word(); past!.asks?.(); draw(); return; }
+    hiding = true; try { await past!.hide!(); host.close(); } catch { missed = true; play.textContent = word(); draw(); } finally { hiding = false; }
+  }
   /** `down`: from the middle line in the window. */
-  const call = (x: number, down: number) => { if (isReady()) write(pen, words.play, { ...phone && !past ? { face: 'bold', size: 28 } : { face: 'strong', size: phone ? 30 : 27 }, tone: 'gold', x, y: 876 + down }); };
+  const call = (x: number, down: number) => { if (isReady()) print(pen, word(), { ...phone && !past ? { face: 'bold', size: 28 } : { face: 'strong', size: phone ? 30 : 27 }, tone: index < all ? 'gold' : 'silver', x, y: 876 + down }); };
   const ask = () => { asked ||= requestAnimationFrame(() => { asked = 0; draw(); }); };
 
   /** The rows glide to their new place, so that you see where you went. */
   let from = row, moved = 0;
   function glide(): void { const goal = seen(moveOf(index)); if (reducedMotion() || Math.abs(goal - row) > 4) { row = goal; draw(); return; } from = row; moved = performance.now(); const step = () => { const u = Math.min(1, (performance.now() - moved) / 110); row = from + (goal - from) * u; draw(); if (u < 1 && !gone && moved) requestAnimationFrame(step); }; step(); }
   function seek(next: number): void {
-    index = Math.max(0, Math.min(all, next)); const step = stepOf(index), marks = host.show(step), dear = isCost();
+    index = Math.max(0, Math.min(all, next)); sure = 0; missed = false; const step = stepOf(index), marks = host.show(step), dear = isCost();
     edge.cool = index === all && kind !== 'after' ? undefined : tone; lookInStone(marks && { ...marks, dear, cool: edge.cool?.() }); edge.ask?.();
     slide.value = String(index); slide.setAttribute('aria-valuetext', `${index ? `Move ${moveOf(index)} of ${rows}. ` : ''}${host.say(step)}${dear ? ` ${cost!.line}` : ''}`);
-    game.toggleAttribute('data-look-past', kind !== 'after' && index < all); play.hidden = !may(); less.toggleAttribute('data-off', !index); more.toggleAttribute('data-off', index === all); glide();
+    game.toggleAttribute('data-look-past', kind !== 'after' && index < all); play.hidden = !may(); play.textContent = word(); less.toggleAttribute('data-off', !index); more.toggleAttribute('data-off', index === all); glide();
   }
   /** An earlier moment is a little cool. The end of a match keeps its own light. */
   const before = edge.cool, tone = () => index < all ? .58 : before?.() ?? 0;
@@ -261,7 +311,7 @@ export function lookPage(host: LookHost) {
   slide.addEventListener('input', () => seek(slide.valueAsNumber));
   const hold = (part: HTMLElement, name: string, act: () => void) => { part.addEventListener('pointerdown', () => { pressed = name; draw(); }); for (const end of ['pointerup', 'pointercancel', 'pointerleave'] as const) part.addEventListener(end, () => { if (pressed) { pressed = ''; draw(); } }); part.addEventListener('click', act); };
   hold(less, 'less', () => { seek(index - 1); slide.focus({ preventScroll: true }); }); hold(more, 'more', () => { seek(index + 1); slide.focus({ preventScroll: true }); });
-  hold(play, 'play', () => { if (may()) host.play!(stepOf(index)); }); hold(moves, 'moves', () => { list = !list; moves.setAttribute('aria-pressed', String(list)); draw(); }); hold(shut, 'shut', () => { if (kind === 'after' && list) { list = false; moves.setAttribute('aria-pressed', 'false'); moves.focus({ preventScroll: true }); draw(); } else host.close(); });
+  hold(play, 'play', () => { if (may()) { if (index < all) host.play!(stepOf(index)); else void hide(); } }); hold(moves, 'moves', () => { list = !list; moves.setAttribute('aria-pressed', String(list)); draw(); }); hold(shut, 'shut', () => { if (kind === 'after' && list) { list = false; moves.setAttribute('aria-pressed', 'false'); moves.focus({ preventScroll: true }); draw(); } else host.close(); });
   let quickly = false; const release = () => { lookInStone(undefined); game.removeAttribute('data-look-past'); game.removeAttribute('data-look-shelf'); edge.cool = before; edge.ask?.(); };
   function finish(): void {
     if (gone) return; gone = true; cancelAnimationFrame(asked); if (past) release(); const dark = past?.dark; if (!past || quickly || !dark || !closing) { canvas.remove(); if (game.dataset.look === face) delete game.dataset.look; game.style.removeProperty('--look'); if (past && !quickly) past.left(); return; }
@@ -270,14 +320,17 @@ export function lookPage(host: LookHost) {
   return {
     page,
     /** After the page is in the document and open. */
-    open(): void { game.dataset.look = face; if (past) game.dataset.lookShelf = ''; began = reducedMotion() ? -1e6 : performance.now(); void ready().then(draw, () => {}); seek(index); slide.focus({ preventScroll: true }); },
+    open(): void { game.dataset.look = face; if (past) game.dataset.lookShelf = ''; began = reducedMotion() ? -1e6 : performance.now(); fitReview(); void ready().then(draw, () => {}); seek(index); slide.focus({ preventScroll: true }); },
     /** The match has its board again. The scroll of the match winds back as it came, over a match that already goes on. */
     close(quick = false): void {
       // A past match goes back to the shelf at the moment that it shows.
       quickly = quick; pressed = ''; if (!past) { release(); index = all; }
-      placement?.disconnect(); skyWatch?.disconnect();
+      placement?.disconnect(); skyWatch?.disconnect(); releaseCourt?.();
       if (quick || tray || kind === 'after' || reducedMotion() || !game.isConnected) { finish(); return; }
-      closing = performance.now(); game.append(canvas); draw();
+      closing = performance.now();
+      // Once outside the dialog, the game supplies the corner again.
+      if (releaseCourt) { canvas.style.left = ''; canvas.style.top = ''; }
+      game.append(canvas); draw();
     },
   };
 }

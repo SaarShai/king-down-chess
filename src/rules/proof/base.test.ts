@@ -76,7 +76,7 @@ const CASES: readonly Case[] = [
   { name: 'Classic: no castling across an attacked square', fen: '4k3/8/8/8/6b1/8/8/R3K2R w KQ - 0 1', classic: true, legal: 'O-O', illegal: 'O-O-O' },
   { name: 'Classic: no castling onto an attacked square', fen: '4k3/8/8/2b5/8/8/8/R3K2R w KQ - 0 1', classic: true, legal: 'O-O-O', illegal: 'O-O' },
   { name: 'Classic: an attacked b1 does not stop long castling', fen: '1r2k3/8/8/8/8/8/8/R3K2R w KQ - 0 1', classic: true, legal: 'O-O O-O-O' },
-  { name: 'Classic: a Death Touch king two squares ahead of f1 stops short castling', fen: '8/8/8/8/8/5k2/8/R3K2R w KQ - 0 1', kings: 'none,Shadow:Death Touch', classic: true, legal: 'O-O-O', illegal: 'O-O' },
+  { name: 'Classic: a Death Touch king two squares ahead of f1 stops short castling', fen: '8/8/8/8/8/5k2/8/R3K2R w KQ - 0 1', kings: 'none,Shadow:Death Touch', classic: true, legal: 'O-O-O', illegal: 'O-O', earlier: true },
   { name: 'Classic: a Darkness pawn on f2 attacks f1 straight ahead and stops short castling', fen: '4k3/8/8/8/8/8/5p2/R3K2R w KQ - 0 1', kings: 'none,Shadow:Darkness', classic: true, legal: 'O-O-O', illegal: 'O-O', check: false },
   { name: 'Classic: en passant takes the pawn that passed', fen: '4k3/3p4/8/4P3/8/8/P7/4K3 b - - 0 1', classic: true, play: 'd7-d5 e5xd6', board: '4k3/8/3P4/8/8/8/P7/4K3' },
   { name: 'Classic, Black: en passant takes the pawn that passed', fen: '4k3/p7/8/8/3p4/8/4P3/4K3 w - - 0 1', classic: true, play: 'e2-e4 d4xe3', board: '4k3/p7/8/8/8/4p3/8/4K3' },

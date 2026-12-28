@@ -4,7 +4,7 @@
  * puzzle of trial-pack.json, one for each choice, on the game's own board.
  */
 import { Game } from '../../game';
-import { POWERS_BALANCED } from '../../rules/rules';
+import { POWER_READINGS } from '../../rules/readings';
 import type { CardName, KingName, Move, PowerName } from '../../rules/engine';
 
 export interface GuardTrial { kind: 'guard'; fen: string }
@@ -24,9 +24,9 @@ export const TRIALS: Readonly<Record<string, Trial>> = {
   'king-three': { kind: 'king', fen: '1RG1k3/2M2p2/8/5N2/8/1P6/P7/K1q5 w - - 0 1', kings: [['Flame', 'Strike'], ['Stratus', 'Flight'], ['Mud', 'Leap']], right: 'Stratus' },
 };
 
-/** The board before the choice. */
+/** This trial predates the shorter Death Touch. The choice and its puzzle keep the same reach. */
 export function trialGame(trial: Trial, king?: readonly [KingName, PowerName]): Game {
-  const game = new Game(undefined, { ...POWERS_BALANCED, ...(trial.kind === 'guard' ? { guardReserve: 'any' } : king ? { kings: [{ king: king[0], power: king[1] }, null] } : {}) });
+  const game = new Game(undefined, { ...POWER_READINGS.wall, ...(trial.kind === 'guard' ? { guardReserve: 'any' } : king ? { kings: [{ king: king[0], power: king[1] }, null] } : {}) });
   game.load(game.context.fromFen(trial.fen));
   return game;
 }

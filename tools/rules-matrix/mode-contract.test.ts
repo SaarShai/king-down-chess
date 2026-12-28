@@ -239,7 +239,7 @@ describe('the contract equals the product', () => {
 
   // The command line paths with no lab flag, through the functions that the command lines call (tournamentSpecOf,
   // loadSpec) and the resolver that playGame calls. The PATHS rows hold 0 keys; this test names each mode row and holds
-  // the negative control: --ruleBase defaults still plays the 18 printed readings.
+  // the negative control: --ruleBase defaults still plays the 17 printed readings.
   it('tournament.ts with no --rule flag plays the product rules in every mode row; --ruleBase defaults does not', () => {
     const inputs: Input[] = [{ mode: 'pieces', kings: [null, null], hands: [[], []] }, ...TOURNAMENT_INPUTS];
     const keysOf = (flags: string[]) => {
@@ -248,7 +248,7 @@ describe('the contract equals the product', () => {
       return Object.fromEntries(Object.entries(out).map(([m, k]) => [m, k.size]));
     };
     expect(keysOf([]), 'tournament.ts run with no --rule flag').toEqual({ pieces: 0, powers: 0, cards: 0, both: 0 });
-    expect(keysOf(['--ruleBase', 'defaults']), 'the negative control').toEqual({ pieces: 0, powers: 18, cards: 18, both: 18 });
+    expect(keysOf(['--ruleBase', 'defaults']), 'the negative control').toEqual({ pieces: 0, powers: 17, cards: 17, both: 17 });
   });
   it('tournamentSpecOf writes ruleBase product by default and leaves it out for --ruleBase defaults (old rounds resume)', () => {
     expect(tournamentSpecOf(['run', '--powers', 'Freeze,none']).ruleBase).toBe('product');
@@ -306,7 +306,7 @@ const BYPASS: readonly { file: string; sites: readonly string[]; reason: string 
   { file: 'src/plugin/screens/seat.ts', sites: ['lit:27b11a8f7aa2'], reason: 'the seat preview board (:116): one king, printed readings; not the live game (modes.md section 2)' },
   { file: 'src/powers-ui.ts', sites: ['pb:5b793aa9f140'], reason: 'powersRules for text only' },
   { file: 'src/puzzles/index.ts', sites: ['pb:3069bd97a9d9'], reason: 'per-puzzle data with base balanced' },
-  { file: 'src/puzzles/trial/boards.ts', sites: ['pb:8b41fae46fc9', 'lit:42cf191223e6'], reason: 'the boards of the playtest trials, which no page of the game opens: product shape as in src/puzzles/index.ts, but the three Guard trials set the laboratory rule guardReserve to any on purpose (it is off in the game)' },
+  { file: 'src/puzzles/trial/boards.ts', sites: ['lit:3670d84f48fb'], reason: 'the nine private playtest trials use the launch reading with two-square Death Touch. The three Guard trials also allow reserve placement. See trial.test.ts.' },
   { file: 'src/render/effects/card-action.ts', sites: ['lit:64c2ab1eedea'], reason: 'a copy of a live context with no kings, to draw the plain moves; no mode is built' },
   { file: 'src/rules/game-config.ts', sites: ['pb:a134a4ab03d7', 'pb:a13bc02829b4'], reason: 'the source itself: LAB_RULES and rules()' },
   { file: 'src/rules/transcript.ts', sites: ['lit:7080d7ecbc53', 'dr:7b159d0215ab'], reason: 'baseOf: the older powers, which a stored text leaves out. The reader (rulesFrom) builds on it and the contract test runs the reader; the writer (setOf) uses it only to pick the extras and checks each set through rulesFrom; transcript.golden.test.ts pins the writer' },

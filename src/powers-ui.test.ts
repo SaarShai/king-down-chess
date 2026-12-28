@@ -138,7 +138,8 @@ describe('power texts follow the rules in force', () => {
     const rules = { ...DEFAULT_RULES, ...POWERS_BALANCED };
     expect(powerText('HolyLight', rules)).toBe('enemy pawns cannot capture your king; your pieces beside, in front of or behind it cannot be captured');
     expect(powerText('Mercy', rules)).toBe('your king steps 1–2 squares and jumps your pieces, but captures only a pawn or guard next to it; your pieces next to it cannot be captured except by pawns');
-    expect(powerText('DeathTouch', rules)).toBe('your king captures an enemy next to it, or two squares away straight forward or back over an empty square, without moving \u2014 it can only capture this way');
+    expect(powerText('DeathTouch', rules)).toBe('your king captures only an enemy next to it and stays on its square');
+    expect(powerText('DeathTouch', { ...rules, deathTouchReach: true })).toBe('your king captures an enemy next to it, or two squares away straight forward or back over an empty square, without moving \u2014 it can only capture this way');
     expect(powerText('Darkness', rules)).toBe('your pawns may also step diagonally, and capture only straight ahead; your king may also step two empty squares in any direction');
   });
 });

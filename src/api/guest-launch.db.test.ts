@@ -132,7 +132,7 @@ suite('the guest seat before migrations 0027 to 0029', () => {
    await admin.query(read('plugin-deploy/oauth-audience-hook.sql'));
   });
   const blocks = read('plugin-deploy/runtime-role.sql').match(/^begin;[\s\S]*?^commit;$/gm)!;
-  expect(blocks).toHaveLength(18);
+  expect(blocks).toHaveLength(23);
   runtime = await runtimePool(own, admin, role, blocks.slice(0, 15).join('\n'));
   site = await website(admin, runtime);
  }, 120_000);

@@ -5,8 +5,10 @@ import { AUTH_KEY, CALLBACK_FIELDS, SIGN_IN_FLOW_KEY, sessionKey, type AccountSe
 import type { Icon } from '../../../account/profile';
 import type { CreateOptions, Friend, InvitationRow, View } from '../../../match/protocol';
 import { DEFAULT_OPTIONS } from '../../../match/setup';
-import { DEFAULT_OPTIONS as PANEL_OPTIONS, singleKinds, type GameOptions } from '../../play/new-game';
-import { onlineClient, OnlineError } from '../../../online/client';
+import { PROGRESS_FOLLOWS } from '../../../account/progress-switch';
+import { MATCH_PARTS, type MatchParts } from '../../../match/parts';
+import { DEFAULT_OPTIONS as PANEL_OPTIONS, shownKing, singleKinds, type GameOptions } from '../../play/new-game';
+import { archiveClient, onlineClient, OnlineError } from '../../../online/client';
 import { beginAccountSignIn, cancelAccountSignIn, consumeSignInReturn, YOU_SIGN_IN, type SignInHost as ReturnHost } from '../../../online/sign-in';
 import { appleSignInEnabled } from '../../../account/apple';
 import { webWays } from '../../../account/web-ways';
@@ -14,6 +16,8 @@ import { availableProviders, type Provider } from '../../../account/providers';
 import { publicAccountConfig } from '../../../account/public-config';
 import { apiOrigin, inApp } from '../../../platform';
 import { clearDeletedAccount, deletedAccountKey } from '../../../account/local';
+import type { SessionRecorder } from '../../../account/recording';
+import { PROFILE } from '../../../account/recording-stamp';
 import { peopleController, type PeopleController, type PeopleState } from '../controller';
 import { checkFriends, friendsOn, friendTarget } from '../friends';
 import { faultOf, ObsoleteAction, peopleServer, type InviteKey, type PeopleServer } from '../server';
@@ -54,6 +58,8 @@ export function storedPlan(storage: Pick<Storage, 'getItem'>, user: string, view
   } catch { /* The server position stays when the local draft cannot open. */ }
 }
 export interface HostOptions {
+  /** A test turns on a part that still waits (match/parts.ts). */
+  parts?: Readonly<MatchParts>;
   rules(): Rules;
   setRules(rules: Rules): void;
   changed(): void;
@@ -72,6 +78,8 @@ export interface HostOptions {
   app?: boolean;
   /** The tab's provider flow record. */
   tab?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+  /** The code that lets puzzles, streak and lessons follow the account. PROGRESS_FOLLOWS decides; tests give it. */
+  progress?: () => Promise<typeof import('../../../account/progress')>;
 }
 /** Blocked storage stops the account code before it reads a provider's return: take the return fields out of the address first. */
 function clearReturnWhenBlocked(options: HostOptions) {
@@ -85,6 +93,7 @@ function clearReturnWhenBlocked(options: HostOptions) {
   } catch { /* The address stays. */ }
 }
 export function onlineHost(options: HostOptions) {
+  const parts = options.parts ?? MATCH_PARTS;
   clearReturnWhenBlocked(options);
   const storage = options.storage ?? localStorage;
   const app = options.app ?? inApp, tab = options.tab ?? sessionStorage;
@@ -133,6 +142,40 @@ export function onlineHost(options: HostOptions) {
   // Each account session has one signal for all its calls. Every end of a session calls closeSafety, and so ends them.
   let calls = new AbortController();
   safetyListeners.add(() => { rivals.clear(); calls.abort(new ObsoleteAction()); calls = new AbortController(); loading = undefined; });
+  /** Sends the finished matches of this account while the server keeps them (account/recording.ts). */
+  let recorder: (SessionRecorder & { client: ReturnType<typeof archiveClient> }) | undefined, recordingLife: AbortController | undefined;
+  const stopRecording = () => { recordingLife?.abort(); recordingLife = recorder = undefined; };
+  safetyListeners.add(stopRecording);
+  async function record(current: AccountSession, data: AccountData, mark: number) {
+    if (recordingLife || mark !== epoch || !storage.key || typeof storage.length !== 'number') return;
+    const life = recordingLife = new AbortController();
+    const client = archiveClient({ origin: apiOrigin, fetch: options.fetch, session: () => life.signal, token: async () => {
+      const live = await (await auth()).readSession();
+      return live && live.userId === current.userId && sessionKey(live) === sessionKey(current) && !life.signal.aborted ? live.accessToken : null;
+    } });
+    try {
+      const { recordingSession } = await import('../../../account/recording');
+      const made = await recordingSession({ owner: current.userId, data, store: storage as Storage, signal: life.signal, client, events: globalThis });
+      if (life.signal.aborted) return;
+      recorder = { ...made, client };
+      void made.recover();
+    } catch { if (recordingLife === life) stopRecording(); }
+  }
+  // What the player has done alone follows the account (account/progress.ts). Home and a sign-in ask the server at most
+  // each five minutes; in between, and when the page goes away, only something new goes out. It never says a word.
+  const follows = options.progress ?? (PROGRESS_FOLLOWS ? () => import('../../../account/progress') : undefined);
+  let progress: Promise<ReturnType<typeof import('../../../account/progress').progressSync>> | undefined, askedAt = -Infinity;
+  safetyListeners.add(() => { void progress?.then(link => link.stop()); progress = undefined; askedAt = -Infinity; });
+  function followProgress(): void {
+    const userId = session?.userId, gate = writer;
+    if (!follows || !userId || !gate) return;
+    progress ??= follows().then(({ progressSync }) => progressSync({ store: storage as Storage, userId, gate, join: async marks => (await api.progress(marks)).marks, shown: options.changed }));
+    const mine = progress, ask = Date.now() - askedAt > 300_000;
+    if (ask) askedAt = Date.now();
+    void mine.then(link => ask ? link.sync() : link.send()).then(done => { if (!done && ask && progress === mine) askedAt = -Infinity; })
+      .catch(() => { if (progress === mine) progress = undefined; });
+  }
+  if (follows) globalThis.document?.addEventListener('visibilitychange', followProgress);
   /** A signed-out read has no account to lose: it goes on through a sign-in. */
   const accountCalls = () => session ? calls.signal : undefined;
   const api = onlineClient({ origin: apiOrigin, fetch: options.fetch, session: accountCalls, token: async () => {
@@ -354,7 +397,10 @@ export function onlineHost(options: HostOptions) {
           return live && live.userId === current.userId && sessionKey(live) === sessionKey(current) && mark === epoch ? live : null;
         });
         const ready = accountData(current.userId, storage);
+        // This device kept matches before: a slow or missing connection now must not lose the next one.
+        if (storage.getItem(PROFILE + current.userId)) await record(current, ready, mark);
         const before = figures, settings = await api.settings();
+        if (settings.archiveVersion === 1) await record(current, ready, mark); else stopRecording();
         await ready.write(async () => {
           const live = await (await auth()).readSession();
           if (!live || live.userId !== current.userId || sessionKey(live) !== sessionKey(current) || mark !== epoch) throw new AccountDataClosed();
@@ -402,7 +448,9 @@ export function onlineHost(options: HostOptions) {
   }
   // A missing Create reply may still mean the invitation exists. Keep the command for
   // the same request only, including a manual retry after the connection returns.
-  async function startInvite(input: CreateOptions, accept: ReturnType<typeof seatReply>) {
+  async function startInvite(invite: CreateOptions, king: ReturnType<typeof preferredKing>, accept: ReturnType<typeof seatReply>) {
+    // The king that `accept` keeps for this seat goes with the invite, so the friend can start the match alone.
+    const input = parts.kingWithInvite && invite.options?.kingPowers ? { ...invite, king: shownKing(invite.options.cards ? 'both' : 'powers', king) } : invite;
     const key = JSON.stringify(input), receipt = receiptKey(session!.userId);
     let reused = retryStart?.input === key;
     let request = reused ? retryStart! : { input: key, command: crypto.randomUUID() };
@@ -432,7 +480,7 @@ export function onlineHost(options: HostOptions) {
   // A visible Home can check the inbox without fetching every board and result on each tick.
   let fullList: { epoch: number; at: number; games: string } | undefined;
   let refreshing = false;
-  const refresh = () => readHome('refresh');
+  const refresh = () => { followProgress(); return readHome('refresh'); };
   const pollHome = () => readHome('poll');
   /** The matches of this browser's guest seat, each in its last known state. A sign-in does not take them from Home: they
    *  stay beside the account's matches until the player keeps them, because somebody else can sign in on the same device. */
@@ -447,9 +495,9 @@ export function onlineHost(options: HostOptions) {
     // While a claim moves the seat, its own answer decides what happens to the rows.
     const client = guestClient(seat.key), live = () => { const kept = seats.read(); return kept?.key === seat.key && !kept.claim; };
     try {
-      // A tick reads the known matches; a new one comes only from a join, and that keeps its own row.
+      // A tick reads the known matches and their rematch; another new one comes only from a join, and that keeps its own row.
       // The list has the running matches first (the server allows three), then the results.
-      const listed = poll ? [] : (await client.guestStatus()).games.slice(0, 3), known = guestRows.views(seat.id).map(view => view.game_id);
+      const listed = poll ? [] : (await client.guestStatus()).games.slice(0, 3), known = guestRows.views(seat.id).flatMap(view => view.rematch_game_id ? [view.game_id, view.rematch_game_id] : [view.game_id]);
       const ids = [...new Set([...known, ...listed])], answers = await Promise.allSettled(ids.map(id => client.game(id)));
       if (!ids.length || !live()) return;
       const faults = answers.map(answer => answer.status === 'rejected' && answer.reason instanceof OnlineError ? answer.reason : undefined);
@@ -637,20 +685,20 @@ export function onlineHost(options: HostOptions) {
     // The creator plays Black so the invited friend moves first on all three paths.
     invite: async (player, rules, choices, onCreated) => {
       const accept = seatReply(), king = choices ? choices.king : preferredKing(storage);
-      const created = await startInvite({ kind: 'friend', ...typeof player === 'string' ? { recipient_handle: player } : { recipient_id: player.user_id }, colour: 'black', options: onlineOptions(rules, choices) }, accept);
+      const created = await startInvite({ kind: 'friend', ...typeof player === 'string' ? { recipient_handle: player } : { recipient_id: player.user_id }, colour: 'black', options: onlineOptions(rules, choices) }, king, accept);
       await accept(created.view, king);
       created.clear();
       onCreated?.(created.view.game_id);
     },
     inviteBack: async (handle, rules) => {
       const accept = seatReply(), king = preferredKing(storage);
-      const created = await startInvite({ kind: 'friend', recipient_handle: handle, colour: 'black', options: rules ?? onlineOptions(options.rules()) }, accept);
+      const created = await startInvite({ kind: 'friend', recipient_handle: handle, colour: 'black', options: rules ?? onlineOptions(options.rules()) }, king, accept);
       await accept(created.view, king);
       created.clear();
     },
     createLink: async (rules, choices, onCreated) => {
       const accept = seatReply(), king = choices ? choices.king : preferredKing(storage);
-      const created = await startInvite({ kind: 'friend', open_link: true, colour: 'black', options: onlineOptions(rules, choices) }, accept);
+      const created = await startInvite({ kind: 'friend', open_link: true, colour: 'black', options: onlineOptions(rules, choices) }, king, accept);
       await accept(created.view, king);
       const link = created.invite ?? await api.invite(created.view.game_id).catch(accept.failed);
       await accept.current();
@@ -719,7 +767,7 @@ export function onlineHost(options: HostOptions) {
       links.set(view.game_id, { id: link.invite_id, address: inviteURL(link.token) });
       await controller?.refresh();
     },
-    api, host, get safety() { return accountSafety(); }, get user() { return user; }, get userId() { return session?.userId; }, get views() { return homeViews(); }, get incomingInvites() { return incomingInvites; }, get inviteUpdates() { return inviteUpdates; }, get friendRequests() { return friendRequests; }, get controller() { return controller; }, get signedIn() { return !!session; },
+    api, host, get recording() { return recorder; }, get safety() { return accountSafety(); }, get user() { return user; }, get userId() { return session?.userId; }, get views() { return homeViews(); }, get incomingInvites() { return incomingInvites; }, get inviteUpdates() { return inviteUpdates; }, get friendRequests() { return friendRequests; }, get controller() { return controller; }, get signedIn() { return !!session; },
     /** This build has an account service, so Home can offer sign-in. */
     get canSignIn() { try { return !!options.auth || !!publicAccountConfig(import.meta.env); } catch { return false; } },
     acceptInvite: (invite: InvitationRow) => answerInvite(invite, true),
@@ -923,7 +971,7 @@ export function onlineHost(options: HostOptions) {
             if (!gate) throw new AccountDataClosed();
             await gate.close(() => {
               if (typeof storage.length !== 'number' || !storage.key) throw new Error('Storage cannot list keys');
-              clearDeletedAccount(storage as Storage, opening!.userId);
+              return clearDeletedAccount(storage as Storage, opening!.userId);
             }, current);
             if (!records) throw new Error('Storage cannot read sign-in records');
             keys.forEach((key, i) => { if (records[i] !== null && sessionStorage.getItem(key) === records[i]) sessionStorage.removeItem(key); });
@@ -947,9 +995,12 @@ export function onlineHost(options: HostOptions) {
     },
     async signOut() {
       // The account goes now, not after the auth reply. If that reply fails, new calls of the same session still work.
+      // An old account page can still be open after a change in another tab.
+      const expected = session;
+      if (!expected) return;
       stopGame(); epoch++; closeSafety();
-      const client = await auth(), expected = session;
-      if (!expected) { await client.signOut(); reset(); return; }
+      const client = await auth();
+      if (!session || sessionKey(session) !== sessionKey(expected)) return;
       // Bind to the shown session: another tab, or this page, can sign in while the reply waits.
       await client.signOutSession(expected);
       const live = await client.readSession().catch(() => null);

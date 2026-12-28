@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import sharp from 'sharp';
-import { figureOf, handleProblem, newHandleProblem, ICONS, playerArt } from './profile';
+import { figureOf, handleProblem, lookAlike, newHandleProblem, ICONS, playerArt } from './profile';
 
 describe('online profile rules', () => {
   it('accepts plain handles: 3 to 20 characters, a letter first, a letter or a digit last', () => {
@@ -23,6 +23,18 @@ describe('online profile rules', () => {
     for (const bad of ['jake-2009', 'ann2012']) expect(newHandleProblem(bad), bad).toBe('Do not use a year of birth.');
     for (const good of ['ann', 'jake-1999', 'snapdragon', 'ann-2027', 'essex-fan', 'middlesex', 'denuded', 'peacock', 'cocktail', 'brave-ogre-42', 'titan', 'dickens', 'thorny-rose', 'suicide-king']) expect(newHandleProblem(good), good).toBeNull();
     for (const bad of ['ab', 'admin', 'gm_bob']) expect(newHandleProblem(bad), bad).toBe(handleProblem(bad));
+  });
+
+  it('a new name carries no rude word, in five languages and with digits for letters; a player who has one keeps it', () => {
+    for (const bad of ['shithead', 'bitch', 'wanker', 'bastard', 'pedo', 'fvck', 'puta', 'scheisse', 'b1tch', 'sh1t', 'big-pedo', 'p-u-t-a', 'el-cabron', 'top_wanker', 'arsch-loch']) {
+      expect(newHandleProblem(bad), bad).toBe('This handle is not available.');
+      expect(handleProblem(bad), bad).toBeNull();
+    }
+    for (const good of ['torpedo', 'pedometer', 'reputation', 'push-it', 'wash-it', 'finish-it', 'swank-fan', 'salamander', 'fukuoka', 'pussycat', 'cassette', 'classic', 'sussex-king']) expect(newHandleProblem(good), good).toBeNull();
+  });
+  it('gives names that look the same the same form', () => {
+    for (const [a, b] of [['bob-x', 'bob_x'], ['bobx', 'bob-x'], ['bill', 'bi11'], ['bill', 'b1ll'], ['bob', 'b0b']]) expect(lookAlike(a), `${a} ${b}`).toBe(lookAlike(b));
+    expect(new Set(['bob', 'bob-2', 'bobby', 'ann', 'brave-ogre-42', 'brave-ogre-24'].map(lookAlike)).size).toBe(6);
   });
 
   it('gives each preset icon a picture that exists', () => {

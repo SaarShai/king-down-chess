@@ -158,6 +158,13 @@ export async function cleanup(games: GameService, now = new Date(), deadline = I
     if (!(name === 'guests' && (error as { code?: string }).code === '42P01')) console.error('King Down cleanup failed', { step: name, ...diagnostic(error) });
    }
   }
+  // Keep expiry running even when new submissions are switched off. Before
+  // migration 0040 there is no inbox and no expiry function.
+  try { await pool.query('select kingdown_jobs.expire_ideas()'); }
+  catch (error) {
+   if (error instanceof OutOfTime) throw error;
+   if ((error as { code?: string }).code !== '42883') console.error('King Down idea cleanup failed');
+  }
   // Fault cleanup that fails stops only itself (it logs nothing: the fault recorder may be the part that fails).
   if (import.meta.env?.KINGDOWN_ERROR_RECORDER !== false) try {
    for (let batch = 100; batch === 100;) batch = await budget.transaction(games.store.pool, async client => {

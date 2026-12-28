@@ -6,7 +6,7 @@ const lines: Record<KingName, [string, string]> = {
   Frost: ['frost-tap-2', 'Shut the door. The cold gets out.'],
   Flame: ['flame-tap-2', 'Is something burning? Me.'],
   Stratus: ['sky-tap-4', 'What’s it like… down there?'],
-  Spirit: ['spirit-tap-1', 'Listening.'],
+  Spirit: ['spirit-start-1', 'You have much to learn. Sit.'],
   Mud: ['earth-tap-2', 'Mmm… what’s the rush?'],
 };
 export const greeting = (king: KingName) => lines[king][1];

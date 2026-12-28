@@ -83,6 +83,17 @@
   stroke-dasharray: 6 4;
 }
 
+/* Keep the keyboard target in the scale of the painted board. */
+:root[data-skin='paper'] .play-game[data-board='painted'] .play-board > .play-key-cursor {
+  --key-dot: max(1px, var(--art-pixel, 1px));
+  shape-rendering: crispEdges;
+  & polygon:first-child { stroke-width: calc(4 * var(--key-dot)); }
+  & polygon:last-child {
+    stroke-width: calc(2 * var(--key-dot));
+    stroke-dasharray: calc(5 * var(--key-dot)) calc(4 * var(--key-dot));
+  }
+}
+
 :root[data-skin='paper'] .play-game[data-layout='wide'][data-form='wide'] .play-wordmark {
   font: 600 12px/1 var(--font-title);
   letter-spacing: .14em;

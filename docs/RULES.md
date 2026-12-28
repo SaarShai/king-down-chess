@@ -10,7 +10,7 @@ Play on an 8×8 chessboard. Move one piece per turn unless a power or card chang
 - **Stalemate:** If you are safe and have no legal action, the game is drawn. A playable free mark counts as an action.
 - **Repetition:** The third occurrence of the same position is a draw. The board, side to move, marks, available powers and cards, pending actions, eligible returns and relevant castling and en passant rights count.
 - **Fifty moves:** Draw after 100 counted actions without a capture or pawn move. Pushing or swapping a pawn resets the count. A free mark does not advance it.
-- **Material:** The game draws when it can rule out every possible mate. Bare kings, a lone bishop or knight against a bare king, and bishops confined to one colour are examples in Classic. Guards and Paladins cannot mate on their own, but can block escapes beside a minor piece. In King Down, bare kings or a lone Archer against a bare king draw immediately unless a power, card or return still allows mate. For example, Death Touch and an Archer can mate. A pawn still on the board can promote.
+- **Material:** The game draws when it can rule out every possible mate. Bare kings, a lone bishop or knight against a bare king, and bishops confined to one colour are examples in Classic. Guards and Paladins cannot mate on their own, but can block escapes beside a minor piece. In King Down, bare kings or a lone Archer against a bare king draw immediately unless a power, card or return still allows mate. For example, a lone king can mate a king with Mercy. In a match that began before the first update, Death Touch and an Archer can also mate. A pawn still on the board can promote.
 - **Online:** Resigning loses. Against another person you may offer a draw up to three times. An accepted offer draws. Filling the game history also draws at a turn boundary. Daily gives three days per move: setup or opening expiry can end an unstarted game; a later timeout loses.
 - **When the Bot gives up** the match ends immediately and you win. A clearly beaten Bot can resign from his tenth turn.
 - **Solo Speed Play:** Only your clock runs. Quick turns count from your first turn. Another lineup before the first move fills it again. The time of the whole match keeps its free opening turns. Your time runs while you choose a promotion. It rests while the Bot plays, another dialog or the Bot’s cards are open, or the page is hidden.
@@ -18,7 +18,7 @@ Play on an 8×8 chessboard. Move one piece per turn unless a power or card chang
   - **Quick turns:** Choose 30 or 15 seconds for each turn. Every turn starts with all of it, and a Beast chain or Haste is one turn. At zero the move that stands on the board is played, as if you had pressed End turn. If the promotion choice is open, the pawn becomes a Queen when available. Otherwise it becomes the most valuable piece offered by the Bot’s values. A Beast that must capture again does so. With no move or free mark on the board, you lose one second after zero.
   - **Both at once** (only on the new Home, which is on trial): Each time runs as it does alone, over the same thinking time. The one that runs out first counts. At zero of the turn, your turn ends as above. At zero of the match, you lose.
 
-This device keeps your score against each Bot king. When you win a crown, the result shows the crown in place of the score. The saved final move counts even if you leave while the Bot is playing. If another tab already saved that result, your tab cannot count it again.
+This device keeps your score against each Bot king. When you win a crown, the result shows the crown in place of the score. From the day after a win, Home can say that the king you beat wants a rematch, until you finish another match. The saved final move counts even if you leave while the Bot is playing. If another tab already saved that result, your tab cannot count it again.
 Each king keeps the same score with either colour. Without king powers, the Bot is the Shadow King as Black and the Spirit King as White. Each of them has his own score. A draw or a resignation before you finish your first turn changes neither number.
 
 After a full Bot loss, **Show my mistake** can point to a turn where another move still gave you a chance. Retry starts before that whole turn, including any card or power. A retry changes no score or crown. The result stays silent when the search finds no clear explanation.
@@ -29,11 +29,13 @@ Win a full match against the Bot with king powers to earn your opponent’s crow
 
 Home shows your crowns and who waits next. The kings come in order, **Earth, Sky, Spirit, Frost, Flame, Shadow**. You can choose another king. He stays until you finish a match against him. With cards, Earth, Spirit and Shadow can play. Turn cards off to meet the others.
 
-The first time you beat each king, you keep his crown on this device. The main button starts a match against the next king who can play, with colours swapped. If you beat the same king again, you win his ghost crown and can **Play again**. Ghosts count towards the size of his crown in **Your numbers**. Home and your player page show each crown once. The road ends when all six crowns are yours.
+The first time you beat each king, you keep his crown on this device. The main button starts a match against the next king who can play, with colours swapped. If you beat the same king again, you win his ghost crown and can **Play again**. Ghosts count towards the size of his crown in **Your numbers**. Home and your player page show each crown once. The king you beat holds out his crown before the result. The road ends when all six crowns are yours.
 
 ## 2. Setup
 
 In Play a person, the friend you invite plays White and moves first. This applies when you invite by name, invite a previous opponent or send a link.
+
+After a link match, either player can offer **Rematch** when the game allows it for both players. If the result shows **Play a friend** instead, one of you can share a new link. That starts a new match with a fresh lineup.
 
 Each side starts with eight pawns on its second rank. Draw seven pieces from the pool and add a king. These eight pieces, in their order on the first rank, are the **lineup**. Both sides start with the same lineup. In manual setup, each may then reorder the lineup. The pool letters show the available copies, not a fixed layout. You can start with at most one Guard and one Beast.
 
@@ -54,7 +56,8 @@ The Friend preview keeps the host's Black king and leaves White to the invited p
 You can play cards without king powers. With both, each king needs a power that is always on. If a choice cannot play, the preview explains the change. Turning cards off restores that choice.
 The Bot can match your king when you select that pairing.
 Focused and Fierce keep Freeze for the first three turns unless it prevents immediate checkmate or is their only legal action.
-In new full matches, Fierce goes after your king when he leads by five pawns or more. A saved match keeps the Bot it started with.
+In new matches with powers and no cards, the Earth King with **Leap** and a Queen in his lineup holds his pawns back for the first 20 turns at **Focused**.
+In new full matches, Fierce goes after your king when he leads by five pawns or more. As the Sky King he keeps **Flight** for a good moment. A saved match keeps the Bot it started with.
 
 | Setting | Current game |
 | --- | --- |
@@ -119,7 +122,7 @@ Choose a king and one power, or play without a power. A numbered power has that 
 | Earth | Leap | 3 | A rook, bishop or queen may pass through friendly pawns along its line. It may capture the first enemy behind them. |
 | Spirit | Holy Light | Always | Enemy pawns cannot capture or check your king. Your king can capture pawns, and pieces that only pawns defend. Friendly pieces one square directly beside, ahead or behind your king cannot be captured. |
 | Spirit | Mercy | Always | Your king can move one or two squares in any direction, jumping friends. The middle square may be attacked, but the landing square must be safe. The king can capture only adjacent pawns and Guards, so a queen beside him can be checkmate even if nothing defends her. Only pawns can capture its adjacent friends. |
-| Shadow | Death Touch | Always | Your king captures adjacent enemies without moving, even if another enemy defends them. He must then be out of check. Ice Wall and Firewall still stop him. It can also capture and give check two squares straight forward or back over an empty square. |
+| Shadow | Death Touch | Always | Your king captures adjacent enemies without moving, even if another enemy defends them. He must then be out of check. Ice Wall and Firewall still stop him. A match that began before the first update keeps the earlier reach: also two squares straight ahead or back, if the square between is empty. |
 | Shadow | Darkness | Always | Your pawns can also step one square diagonally forward, but capture and check only straight ahead. Your king can move two squares in any direction, including diagonally. Both squares must be empty. The middle square may be attacked, but the landing square must be safe. |
 
 **Free marks:** Freeze, Ice Wall and Firewall cannot answer check. After marking, make an ordinary move or end your turn if safe. A Freeze or Ice Wall mark follows its piece when it is pushed. An Ice Wall also follows a swap and the piece’s own move. A mark ends if its piece leaves the board. A held turn does not give another card play.

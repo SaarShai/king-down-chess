@@ -240,3 +240,66 @@ grant select, insert (user_id, purpose), update (window_start, tries) on public.
 drop policy if exists kingdown_plugin_runtime on public.friend_tries;
 create policy kingdown_plugin_runtime on public.friend_tries for all to kingdown_plugin_runtime using (true) with check (true);
 commit;
+
+-- 19. The email to the owner about a player's report (0033). The functions give numbers only: this role still cannot read
+-- a report.
+begin;
+do $$ begin
+  if to_regprocedure('kingdown_jobs.untold_reports()') is null then return; end if;
+  grant execute on function kingdown_jobs.untold_reports(), kingdown_jobs.reports_told(bigint[]) to kingdown_plugin_runtime;
+end $$;
+commit;
+
+-- 20. Private history (0037). An existing installation gets the same grants in 0037.
+begin;
+do $$
+declare t text;
+begin
+  if to_regclass('public.solo_match_archive') is null then return; end if;
+  grant select, insert on public.solo_match_archive to kingdown_plugin_runtime;
+  grant select, insert on public.match_archive_hidden to kingdown_plugin_runtime;
+  grant select, insert(owner_id,purpose,actions), update(started_at,requests,actions)
+    on public.match_archive_limits to kingdown_plugin_runtime;
+  foreach t in array array['solo_match_archive', 'match_archive_hidden', 'match_archive_limits'] loop
+    execute format('drop policy if exists private_archive on public.%I', t);
+    execute format($policy$
+      create policy private_archive on public.%I for all to kingdown_plugin_runtime
+        using (owner_id = nullif(current_setting('kingdown.archive_owner',true),'')::uuid)
+        with check (owner_id = nullif(current_setting('kingdown.archive_owner',true),'')::uuid)
+    $policy$, t);
+  end loop;
+end $$;
+commit;
+
+-- 21. Players' ideas (0040). An existing installation gets the same grants in 0040. This role can hand in an idea and
+-- delete old ones, and still cannot read one.
+begin;
+do $$ begin
+  if to_regprocedure('kingdown_jobs.accept_idea(text,text,uuid,uuid)') is null then return; end if;
+  grant execute on function kingdown_jobs.accept_idea(text,text,uuid,uuid), kingdown_jobs.expire_ideas()
+    to kingdown_plugin_runtime;
+end $$;
+commit;
+
+-- 22. "Your turn" emails (0030). An existing installation gets the same grants in 0030. Only the functions read an address
+-- and write the player's one message row, so this role needs no right on alert_state itself (block 4 gave some before the
+-- functions existed).
+begin;
+do $$ begin
+  if to_regprocedure('kingdown_jobs.claim_turn_message(interval,boolean,boolean)') is null then return; end if;
+  revoke all on public.alert_state from kingdown_plugin_runtime;
+  grant update (email_choice) on public.notification_prefs to kingdown_plugin_runtime;
+  grant execute on function kingdown_jobs.claim_turn_message(interval, boolean, boolean),
+    kingdown_jobs.close_turn_message(uuid, text, uuid, integer),
+    kingdown_jobs.player_is_here(uuid, boolean, boolean) to kingdown_plugin_runtime;
+end $$;
+commit;
+
+-- 23. Progress that follows the account (0031). An existing installation gets the same grant in 0031. The function joins and
+-- never lowers, so this role needs no right on player_progress itself.
+begin;
+do $$ begin
+  if to_regprocedure('kingdown_jobs.join_progress(uuid,jsonb)') is null then return; end if;
+  grant execute on function kingdown_jobs.join_progress(uuid, jsonb) to kingdown_plugin_runtime;
+end $$;
+commit;

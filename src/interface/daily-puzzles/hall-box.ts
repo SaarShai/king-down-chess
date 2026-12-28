@@ -3,7 +3,7 @@ import { ownerWords } from '../gauntlet/view-types';
 import { phoneHall } from '../play/hall/asked';
 import type { Painted } from '../play/hall/painted';
 import type { Key, Line, Page, View, Words } from '../play/page/frame';
-import { fit, widthOf, write, type Tone } from '../play/page/letters';
+import { fit, sizeOf, textScale, widthOf, write, type Tone } from '../play/page/letters';
 import { text } from '../play/texts';
 import { SHARE_FAILED, puzzleChronicleView, puzzleStartView, sealNodes, shareStatus, type PuzzleStartModel, type ShareReport } from './screens';
 
@@ -30,27 +30,50 @@ const gem = (pen: CanvasRenderingContext2D, y: number, r = 3) => { pen.fillStyle
 const PHONE = '/ui/lands/rooms/phone/', OWN = `${PHONE}signs-box.webp`, PLACE = [162, 293, 426] as const, BED = [[112, 644], [233, 644], [356, 644]] as const, PAINTED = ['won-clean', 'current', undefined] as const;
 /** In signs-box.webp: two ticks and a star. */
 const DONE = [120, 0, 22, 20] as const, CLEAN = [122, 23, 24, 22] as const, SOLVED = [120, 50, 20, 18] as const;
-const phoneHead = (title: string, day: string): Line[] => [{ text: title, as: 'h1', word: { size: 36, x: 28, y: 112, anchor: 0, tone: 'cream' } }, { text: day, word: { size: fit(day, 24, 440 - widthOf(title, 36), 1, 'regular', 16).size, face: 'regular', x: 489, y: 113, anchor: 1, tone: 'cream' } }];
+function phoneHead(title: string, day: string, scale = 1): Line[] {
+  const size = sizeOf(24 * scale), face = size > 24 ? 'bold' : 'regular';
+  return [
+    { text: title, as: 'h1', word: { size: 36, x: 28, y: 112, anchor: 0, tone: 'cream' } },
+    { text: day, word: { size: fit(day, size, 440 - widthOf(title, 36), 1, face, 16).size, face, x: 489, y: 113, anchor: 1, tone: 'cream' } },
+  ];
+}
 const phoneClose = (page: () => Page | undefined): Key => ({ id: 'close', at: [507, 77, 72, 70], text: text.close, press: () => page()?.back() });
-const phoneFoot = (said: string, y: number, high: number, press: () => void): Key => ({ id: 'earlier', at: [141, y - (high >> 1), 303, high], text: said, word: { size: 28, x: 292, y, tone: 'cream' }, press });
+const phoneFoot = (said: string, y: number, high: number, press: () => void, size = 28): Key => ({ id: 'earlier', at: [141, y - (high >> 1), 303, high], text: said, word: { size, x: 292, y, tone: 'cream' }, press });
+
+/** The lid has a divider at 530. Long goals use both halves, with the title above the moon. */
+function phoneGoal(title: string, goal: string, scale: number): Line[] {
+  const size = sizeOf(24 * scale);
+  if (size > 24) {
+    const short = fit(goal, Math.min(size, 32), 306, 2, 'bold', 26), full = short.lines.length > 2;
+    const made = full ? fit(goal, Math.min(size, 28), 306, 4) : short;
+    return [
+      { text: title, as: 'h2', word: { size: sizeOf(28 * scale), x: 292, y: full ? 204 : 487, room: full ? 500 : 330, tone: 'cream' } },
+      { text: made.lines.join('\n'), word: { size: made.size, x: 292, y: full ? 465 : made.lines.length > 1 ? 550 : 566, step: full ? 41 : 34, tone: 'cream' } },
+    ];
+  }
+  const two = [240, 280, 320].map(room => fit(goal, 24, room, 2, 'regular', room < 320 ? 24 : 20)).find(({ lines }, i) => lines.length < 3 || i > 1)!, lines = two.lines.length > 2 ? fit(goal, 20, 330, 3, 'regular', 16) : two;
+  return [
+    { text: title, as: 'h2', word: { size: 28, x: 292, y: 492, room: 330, tone: 'cream' } },
+    { text: lines.lines.join('\n'), word: { size: lines.size, face: 'regular', x: 292, y: lines.lines.length > 2 ? 552 : lines.lines.length > 1 ? 554 : 566, step: lines.lines.length > 2 ? 24 : 28, tone: 'cream' } },
+  ];
+}
 
 export interface StartActions { onBegin(): void; onEarlier?(): void; earlier?: boolean; onPick?(index: 0 | 1 | 2): void }
 export function startBox(first: PuzzleStartModel, actions: StartActions): Painted<PuzzleStartModel> {
   let model = first, page: Page | undefined; const phone = phoneHall();
   const phoneStart = (): View => {
-    const { state, puzzles } = model, start = puzzleStartView(model), nodes = sealNodes(state), here = puzzles[state.puzzleIndex] ?? puzzles[2], goal = ownerWords(here.prompt), two = [240, 280, 320].map(room => fit(goal, 24, room, 2, 'regular', room < 320 ? 24 : 20)).find(({ lines }, i) => lines.length < 3 || i > 1)!, lines = two.lines.length > 2 ? fit(goal, 20, 330, 3, 'regular', 16) : two, action = start.action.split(' · ')[0];
+    const { state, puzzles } = model, start = puzzleStartView(model), nodes = sealNodes(state), here = puzzles[state.puzzleIndex] ?? puzzles[2], scale = textScale(), action = start.action.split(' · ')[0];
     return {
       phone: true, scene: `${PHONE}box.webp`, pictures: [SIGNS, OWN],
       words: [
-        ...phoneHead(actions.earlier ? `Daily #${state.activeSetNumber}` : start.heading, actions.earlier ? setDateLabel(state.activeSetNumber) : start.day),
-        { text: here.title, as: 'h2', word: { size: 28, x: 292, y: 492, room: 330, tone: 'cream' } },
-        { text: lines.lines.join('\n'), word: { size: lines.size, face: 'regular', x: 292, y: lines.lines.length > 2 ? 552 : lines.lines.length > 1 ? 554 : 566, step: lines.lines.length > 2 ? 24 : 28, tone: 'cream' } },
+        ...phoneHead(actions.earlier ? `Daily #${state.activeSetNumber}` : start.heading, actions.earlier ? setDateLabel(state.activeSetNumber) : start.day, scale),
+        ...phoneGoal(here.title, ownerWords(here.prompt), scale),
         ...actions.onPick ? [] : start.stops.map((stop, i): Line => ({ text: `${nodes[i].label}, ${stop.name}`, word: { size: 20, tone: '#0000', x: 0, y: 40 } })),
       ],
       keys: [
-        { id: 'start', at: [46, 900, 491, 124], text: action, name: start.action, word: { size: 34, x: 304, y: 962, tone: 'sun' }, press: () => actions.onBegin() },
+        { id: 'start', at: [46, 900, 491, 124], text: action, name: start.action, word: { size: sizeOf(34 * scale), x: 304, y: 962, tone: 'sun' }, press: () => actions.onBegin() },
         ...actions.onPick ? puzzles.map((puzzle, i): Key => ({ id: `coin-${i}`, at: [PLACE[i] - 64, 642, 128, 189], text: `${start.stops[i].seal}: ${puzzle.title}`, press: () => actions.onPick!(i as 0 | 1 | 2) })) : [],
-        ...actions.onEarlier ? [phoneFoot('Earlier sets', 1150, 86, () => actions.onEarlier!())] : [], phoneClose(() => page),
+        ...actions.onEarlier ? [phoneFoot('Earlier sets', 1150, 86, () => actions.onEarlier!(), sizeOf(28 * scale))] : [], phoneClose(() => page),
       ],
       paint(pen, _pressed, picture) {
         const signs = picture(SIGNS), own = picture(OWN);
@@ -114,7 +137,7 @@ export function solvedBox(first: DailyPuzzleState, actions: DoneActions, cheer?:
       phone: true, scene: `${PHONE}solved.webp`, pictures: [OWN], parts: [status],
       words: [
         ...phoneHead('Daily Puzzles', done.tag), { text: done.heading, as: 'h2', word: { size: 28, x: 292, y: 494, room: 330, tone: 'cream' } },
-        ...middle ? [{ text: prize.lines.join('\n'), word: { size: prize.size, x: 292, y: prize.lines.length > 1 ? 558 : 565, step: 28, tone: 'sun' } } satisfies Line] : [],
+        ...middle ? [{ text: prize.lines.join('\n'), word: { size: prize.size, x: 292, y: prize.lines.length > 1 ? 558 : 565, step: prize.lines.length > 3 ? 19 : 28, tone: 'sun' } } satisfies Line] : [],
         ...done.seals.map((seal): Line => ({ text: `Seal ${seal.numeral}, ${seal.title}: ${seal.result}`, word: { size: 20, tone: '#0000', x: 0, y: 40 } })),
         ...below ? [{ text: below, word: said ? { ...line(below), tone: '#0000', edge: false } : line(below) } satisfies Line] : [],
       ],

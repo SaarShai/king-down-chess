@@ -1,6 +1,6 @@
 import { readdirSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
-import { drop, end, Greetings, reset, say, skipped, stop, tap, warm } from './voices';
+import { drop, end, Greetings, reset, say, skipped, stop, tap, warm, open } from './voices';
 import { resetSharedAudioContextForTest } from './audio-context';
 import { clearAfter, onSpeech, playChainHit, playEndingCue, setSound, signature, snd } from './sfx';
 import { A, K, N, NAMES, O, P, S } from '../rules/engine';
@@ -397,4 +397,35 @@ it('says a special line once in a match, and leaves out one later line for it', 
   expect([next('take'), next('take')]).toEqual([2, 3]); // the first of them pays for the special line
   expect(said()[1]).toBe('pawn-pushed-1');
   vi.restoreAllMocks();
+});
+
+it('loads the opening line first, waits a moment for it, and takes the next one in each match', async () => {
+  const { said, finish, voice } = await speaking();
+  const asked: string[] = [];
+  let arrive = () => {};
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    asked.push(url);
+    if (/-start-/.test(url)) await new Promise<void>(done => { arrive = done; });
+    return { ok: true, arrayBuffer: async () => voice };
+  }));
+  const settle = async () => { for (let i = 0; i < 40; i++) await Promise.resolve(); };
+  const match = async (wait: number) => {
+    reset(); asked.length = 0;
+    warm(new Uint8Array([K]), 0, 'Stratus', true);
+    open('Stratus');
+    vi.advanceTimersByTime(wait); arrive(); await settle(); vi.advanceTimersByTime(200); await settle();
+    const [first] = asked, line = said().at(-1);
+    finish(); vi.advanceTimersByTime(20_000);
+    return { first, line, lines: said().length };
+  };
+  const one = await match(900);
+  expect(one.first).toContain(`${one.line}.mp3`);
+  expect(one.line).toMatch(/^king-sky-start-[1-4]$/);
+  const next = (id: string) => `king-sky-start-${+id.at(-1)! % 4 + 1}`;
+  const two = await match(900);
+  expect(two.line).toBe(next(one.line!));
+  // Too late: he keeps quiet, and the match goes on.
+  expect((await match(3500)).lines).toBe(two.lines);
+  // The Flame King has no opening line.
+  expect(open('Flame')).toBe(false);
 });

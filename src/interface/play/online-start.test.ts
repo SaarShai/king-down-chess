@@ -6,14 +6,13 @@ import { onlineClient } from '../../online/client';
 import { peopleController, type PeopleState } from '../people/controller';
 import { fakeServer, memoryStorage } from '../people/fake-server';
 import { guestRecovery } from '../people/guest';
-import { setupWaits } from '../people/host/games';
 import { onlineOptions } from '../people/host/index';
 import { peopleServer } from '../people/server';
 
 // A game against a person, from the first answer of the server to the board. The page's real functions run here on a
 // small stand-in page. Any other name takes any call.
 const file = new URL('./main.ts', import.meta.url), source = readFileSync(file, 'utf8'), program = parseSync(file.pathname, source).program.body;
-const functions = ['receiveOnline', 'openOnline', 'onlineRecovery', 'freshBoard', 'start', 'automaticReady'], values = ['refetchCode', 'loadBoardCode', 'automaticReadyAt'];
+const functions = ['setupHeadline', 'showSetup', 'receiveOnline', 'openOnline', 'onlineRecovery', 'freshBoard', 'start', 'automaticReady'], values = ['refetchCode', 'loadBoardCode', 'automaticReadyAt'];
 const code = (own: object) => transformSync(file.pathname, program.filter(node => node.type === 'FunctionDeclaration' ? functions.includes(node.id?.name ?? '') && !(node.id!.name in own)
   : node.type === 'VariableDeclaration' && node.declarations.some(({ id }) => id.type === 'Identifier' && values.includes(id.name)))
   .map(node => source.slice(node.start, node.end)).join('\n').replace(/\bimport\('[^']*\/([\w-]+)'\)/g, "load('$1')")).code;
@@ -21,12 +20,15 @@ const soft: any = new Proxy(function () {}, {
   get: (_, key) => key === 'then' ? undefined : key === Symbol.toPrimitive ? () => '' : key === Symbol.iterator ? () => [][Symbol.iterator]() : soft,
   set: () => true, apply: () => soft, construct: () => soft,
 });
-const el = (tag: string, name = '', words = '') => ({ tag, name, words, children: [] as any[], focus() {}, append(...parts: any[]) { this.children.push(...parts); }, querySelector() { return this.children.find(child => child.tag === 'h1'); } });
+const el = (tag: string, name = '', words = '') => ({ tag, name, words, dataset: {} as Record<string, string>, attributes: {} as Record<string, string>,
+  setAttribute(key: string, value: string) { this.attributes[key] = value; },
+  get textContent() { return this.words; }, set textContent(value: string) { this.words = value; },
+  children: [] as any[], focus() {}, append(...parts: any[]) { this.children.push(...parts); }, querySelector() { return this.children.find(child => child.tag === 'h1'); } });
 function page(own: object = {}) {
   const at: any = {
     arrival: undefined, leaveArrival: () => {}, friendsOn: () => false,
     onlineActive: true, onlineState: undefined, onlineReconnecting: false, mountingOnline: false, rushing: undefined, shownRevision: -1, board: undefined, arrangement: undefined, arrangementGame: '', people: undefined,
-    el, button: (words: string) => el('button', '', words), text: { home: 'Home' }, takeOnlineNotice: () => '', onlineActions: () => el('section'), setupWaits,
+    el, button: (words: string) => el('button', '', words), text: { home: 'Home' }, takeOnlineNotice: () => '', onlineActions: () => el('section'),
     root: { page: undefined as any, replaceChildren(shown: any) { this.page = shown; }, querySelector: () => null }, ...own,
   };
   const scope = new Proxy(at, {
@@ -36,16 +38,15 @@ function page(own: object = {}) {
   return { at, root: at.root, ...new Function('page', `with (page) { ${code(own)}; return { receiveOnline, openOnline }; }`)(scope) };
 }
 
+const preparing = ['Getting the match ready', 'You can come back to this match later.'];
+const lines = (shown: any[]) => shown.flatMap(part => part.children ?? [part]).filter((part: any) => !['section', 'button'].includes(part.tag)).map((part: any) => part.words ?? part);
 it.each([
-  ['White is ready, Black is away', 0, [true, false], 'bo', ['Waiting for bo', 'The match starts when bo opens it.']],
-  ['Black waits for White, who is away', 1, [false, false], 'bo', ['Waiting for bo', 'The match starts when bo opens it.']],
-  ['this page confirms White', 0, [false, false], 'bo', ['Getting the match ready']],
-  ['this page confirms Black', 1, [true, false], 'bo', ['Getting the match ready']],
-  ['the other player has no name', 0, [true, false], null, ['Getting the match ready']],
-] as const)('says who a joined game waits for: %s', (_, seat, ready, handle, words) => {
+  [0, [true, false], 'Opponent'], [1, [false, false], 'Opponent'], [0, [false, false], 'Opponent'],
+  [1, [true, false], 'Opponent'], [0, [true, false], null],
+] as const)('does not infer a closed page from setup flags for seat %i with ready %j and name %s', (seat, ready, handle) => {
   const { at, receiveOnline } = page();
   receiveOnline({ phase: 'setup', connection: 'online', view: { game_id: 'g', status: 'setup', seat, ready }, opponent: { handle } });
-  expect(at.root.page.children.filter((part: any) => ['h1', 'p'].includes(part.tag)).map((part: any) => part.words)).toEqual(words);
+  expect(lines([at.root.page])).toEqual(preparing);
 });
 
 const settle = async (turns = 30) => { for (let i = 0; i < turns; i++) await new Promise(done => setTimeout(done)); };
@@ -53,10 +54,38 @@ const answer = () => ({ phase: 'your-move', connection: 'online', view: { game_i
 /** What stands on the page, and the panel that the page puts on it. */
 function standing(seen: { panels: number }) {
   const shown: any[] = [];
-  const root = { shown, append: (part: any) => { shown.push(part); }, replaceChildren: (...parts: any[]) => { shown.splice(0, shown.length, ...parts); }, querySelector: (name: string) => shown.find(part => name === '.online-recovery' ? part.host : '.' + part.name === name) ?? null };
+  const root = { shown, append: (part: any) => { shown.push(part); }, replaceChildren: (...parts: any[]) => { shown.splice(0, shown.length, ...parts); }, querySelector: (name: string) => shown.find(part => name === '.online-recovery' ? part.host : name === '.online-waiting[data-started]' ? part.name === 'online-waiting' && part.dataset.started !== undefined : '.' + part.name === name) ?? null };
   const recoveryPanel = (kind: string, host: object) => { seen.panels++; const panel: any = { kind, host, get isConnected() { return shown.includes(panel); }, remove() { shown.splice(shown.indexOf(panel), 1); }, classList: { add() {} }, append() {}, querySelector: () => soft }; return panel; };
   return { shown, root, recoveryPanel };
 }
+
+it('updates only the headline when the friend is late or the line goes away', () => {
+  const { root, shown } = standing({ panels: 0 });
+  const { receiveOnline } = page({ root, people: undefined });
+  const tell = (connection: string) => receiveOnline({ phase: 'setup', connection, view: { game_id: 'g', status: 'setup', seat: 0, ready: [true, false] } });
+  tell('online');
+  const first = shown[0], headline = first.querySelector('h1'), home = first.children.at(-1);
+  expect(headline.attributes['aria-live']).toBe('polite');
+  first.dataset.started = String(performance.now() - 30_005);
+  tell('online'); expect(headline.textContent).toBe('Waiting for your friend');
+  tell('offline'); expect(headline.textContent).toBe('You’re offline');
+  tell('down'); expect(headline.textContent).toBe('Can’t reach the match');
+  tell('online'); expect(headline.textContent).toBe('Waiting for your friend');
+  expect(shown[0].children.at(-1)).toBe(home);
+});
+
+it('confirms Black as soon as a poll sees White ready, without replacing the page', () => {
+  const { root, shown } = standing({ panels: 0 }), ready = vi.fn();
+  const { receiveOnline } = page({ root, people: { controller: { ready }, linkFor: () => undefined } });
+  const update = (white: boolean) => receiveOnline({ phase: 'setup', connection: 'online', view: { game_id: 'g', status: 'setup', seat: 1, ready: [white, false] } });
+  update(false);
+  const first = shown[0];
+  expect(ready).not.toHaveBeenCalled();
+  update(true);
+  expect(ready).toHaveBeenCalledOnce();
+  expect(shown[0]).toBe(first);
+});
+
 /** A page whose board code answers `load`. A board that opens ends the case: link-start.test.ts plays the rest of start. */
 function loading(load: () => Promise<unknown>, recovery = true) {
   const seen = { boards: 0, files: 0, panels: 0 }, freshPage = vi.fn(async (_here: () => boolean) => false), busy: boolean[] = [];
@@ -138,17 +167,17 @@ it('a line that was dead before the game started takes no try from its board', a
   await p.hostOpens(); await p.bob.refresh(); await settle();
   expect({ phase: p.bob.state().phase, shown: p.shown.map((part: any) => part.kind ?? part) }).toEqual({ phase: 'your-move', shown: ['board'] });
 });
-const waiting = ['Waiting for alice', 'The match starts when alice opens it.'];
-const lines = (shown: any[]) => shown.flatMap(part => part.children ?? [part]).filter((part: any) => !['section', 'button'].includes(part.tag)).map((part: any) => part.words ?? part);
 
-it('the friend who joins still reads who the game waits for after his seat is confirmed, and gets the board when that player comes', async () => {
-  const p = await friend(), read: string[] = [];
+it('keeps one safety check and one message through confirmation, then starts when both seats are ready', async () => {
+  const p = await friend(), read: string[] = [], safety = vi.fn(() => []);
+  Object.assign(p.at, { safetyShown: () => true, playerSafety: safety });
   p.bob.subscribe((state: PeopleState) => { read.push(`${state.phase} ${state.view?.ready ?? ''}: ${lines(p.shown)[0]}`); });
   await p.bob.open(p.game_id); await settle();
-  expect(read.slice(1)).toEqual(['setup false,false: Getting the match ready', 'sending false,false: Getting the match ready', 'setup true,false: Waiting for alice']);
+  expect(safety).toHaveBeenCalledTimes(1);
+  expect(read.slice(1)).toEqual(['setup false,false: Getting the match ready', 'sending false,false: Getting the match ready', 'setup true,false: Getting the match ready']);
   const [first] = p.shown;
   await p.bob.refresh(); await settle(5);
-  expect({ lines: lines(p.shown), boards: p.seen.boards, samePage: p.shown[0] === first }).toEqual({ lines: waiting, boards: 0, samePage: true });
+  expect({ lines: lines(p.shown), boards: p.seen.boards, samePage: p.shown[0] === first }).toEqual({ lines: preparing, boards: 0, samePage: true });
   await p.hostOpens(); await p.bob.refresh(); await settle();
   expect({ phase: p.bob.state().phase, shown: p.shown, boards: p.seen.boards }).toEqual({ phase: 'your-move', shown: ['board'], boards: 1 });
 });
@@ -157,7 +186,7 @@ it('a choice with no answer keeps its board with Check again, and the page retur
   await p.bob.open(p.game_id); await settle(); stop();
   expect({ phase: p.bob.state().phase, shown: p.shown }).toEqual({ phase: 'checking', shown: ['board'] });
   p.server.clear(); await p.bob.check(); await settle(5);
-  expect({ phase: p.bob.state().phase, lines: lines(p.shown), board: p.at.board }).toEqual({ phase: 'setup', lines: waiting, board: undefined });
+  expect({ phase: p.bob.state().phase, lines: lines(p.shown), board: p.at.board }).toEqual({ phase: 'setup', lines: preparing, board: undefined });
   await p.hostOpens(); await p.bob.refresh(); await settle();
   expect({ phase: p.bob.state().phase, shown: p.shown }).toEqual({ phase: 'your-move', shown: ['board'] });
 });

@@ -7,8 +7,8 @@ import { memoryStorage } from '../interface/people/fake-server';
 import { applyLocks } from '../account-game/state';
 
 vi.mock('./account-access', () => ({ readWebAccountAccess: vi.fn() }));
-const { providers, readSession, signOut, onSession, dispose, startAccountSignIn, signInWithPassword, sendEmailCode, verifyEmailCode } = vi.hoisted(() => ({ sendEmailCode: vi.fn(), verifyEmailCode: vi.fn(), providers: vi.fn(), readSession: vi.fn(), signOut: vi.fn(), onSession: vi.fn(), dispose: vi.fn(), startAccountSignIn: vi.fn(), signInWithPassword: vi.fn() }));
-vi.mock('../account/client', () => ({ connect: vi.fn(() => ({ readSession, signOut, onSession, providers, startAccountSignIn, signInWithPassword, sendEmailCode, verifyEmailCode })) }));
+const { providers, readSession, signOutSession, onSession, dispose, startAccountSignIn, signInWithPassword, sendEmailCode, verifyEmailCode } = vi.hoisted(() => ({ sendEmailCode: vi.fn(), verifyEmailCode: vi.fn(), providers: vi.fn(), readSession: vi.fn(), signOutSession: vi.fn(), onSession: vi.fn(), dispose: vi.fn(), startAccountSignIn: vi.fn(), signInWithPassword: vi.fn() }));
+vi.mock('../account/client', () => ({ connect: vi.fn(() => ({ readSession, signOutSession, onSession, providers, startAccountSignIn, signInWithPassword, sendEmailCode, verifyEmailCode })) }));
 vi.mock('./client', () => ({ onlineClient: vi.fn(() => ({})) }));
 vi.mock('./runtime', () => ({ createBrowserRuntime: vi.fn(() => ({ dispose })) }));
 vi.mock('../account-game/runtime', () => ({}));
@@ -47,7 +47,7 @@ beforeEach(() => {
   vi.stubEnv('VITE_KINGDOWN_STAGE', '');
   providers.mockResolvedValue(['google', 'github']);
   readSession.mockReset().mockResolvedValue(null);
-  signOut.mockReset().mockResolvedValue(undefined);
+  signOutSession.mockReset().mockResolvedValue(undefined);
   signInWithPassword.mockReset().mockResolvedValue(undefined);
   body = new Element('body'); settings = new Element('div'); profile = new Element('div'); reload = vi.fn(); replace = vi.fn();
   vi.stubGlobal('document', { title: '', body, createElement: (tag: string) => new Element(tag), querySelectorAll: (selector: string) => body.querySelectorAll(selector), querySelector: (selector: string) => selector === '#settings-sheet .new-game-body' ? settings : selector === '#profile-sheet .new-game-body' ? profile : null });
@@ -222,7 +222,7 @@ it('puts Log out last in Settings only and sends one logout before returning to 
   vi.mocked(readWebAccountAccess).mockResolvedValue({ enabled: true, expiresAt: 5000 });
   readSession.mockResolvedValue({ userId: 'test-user', accessToken: 'test-token' });
   let finish!: () => void;
-  signOut.mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
+  signOutSession.mockImplementation(() => new Promise<void>(resolve => { finish = resolve; }));
   await import('./entry');
   const logout = settings.querySelectorAll('button')[0];
   expect(logout?.textContent).toBe('Log out');
@@ -240,7 +240,8 @@ it('puts Log out last in Settings only and sends one logout before returning to 
   await logout.onclick!();
   applyLocks({ screen: 'settings', connected: true, mounting: false, writing: false });
   expect(logout.matches(':disabled')).toBe(true);
-  expect(signOut).toHaveBeenCalledOnce();
+  expect(signOutSession).toHaveBeenCalledOnce();
+  expect(signOutSession).toHaveBeenCalledWith({ userId: 'test-user', accessToken: 'test-token' });
   expect(replace).not.toHaveBeenCalled();
   finish(); await pending;
   expect(replace).toHaveBeenCalledExactlyOnceWith('/play/');
@@ -264,7 +265,7 @@ it('keeps web solo games on the device before the runtime starts, and adds the a
 it('keeps Log out available after an error and shows a plain retry message', async () => {
   vi.mocked(readWebAccountAccess).mockResolvedValue({ enabled: true, expiresAt: 5000 });
   readSession.mockResolvedValue({ userId: 'test-user', accessToken: 'test-token' });
-  signOut.mockRejectedValueOnce(new Error('private upstream detail'));
+  signOutSession.mockRejectedValueOnce(new Error('private upstream detail'));
   await import('./entry');
   const logout = settings.querySelectorAll('button')[0];
   expect(logout?.textContent).toBe('Log out');
@@ -281,7 +282,7 @@ it('keeps Log out available after an error and shows a plain retry message', asy
   expect(error.textContent).toBe('Could not log out. Try again.');
   await logout.onclick!();
   expect(error.hidden).toBe(true);
-  expect(signOut).toHaveBeenCalledTimes(2);
+  expect(signOutSession).toHaveBeenCalledTimes(2);
   expect(replace).toHaveBeenCalledExactlyOnceWith('/play/');
 });
 

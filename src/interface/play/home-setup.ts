@@ -60,7 +60,7 @@ export interface HomeSetup {
 const words = {
   you: 'You', bot: 'Bot', white: 'White', clock: 'Clock', done: 'Done', play: 'Play', deal: 'The 4 cards', forCards: 'with cards',
   notWithCards: 'not with cards', once: 'Once per match.', uses: (n: number) => `${n} uses.`,
-  kingAlone: (king: string) => `Cards are off now. The ${king} cannot use them.`, kingsAlone: (kings: string[]) => `${kings.slice(0, -1).join(', ')} and ${kings.at(-1)} play without cards.`, powerAlone: (power: string) => `Cards are off now. ${power} does not work with them.`,
+  kingAlone: (king: string) => `Cards are off now. The ${king} cannot use them.`, kingsAlone: (kings: string[]) => `Choosing ${kings.slice(0, -1).join(', ')} or ${kings.at(-1)} turns Cards off.`, powerAlone: (power: string) => `Cards are off now. ${power} does not work with them.`,
 };
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', content = '') => {
   const node = document.createElement(tag); node.className = className; node.textContent = content; return node;

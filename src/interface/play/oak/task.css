@@ -37,6 +37,7 @@
     &:not(:has(> .play-own > .play-power)) > .play-own > :is(.own-bust, .motion-king) { visibility: hidden; }
     &[data-thin][data-form=tall]:not(:has(> .play-own > .play-power)) > .task-paper { left: var(--t-hand-x); width: var(--t-hand-w); }
     & .play-opp .opponent-clock { display: block; visibility: visible; }
+    &[data-puzzle=learn][data-form=wide] .play-opponent-group > strong { min-height: min-content; }
     &[data-seal] > .play-reader:not([data-floating=true]) .play-instruction:not(#_) { font-size: min(1.5rem, 24px); font-weight: 700; color: #ffe7a8; text-wrap: balance; }
     &[data-seal][data-thin] > .play-reader:not([data-floating=true]) :is(.play-headline, .play-instruction):not(#_) { font-size: min(1.1rem, 18px); line-height: 1.2; } /* below a card there is room for two lines */
 

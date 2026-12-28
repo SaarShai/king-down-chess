@@ -5,7 +5,7 @@ import { parseKings, POWERS_BALANCED, RULES_2017, RULES_2021 } from '../rules/en
 import { POWER_READINGS, TODAYS_READING } from '../rules/readings';
 import type { CardName } from '../rules/rules';
 import { toFen } from '../rules/setup';
-import { connectLinks, gameUrl, movesText, rulesName } from './links';
+import { connectLinks, gameUrl, linkedGameRules, movesText, rulesName } from './links';
 
 vi.mock('../clipboard', () => ({ copyText: vi.fn(async () => true) }));
 
@@ -63,9 +63,8 @@ describe('gameLink', () => {
   it.each([
     { name: '2017', rules: { ...POWERS_BALANCED, ...RULES_2017, kings: parseKings('frost:freeze') } },
     { name: '2021', rules: { ...RULES_2021 } },
-    { name: null, rules: { ...POWERS_BALANCED, kings: parseKings('frost:freeze') } },
-    // A match that began under older powers: its link must open under them.
-    ...Object.entries(POWER_READINGS).map(([name, powers]) => ({ name: name === TODAYS_READING ? null : name, rules: { ...powers, kings: parseKings('spirit:mercy') } })),
+    { name: TODAYS_READING, rules: { ...POWERS_BALANCED, kings: parseKings('frost:freeze') } },
+    ...Object.entries(POWER_READINGS).map(([name, powers]) => ({ name, rules: { ...powers, kings: parseKings('spirit:mercy') } })),
     { name: 'october', rules: { ...POWER_READINGS.october, beastChainMax: 0, kings: parseKings('spirit:mercy'), hands: [['Freeze'], ['Freeze']] as [CardName[], CardName[]] } },
     { name: null, rules: {} },
   ])('names the preset of the live game rules: $name', ({ name, rules }) => {
@@ -76,6 +75,18 @@ describe('gameLink', () => {
     const link = connectLinks({ game: () => game, turnStart: () => 0, blocked: () => false }).gameLink();
     expect(new URL(link).searchParams.get('rules')).toBe(name);
     vi.unstubAllGlobals();
+  });
+
+  it('applies the launch fallback only to a complete powered game link', () => {
+    const kings = parseKings('shadow:deathtouch,none');
+    const current = new Game(undefined, { ...POWERS_BALANCED, kings }).rules;
+    for (const query of ['', 'kings=shadow:deathtouch,none', 'kings=shadow:deathtouch,none&moves=',
+      'kings=shadow:deathtouch,none&fen=7k/8/8/8/4K3/8/8/8 w - - 0 1', 'kings=shadow:deathtouch,none&army=ALOGKMSR']) {
+      expect(linkedGameRules(new URLSearchParams(query), current)).toEqual(current);
+    }
+    const plain = new Game().rules;
+    expect(linkedGameRules(new URLSearchParams('army=ALOGKMSR&moves='), plain)).toEqual(plain);
+    expect(new URL(gameUrl(page, null, kings, { army: 'ALOGKMSR' }, [])).searchParams.get('rules')).toBe(TODAYS_READING);
   });
 
   it('a custom start sends its position; the page keeps its path and drops its own query', () => {

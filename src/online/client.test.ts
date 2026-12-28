@@ -1,7 +1,7 @@
 /** The website client: retries keep the command ID; reads go through the private no-store boundary. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { LoggedCommand, View } from '../match/protocol';
-import { onlineClient, OnlineError } from './client';
+import { archiveClient, onlineClient, OnlineError } from './client';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -225,4 +225,67 @@ it('declares the lineup reader on each way into a match without extending old re
   await api.command(gameId, 3, { type: 'choose', choice: { king: null, order: 'RNBQKBNR' }, ready: true });
   expect(paths).toHaveLength(7);
   for (const path of paths) expect(path).toMatch(/\?reads=1$/);
+});
+
+it('cancels an archive retry immediately when the session closes during backoff', async () => {
+ const session = new AbortController();
+ const fetch = vi.fn<typeof globalThis.fetch>(async () => {throw new TypeError('offline');});
+ const wait = vi.fn(() => new Promise<void>(() => {}));
+ const client=archiveClient({token:async ()=>'test',fetch,wait,session:()=>session.signal});
+ const promise=client.hideReplay('owner',{id:gameId,source:'device'});
+ await vi.waitFor(()=>expect(wait).toHaveBeenCalledTimes(1));
+ session.abort();
+ await expect(promise).rejects.toMatchObject({name:'AbortError'});
+ expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it('keeps archive calls private, preserves the cursor and never uses a guest seat', async () => {
+ const fetch = vi.fn<typeof globalThis.fetch>(async () => json(200, { id: gameId, status: 'hidden' }));
+ const client = archiveClient({ token: async () => 'test', fetch });
+ await client.archive('device', 'a|b');
+ await client.archiveTotals('device');
+ await client.replay({ id: gameId, source: 'online' });
+ await client.hideReplay('owner', { id: gameId, source: 'device' });
+ expect(fetch.mock.calls.map(([url, init]) => [url, init?.method, init?.cache])).toEqual([
+  ['/api/me/archive?source=device&before=a%7Cb', 'GET', 'no-store'],
+  ['/api/me/archive/totals?source=device', 'GET', 'no-store'],
+  ['/api/me/archive/' + gameId + '?source=online', 'GET', 'no-store'],
+  ['/api/me/archive/' + gameId + '/hide?source=device', 'POST', 'no-store'],
+ ]);
+ const guest = archiveClient({ token: async () => null, seat: () => 'guest', fetch });
+ await expect(guest.archive('device')).rejects.toMatchObject({ status: 401 });
+ expect(fetch).toHaveBeenCalledTimes(4);
+});
+
+it('retries a lost receipt on the same account and stops on sign-out or a conflict', async () => {
+ const request = { id: gameId } as import('../match/archive-format').SoloRecord;
+ const session = new AbortController();
+ const fetch = vi.fn<typeof globalThis.fetch>().mockRejectedValueOnce(new TypeError('offline'))
+   .mockResolvedValueOnce(json(200, {})).mockResolvedValueOnce(json(200, { id: gameId, status: 'stored' }))
+   .mockResolvedValueOnce(json(409, { code: 'COMMAND_CONFLICT' })).mockRejectedValueOnce(new TypeError('offline'));
+ const wait = vi.fn(async () => {});
+ const client = archiveClient({ token: async () => 'test', fetch, wait, session: () => session.signal });
+ expect(await client.saveSolo('owner', request)).toEqual({ id: gameId, status: 'stored' });
+ expect(fetch).toHaveBeenCalledTimes(3);
+ expect(new Set(fetch.mock.calls.map(([,init]) => init?.body)).size).toBe(1);
+ await expect(client.saveSolo('owner', request)).rejects.toMatchObject({ status: 409 });
+ expect(wait).toHaveBeenCalledTimes(2);
+ wait.mockImplementationOnce(async () => session.abort());
+ await expect(client.saveSolo('owner', request)).rejects.toThrow();
+ expect(fetch).toHaveBeenCalledTimes(5);
+});
+
+it('discards a late replay after switching accounts and accepts a normalized receipt', async () => {
+ let session = new AbortController();
+ const fetch = vi.fn<typeof globalThis.fetch>(async () => {
+  session.abort();
+  session = new AbortController();
+  return json(200,{frames:['old']});
+ });
+ const client = archiveClient({token:async ()=>'test',session:()=>session.signal,fetch,tries:1});
+ await expect(client.replay({id:gameId,source:'online'})).rejects.toThrow();
+ const id = 'aa222222-2222-4222-8222-222222222222';
+ fetch.mockResolvedValueOnce(json(200,{id,status:'stored'}));
+ expect(await client.saveSolo('owner',{id:id.toUpperCase()} as import('../match/archive-format').SoloRecord))
+  .toEqual({id:id.toUpperCase(),status:'stored'});
 });

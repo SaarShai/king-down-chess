@@ -1,3 +1,4 @@
+import type { Sheet } from '../painted';
 import type { LandName } from '../pick';
 import { every, mayMove, Pace } from './pace';
 import type { Ask, Tell } from './place.worker';
@@ -12,6 +13,11 @@ const BEAT = 500, FADE = 450;
 export class Living {
   private canvas?: HTMLCanvasElement;
   private worker?: Worker;
+  private width = 0;
+  private height = 0;
+  private rim?: Sheet;
+  private wings = 0;
+  private padding = 0;
   private land?: LandName;
   private pace = new Pace();
   private wanted?: LandName;
@@ -25,8 +31,10 @@ export class Living {
   constructor(private readonly still: HTMLCanvasElement, private readonly bare: (on: boolean) => void) {}
 
   /** The place that the match shows now, or nothing where only the still picture belongs. `calm`: it must not move. */
-  want(land: LandName | undefined, calm: boolean): void {
-    this.wanted = land; this.calm = calm;
+  want(land: LandName | undefined, calm: boolean, rim?: Sheet, wings = 0): void {
+    this.wanted = land; this.calm = calm; this.rim = rim;
+    // Only Sky has moving clouds reaching beyond the painting on both sides.
+    this.wings = land === 'sky' ? wings : 0;
     if (this.land && land && land !== this.land) this.drop();
     if (this.wanted && !this.beat && this.pace.level < 2) this.beat = window.setInterval(this.look, BEAT);
     this.look();
@@ -54,7 +62,7 @@ export class Living {
   private async open(land: LandName): Promise<void> {
     if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined' || !HTMLCanvasElement.prototype.transferControlToOffscreen) { this.pace.level = 2; return; }
     const canvas = this.canvas = document.createElement('canvas'); this.land = land; canvas.className = 'kd-living'; canvas.ariaHidden = 'true'; canvas.dataset.place = land;
-    canvas.width = this.still.width; canvas.height = this.still.height; this.lay(canvas);
+    this.padding = 0; canvas.width = this.width = this.still.width; canvas.height = this.height = this.still.height; this.lay(canvas);
     this.measure(); // the page by itself
     try {
       const spec = (await SPECS[land]()).default; if (canvas !== this.canvas) return;
@@ -66,12 +74,32 @@ export class Living {
         if (data.took) { this.took = data.took; canvas.dataset.took = data.took.map(ms => ms.toFixed(1)).join(' '); }
         if (data.ready) { this.shown = true; this.look(); }
       };
-      const sheet = canvas.transferControlToOffscreen(); this.ask({ canvas: sheet, land, spec }, [sheet]);
+      // Flame has the frame baked into its ground. Give the painter just
+      // the coverage of that frame so it keeps its original colours.
+      const rim = this.rim;
+      let keep: Uint8Array<ArrayBuffer> | undefined;
+      if (land === 'flame' && rim) {
+        keep = new Uint8Array(rim.width * rim.height);
+        for (let i = 0; i < keep.length; i++) keep[i] = rim.data[4 * i + 3];
+      }
+      const sheet = canvas.transferControlToOffscreen();
+      this.ask({ canvas: sheet, land, spec, keep }, keep ? [sheet, keep.buffer] : [sheet]);
+      this.lay(canvas);
     } catch { if (canvas === this.canvas) { this.pace.level = 2; this.drop(); } }
   }
   private lay(canvas: HTMLCanvasElement): void {
+    const { width, height, style } = this.still, pad = this.wings;
+    if (this.worker && (width !== this.width || height !== this.height || pad !== this.padding)) {
+      this.width = width; this.height = height; this.padding = pad;
+      this.ask({ size: [width, height, pad] });
+    }
     for (const side of ['left', 'top', 'width', 'height'] as const) {
-      if (canvas.style[side] !== this.still.style[side]) canvas.style[side] = this.still.style[side];
+      let value = style[side];
+      if (pad && (side === 'left' || side === 'width')) {
+        const extra = pad * parseFloat(style.width) / width;
+        value = `${parseFloat(value) + (side === 'left' ? -extra : 2 * extra)}px`;
+      }
+      if (canvas.style[side] !== value) canvas.style[side] = value;
     }
     if (canvas.previousElementSibling !== this.still) this.still.after(canvas);
   }

@@ -78,7 +78,7 @@ export function resultMarks(_pos: Position, actions: readonly MarkAction[]): Pla
     if (m.power === 'firewall') before.board.forEach((code, sq) => { if (code && colorOf(code) === before.turn) changed.push(sq); });
     for (const square of changed) squares.add(square);
     if (m.from === m.to) for (const square of m.captures) hits.add(square);
-    // A power that moves nobody leaves its own sign, and no footprints.
+    // Only an actual move or capture has a route to replay.
     if (m.from !== m.to || m.captures.length) walks.push({ from: m.from, to: m.to, ...m.captures.length > 1 && m.captures.at(-1) === m.to && { by: m.captures } });
     for (const walk of [m.shove, m.castle, ...m.pushes ?? []]) if (walk) walks.push({ from: walk.from, to: walk.to });
     if (m.swap) walks.push({ from: m.to, to: m.from });

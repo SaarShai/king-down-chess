@@ -11,14 +11,14 @@ export function guideRules(mode: GameMode, kings: Rules['kings'], hands: Rules['
   return gameConfig('play').rules(mode, kings, hands);
 }
 
-export function topicRules(id: string) {
+export function topicRules(id: string, deathTouchReach?: boolean) {
   const kings = Object.entries(KINGS) as [KingName, readonly PowerName[]][];
   const [section, key] = id.split('/');
   const power = key as PowerName, king = section === 'power' ? kings.find(([, powers]) => powers.includes(power))![0] : undefined;
   const card = section === 'card' ? CARD_CATALOG.find(c => c.id === key) : undefined;
   const hand: CardName[] = key === 'MirrorB' ? ['MirrorB', 'Freeze'] : card ? [key as CardName] : [];
-  const context = new GameRules(guideRules(king ? 'powers' : card ? 'cards' : 'pieces',
-    [king ? { king, power } : null, null], [hand, []]));
+  const context = new GameRules({ ...guideRules(king ? 'powers' : card ? 'cards' : 'pieces',
+    [king ? { king, power } : null, null], [hand, []]), ...(power === 'DeathTouch' && deathTouchReach !== undefined && { deathTouchReach }) });
   return { section, key, power, king, card, context };
 }
 

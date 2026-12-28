@@ -2,7 +2,7 @@ import { lessonText } from '../lesson-words';
 import guide from 'virtual:field-guide';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CLIPS } from './clips';
-import { artFor, clipsOf, ruleClips } from './lesson';
+import { artFor, clipsOf, matchLines, ruleClips } from './lesson';
 
 vi.mock('./lesson.css', () => ({}));
 vi.mock('../../render/pixel/PixelBoardSheet', () => ({ loadPixelArt: async () => ({}) }));
@@ -31,6 +31,22 @@ it('a picture without an answer gives up in the end, and the next page asks agai
   vi.stubGlobal('Image', class { src = ''; constructor() { asked++; } decode() { return answers ? Promise.resolve() : new Promise(() => {}); } });
   const first = expect(artFor(['late'])).rejects.toThrow('No answer'); await vi.advanceTimersByTimeAsync(10_000); await first; const before = asked;
   answers = true; const art = await artFor(['late']); await vi.advanceTimersByTimeAsync(20_000); expect((art.picture('late') as HTMLImageElement).src, 'a picture that came stays').toContain('late'); expect(asked).toBeGreaterThan(before);
+});
+
+it('ties the capture ban in All rules to playing Firewall', () => {
+  expect(matchLines().find(line => line.includes('cannot capture next turn'))).toMatch(/^After you play Firewall,/);
+});
+
+it('names the Beast in the three-capture rule after the Archer', () => {
+  expect(matchLines().find(line => line.includes('up to three times'))).toMatch(/^Your Beast can capture up to three times in one turn\./);
+});
+
+it('only using the power spends the move', () => {
+  expect(matchLines().find(line => line.includes('except for Freeze and Ice Wall'))).toMatch(/^Using a power takes your move/);
+});
+
+it('counts a free mark on the board when the turn clock expires', () => {
+  expect(matchLines().find(line => line.startsWith('The turn clock'))).toContain('no move and placed no free mark');
 });
 
 it('explains a single use per card and immediate victory on resignation', () => {

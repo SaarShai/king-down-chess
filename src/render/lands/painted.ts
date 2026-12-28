@@ -3,6 +3,7 @@ import { LAPTOP, type Panorama } from './wide';
 import { lookOf } from './look';
 import type { LandName } from './pick';
 import { barAsked, swordAsked } from './bar-asked';
+import { focusDepth, lightStone, quietRim } from './focus';
 
 /** Boards that a painter drew whole: the place, the 64 squares, the frame and its letters. Saar approved all six on 26 December. A trial beside `?land=`: `&boards=new`.
  * These are source dimensions. fit.ts maps the phone and window cameras to them. */
@@ -55,12 +56,15 @@ export const wall: {
   bare?: boolean;
 } = {};
 
-const lay = (images: HTMLImageElement[], drop = 0, laptop = false): [HTMLCanvasElement, Sheet] => {
+type Plate = HTMLImageElement | HTMLCanvasElement;
+const lay = (images: Plate[], drop = 0, laptop = false, finish?: (image: ImageData) => void): [HTMLCanvasElement, Sheet] => {
   const canvas = document.createElement('canvas');
-  const width = canvas.width = laptop ? 718 : images[0].naturalWidth;
-  const height = canvas.height = laptop ? 937 : images[0].naturalHeight;
+  const width = canvas.width = laptop ? 718 : 'naturalWidth' in images[0] ? images[0].naturalWidth : images[0].width;
+  const height = canvas.height = laptop ? 937 : 'naturalHeight' in images[0] ? images[0].naturalHeight : images[0].height;
   const pen = canvas.getContext('2d', { willReadFrequently: true })!; for (const image of images) pen.drawImage(image, laptop ? -LAPTOP.left : 0, laptop ? -LAPTOP.top : drop);
-  return [canvas, { width, height, data: new Uint8Array(pen.getImageData(0, 0, width, height).data.buffer) }];
+  const image = pen.getImageData(0, 0, width, height);
+  if (finish) { finish(image); pen.putImageData(image, 0, 0); }
+  return [canvas, { width, height, data: new Uint8Array(image.data.buffer) }];
 };
 const pictures = new Map<string, Promise<HTMLImageElement>>();
 const picture = (file: string) => pictures.get(file) ?? pictures.set(file, new Promise<HTMLImageElement>((done, fail) => {
@@ -86,12 +90,19 @@ export function readyPainting(name: LandName, cols: number, rows: number, wide =
 export async function openPainting(name: LandName, cols: number, rows: number, dot: number, drop = 0, wide = false): Promise<Painting> {
   const own = edged(cols, rows, drop);
   const [view, squares, frame, letters, turned, front] = await Promise.all(filesOf(name, cols, rows, drop, wide).map(picture));
-  const [whole, rim] = lay([frame], own ? 0 : drop, wide); let edge = 0;
+  const mount = lay([frame], own ? 0 : drop, false, own ? image => {
+    quietRim(image);
+    focusDepth(image, 'rim');
+  } : undefined);
+  const [whole, rim] = wide ? lay([mount[0]], 0, true) : mount;
+  let edge = 0;
   while (edge < rows - 1 && rim.data[(edge * cols + (cols >> 1)) * 4 + 3] < 128) edge++;
-  const panorama = wide ? { edge: frame, mantle: front } : undefined;
+  const panorama = wide ? { edge: mount[0], mantle: front } : undefined;
   const place = wide || own || swordAsked() && drop && cols === 718 && rows === 937 ? view : lay([view, front])[0];
+  const ground = lay([squares], drop)[1];
+  if (own) { lightStone(ground, name); focusDepth(ground, 'stone'); }
   return { name, cols, rows, drop, edged: own, dot, edge, front: FRONTS[name], view: place, panorama,
-    frame: whole, rim, squares: lay([squares], drop)[1], letters: lay([letters], drop)[1], turned: lay([turned], drop)[1] };
+    frame: whole, rim, squares: ground, letters: lay([letters], drop)[1], turned: lay([turned], drop)[1] };
 }
 
 const chance = (x: number, y: number) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };

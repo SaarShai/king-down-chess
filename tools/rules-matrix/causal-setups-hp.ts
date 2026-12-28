@@ -229,6 +229,10 @@ export const TEMPLATES: Readonly<Record<string, Template>> = {
   },
   'royal-check': (_api, hook, power) => {
     if (hook !== 'royal') return null;
+    if (power === 'DeathTouch') {
+      return { template: 'royal-check', rules: black('DeathTouch', { deathTouchReach: true, deathTouchReachOrtho: true, deathTouchReachForwardBack: true }), fen: '8/6r1/8/5pR1/6K1/8/5k2/8 w - - 0 1', lans: ['Kg4-h4'],
+        note: 'The older reach (Earlier rules) goes from f2 over f3 to f4, so royal refuses the step Kg4-f4 (intercept, via-royal, counts for royal).' };
+    }
     if (power === 'Sacrifice') {
       return { template: 'royal-check', rules: white('Sacrifice'), fen: fenOf({ h1: 'K', d1: 'N', a2: 'P', d8: 'r', h8: 'k' }, 'b'), lans: ['Rd8xd1', '*K'],
         note: 'The capture on d1 checks the White king and fills the reserve; a Sacrifice does not answer the check, so it is legal only with royal off (intercept, via-royal, counts for royal).' };
@@ -383,7 +387,6 @@ export const WITNESS_PAIRS: readonly string[] = [
   'hook:promotes|power:HolyLight',
   'hook:promotes|power:March',
   'hook:royal|power:Darkness',
-  'hook:royal|power:DeathTouch',
   'hook:royal|power:Flight',
   'hook:royal|power:Haste',
   'hook:royal|power:Strike',
@@ -456,6 +459,7 @@ export const PLAN: Readonly<Record<string, string>> = {
   'hook:promotes|power:Mercy': 'shelter',
   'hook:promotes|power:Sacrifice': 'promote-sacrifice',
   'hook:promotes|power:Strike': 'promote-create',
+  'hook:royal|power:DeathTouch': 'royal-check',
   'hook:royal|power:Freeze': 'royal-check',
   'hook:royal|power:HolyLight': 'royal-check',
   'hook:royal|power:IceWall': 'royal-check',

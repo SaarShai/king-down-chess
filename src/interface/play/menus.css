@@ -93,6 +93,10 @@ body > .kd-sr { inset: 0 auto auto 0; }
 .settings-account { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-block: 4px 12px; }
 .settings-account h3 { flex-basis: 100%; font-size: .9375rem; }
 .settings-account .kd-button { min-height: 44px; padding: 4px 10px; }
+.settings-account .account-recovery { min-block-size: 2lh; }
+.settings-account .account-keep { flex-basis: 100%; }
+/* Keep Sign out below the previous tap when the 44px button and its gap go away. */
+.settings-account .account-kept { min-block-size: calc(2lh + 52px); display: grid; align-items: center; }
 /* Twice the class: the paper skin sets the padding of each button of this row. A height, because other sheets set only a least height. */
 :root .settings-account .kd-button.account-face.account-face { inline-size: 60px; min-inline-size: 60px; block-size: 60px; padding: 0; display: grid; place-items: center; }
 :is(.settings-group, .menu-settings) .switch-setting { border-radius: 0; }

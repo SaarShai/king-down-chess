@@ -25,7 +25,7 @@ import { ownerWords } from '../gauntlet/view-types';
 import { pulse, sound } from '../play/fx';
 import type { TacticPuzzle } from '../../puzzles';
 import * as dom from './screens';
-import { creditBeast, nextOpeningPuzzle, puzzleOrder, mapTarget } from './trail';
+import { creditBeast, practiceNumber, nextOpeningPuzzle, puzzleOrder, mapTarget } from './trail';
 import { TOTAL, cheerView, isOpen, type CheerView, type LearnView, type StripActions } from './screens';
 
 /** The hint that the board shows: square names, and the card or the King's power to press first. */
@@ -239,7 +239,8 @@ export function mountLearn(host: LearnHost, search: string = location.search, sc
     stripOn(index);
     // After the Bot's reply, a mate goal counts down: "Mate in 2." becomes "Now mate in 1.".
     const prompt = game ? countdownPrompt(goalLine(puzzle), puzzle.goal, remainingTurns) : goalLine(puzzle);
-    await host.play({ game: board, prompt, boss: { title: puzzle.title, tier: `Puzzle ${index + 1}`, portrait: vignetteSource(puzzle) } }, replaceRoute);
+    const number = host.practice ? practiceNumber(index) : index + 1;
+    await host.play({ game: board, prompt, boss: { title: puzzle.title, tier: `Puzzle ${number}`, portrait: vignetteSource(puzzle) } }, replaceRoute);
     if (closed) return;
     // The game page itself says your side, the goal and the Bot's reply: a second message would cut them off.
     if (!game && line) host.announce(line);

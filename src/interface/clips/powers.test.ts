@@ -3,7 +3,7 @@ import type { CardName, PowerName } from '../../rules/engine';
 import { RELEASED_CARDS } from '../../content/cards';
 import { POWER_NAME, usesAllowed } from '../../powers-ui';
 import { CLIPS } from './clips';
-import { CLIPS_OF_POWER, CLIP_OF_POWER_CARD, POWER_CLIPS } from './powers';
+import { CLIPS_OF_POWER, CLIP_OF_POWER_CARD, deathTouchClip, POWER_CLIPS } from './powers';
 import { ME, compile, tagOf, type Clip } from './script';
 
 const powers = Object.keys(POWER_NAME) as PowerName[], byId = (id: string) => CLIPS.find(c => c.id === id);
@@ -60,10 +60,10 @@ describe('what the clips of the powers say', () => {
     const { plays: [loss, back] } = compile(byId('sacrifice')!);
     expect(loss.mine).toBe(false); expect(back.after.board[back.move.to]).toBe(loss.before.board[loss.move.captures[0]]);
   });
-  it('Death Touch captures one and two squares away, and the king stays', () => {
-    const own = compile(byId('deathtouch')!).plays.filter(p => p.mine); expect(own).toHaveLength(2);
+  it.each([[false, [1, 1]], [true, [2, 1]]] as const)('Death Touch captures on the squares next to the king, and two away in a match from before (%s); the king stays', (reach, far) => {
+    const own = compile(deathTouchClip(reach)).plays.filter(p => p.mine); expect(own).toHaveLength(2);
     for (const p of own) expect(p.move.to).toBe(p.move.from);
-    expect(own.map(p => Math.max(Math.abs((p.move.captures[0] & 7) - (p.move.from & 7)), Math.abs((p.move.captures[0] >> 3) - (p.move.from >> 3))))).toEqual([2, 1]);
+    expect(own.map(p => Math.max(Math.abs((p.move.captures[0] & 7) - (p.move.from & 7)), Math.abs((p.move.captures[0] >> 3) - (p.move.from >> 3))))).toEqual(far);
   });
   it('Holy Light stops the queen and the pawn, and a piece diagonal to the king is captured', () => {
     const { plays } = compile(byId('holylight')!), blow = plays.at(-1)!, king = plays[0].move.to;

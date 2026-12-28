@@ -22,6 +22,7 @@ import { living } from './cast/switch';
 import type { CastPlayer, CastPose } from './cast/clips';
 import { RookRuns } from './cast/rook';
 import type { FlatCast } from './cast/flat';
+import type { IdleCast, IdleFigure } from './cast/idle';
 
 const NAME: Record<number, string> = { [S]: 'beast', [Q]: 'queen', [L]: 'paladin', [M]: 'maester', [P]: 'pawn', [A]: 'archer', [O]: 'ogre', [N]: 'knight', [B]: 'bishop', [R]: 'rook', [G]: 'guard' };
 const FRAMES = atlas.frames as unknown as Record<string, [x: number, y: number, w: number, h: number, pivot: number, below?: number]>;
@@ -79,6 +80,8 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   let art: Sheet | null = null, standIn = false, disposed = false, flipped = false, pace: Pace = 'normal', reduced = false, paused = false, coordinates = true;
   let rules = new GameRules(), position: Position | null = null, generation = 0, busy = false, skipped = false, releaseHold = () => {};
   let marks: PlainMarks = emptyMarks(), selected: number | null = null, symbols: ((piece: number) => HTMLImageElement) | undefined;
+  const resting = new Map<Actor, IdleFigure>();
+  let idle: IdleCast | undefined;
   let cast: FlatCast | undefined; // the living figures (cast/flat.ts), when they are on
   let actors: Actor[] = [], sparks: Spark[] = [], props: Prop[] = [], ground: Spark[] = [], shake = { x: 0, y: 0 }, beat = 0, frame = 0, breathTimer = 0, dragGrid: HTMLElement | null = null, pointer: ReturnType<typeof listenBoardPointer> | undefined;
   const effects = new Map<number, { kind: 'frozen' | 'protected'; turns: number }>();
@@ -157,17 +160,19 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   }
   const snap = (v: number) => Math.round(v * Z);
   const footOf = (x: number, y: number) => [Math.round(X0 + (x + .5) * T), Math.round(Y0 + (y + FOOT) * T)] as const;
-  function drawActor(a: Actor, i: number): void {
+  function drawActor(a: Actor): void {
     if (a.hidden || a.gone >= 8) return;
     const [fx, fy] = footOf(a.x, a.y);
     if (symbols) { const image = symbols(a.code), s = .66 * T; if (image.complete && image.naturalWidth) { ctx.imageSmoothingEnabled = true; ctx.globalAlpha = 1 - a.gone / 8; ctx.drawImage(image, fx - s / 2 + snap(a.dx), Math.round(Y0 + (a.y + .5) * T - s / 2) + snap(a.dy - a.lift), s, s); ctx.globalAlpha = 1; } return; }
-    if (a.pose && cast?.fits(nameOf(a.code), a.player)) { // every sheet looks to the right
-      const { x, y, white, gone } = a.pose, cell = a.pose.turning && !a.flip ? a.player!.sheet.rest : a.pose.cell, left = a.flip !== looksLeft(a.code), broken = Math.floor(gone * 8); if (broken >= 8) return;
-      const { image, pivot, below } = figure(`cast:${nameOf(a.code)}:${armyOf(a.code)}:${cell}`, left, white ? 'white' : a.look === 'fallen' ? 'plain' : a.look, Math.max(broken, a.gone));
+    const calmFigure = resting.get(a), player = a.pose ? a.player : calmFigure?.player;
+    const pose = a.pose ?? (player?.standing || player?.musing ? player.pose() : undefined);
+    const name = nameOf(a.code), sheet = !a.pose && pose && cast ? cast.idleName(name) : name;
+    if (pose && cast?.fits(sheet, player)) { // every sheet looks to the right
+      const { x, y, white, gone } = pose, cell = pose.turning && !a.flip ? player!.sheet.rest : pose.cell, left = a.flip !== looksLeft(a.code), broken = Math.floor(gone * 8); if (broken >= 8) return;
+      const { image, pivot, below } = figure(`cast:${sheet}:${armyOf(a.code)}:${cell}`, left, white ? 'white' : a.look === 'fallen' ? 'plain' : a.look, Math.max(broken, a.gone));
       ctx.drawImage(image, fx + snap(Math.round(a.dx + (left ? -x : x))) - Math.round(pivot * Z), fy + snap(Math.round(a.dy - a.lift - y)) - image.height + Math.round(below * Z)); return;
     }
-    // Each figure breathes on its own beat, as in the approved army picture.
-    const low = a.crouch ?? (calm() ? false : (beat + i * 3) % 4 > 1), base = `${nameOf(a.code)}-${armyOf(a.code)}-${low ? 1 : 0}`;
+    const low = a.crouch ?? !!calmFigure?.lowUntil, base = `${name}-${armyOf(a.code)}-${low ? 1 : 0}`;
     const { image, pivot, below } = figure(a.frame ?? base, a.flip, a.look === 'fallen' ? 'plain' : a.look, a.gone);
     // Move on the art-pixel grid, so a travelling figure keeps its blocks.
     const x = fx + snap(Math.round(a.dx)), y = fy + snap(Math.round(a.dy - a.lift));
@@ -272,24 +277,31 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     ctx.drawImage(floor, 0, 0);
     drawMarks(false);
     for (const draw of ground) draw(ctx);
-    [...actors.map((a, i) => ({ front: !!a.front, y: a.y - (a.falls ? .01 : 0), draw: () => drawActor(a, i) })), ...props.map(prop => ({ front: !!prop.front, y: prop.y, draw: () => prop.draw(ctx) }))]
+    [...actors.map(a => ({ front: !!a.front, y: a.y - (a.falls ? .01 : 0), draw: () => drawActor(a) })), ...props.map(prop => ({ front: !!prop.front, y: prop.y, draw: () => prop.draw(ctx) }))]
       .sort((p, q) => Number(p.front) - Number(q.front) || p.y - q.y).forEach(item => item.draw());
     drawMarks(true);
     for (const spark of sparks) spark(ctx);
   }
   const wake = () => { if (!frame && !ticking && !disposed) frame = requestAnimationFrame(render); };
-  function breathe(): void { clearInterval(breathTimer); breathTimer = window.setInterval(() => { if (document.hidden || paused || busy || calm() || symbols) return; beat = (beat + 1) % 4; wake(); }, BREATH_MS); }
+  // Only the lasting fire still needs the old atlas beat.
+  function fireBeat(): void {
+    clearInterval(breathTimer);
+    if (![...covers.values()].some(list => list.some(c => c.kind === 'firewall'))) return;
+    breathTimer = window.setInterval(() => { if (document.hidden || paused || busy || calm() || symbols) return; beat = (beat + 1) % 4; wake(); }, BREATH_MS);
+  }
   function rest(code: number, sq: number): Actor { const { x, y } = cell(sq); return { code, x, y, dx: 0, dy: 0, lift: 0, flip: false, look: 'plain', gone: 0, hidden: false }; }
   /** The living figures of this position. With no movement on the board nothing is asked for. */
   const sheets = () => { if (position && !calm()) cast?.ask([...position.board].filter(Boolean).map(nameOf)); };
   const lay = (a: Actor) => { a.look = 'fallen'; a.flip = a.x > 3; a.crouch = true; a.dx = 0; };
   function sync(): void {
+    idle?.hush(); resting.clear();
     sparks = []; props = []; ground = []; covers.clear(); gait = {}; if (cache.size > 400) cache.clear(); shake = { x: 0, y: 0 }; actors = actors.filter(a => a.falls === generation && !a.hidden);
     if (!position) return;
     sheets();
     if (art) measure(); // the page may have moved the board
     const held = shields();
     position.board.forEach((code, sq) => { if (code) { const a = rest(code, sq); for (const kind of held.get(sq) ?? []) { if (kind === 'freeze') { a.look = 'ice'; a.crouch = false; } cover(a, kind); } if (fallen?.square === sq && fallen.code === code) lay(a); actors.push(a); } });
+    fireBeat();
     wake();
   }
 
@@ -588,7 +600,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     rules: () => rules, actors: () => live() ? actors : [], add: a => { if (live()) actors.push(a); }, rest, cell, footOf, snap, tall: heightOf, frameAt, fx, run, travel, dust, face,
     cover: (a, kind) => live() ? cover(a, kind) : { grow: 0 },
     ground: draw => { if (live()) ground.push(draw); }, prop: prop => { if (live()) props.push(prop); }, spark: draw => { if (live()) sparks.push(draw); }, shake: (x, y) => { if (live()) shake = { x, y }; },
-    ghost: (a, more) => drawActor({ ...a, ...more }, 0), block: (x, y, size, colour) => { const n = snap(size); ctx.fillStyle = colour; ctx.fillRect(x - Math.floor(n / 2), y - Math.floor(n / 2), n, n); },
+    ghost: (a, more) => drawActor({ ...a, ...more }), block: (x, y, size, colour) => { const n = snap(size); ctx.fillStyle = colour; ctx.fillRect(x - Math.floor(n / 2), y - Math.floor(n / 2), n, n); },
     contact: (sq, victim) => contact(sq, victim, cue), hold: ms => { hooks?.hold?.(ms); }, sound: () => { if (live()) cue.contact(); },
   }); };
   async function act(move: Move, before: Position, after: Position, own: number, cue: ReturnType<typeof sounds.move>): Promise<void> {
@@ -757,8 +769,28 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
   document.addEventListener('visibilitychange', hide);
 
   const ready = pixelSheet().then(({ sheet, late }) => {
-    art = sheet; standIn = !!late; if (disposed) return; measure(); render(); canvas.style.visibility = ''; breathe();
-    if (living) void import('./cast/flat').then(({ FlatCast }) => { if (disposed) return; cast = new FlatCast(); sheets(); }).catch(() => {});
+    art = sheet; standIn = !!late; if (disposed) return; measure(); render(); canvas.style.visibility = '';
+    if (living) void import('./cast/flat').then(({ FlatCast, IdleCast, idleMatch, slowDevice }) => {
+      if (disposed) return;
+      const flat = cast = new FlatCast(); sheets();
+      if (!element.closest?.('.play-game')) return;
+      const half = slowDevice();
+      idle = new IdleCast({
+        get figures() { return resting.values(); },
+        active: () => !!position && !busy && !paused && !ticking,
+        still: () => calm() || !!symbols, phone: () => element.clientWidth < 600,
+        hurried: () => !!hooks?.hurried?.(), idleAllowed: () => !fallen && selected == null && idleMatch(element),
+        breathe: wake,
+      }, () => half, () => {
+        for (const a of actors) {
+          if (a.hidden || a.falls || a.look !== 'plain') continue;
+          let f = resting.get(a);
+          if (!f) resting.set(a, f = { castName: nameOf(a.code), free: true });
+          const sheet = flat.idleName(f.castName);
+          if (!flat.fits(sheet, f.player)) f.player = flat.player(sheet);
+        }
+      });
+    }).catch(() => {});
     void late?.then(image => { if (disposed) return; art = image; standIn = false; cache.clear(); render(); });
   });
   ready.catch(() => {});
@@ -790,6 +822,7 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     async play(action: BoardAction, after?: Position, onStand?: () => void): Promise<Playback> {
       if (!position) throw new Error('Set a position before playback.');
       if (busy) throw new Error('The board already plays an action.');
+      idle?.hush();
       await ready; const own = ++generation, before = position, start = performance.now(); actors = actors.filter(a => !a.falls); busy = true; skipped = false;
       try {
         if ('kind' in action) {
@@ -819,19 +852,21 @@ export function mountPixelBoard(element: HTMLElement, onSquare: (square: number)
     setMotion(speed, reducedMotion = null) {
       const was = [calm(), pace === 'off']; pace = speed; reduced = reducedMotion ?? motionQuery.matches;
       if (busy && (calm() && !was[0] || pace === 'off' && !was[1])) finish(); // motion goes off during a move: show its end at once
-      if (calm()) releaseHold(); sheets(); wake();
+      if (calm()) { releaseHold(); idle?.hush(); } else idle?.wake();
+      sheets(); wake();
     },
     skip: finish,
-    pause() { paused = true; }, resume() { paused = false; wake(); },
-    setSymbols(next) { symbols = next; wake(); },
+    pause() { idle?.hush(); paused = true; }, resume() { paused = false; idle?.wake(); wake(); },
+    setSymbols(next) { symbols = next; if (next) idle?.hush(); else idle?.wake(); wake(); },
     highlight(next) { if (next.check != null) { marks = { ...marks, check: next.check }; wake(); } },
     mark(next) { marks = next; wake(); },
     select(square) {
       if (square != null && position && !symbols && !calm() && options.armourSounds !== false) frames.warmWalk(position.board[square], kingOf(colorOf(position.board[square]) as Color));
+      if (square != null) idle?.hush();
       selected = square; wake();
     },
     arrive() { /* the figures stand at once */ },
-    dispose() { frames.stop(); disposed = true; generation++; endRuns(); releaseHold(); document.removeEventListener('visibilitychange', hide); sounds.stop(); clearInterval(breathTimer); cancelAnimationFrame(frame); cancelAnimationFrame(tickFrame); resize.disconnect(); window.removeEventListener('resize', fit); pointer?.dispose(); delete element.dataset.engine; element.replaceChildren(); },
+    dispose() { idle?.dispose(); frames.stop(); disposed = true; generation++; endRuns(); releaseHold(); document.removeEventListener('visibilitychange', hide); sounds.stop(); clearInterval(breathTimer); cancelAnimationFrame(frame); cancelAnimationFrame(tickFrame); resize.disconnect(); window.removeEventListener('resize', fit); pointer?.dispose(); delete element.dataset.engine; element.replaceChildren(); },
     flip(black) { flipped = black; floor = null; sync(); },
     setCoordinates(shown) { coordinates = shown; floor = null; wake(); },
   };

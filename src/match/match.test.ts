@@ -43,6 +43,23 @@ describe('isolated local matches', () => {
     expect(JSON.parse(await pinned.exportSave()).engine).toBe(engine);
     await expect(source.createPinnedMatch({}, `sha256:${'f'.repeat(64)}`)).rejects.toMatchObject({ code: 'MATCH_INCOMPATIBLE' });
   });
+  it('keeps the launch Death Touch capture through setup, reload and replay, but rejects it in a new match', async () => {
+    const launch = 'sha256:2c168adcb357f07c8ce9f0b32163ae320f96ca49e83a302714ce8e09765159b2';
+    const setup = { kings: 'Shadow:DeathTouch,none', fen: '7k/7p/4r3/8/4K3/8/7P/8 w - - 0 1' };
+    const pending = await runtime.createPinnedMatch(setup, launch); matches.push(pending);
+    const old = await restart(pending), fresh = await create(setup);
+    const capture = 'Ke4*e6';
+    expect((await old.snapshot()).legal).toContain(capture);
+    const after = await move(old, capture);
+    expect(after.history).toEqual([capture]);
+    const replay = await restart(old);
+    expect(await replay.snapshot()).toEqual(after);
+    expect(JSON.parse(await replay.exportSave()).engine).toBe(launch);
+    const before = await fresh.snapshot();
+    expect(before.legal).not.toContain(capture);
+    await expect(move(fresh, capture)).rejects.toThrow('Illegal');
+    expect(await fresh.snapshot()).toEqual(before);
+  });
   it('selects bounded legal moves repeatedly without mutating or persisting search state', async () => {
     const m = await create(), before = await m.snapshot(), save = await m.exportSave();
     const selected = await m.chooseMove({ maxTimeMs: 1000, maxDepth: 1 });

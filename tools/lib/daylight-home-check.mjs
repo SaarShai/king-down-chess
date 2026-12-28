@@ -87,7 +87,7 @@ export async function checkDaylightSetup(browser, origin) {
     for (const king of ['Frost', 'Flame', 'Stratus']) assert.match(await choice(page).locator(`[data-king="${king}"]`).first().innerText(), /not with cards/i, `${king} cannot play with cards`);
     for (const king of ['Mud', 'Spirit', 'Shadow']) assert.doesNotMatch(await choice(page).locator(`[data-king="${king}"]`).first().innerText(), /not with cards/i, `${king} can play with cards`);
     // A line names these three before a choice. None is refused: a press chooses him, the line stays, and Cards goes off.
-    const alone = /Frost, Flame and Sky play without cards\./;
+    const alone = /Choosing Frost, Flame or Sky turns Cards off\./;
     assert.match(await choice(page).innerText(), alone, 'the page names the kings without cards before a choice');
     await choice(page).locator('[data-king="Frost"]').first().click();
     assert.match(await choice(page).innerText(), alone, 'the line stays when such a king is chosen');
@@ -186,7 +186,15 @@ export async function checkDaylightSave(browser, origin) {
   const save = JSON.stringify({ back: 'RNBQKBNR', fen: '', moves: ['e2-e4', 'e7-e5'], white: 'human', black: 'ai', rules: { kings: [null, null], hands: [[], []] }, pace: 'off' });
   try {
     // The launch page greets a returning player once; this check starts after that notice.
-    await page.addInitScript(save => { localStorage.setItem('kingdown.solo-launch-seen', '1'); if (!localStorage.getItem('kingdown.save')) localStorage.setItem('kingdown.save', save); }, save);
+    await page.addInitScript(save => {
+      localStorage.setItem('kingdown.solo-launch-seen', '1');
+      if (!sessionStorage.getItem('daylight-save.seeded')) {
+        sessionStorage.setItem('daylight-save.seeded', '1');
+        // This is the signed-in player's match. An unlabelled match stays with the guest.
+        localStorage.setItem('kingdown.sync-owner', JSON.stringify({ userId: 'u-tester' }));
+        localStorage.setItem('kingdown.save', save);
+      }
+    }, save);
     await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     // Home shows New match beside a saved match only to a signed-in player, so the save guard needs a session: a
     // stored one, and a stand-in for the account service. The last route goes first: no request reaches a real /api.
@@ -217,6 +225,7 @@ export async function checkDaylightSave(browser, origin) {
     await page.goBack(); await question.waitFor({ state: 'hidden' });
     await kept('Back keeps the saved match');
     await page.reload(); await home(page).locator(RESUME).waitFor();
+    await kept('Reload keeps the saved match');
     await showSetup(page); await play(page).click(); await question.waitFor();
     await page.getByRole('button', { name: 'Start a new match', exact: true }).click();
     await page.waitForFunction(() => document.querySelector('.play-game') && JSON.parse(localStorage.getItem('kingdown.save'))?.moves.length === 0);

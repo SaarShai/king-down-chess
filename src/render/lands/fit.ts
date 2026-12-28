@@ -8,21 +8,26 @@ export const PAINT_LIMIT = 7500;
 
 // Start at mount, before the board renderer and its imports. Settle a little
 // early so the next pair of frames can uncover a playable board before the cover lifts.
-const starts = new WeakMap<HTMLElement, { late: Promise<undefined>; timer: number }>();
+const starts = new WeakMap<HTMLElement, { late: Promise<undefined>; timer: number; uncover?: () => void }>();
+const uncovered = new WeakSet<HTMLElement>();
+export const paintExpired = (game: HTMLElement) => uncovered.has(game);
 export function startPainting(game: HTMLElement, keepPlain = false, available?: Promise<boolean>): void {
   if (!fitting() || starts.has(game)) return;
+  uncovered.delete(game);
   if (keepPlain) {
     // A retry inherits the expired deadline. Land keeps the fallback for
     // this table even if the original request finishes during the retry.
     game.dataset.plain = '';
+    uncovered.add(game);
     starts.set(game, { late: Promise.resolve(undefined), timer: 0 });
     return;
   }
-  let timer = 0;
+  let timer = 0, uncover!: () => void;
   const late = new Promise<undefined>(resolve => {
-    const uncover = () => {
+    uncover = () => {
       if (starts.get(game)?.timer !== timer) return;
       clearTimeout(timer);
+      uncovered.add(game);
       if (game.isConnected && !game.matches('[data-board], [data-symbols]')) game.dataset.plain = '';
       resolve(undefined);
     };
@@ -30,7 +35,12 @@ export function startPainting(game: HTMLElement, keepPlain = false, available?: 
     // A first offline return may lack the optional painting module itself.
     void available?.then(ok => { if (!ok) uncover(); }, uncover);
   });
-  starts.set(game, { late, timer });
+  starts.set(game, { late, timer, uncover });
+}
+// A missing scenery module cannot call the renderer's own fallback.
+export function paintingFailed(canvas: HTMLCanvasElement): void {
+  const game = canvas.closest<HTMLElement>('.play-game');
+  if (game) starts.get(game)?.uncover?.();
 }
 export function finishPainting(game: HTMLElement): void {
   const start = starts.get(game);

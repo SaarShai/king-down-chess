@@ -23,7 +23,7 @@ export interface CastSheet {
   cells: readonly CastCell[];
   clips: Readonly<Record<string, CastClip>>;
   marks: { attack?: Strike; push?: Strike; bash?: Strike; power?: { sign?: number }; lose?: { crownOff?: number }; ready?: { loop?: number | readonly [number, number] }; hit?: { from?: string }; fall?: { from?: string };
-    /** When a sole comes down. */ step?: { plant?: readonly number[] }; /** The King stamps for Firewall. */ stamp?: { plant?: readonly number[] };
+    /** When a sole comes down. */ step?: { plant?: readonly number[] }; /** The King stamps for Firewall. */ stamp?: { plant?: readonly number[]; footX?: number };
     /** The clip `burst`: what his blow does to the other one. It starts this long after (or, below 0, before) the contact. */ burst?: { from?: number } };
   colours: { white: readonly string[]; black: readonly string[] };
 }
@@ -308,9 +308,23 @@ export class CastPlayer {
     const reel = this.reels.get(name); if (!reel || this.move && this.move.kind !== 'tail' && this.move.kind !== 'ready') return false;
     this.loop = undefined; this.move = { kind: 'act', reel, t: 0, rate: ms ? reel.ms / ms : 1, end: reel.ms, ground: true, quiet }; return true;
   }
+  /** Learn only the late quiet acts. A move keeps the matching set of attacks, walks and falls. */
+  learnIdle(sheet: CastSheet): void {
+    for (const name of ['idle', 'idle-2']) if (sheet.clips[name]) this.reels.set(name, new Reel(sheet.clips[name], paintedMarks(sheet, name)));
+  }
   /** A quiet moment of his own, when nobody moves (the clip `idle`). Who has more than one (`idle-2`) does them in turn. */
   muse(turn = 0): boolean { const ways = ['idle', 'idle-2'].filter(way => this.has(way)); return ways.length > 0 && !this.chosen && !this.move && this.act(ways[turn % ways.length], undefined, true); }
   get musing(): boolean { return this.move?.kind === 'act' && !!this.move.quiet; }
+  /** Time to the next drawn frame. Sleep through a held pose. */
+  get museWait(): number {
+    const move = this.move;
+    if (move?.kind !== 'act' || !move.quiet) return 0;
+    const { reel, t, end } = move;
+    const at = reel.index(t), frames = reel.clip.frames;
+    let next = at + 1;
+    while (next < frames.length && frames[next][0] === frames[at][0]) next++;
+    return Math.max(1, Math.ceil((reel.start(next) ?? end) - t));
+  }
   /** The finger, or a move: his quiet moment is over at once. */
   wakes(): boolean { if (!this.musing) return false; this.move = undefined; return true; }
   /** The player has him in his hand. */
@@ -354,15 +368,21 @@ export class CastPlayer {
     const loop = this.sheet.marks.ready?.loop;
     return typeof loop === 'number' ? [loop, reel.ms] : loop ? [loop[0], Math.min(loop[1], reel.ms)] : [reel.start(reel.clip.frames.length - 1), reel.ms];
   }
-  /** Begin the calm loop. */
-  stand(): void { const reel = this.reels.get('stand'); if (reel && !this.move && !this.loop && !this.chosen) this.loop = { reel, from: 0, ms: reel.ms, t: 0 }; }
+  /** He has already held the opening still on the board. Keep at most one beat of it when staggering figures. */
+  stand(lead = Infinity): void {
+    const reel = this.reels.get('stand');
+    if (!reel || this.move || this.loop || this.chosen) return;
+    const first = reel.first(0, frame => frame[0] !== this.sheet.rest) ?? 0;
+    this.loop = { reel, from: 0, ms: reel.ms, t: Math.max(0, first - lead) };
+  }
   get standing(): boolean { return !!this.loop && !this.chosen && !this.move; }
   /** The slow beat of the calm loops. True when another drawing shows. `once`: a standing loop ends after one turn. */
   beat(ms: number): boolean {
     const { loop } = this; if (!loop || this.move) return false;
-    const before = loop.reel.index(loop.from + loop.t, this.half); loop.t += ms;
-    if (loop.t >= loop.ms) { if (!this.chosen) { this.loop = undefined; return true; } loop.t = loop.ms ? loop.t % loop.ms : 0; }
-    return loop.reel.index(loop.from + loop.t, this.half) !== before;
+    const frame = () => this.chosen ? loop.reel.index(loop.from + loop.t, this.half) : loop.reel.cell(loop.from + loop.t, this.half);
+    const before = frame(); loop.t += ms;
+    if (loop.t >= loop.ms) { if (!this.chosen) { this.loop = undefined; return before !== this.sheet.rest; } loop.t = loop.ms ? loop.t % loop.ms : 0; }
+    return frame() !== before;
   }
   /** Movement is off now: a calm loop ends at once, and a chosen figure keeps one pose. True when another drawing shows. */
   rest(): boolean { if (this.wakes()) return true; const { loop } = this; if (!loop || !loop.ms) return false; if (this.chosen) { loop.t = loop.ms = 0; } else this.loop = undefined; return true; }
@@ -434,7 +454,11 @@ export class CastPlayer {
   pose(): CastPose | undefined {
     const { move, loop, half } = this, still: Pick<CastPose, 'near' | 'on' | 'white' | 'gone' | 'round'> = { near: 0, on: 0, white: false, gone: 0 };
     if (!move) {
-      if (loop) { const at = loop.from + loop.t; return { cell: loop.reel.cell(at, half), x: loop.reel.foot(at, 1, half), y: loop.reel.foot(at, 2, half), ...still }; }
+      if (loop) {
+        const at = loop.from + loop.t;
+        // Only the chosen pose can lift the figure. A standing loop keeps its planted pivot.
+        return { cell: loop.reel.cell(at, half), x: this.chosen ? loop.reel.foot(at, 1, half) : 0, y: this.chosen ? loop.reel.foot(at, 2, half) : 0, ...still };
+      }
       return this.chosen ? undefined : { cell: this.sheet.rest, x: 0, y: 0, ...still };
     }
     const { reel } = move;

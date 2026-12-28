@@ -4,10 +4,11 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
-import { CHALLENGE_FROM, newHandleProblem, ICONS, NOTIFY_DEFAULTS, ONLINE_VISIBLE_TO, RENAME_DAYS, type MyProfile, type NotifyKind, type NotifyPrefs, type AccountNotice, type AccountNotices } from '../account/profile';
+import { CHALLENGE_FROM, lookAlike, newHandleProblem, ICONS, NOTIFY_DEFAULTS, ONLINE_VISIBLE_TO, RENAME_DAYS, type MyProfile, type NotifyKind, type NotifyPrefs, type AccountNotice, type AccountNotices } from '../account/profile';
 import { INVITE_NOTICES, TOO_MANY_TRIES } from '../match/invite-notices';
 import { fail, id, parse } from '../match/service';
 import { DECLINE_DAYS, MatchServiceError, mutual, privateRename, requested, REQUEST_DAYS, type PostgresMatchStore } from '../match/store';
+import { EMAIL_DEFAULT, TURN_EMAILS } from './turn-messages';
 
 const DAY = 86_400_000;
 /** A decimal PostgreSQL bigint, kept as text so IDs above Number.MAX_SAFE_INTEGER stay exact. */
@@ -20,6 +21,11 @@ const settingsSchema = z.strictObject({
   challenge_from: z.enum(CHALLENGE_FROM), online_visible_to: z.enum(ONLINE_VISIBLE_TO),
   quiet_mode: z.boolean(), accepting_games: z.boolean(), on_leaderboards: z.boolean(),
 }).partial().refine(changes => Object.keys(changes).length > 0);
+const FOLDED = "translate(handle,'1l0-_','iio')"; // as lookAlike (account/profile.ts)
+/** Another player has this name or one that looks the same, or somebody had it before. The player's own old names count too: the server may read only the names of that list, not whose they were.
+ * shortcut: it reads every name; add an index on the folded form when there are 100,000 players. */
+export const handleTaken = async (client: Client, actor: string, handle: string): Promise<boolean> =>
+  (await client.query(`select exists(select from public.profiles where ${FOLDED}=$1 and id<>$2) or exists(select from public.reserved_handles where ${FOLDED}=$1) as taken`, [lookAlike(handle), actor])).rows[0].taken;
 /** One other player: by handle, by a game you share with them, or by user ID. */
 export const targetSchema = { handle: z.string().max(40).optional(), game_id: z.string().optional(), user_id: z.string().optional() };
 const relationSchema = z.strictObject({ kind: z.enum(['follow', 'block']), ...targetSchema });
@@ -30,6 +36,9 @@ const PAIR = 'user_id=$1 and other_id=$2 or user_id=$2 and other_id=$1';
 const OPEN_REQUESTS = 20;
 const channels = z.strictObject({ email: z.boolean(), push: z.boolean() }).partial();
 const prefsSchema = z.partialRecord(z.enum(Object.keys(NOTIFY_DEFAULTS) as [NotifyKind, ...NotifyKind[]]), channels);
+
+/** The marks of account/progress.ts: names with whole numbers. The database has the same limits (0031). */
+const progressSchema = z.strictObject({ marks: z.record(z.string().regex(/^[a-z][a-z0-9.-]{0,63}$/), z.int().min(1).max(1_000_000)) });
 
 /** SQL: the name of the other player `p` in a row `r` of relations; none when that player blocks the reader. */
 export const knownName = `case when not ${privateRename('r.user_id', 'p')} and not exists(select from public.relations b where b.user_id=r.other_id and b.other_id=r.user_id and b.kind='block') then p.handle end as handle`;
@@ -59,7 +68,9 @@ export async function whoToStop(store: PostgresMatchStore, actor: string, target
 }
 
 export class AccountService {
-  constructor(readonly store: PostgresMatchStore) {}
+  /** When `here` last wrote for a player, on this server instance. */
+  private readonly lastHere = new Map<string, number>();
+  constructor(readonly store: PostgresMatchStore, readonly turnEmails: boolean = TURN_EMAILS) {}
   /** The actor's own profile: handle, when a rename opens, settings and a waiting deletion. */
   async profile(actor: string, client: Client = this.store.pool): Promise<MyProfile> {
     actor = id(actor);
@@ -98,6 +109,8 @@ export class AccountService {
       if (row.handle === handle) return this.profile(actor, client); // a name from before the newer rules stays
       if (problem) fail('INVALID_INPUT', 400, problem);
       if (row.handle && row.handle_changed_at > new Date(Date.now() - RENAME_DAYS * DAY)) fail('NOT_ALLOWED', 409, `You can change your handle once in ${RENAME_DAYS} days`);
+      await client.query('select pg_advisory_xact_lock(hashtextextended($1,0))', ['handle:' + lookAlike(handle)]); // two look-alike names at the same moment
+      if (await handleTaken(client, actor, handle)) fail('HANDLE_TAKEN', 409, 'This handle is taken');
       try { await client.query('update public.profiles set handle=$2,handle_changed_at=case when handle is null then handle_changed_at else now() end where id=$1', [actor, handle]); }
       catch (error) { if ((error as { code?: string }).code === '23505') fail('HANDLE_TAKEN', 409, 'This handle is taken'); throw error; }
       return this.profile(actor, client);
@@ -261,21 +274,42 @@ export class AccountService {
     await this.store.pool.query('update public.account_deletions set cancelled_at=now() where user_id=$1 and cancelled_at is null and done_at is null', [actor]);
     return this.profile(actor);
   }
-  /** Each alert's email and push choice; an alert with no row has its default. */
+  /** Each alert's email and push choice; an alert with no row has its default. With the "your turn" emails on, an email
+   *  counts only when the player chose it (`email_choice`, 0030). */
   async notificationPrefs(actor: string): Promise<NotifyPrefs> {
-    const rows = (await this.store.pool.query('select kind,email,push from public.notification_prefs where user_id=$1', [id(actor)])).rows;
+    const rows = (await this.store.pool.query(`select kind,${this.turnEmails ? 'email and email_choice as email' : 'email'},push from public.notification_prefs where user_id=$1`, [id(actor)])).rows;
     return Object.fromEntries(Object.entries(NOTIFY_DEFAULTS).map(([kind, value]) => {
       const row = rows.find(r => r.kind === kind);
-      return [kind, row ? { email: row.email, push: row.push } : { ...value }];
+      return [kind, { email: row?.email ?? (this.turnEmails ? EMAIL_DEFAULT : value.email), push: row?.push ?? value.push }];
     })) as NotifyPrefs;
   }
-  /** Changes only the channels sent, each alert in one statement, so two changes at once both stay. */
+  /** Changes only the channels sent, each alert in one statement, so two changes at once both stay. With the "your turn"
+   *  emails on, an email choice that the player did not make stays empty: a default is never stored as if it were a yes. */
   async setNotificationPrefs(actor: string, input: unknown): Promise<NotifyPrefs> {
     actor = id(actor);
     for (const [kind, change] of Object.entries(parse(prefsSchema, input)) as [NotifyKind, z.infer<typeof channels>][])
-      await this.store.pool.query(`insert into public.notification_prefs as n (user_id,kind,email,push) values($1,$2,coalesce($3::boolean,$5),coalesce($4::boolean,$6))
+      await this.store.pool.query(this.turnEmails
+        ? `insert into public.notification_prefs as n (user_id,kind,email,email_choice,push) values($1,$2,coalesce($3::boolean,$5),$3::boolean,coalesce($4::boolean,$6))
+        on conflict (user_id,kind) do update set email=coalesce($3::boolean,n.email),email_choice=coalesce($3::boolean,n.email_choice),push=coalesce($4::boolean,n.push)`
+        : `insert into public.notification_prefs as n (user_id,kind,email,push) values($1,$2,coalesce($3::boolean,$5),coalesce($4::boolean,$6))
         on conflict (user_id,kind) do update set email=coalesce($3::boolean,n.email),push=coalesce($4::boolean,n.push)`,
         [actor, kind, change.email ?? null, change.push ?? null, NOTIFY_DEFAULTS[kind].email, NOTIFY_DEFAULTS[kind].push]);
     return this.notificationPrefs(actor);
+  }
+  /** Joins what the player has done alone on one device to the account, and answers with all of it (0031, account/progress.ts). */
+  async joinProgress(actor: string, input: unknown): Promise<{ marks: Record<string, number> }> {
+    actor = id(actor);
+    const { marks } = parse(progressSchema, input);
+    return { marks: (await this.store.pool.query('select kingdown_jobs.join_progress($1,$2::jsonb) as marks', [actor, JSON.stringify(marks)])).rows[0].marks };
+  }
+  /** Notes that the player has a page open that lists the matches, so that no "your turn" email goes out meanwhile
+   *  (0030). Best effort: it never fails its caller, it leaves a busy pool to the moves, and it writes at most each 30
+   *  seconds for a player, because Home asks for the list every few seconds. */
+  async here(actor: string): Promise<void> {
+    const now = performance.now();
+    if (!this.turnEmails || this.store.pool.waitingCount || now - (this.lastHere.get(actor) ?? -Infinity) < 30_000) return;
+    if (this.lastHere.size >= 1000) this.lastHere.clear();
+    this.lastHere.set(actor, now);
+    await this.store.pool.query('select kingdown_jobs.player_is_here($1,$2,$3)', [id(actor), EMAIL_DEFAULT, EMAIL_DEFAULT]).catch(() => {});
   }
 }

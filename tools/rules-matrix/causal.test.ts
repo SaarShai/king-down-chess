@@ -263,8 +263,9 @@ describe('repair d: the switch limits of hook-off.ts act inside the verdict', ()
 
 describe('14.4 / 14.5: a restriction hook as Y', () => {
   it('positive: royal with DeathTouch: the reach makes royal reject the king step Kg4-f4', () => {
-    const { sc, items: it } = stored('hook:royal|power:DeathTouch');
-    const v = verdict(sc, it);
+    // The launch reading (KD-2026-12-27-NEAR): only the second square forward reaches f4 from f2.
+    const rules = { kings: [null, { king: 'Shadow', power: 'DeathTouch' }] as CausalScenario['rules']['kings'], deathTouchReach: true, deathTouchReachOrtho: true, deathTouchReachForwardBack: true };
+    const v = verdict(built({ rules, fen: '8/6r1/8/5pR1/6K1/8/5k2/8 w - - 0 1', lans: ['Kg4-h4'] }), items('hook:royal|power:DeathTouch'));
     expect(v).toMatchObject({ covered: true, class: 'intercept', direction: 'power:DeathTouch -> hook:royal' });
     expect(has(v, 'rejected-on Kg4-f4')).toBe(true);
   });

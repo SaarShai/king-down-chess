@@ -1,7 +1,7 @@
 import './new-piece.css';
 import { imprint, sizeFor } from '../../../render/lands/imprint';
 import { clockTimes } from '../clock-times';
-import { drawClocks } from '../../../render/lands/clocks';
+import { drawClocks, drawSmallClocks } from '../../../render/lands/clocks';
 import { PARTS, paperOn, picture, RAISED, THREE } from '../../../render/lands/sword';
 import { LEFT, shortPaper } from '../../../render/lands/his-hand';
 import { SHIFT, SHORT, TALL, WIDE } from '../../../render/lands/sword-phone';
@@ -10,7 +10,7 @@ import { requireNewPress } from '../help/press';
 import { fit, isReady, ready, write } from '../page/letters';
 
 /** CHOOSE THE NEW PIECE (Saar, 26 December: pc-1, B). The Pawn stands in a light on the last row, the board goes dark, and before it stand the pieces that he can become, in two rows with their names.
- * One canvas shows it, one dot is one dot of the sword (sword.ts), and above it stand real buttons. The light, the glow and the figures are baked from the painter's own drawing (rise.webp). It comes only where the sword stands. */
+ * One canvas shows it, one dot is one dot of the sword (sword.ts), and above it stand real buttons. The light, the glow and the figures are baked from the painter's own drawing (rise.webp). */
 type At = readonly [x: number, y: number];
 /** Where each part lies in the picture. */
 const CUTS: Readonly<Record<string, readonly [x: number, y: number, w: number, h: number]>> = {
@@ -47,65 +47,88 @@ export interface NewPieceHost {
   /** The Pawn stands on the last row: from now on the light and he are drawn here. */ landed: Promise<unknown>; onLand(): void;
   onPick(n: number): void; onCancel(): void;
 }
-/** Asks for the picture early: a Pawn comes near the last row. */
-export const readyNewPiece = (): void => { picture('rise', () => {}); picture('scroll', () => {}); };
+/** Start loading before the move. A missing or late drawing leaves the
+ * ordinary named choices in charge for the entire question. */
+export function readyNewPiece(): boolean {
+  const sheet = picture('rise', () => {}), paper = picture('scroll', () => {});
+  return !!sheet && !!paper;
+}
 // The timed scroll in Sword.scroll starts higher and has a separate row above the question.
-export function promotionRows(phone: boolean) {
-  const top = 719 + (phone ? SHIFT.scroll[1] + 20 : 0);
+export function promotionRows(phone: boolean, top = 719 + (phone ? SHIFT.scroll[1] + 20 : 0)) {
   return { top, clock: top + 46, divider: top + 65, question: top + 92, height: THREE };
 }
+/** The sword can move, change between phone and window, or leave altogether
+ * when a short landscape screen puts the controls beside the board. */
+function layoutOf(game: HTMLElement, count: number) {
+  const sword = game.querySelector<HTMLCanvasElement>('.kd-sword:not(.kd-clocks)'), frame = sword?.getBoundingClientRect();
+  const board = !frame && game.querySelector('.play-grid')?.getBoundingClientRect();
+  // A scaled window can also have 585 backing columns. Its art still uses the window grid.
+  const phone = !!board || (game.dataset.fit ? game.dataset.fit === 'phone' : sword?.width === WIDE);
+  const hand = game.dataset.sword === 'hand', half = phone ? 54 : 58;
+  let [wide, tall] = phone ? [WIDE, TALL] : [718, 937];
+  let dot = frame?.width ? frame.width / wide : parseFloat(game.style.getPropertyValue('--s-dot')) || 1;
+  let left = frame?.left ?? 0, top = frame?.top ?? 0, offset = 0;
+  if (board) {
+    // Without the sword, centre both rows and the paper on the visible board.
+    // Extend the shade to both edges even when the board has a finer dot.
+    const box = game.getBoundingClientRect(), one = parseFloat(getComputedStyle(game).getPropertyValue('--one'));
+    dot = Math.min(one || board.width / WIDE, box.width / WIDE, box.height / 480);
+    offset = Math.max(0, Math.ceil((board.width / dot - WIDE) / 2));
+    wide += 2 * offset;
+    left = Math.max(box.left, Math.min(box.right - wide * dot, board.left + (board.width - wide * dot) / 2));
+    top = box.top + box.height / 2 - 736 * dot;
+  }
+  const places = placesOf(count, phone).map(([x, y]) => [x + offset, y] as const);
+  const bothHands = hand && !!game.querySelector('.play-his-card'), open = !phone && bothHands;
+  const task = phone && !hand && game.hasAttribute('data-tasked'), short = phone && hand;
+  const [sx, sy] = board ? [46 + offset, 816] : short ? [SHORT.x, SHORT.y] : phone ? [PARTS.scroll[0] + SHIFT.scroll[0], PARTS.scroll[1] + SHIFT.scroll[1]] : [PARTS.scroll[0], PARTS.scroll[1] - (hand ? RAISED : 0)];
+  // With only our own hand, the time stays visible on the anvil. Otherwise we cover the scroll.
+  const clock = !task && (!hand || bothHands) ? game.querySelector(':scope > .play-clock') : null;
+  const rows = !hand && clockTimes(clock) ? promotionRows(phone, board ? sy : undefined) : undefined, question = rows?.question ?? sy + 43;
+  return { phone, half, wide, tall, dot, left, top, places, open, task, short, sx, sy, clock, rows, question };
+}
 export function newPiece(host: NewPieceHost): { element: HTMLElement; close(): void; timeChanged?(): void } {
-  // The dialog is fixed to the viewport. Its artwork and controls use the
-  // sword's coordinates, even when a laptop has a fractional dot size.
-  const fitted = host.game.dataset.fit === 'wide' || host.game.dataset.fit === 'window';
-  let dot = parseFloat(host.game.style.getPropertyValue('--s-dot')) || 1, left = 0, top = 0;
-  const phone = !fitted && dot !== 1, hand = host.game.dataset.sword === 'hand', [wide, tall] = phone ? [WIDE, TALL] : [718, 937], places = placesOf(host.names.length, phone);
   const element = document.createElement('dialog'), canvas = document.createElement('canvas'), title = document.createElement('h2'), pen = canvas.getContext('2d')!, files = host.names.map(name => name.toLowerCase());
-  element.className = 'new-piece'; element.dataset.helpSheet = 'promotion'; title.id = 'new-piece-title'; title.textContent = host.title; element.setAttribute('aria-labelledby', title.id); canvas.ariaHidden = 'true'; canvas.width = wide; canvas.height = tall;
-  const buttons: { made: HTMLButtonElement; x: number; y: number; w: number; h: number }[] = [];
-  const key = (name: string, [x, y, w, h]: readonly [number, number, number, number], press: () => void) => {
-    const made = document.createElement('button'); made.type = 'button'; made.textContent = name; buttons.push({ made, x, y, w, h }); made.addEventListener('click', press); return made;
+  element.className = 'new-piece'; element.dataset.helpSheet = 'promotion'; title.id = 'new-piece-title'; title.textContent = host.title; element.setAttribute('aria-labelledby', title.id); canvas.ariaHidden = 'true';
+  const key = (name: string, press: () => void) => {
+    const made = document.createElement('button'); made.type = 'button'; made.textContent = name; made.addEventListener('click', press); return made;
   };
-  // The paper hangs where the match has it: under the board, or with cards on the far rail, or on a phone above the hand. A lesson and the Daily on a phone have a tall one (task-phone.ts), and the question takes it whole.
-  // Where the cards of the other side lie open too, it hangs beside his name and keeps clear of them (his-hand.ts).
-  const open = !phone && hand && !!host.game.querySelector('.play-his-hand'), high = open && host.game.querySelector(':scope > .play-clock') ? 70 : 61;
-  const task = phone && !hand && host.game.hasAttribute('data-tasked'), short = phone && hand, [sx, sy] = short ? [SHORT.x, SHORT.y] : phone ? [PARTS.scroll[0] + SHIFT.scroll[0], PARTS.scroll[1] + SHIFT.scroll[1]] : [PARTS.scroll[0], PARTS.scroll[1] - (hand ? RAISED : 0)];
-  const clock = !task && !hand ? host.game.querySelector(':scope > .play-clock') : null;
-  const rows = clockTimes(clock) && promotionRows(phone), question = rows?.question ?? sy + 43;
   let picked = -1, done = false, at = 0, landed = 0, chosen = 0, dark: HTMLCanvasElement | undefined; const began = performance.now();
-  const half = phone ? 54 : 58, keys = host.names.map((name, n) => key(name, [places[n][0] - half, places[n][1] - 80, 2 * half, 114], () => pick(n)));
-  const away = key(host.cancel, task ? [182, 1030, 220, 66] : open ? [LEFT + 60, high >> 1, 200, 44] : short ? [sx + 14, sy + 58, 310, 66] : [sx + 343, question - 33, 123, 66], () => leave(true)); element.append(canvas, title, ...keys, away);
-  let cell: DOMRect, foot: At;
-  const frame = () => host.game.querySelector('.kd-sword')?.getBoundingClientRect();
-  function place(sword?: DOMRect): void {
-    if (sword?.width) {
-      left = sword.left; top = sword.top; dot = sword.width / wide;
-      canvas.style.boxShadow = '0 0 0 100vmax rgb(16 15 36 / .145)';
-    }
+  const keys = host.names.map((name, n) => key(name, () => pick(n))), away = key(host.cancel, () => leave(true));
+  element.append(canvas, title, ...keys, away);
+  let cell: DOMRect, foot: At, layout: ReturnType<typeof layoutOf>;
+  function place(): void {
+    layout = layoutOf(host.game, keys.length);
+    const { left, top, dot, wide, tall, half, places, task, open, clock, short, sx, sy, question } = layout;
+    if (canvas.width !== wide) canvas.width = wide;
+    if (canvas.height !== tall) canvas.height = tall;
+    canvas.style.boxShadow = '0 0 0 100vmax rgb(16 15 36 / .145)';
     Object.assign(canvas.style, { left: `${left}px`, top: `${top}px`, width: `${wide * dot}px`, height: `${tall * dot}px` });
-    for (const { made, x, y, w, h } of buttons) {
-      const height = fitted ? Math.max(44, h * dot) : h * dot;
+    const position = (made: HTMLButtonElement, [x, y, w, h]: number[]) => {
+      const height = Math.max(44, h * dot);
       Object.assign(made.style, { left: `${left + x * dot}px`, top: `${top + y * dot + (h * dot - height) / 2}px`, width: `${w * dot}px`, height: `${height}px` });
-    }
+    };
+    places.forEach(([x, y], n) => position(keys[n], [x - half, y - 80, 2 * half, 114]));
+    position(away, task ? [182, 1030, 220, 66] : open ? [LEFT + 60, clock ? 35 : 30, 200, 44] : short ? [sx + 14, sy + 58, 310, 66] : [sx + 343, question - 33, 123, 66]);
     cell = host.square.getBoundingClientRect();
     foot = [Math.round((cell.x - left + cell.width / 2) / dot), Math.round((cell.y - top + cell.height * .84) / dot)];
     dark = undefined;
   }
-  place(fitted ? frame() : undefined);
-  // The game resizes before the new sword arrives. Follow its replacement
-  // so the pawn, the choices and their click areas all move together.
-  const resize = fitted ? new MutationObserver(() => {
-    const sword = frame();
-    if (!sword?.width || sword.left === left && sword.top === top && sword.width / wide === dot) return;
-    place(sword); again();
-  }) : undefined;
-  resize?.observe(host.game, { childList: true });
+  place();
+  // Keep the same focused controls and the original landing and choice timers.
+  const refit = () => { place(); again(); };
+  const resize = new ResizeObserver(refit), replacement = new MutationObserver(refit);
+  resize.observe(host.game); resize.observe(host.square);
+  replacement.observe(host.game, { childList: true });
   const rim = () => {
+    const { left, top, dot } = layout;
     const all = [...host.game.querySelectorAll<HTMLElement>('.play-square')].map(one => one.getBoundingClientRect()), start = Math.min(...all.map(r => r.top)), end = Math.max(...all.map(r => r.bottom)), first = all.filter(r => r.top - start < 4), last = all.filter(r => end - r.bottom < 4);
     return { top: (start - top) / dot, foot: (end - top) / dot, a: [(Math.min(...first.map(r => r.left)) - left) / dot, (Math.max(...first.map(r => r.right)) - left) / dot] as const, b: [(Math.min(...last.map(r => r.left)) - left) / dot, (Math.max(...last.map(r => r.right)) - left) / dot] as const };
   };
   function draw(now = performance.now()): void {
-    at = 0; if (!element.isConnected) return; const still = reducedMotion(), sheet = picture('rise', again), paper = picture(task ? '/ui/lands/daily/phone/paper.webp' : 'scroll', again), enter = still ? 2 : (now - began) / 330, light = !landed ? 0 : still ? 1 : sat((now - landed) / 260), press = !chosen ? 0 : still ? 1 : sat((now - chosen) / 200), gone = !chosen || still ? 0 : sat((now - chosen - 200) / 120);
+    at = 0; if (!element.isConnected) return;
+    const { phone, half, wide, tall, dot, top, places, open, task, short, sx, sy, clock, rows, question } = layout;
+    const still = reducedMotion(), sheet = picture('rise', again), paper = picture(task ? '/ui/lands/daily/phone/paper.webp' : 'scroll', again), enter = still ? 2 : (now - began) / 330, light = !landed ? 0 : still ? 1 : sat((now - landed) / 260), press = !chosen ? 0 : still ? 1 : sat((now - chosen) / 200), gone = !chosen || still ? 0 : sat((now - chosen - 200) / 120);
     if (!sheet || !paper) return; pen.clearRect(0, 0, wide, tall); dark ??= shade(wide, tall, rim(), places);
     const part = (name: string, x: number, y: number, k = 1) => { const [u, v, w, h] = CUTS[name]; pen.globalAlpha = k; pen.drawImage(sheet, u, v, w, h, x, y, w, h); pen.globalAlpha = 1; };
     pen.globalAlpha = Math.min(1, enter * 2) * (1 - gone); pen.drawImage(dark, 0, 0); pen.globalAlpha = 1;
@@ -123,14 +146,34 @@ export function newPiece(host: NewPieceHost): { element: HTMLElement; close(): v
       if (j === picked && press) { const [u, v] = CUTS[`${name}-${host.side}`], from = Math.round(h * (1 - press)); pen.drawImage(sheet, u, v + from, w, h - from, x - w / 2, y - h + 1 + from, w, h - from); }
       if (k > .65 && j !== picked) imprint(pen, host.names[j], x, y + 21, sizeFor(host.names[j], 18, 2 * half - 4), 'silver', .5);
     }
-    if (!isReady()) void ready().then(again); else if (open) { const mid = LEFT + 160, half = high >> 1; shortPaper(pen, paper, LEFT, 0, 320, high); words(host.names[picked] ?? host.title, mid, picked < 0 ? half - 9 : half + 2, 268, 20); if (picked < 0) { pen.fillStyle = '#b9825c'; pen.fillRect(LEFT + 44, half + 1, 232, 1); words(host.cancel, mid, half + 15, 200, 18, '#6d321e'); } }
+    const times = clockTimes(clock);
+    if (!isReady()) void ready().then(again);
+    else if (open) {
+      const mid = LEFT + 160, divider = times ? 50 : 31;
+      shortPaper(pen, paper, LEFT, 0, 320, times ? 76 : 61);
+      if (times) drawSmallClocks(pen, mid, 14, { times, calm: true }, name => picture(name, again));
+      words(host.names[picked] ?? host.title, mid, picked < 0 ? divider - 10 : divider + 1, 268, times ? 18 : 20);
+      if (picked < 0) {
+        pen.fillStyle = '#b9825c'; pen.fillRect(LEFT + 44, divider, 232, 1);
+        words(host.cancel, mid, times ? 60 : 45, 200, 18, '#6d321e');
+      }
+    }
     else if (task) { pen.drawImage(paper, 48, 960); words(host.names[picked] ?? host.title, 292, picked < 0 ? 1008 : 1030, 412, 28); if (picked < 0) { pen.fillStyle = '#b9825c'; pen.fillRect(166, 1028, 252, 1); words(host.cancel, 292, 1056, 200, 24, '#6d321e'); } }
-    else if (short) { paperOn(pen, paper, sx, sy, SHORT.tall, SHORT.wide); words(host.names[picked] ?? host.title, sx + 169, sy + 37, 300, 22); pen.fillStyle = '#b9825c'; pen.fillRect(sx + 43, sy + 53, 252, 1); if (picked < 0) words(host.cancel, sx + 169, sy + 74, 200, 20, '#6d321e'); }
+    else if (short) {
+      // Grow upwards like Sword.short, keeping the hand and Cancel in place.
+      const extra = times ? 24 : 0, mid = sx + SHORT.wide / 2;
+      paperOn(pen, paper, sx, sy - extra, SHORT.tall + extra, SHORT.wide);
+      if (times) drawSmallClocks(pen, mid, sy + 11, { times, calm: true }, name => picture(name, again));
+      words(host.names[picked] ?? host.title, mid, sy + (times ? 41 : 37), 300, 22);
+      pen.fillStyle = '#b9825c'; pen.fillRect(sx + 43, sy + (times ? 57 : 53), 252, 1);
+      if (picked < 0) words(host.cancel, mid, sy + 74, 200, 20, '#6d321e');
+    }
     else {
-      paperOn(pen, paper, sx, rows?.top ?? sy, rows?.height);
-      const times = rows && clockTimes(clock);
+      // A three-line hint grows the paper upwards by 16 dots (Sword.scroll).
+      const extra = !rows && host.game.hasAttribute('data-lettered') ? 16 : 0;
+      paperOn(pen, paper, sx, rows?.top ?? sy - extra, rows?.height ?? paper.height + extra);
       if (rows && times) {
-        drawClocks(pen, phone ? 292 : 448, rows.clock, { times, calm: true }, name => picture(name, again));
+        drawClocks(pen, phone ? sx + 246 : 448, rows.clock, { times, calm: true }, name => picture(name, again));
         pen.fillStyle = '#c99d69'; pen.fillRect(sx + 41, rows.divider, 409, 1);
         pen.fillStyle = '#ffefba'; pen.fillRect(sx + 41, rows.divider + 1, 409, 1);
       }
@@ -144,13 +187,15 @@ export function newPiece(host: NewPieceHost): { element: HTMLElement; close(): v
   }
   const words = (text: string, x: number, y: number, room: number, size: number, tone: `#${string}` = '#2b1825') => { const made = fit(text, size, room); write(pen, made.lines, { face: 'bold', size: made.size, tone, x, y }); };
   const shadow = (x: number, y: number, w: number, k: number) => { for (const [h, r, dim] of [[5, w + 3, .22], [4, w, .4], [2, w - 3, .66]] as const) { pen.fillStyle = `rgb(33 12 31 / ${dim * k})`; for (let v = -h; v <= h; v++) { const n = Math.floor(r * Math.sqrt(1 - (v / (h + .5)) ** 2)); pen.fillRect(x - n, y + v, 2 * n + 1, 1); } } };
-  const footOf = (j: number) => places[j][1] + Math.round((1 - smooth(((reducedMotion() ? 2 : (performance.now() - began) / 330) - .069 * Math.abs(j - 3)) / .76)) * 12 + (j === picked && chosen ? (reducedMotion() ? 1 : sat((performance.now() - chosen) / 200)) * 19 : 0));
+  const footOf = (j: number) => layout.places[j][1] + Math.round((1 - smooth(((reducedMotion() ? 2 : (performance.now() - began) / 330) - .069 * Math.abs(j - 3)) / .76)) * 12 + (j === picked && chosen ? (reducedMotion() ? 1 : sat((performance.now() - chosen) / 200)) * 19 : 0));
   function again(): void { at ||= requestAnimationFrame(draw); }
-  let timers: ReturnType<typeof setTimeout>[] = [], told = false;
-  function end(): void { resize?.disconnect(); timers.forEach(clearTimeout); cancelAnimationFrame(at); element.close(); element.remove(); }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function end(): void { resize.disconnect(); replacement.disconnect(); clearTimeout(timer); cancelAnimationFrame(at); element.close(); element.remove(); }
   function pick(n: number): void {
     if (done) return; done = true; picked = n; chosen = performance.now(); for (const one of [...keys, away]) one.disabled = true; again();
-    timers = [setTimeout(() => { told = true; host.onPick(n); }, reducedMotion() ? 0 : 200), setTimeout(end, reducedMotion() ? 0 : 330)];
+    // Only the painting waits. A quick turn can reach zero during the fade.
+    timer = setTimeout(end, reducedMotion() ? 0 : 330);
+    host.onPick(n);
   }
   function leave(tell: boolean): void { if (done) return; done = true; end(); if (tell) { host.square.focus({ preventScroll: true }); } host.onCancel(); }
   element.addEventListener('cancel', event => { event.preventDefault(); leave(true); });
@@ -163,7 +208,6 @@ export function newPiece(host: NewPieceHost): { element: HTMLElement; close(): v
     event.preventDefault(); event.stopPropagation(); keys[(next + keys.length) % keys.length].focus();
   });
   document.body.append(element); element.showModal(); keys[host.first]?.focus({ preventScroll: true }); draw();
-  void host.landed.then(() => { if (!element.isConnected || done && picked < 0) return; host.onLand(); landed = performance.now(); again(); });
-  // The clock can end the turn just after the press: then the match has made its own choice, and this one must not come after it.
-  return { element, timeChanged: rows ? again : undefined, close: () => { if (!done) leave(false); else if (element.isConnected) { end(); if (!told) host.onCancel(); } } };
+  void host.landed.then(() => { if (!element.isConnected || done) return; host.onLand(); landed = performance.now(); again(); });
+  return { element, timeChanged: () => { if (layout.clock) again(); }, close: () => { if (!done) leave(false); else if (element.isConnected) end(); } };
 }

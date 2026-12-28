@@ -1,6 +1,6 @@
 import type { AddressInfo } from 'node:net';
 import { chromium, type Page as Tab } from 'playwright';
-import { createServer } from 'vite';
+import { createServer, type InlineConfig } from 'vite';
 import { expect, test } from 'vitest';
 
 /** A phone with a board of one button behind the page, which opens as the match opens it. */
@@ -11,14 +11,17 @@ import { dismissSheet } from '/src/interface/play/menus.ts';
 import { ready } from '/src/interface/play/page/letters.ts';
 await ready(); const log = window.log = [], game = document.querySelector('.play-game'), turns = [1, 2, 3, 4, 5, 6].map(step => ({ step, move: Math.ceil(step / 2), side: (step + 1) % 2, text: 'Pawn d2→d4' }));
 document.querySelector('#board').onclick = () => log.push('board');
-window.show = kind => { const close = () => { log.push('closed'); look.page.close(); look.page.remove(); look.close(); }, look = lookPage({ game, kind, phone: reviewPhone(), turns, words: { title: 'Look back', play: 'Play from here', moves: 'Moves', close: 'Back to the match' }, show: () => undefined, say: () => 'Your Pawn moves from d2 to d4.', play: step => log.push('from ' + step), close }); document.body.append(look.page); dismissSheet(look.page, close); look.page.showModal(); look.open(); };
+window.show = kind => { const close = () => { log.push('closed'); look.page.close(); look.page.remove(); look.close(); }, look = lookPage({ game, kind, phone: reviewPhone(), turns, words: { title: 'Look back', play: 'Play from here', hide: 'Hide match', sure: 'Hide for good?', again: 'Try again', moves: 'Moves', close: 'Back to the match' }, show: () => undefined, say: () => 'Your Pawn moves from d2 to d4.', play: step => log.push('from ' + step), close,
+  past: kind === 'past' ? { name: 'Frost King', day: '26 December', result: 'You won', tone: '#ffffff', left() {}, asks: () => log.push('asks'), hide: async () => { log.push('hide'); if (window.down) throw new Error('offline'); } } : undefined }); document.body.append(look.page); dismissSheet(look.page, close); look.page.showModal(); look.open(); };
 window.ready = true;
 </script>`;
-type Page = Window & { log: string[]; ready?: boolean; show(kind: string): void };
+type Page = Window & { log: string[]; ready?: boolean; down?: boolean; show(kind: string): void };
 const log = (tab: Tab) => tab.evaluate(() => (window as unknown as Page).log.splice(0)), show = (tab: Tab, kind: string) => tab.evaluate(kind => (window as unknown as Page).show(kind), kind), count = (tab: Tab) => tab.locator('dialog[open]').count();
 
+const SERVER: InlineConfig = { configFile: false, envFile: false, optimizeDeps: { noDiscovery: true, include: [] }, logLevel: 'error', server: { host: '127.0.0.1', port: 0, hmr: false, watch: null }, plugins: [{ name: 'look', configureServer(s) { s.middlewares.use((request, response, next) => { if (request.url?.split('?')[0] !== '/look.html') { next(); return; } response.setHeader('Content-Type', 'text/html'); response.end(FIXTURE); }); } }] };
+
 test('Look back on a phone: a tap on the board keeps the page, the paper of the match and the cross after it close it, once', { timeout: 60_000 }, async () => {
-  const server = await createServer({ configFile: false, envFile: false, optimizeDeps: { noDiscovery: true, include: [] }, logLevel: 'error', server: { host: '127.0.0.1', port: 0, hmr: false, watch: null }, plugins: [{ name: 'look', configureServer(s) { s.middlewares.use((request, response, next) => { if (request.url?.split('?')[0] !== '/look.html') { next(); return; } response.setHeader('Content-Type', 'text/html'); response.end(FIXTURE); }); } }] });
+  const server = await createServer(SERVER);
   const browser = await chromium.launch({ args: ['--mute-audio'] });
   try {
     await server.listen(); const tab = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, reducedMotion: 'reduce' }), tap = (x: number, y: number) => tab.touchscreen.tap(x, y);
@@ -69,5 +72,19 @@ test('Look back on a phone: a tap on the board keeps the page, the paper of the 
         expect(await game.innerText()).toContain('Your turn');
       }
     }
+  } finally { await browser.close(); await server.close(); }
+});
+
+test('Hide match asks first: a double tap or a look at another move hides nothing, and a failed try can go again', { timeout: 60_000 }, async () => {
+  const server = await createServer(SERVER), browser = await chromium.launch({ args: ['--mute-audio'] });
+  try {
+    await server.listen(); const tab = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, reducedMotion: 'reduce' });
+    await tab.goto(`http://127.0.0.1:${(server.httpServer!.address() as AddressInfo).port}/look.html?bar=sword`); await tab.waitForFunction(() => (window as unknown as Page).ready);
+    const sword = tab.locator('.after-look-play'), word = () => sword.textContent();
+    await show(tab, 'past'); expect(await word()).toBe('Hide match');
+    await sword.dblclick(); expect(await word()).toBe('Hide for good?'); expect(await log(tab)).toEqual(['asks']);
+    await tab.locator('.after-look-less').click(); expect(await word()).toBe('Play from here'); await tab.locator('.after-look-more').click(); expect(await word()).toBe('Hide match');
+    await tab.evaluate(() => { (window as unknown as Page).down = true; }); await sword.click(); await tab.waitForTimeout(600); await sword.click(); await expect.poll(word).toBe('Try again'); expect(await log(tab)).toEqual(['asks', 'hide']); expect(await count(tab)).toBe(1);
+    await tab.evaluate(() => { (window as unknown as Page).down = false; }); await sword.click(); await expect.poll(() => count(tab)).toBe(0); expect(await log(tab)).toEqual(['hide', 'closed']);
   } finally { await browser.close(); await server.close(); }
 });

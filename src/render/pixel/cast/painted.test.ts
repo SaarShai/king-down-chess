@@ -156,8 +156,15 @@ describe('a painted sheet on its way', () => {
   it('leaves today\'s act when it is late, and is there for the next match', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); let come!: (r: Response) => void;
     const { load } = await fresh('?painted=1', url => url.includes('painted') ? new Promise<Response>(r => { come = r; }) : body(url)), first = load('queen');
-    await vi.advanceTimersByTimeAsync(PAINTED_MS + 1); expect(steps(await first)).toBe(now);
+    await vi.advanceTimersByTimeAsync(PAINTED_MS + 1);
+    const fallback = await first;
+    expect(steps(fallback)).toBe(now);
     come(body('sheets/painted/queen.png')); await vi.waitFor(async () => expect(steps(await load('queen'))).toBe(new_));
+    const quiet = await fallback!.quiet, player = new CastPlayer(fallback!.sheet);
+    player.learnIdle(quiet!.sheet);
+    expect(player.muse()).toBe(true);
+    expect(player.sheet.clips.attack.frames).toHaveLength(now!);
+    expect(player.painted()).toBeUndefined();
   });
   const falls = (art?: CastArt) => art?.sheet.clips.fall.frames.length, [fell, falls_] = [all.find(a => a.name === 'pawn')!.today, all.find(a => a.name === 'pawn')!.art].map(falls);
   it('is asked for while the match opens, before and beside all others, and one time', async () => {

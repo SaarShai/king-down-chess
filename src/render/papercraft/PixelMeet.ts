@@ -6,6 +6,7 @@ import { K, P, Q, colorOf, typeOf } from '../../rules/engine';
 import table from '../pixel/cast/meetings.json';
 import { queen } from '../pixel/cast/switch';
 import { paintedMarks, Reel, type CastCell, type CastPlayer, type CastSheet } from '../pixel/cast/clips';
+import type { CardFilm, CardWay } from '../pixel/cast/card-films';
 import type { Film, FilmShot, Ground } from '../pixel/cast/films';
 import { Actor, BEFORE, DOWN_MS, LOW, STEP_MS, flying, kindOf, meeting, reachOf, type Act, type Beat, type Clips, type Encounter, type Flying, type Meetings, type Place, type Script, type Story } from '../pixel/cast/meet';
 import type { CastTextures } from './PixelCast';
@@ -72,28 +73,41 @@ const besideHim = (lies: number, by: number, side: number) => { const to = Math.
 const middle = (cell: CastCell | undefined, face: number) => cell ? face * (cell[2] / 2 - cell[4]) : 0;
 const beside = (a: number, b: number) => a !== b && Math.max(Math.abs((a & 7) - (b & 7)), Math.abs((a >> 3) - (b >> 3))) <= 1;
 
-/** A figure of a film. When he looks to the other side at its start, or turns in the air, he turns in more than one drawing. */
-class Drawn {
+/** Who looks to the other side turns in more than one drawing. */
+class Turns {
   readonly first = undefined;
-  private face: number; private since = -Infinity; private was: number;
-  constructor(private readonly shot: Shot, private readonly who: 'winner' | 'taken', looks: number, private readonly end: number) { this.face = this.was = looks; }
+  private since = -Infinity; private was: number;
+  constructor(private face: number) { this.was = face; }
+  protected look(t: number, face: number): { face: number; thin: number } {
+    if (face !== this.face) { this.was = this.face; this.face = face; this.since = t; }
+    return { face: t - this.since < HALF_TURN ? this.was : face, thin: t - this.since < 2 * HALF_TURN ? NARROW : 1 };
+  }
+}
+/** A figure of a card or a power. */
+class Carried extends Turns {
+  constructor(readonly film: CardFilm, private readonly who: CardPart) { super(who.figure.facing ?? who.figure.looks); }
+  at(t: number): Act { const { film, who } = this, act = film.act(who.clip, t, who.way, who.rank ?? 3); return { meet: false, way: false, x: 0, y: 0, up: 0, slid: 0, white: false, gone: 0, order: 0, film: act, ...this.look(t, act.face) }; }
+}
+/** One figure in the film of a card. `to`: the foot on which it stands at the end. `rank`: where it is drawn while it is in the air. */
+export interface CardPart { figure: MeetFigure; clip: string; /** where it stands at first */ foot: Vector3; way: CardWay; to?: Vector3; rank?: number; /** the film for his own side, when they look to different ones */ film?: CardFilm }
+/** A figure of a film. When he looks to the other side at its start, or turns in the air, he turns in more than one drawing. */
+class Drawn extends Turns {
+  constructor(private readonly shot: Shot, private readonly who: 'winner' | 'taken', looks: number, private readonly end: number) { super(looks); }
   at(t: number): Act {
     const { film, ground } = this.shot, now = Math.min(t, this.end - .01) + film.contact, act = this.who === 'winner' ? film.winner(now, ground) : film.taken(now, ground)!;
-    if (act.face !== this.face) { this.was = this.face; this.face = act.face; this.since = t; }
     let order = (this.who === 'winner') === (film.over === 'winner') ? 1 : -1;
     const { crowded, inside = 0 } = this.shot;
     if (this.who === 'taken' && (crowded || inside)) {
       const on = Math.min(1, Math.max(0, (t - 120) / 260)), down = Math.round((Math.abs(inside) > BEFORE ? LOW : BEFORE) * on), to = Math.round(inside * on);
       if (Math.abs(act.x) > SQUARE / 2 || Math.abs(inside) > BEFORE && on) order = 1; act.y -= down; act.floorY -= down; act.x += to; act.floorX += to;
     }
-    const turns = t - this.since < 2 * HALF_TURN, seen = t - this.since < HALF_TURN ? this.was : act.face;
-    return { meet: false, way: false, x: 0, y: 0, up: 0, slid: 0, face: seen, thin: turns ? NARROW : 1, white: false, gone: act.gone, order, film: act };
+    return { meet: false, way: false, x: 0, y: 0, up: 0, slid: 0, white: false, gone: act.gone, order, film: act, ...this.look(t, act.face) };
   }
 }
 /** Half of a turn to the other side: narrow, and so long to the old side first. */
 const HALF_TURN = 34, NARROW = .74;
-const moved = (a: Act['film'], b: NonNullable<Act['film']>) => !a || a.cell !== b.cell || a.x !== b.x || a.y !== b.y || a.gone !== b.gone || a.floorX !== b.floorX || a.wide !== b.wide || a.light?.cell !== b.light?.cell || !!b.arm;
-interface Part { figure: MeetFigure; actor: Actor | Drawn; role: Role; end: number; /** the winner: his place in the meeting */ winner?: boolean; soft?: boolean }
+const moved = (a: Act['film'], b: NonNullable<Act['film']>) => !a || a.cell !== b.cell || a.x !== b.x || a.y !== b.y || a.gone !== b.gone || a.floorX !== b.floorX || a.rank !== b.rank || a.wide !== b.wide || a.light?.cell !== b.light?.cell || !!b.arm;
+interface Part { figure: MeetFigure; actor: Actor | Drawn | Carried; role: Role; end: number; /** the winner: his place in the meeting */ winner?: boolean; /** where he stands when his part is over */ to?: Vector3; soft?: boolean }
 /** Some figures on one clock. */
 class Play {
   t: number;
@@ -115,7 +129,7 @@ class Play {
   }
   drop(part: Part): void {
     this.parts = this.parts.filter(p => p !== part);
-    if (part.figure.role === part.role) { part.figure.role = undefined; part.figure.requestRender(); if (part.role.film && part.winner) part.figure.stood?.(); }
+    if (part.figure.role === part.role) { part.figure.role = undefined; part.figure.requestRender(); if (part.role.film && (part.winner || part.to)) part.figure.stood?.(); }
   }
 }
 /** Two figures and one blow. */
@@ -240,6 +254,15 @@ export class PixelMeet {
     let part = play.show(figure, shot, 'winner', film.by.end); this.plays.add(play); this.start();
     return { hand: next => { if (!this.plays.has(play) || next === part.figure) return; part.winner = false; play.drop(part); part = play.show(next, shot, 'winner', film.by.end, film.take.side); } };
   }
+  /** The film of a card or a power: its figures on one clock. The board brings them to their squares meanwhile. */
+  carry(film: CardFilm, art: CastTextures, parts: readonly CardPart[], pace: number): void {
+    const play = new Play(0, pace, undefined, 'white');
+    for (const who of parts) {
+      const { figure, to } = who; this.free(figure); this.yield(figure); const actor = new Carried(who.film ?? film, who), role: Role = { act: actor.at(0), as: 'friend', near: 1, bound: 0, film: { art, from: who.foot } };
+      figure.role = role; play.parts.push({ figure, actor, role, end: film.until(who.clip), to }); figure.requestRender();
+    }
+    this.plays.add(play); this.start();
+  }
   /** An approved film with both figures in it. */
   private roll(b: Bout, shot: Shot): Meeting {
     const { film } = shot, count = ++this.last.count, end = film.gone - film.contact, lies = film.taken(film.medal, shot.ground)!.x, to = Math.abs(lies) > SQUARE / 2 ? Math.sign(lies) : 0, file = (b.square & 7) + (b.flipped ? -to : to), there = (b.square & ~7) + file;
@@ -358,7 +381,7 @@ export class PixelMeet {
     if (figure.role !== role || role.as === 'friend' && (figure.player?.walking || figure.player?.blowing || figure.square < 0)) { play.drop(part); return; }
     if (t >= part.end) {
       // The board brings the winner of a film to his square by its own clock: until he is there the last drawing stays.
-      if (role.film && part.winner && t < part.end + 600 && !figure.there?.(play.at!)) return;
+      const to = part.to ?? (part.winner ? play.at : undefined); if (role.film && to && t < part.end + 600 && !figure.there?.(to)) return;
       play.drop(part);
       if (role.as === 'taken') { figure.root.visible = false; figure.gone?.(); }
       return;
@@ -384,7 +407,7 @@ export class PixelMeet {
       for (const part of [...play.parts]) if (part.role.as !== 'taken' && !(next && part.soft)) {
         // A film goes on until he stands on the square. Only what comes after it ends with the tap.
         const { shot } = (play as Partial<Meeting>).bout ?? {}, there = shot && part.winner ? shot.film.there - shot.film.contact : -Infinity; if (play.t < there) { part.end = Math.min(part.end, there); continue; }
-        if (part.winner && part.figure.there && !part.figure.there(play.at!)) { part.end = Math.min(part.end, play.t); continue; }
+        const to = part.to ?? (part.winner ? play.at : undefined); if (to && part.figure.there && !part.figure.there(to)) { part.end = Math.min(part.end, play.t); continue; }
         play.drop(part);
       }
       if (play instanceof Meeting) play.cut = play.t >= 0;

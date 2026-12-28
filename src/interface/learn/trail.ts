@@ -37,6 +37,9 @@ export function actTrail(act: typeof CAMPAIGN_ACTS[number], earned?: number): (n
   return ['queen', steps[0], 'trap', ...steps.slice(1)];
 }
 
+/** The open book counts the three opening boards. Saved links keep their campaign indices. */
+export const practiceNumber = (index: number) => CAMPAIGN_ACTS.flatMap(act => actTrail(act, 0)).indexOf(index) + 1;
+
 /** A previous campaign save may already include the Beast. Never demand the same win twice. */
 export function nextOpeningPuzzle(s: LearnState, earned: number) {
   if (earned === 0) return 0;

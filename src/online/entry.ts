@@ -1,4 +1,5 @@
 import { installLocalSolo, installAccountControls } from './launch';
+import { openLocalPlayer } from '../account/local';
 import { accountData } from '../account/data';
 import { AUTH_KEY, sessionKey } from '../account/session';
 import { emailCodeForm } from '../account/email-code';
@@ -94,6 +95,7 @@ try {
       const parsed = new DOMParser().parseFromString(template, 'text/html'); parsed.querySelectorAll('script').forEach(script => script.remove());
       document.body.replaceChildren(...Array.from(parsed.body.childNodes));
       const api = onlineClient({ origin: apiOrigin, token: async () => { const current = await auth.readSession(); return current?.userId === session.userId && sessionKey(current) === sessionKey(session) ? current.accessToken : null; } });
+      openLocalPlayer();
       installLocalSolo(api, session.userId);
       const host = createBrowserRuntime(api, session.userId);
       host.onAccessLost = () => {
@@ -114,8 +116,9 @@ try {
         if (logoutPending) return;
         logoutPending = true; logoutGroup.disabled = true; logout.setAttribute('aria-busy', 'true'); logoutError.hidden = true;
         try {
-          await auth.signOut();
-          // A fresh account entry drops the private screen and checks the cleared session.
+          await auth.signOutSession(session); // A later sign-in belongs to a different screen.
+          openLocalPlayer();
+          // A fresh account entry drops the private screen and checks whoever is signed in now.
           location.replace('/play/');
         } catch { logoutPending = false; logoutGroup.disabled = false; logout.disabled = false; logout.removeAttribute('aria-busy'); logoutError.hidden = false; }
       };
@@ -128,6 +131,7 @@ try {
           return;
         }
         host.dispose?.();
+        openLocalPlayer();
         void signInMessage('Sign in to play with your account.');
       });
     }

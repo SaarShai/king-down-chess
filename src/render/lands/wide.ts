@@ -1,11 +1,12 @@
 import type { MatchFit } from './fit';
+import type { SceneGrid } from './scenery';
 import type { LandName } from './pick';
 
 /** The studio laptop plates are 1440 by 900 dots. Their grid is the lower
  * 718 by 937 board at (361, -34). Keep that grid for the camera, marks,
  * lettering and live pieces. Only the scenery needs the full window. */
 export const LAPTOP = { width: 1440, height: 900, left: 361, top: -34, lift: 12 } as const;
-export interface Panorama { edge: HTMLImageElement; mantle: HTMLImageElement }
+export interface Panorama { edge: CanvasImageSource; mantle: HTMLImageElement }
 
 /** Position of each moving portrait in the studio laptop plate. Its left
  * shoulder extends past the edge of the window picture. */
@@ -31,33 +32,38 @@ export function wideFit(width: number, height: number, dpr: number): MatchFit | 
 
 /** Extra dots on each side of the camera. Include both insets on a screen
  * with a safe area. Use the same dot count on both sides to keep the axis. */
-export function margins(fit: MatchFit, box: DOMRect) {
-  const { x, y, dot } = fit;
-  return { across: Math.ceil((x + Math.abs(box.x) + 1) / dot), above: Math.ceil((y + Math.abs(box.y) + 1) / dot) };
+export function margins(grid: SceneGrid, box: Pick<DOMRect, 'x' | 'y'>, width: number, height: number) {
+  const { x, y, cols, rows, dot } = grid;
+  const left = box.x + x, top = box.y + y;
+  return {
+    across: Math.ceil(Math.max(left / dot, (width - left) / dot - cols, 0)),
+    above: Math.ceil(Math.max(top / dot, (height - top) / dot - rows, 0)),
+  };
 }
 
 interface Change {
   frame: HTMLCanvasElement;
-  next: HTMLImageElement;
+  next: CanvasImageSource;
   when: Float32Array;
   progress: number;
 }
 
-/** Keep the two outer landscapes at their painted width. A wider window
- * opens the distant view behind the board, leaving the towers and moon
- * at their original scale. A narrow one only crops the outer edges.
+/** Sample the full panorama once. Keep the horizon level, the clock round
+ * and the towers in view when the window is wider than the painting.
  * During a win the changing part of the rim comes from the board camera. */
-export function drawWide(g: CanvasRenderingContext2D, view: CanvasImageSource, edge: HTMLImageElement, change?: Change): void {
+export function drawWide(g: CanvasRenderingContext2D, view: CanvasImageSource, edge: CanvasImageSource, change?: Change, grid?: SceneGrid): void {
   const { width, height } = g.canvas;
-  const dx = (width - 718) / 2, dy = (height - 937) / 2;
   g.imageSmoothingEnabled = false;
-  const extra = Math.max(0, width - LAPTOP.width), side = LAPTOP.left;
-  const start = (width - LAPTOP.width - extra) / 2;
-  for (const [from, to, size, grow] of [[0, start, side, 0], [side, start + side, 718, extra], [side + 718, start + side + 718 + extra, side, 0]]) {
-    g.drawImage(view, from, 0, size, LAPTOP.height, to, 0, size + grow, height);
-  }
+  const scale = Math.max(width / LAPTOP.width, height / LAPTOP.height);
+  const span = Math.round(LAPTOP.width * scale), side = LAPTOP.left;
+  g.drawImage(view, Math.round((width - span) / 2), 0, span, Math.round(LAPTOP.height * scale));
+  // Only the rim follows the board camera.
+  const sx = grid ? grid.cols / 718 : 1, sy = grid ? grid.rows / 937 : 1;
+  if (grid) { g.save(); g.scale(sx, sy); }
+  const dx = (width / sx - 718) / 2, dy = (height / sy - 937) / 2;
   if (!change) {
     g.drawImage(edge, dx - side, dy - LAPTOP.top);
+    if (grid) g.restore();
     return;
   }
   // The studio chains and branches reach past the 718-dot frame. Let each
@@ -71,4 +77,5 @@ export function drawWide(g: CanvasRenderingContext2D, view: CanvasImageSource, e
       g.drawImage(source, x, from, side, y - from, dx - side + x, dy - LAPTOP.top + from, side, y - from);
     }
   }
+  if (grid) g.restore();
 }

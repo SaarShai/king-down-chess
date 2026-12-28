@@ -40,6 +40,7 @@ import { pieceArt } from '../ui/guide';
 import { connectLinks } from './links';
 import { gameJSON, isRetry, readSave, savedGame, writeSave, type Save } from './save';
 import { botOf, keepBot } from '../interface/play/bot-switch';
+import { editionOf, keepEdition } from '../rules/editions';
 import { requireNewPress } from '../interface/play/help/press';
 import { gameBotOptions as matchOptions } from '../interface/play/tempers-on';
 import { canWriteLocal, gameTime } from '../account/local';
@@ -826,6 +827,7 @@ export function connectPlay(view: BoardView, c: {
       // This page plays the Bot of before these switches, but it keeps them for the current page.
       ...(isRetry(live.game.history) && { retry: true as const }),
       ...(botOf(live.game).length > 0 && { bot: botOf(live.game) }),
+      ...(editionOf(live.game) !== undefined && { edition: editionOf(live.game) }),
     };
   }
 
@@ -948,7 +950,7 @@ export function connectPlay(view: BoardView, c: {
   function replay(s: Save): { game: Game; staged: number; played: number } | undefined {
     try {
       const candidate = savedGame(s), played = candidate.history.length;
-      keepBot(candidate, s.bot);
+      keepBot(candidate, s.bot); keepEdition(candidate, s.edition);
       const staged = played < s.moves.length ? 0 : stagedPlies(candidate, s.staged);
       // A staged turn stays open for End turn; only a handed-over turn that stops mid-way (an old link) is finished.
       if (!staged) finishLinkedTurn(candidate);
@@ -958,9 +960,38 @@ export function connectPlay(view: BoardView, c: {
 
   /** Sections the account had newer than this device; account/sync.ts already wrote them to the save. */
   function fromAccount(down: string[], switched = false): void {
-    if (switched) { seenAt = 0; saveBlocked = false; recoverySource = undefined; unsaved.clear(); settings.resetSettings(); }
+    if (switched || down.includes('saved_game')) {
+      // These choices name the previous game. A close event for a rematch can still be in the queue.
+      $<HTMLDialogElement>('title-screen').close('continue');
+      $<HTMLDialogElement>('new-game').close();
+      const menu = $<HTMLDialogElement>('menu-sheet');
+      if (menu.querySelector('[data-menu-page="new"]:not([hidden]), [data-menu-page="resign"]:not([hidden])')) menu.close();
+      const over = $<HTMLDialogElement>('over');
+      over.returnValue = '';
+      over.close();
+    }
+    if (switched) {
+      // A failed read must leave neither a position to display nor a lesson that returns to the old game.
+      reset();
+      endUrlGame();
+      game = new Game('RNBQKBNR');
+      resigned = linkSide = daily = null;
+      lesson = lessonReturn = null;
+      lessonDone = cloudGame = false;
+      turnStart = seenAt = 0;
+      seat('human', 'ai');
+      saveBlocked = false;
+      recoverySource = replacementRaw = undefined;
+      unsaved.clear();
+      settings.resetSettings();
+      savedJSON = gameJSON(null);
+      loadedTime(null);
+      $('title-continue').hidden = true;
+      sync(game.pos);
+      orient();
+    }
     const stored = readSave();
-    if (stored.unreadable) { keepUnreadableSave(); refresh(); return; }
+    if (stored.unreadable || stored.failed) { keepUnreadableSave(); refresh(); return; }
     const s = stored.save;
     if (switched || down.includes('settings')) {
       if (s) settings.applySettings(s);
@@ -1099,7 +1130,7 @@ export function connectPlay(view: BoardView, c: {
   };
 
   return {
-    game: () => game, sides: (): readonly [Side, Side] => sides, preset: () => preset, skill: () => skill, setSkill: (level: SkillName): void => { skill = level; },
+    generation: () => gen, game: () => game, sides: (): readonly [Side, Side] => sides, preset: () => preset, skill: () => skill, setSkill: (level: SkillName): void => { skill = level; },
     shownPos, selected: () => selected, pending: () => pending, inspected: () => inspected, candidates, flipped: () => flipped,
     refresh, drawMarks, save, saveSettings: () => save(false, true), reset, maybeAi, ended, resigner, showPly, newGame, startLesson, openSaved, fromAccount, seat, restore,
     savedGames: {

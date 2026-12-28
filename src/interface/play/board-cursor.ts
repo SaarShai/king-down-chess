@@ -97,10 +97,20 @@ export function installBoardCursor(doc: Document, project: () => ScreenOf | unde
     return layer;
   };
   const view = doc.defaultView;
-  const hide = () => { shown?.closest('.play-board')?.querySelector(':scope > svg.play-key-cursor')?.setAttribute('hidden', ''); shown = null; };
+  // The painting can change the board's size after the window has settled.
+  // Only watch while a keyboard square actually has the cursor.
+  let fit: ResizeObserver | undefined;
+  const hide = () => { fit?.disconnect(); shown?.closest('.play-board')?.querySelector(':scope > svg.play-key-cursor')?.setAttribute('hidden', ''); shown = null; };
   const draw = (cell: HTMLElement, followed = false) => {
     const board = cell.closest('.play-board'), screenOf = project(), square = Number(cell.dataset.square);
     if (!board || !screenOf || !Number.isInteger(square)) { hide(); return; }
+    if (!followed && view?.ResizeObserver) {
+      fit ??= new view.ResizeObserver(wake);
+      fit.disconnect();
+      fit.observe(board);
+      const canvas = board.querySelector('.play-board-host canvas');
+      if (canvas) fit.observe(canvas);
+    }
     const box = board.getBoundingClientRect(), { a: scale } = closeUp(board) ?? { a: 1 };
     const points = squareQuad(square, screenOf).map(p => `${((p.x - box.left) / scale).toFixed(1)},${((p.y - box.top) / scale).toFixed(1)}`).join(' ');
     const layer = layerOf(board);

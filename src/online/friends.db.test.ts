@@ -797,7 +797,7 @@ suite('friends', () => {
    await expect(ask(cy, ana)).rejects.toMatchObject({ code: 'UNAVAILABLE' });
    await end(cy, ana);
    expect(await kinds(ana, cy)).toEqual(['follow']);
-  } finally { await applyMigration(admin, await read('supabase/migrations/0038_friends.sql')); await lock(grants.match(/^begin;[\s\S]*?^commit;$/gm)!.at(-1)!); } // block 18
+  } finally { await applyMigration(admin, await read('supabase/migrations/0038_friends.sql')); await lock(grants.match(/^begin;[\s\S]*?^commit;$/gm)![17]); } // block 18
   expect(await requestsOf(ben)).toEqual([]); // undo and reapply never revive a refused follow
   expect(await kinds(cy, ben)).toEqual(['block']);
   expect(await kinds(fourth, ben)).toEqual([]);

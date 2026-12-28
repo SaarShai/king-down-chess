@@ -51,9 +51,10 @@ it('a Beast is asked for at the end of its captures so far', () => {
   draft.bite(sq('f1'), sq('g2'));
   expect(said(draft)).toEqual(['g2', 'g8', 'Their Rook can capture it here.']);
 });
-it('a king power counts: Death Touch reaches two squares ahead', () => {
+it('a king power counts: Death Touch reaches the squares next to him, and two ahead in a match from before', () => {
   const rules = rulesOf('powers', [{ king: 'Spirit', power: 'Mercy' }, { king: 'Shadow', power: 'DeathTouch' }], [[], []]);
-  expect(after('4k3/8/8/8/8/8/8/K3R3 w - - 0 1', 'e1', 'e6', rules)).toEqual(['e6', 'e8', 'Their King can capture it here.']);
+  expect(after('4k3/8/8/8/8/8/8/K3R3 w - - 0 1', 'e1', 'e6', rules)).toBeNull();
+  expect(after('4k3/8/8/8/8/8/8/K3R3 w - - 0 1', 'e1', 'e6', { ...rules, deathTouchReach: true })).toEqual(['e6', 'e8', 'Their King can capture it here.']);
   expect(after('4k3/8/8/8/8/8/8/K3R3 w - - 0 1', 'e1', 'e6')).toBeNull();
 });
 it('names the card when no plain move can capture', () => {
