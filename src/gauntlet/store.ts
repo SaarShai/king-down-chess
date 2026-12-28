@@ -116,10 +116,12 @@ export interface DailyOpen { dateKey: string; saved: GauntletRunState | null; ca
  * names another day with no saved run of it, so it opens Practice (an old day never counts for the Daily stats).
  */
 export function openDaily(dateKey: string, bare: boolean, now: Date, slot: GauntletRunState | null, stats: GauntletStats | null): DailyOpen | null {
-  const saved = slot?.mode === 'daily' && slot.status !== 'selecting' ? slot : null;
-  if (saved && saved.dateKey === dateKey) return { dateKey, saved, canBegin: false };
-  const open = saved?.dateKey && (saved.status === 'playing' || saved.status === 'drafting');
-  if (bare && open && daysBetween(saved.dateKey!, dateKey) === 1) return { dateKey: saved.dateKey!, saved, canBegin: false };
+  if (slot?.mode === 'daily' && slot.dateKey && slot.status !== 'selecting') {
+    const finished = slot.status === 'won' || slot.status === 'lost';
+    const matches = slot.dateKey === dateKey || (bare && !finished && daysBetween(slot.dateKey, dateKey) === 1);
+    // The result can survive a failed final run save. Keep the Chronicle, but never reopen a stale battle or draft.
+    if (matches && (finished || !stats?.dailyResults[slot.dateKey])) return { dateKey: slot.dateKey, saved: slot, canBegin: false };
+  }
   if (dateKey !== todayKey(now)) return null;
   return { dateKey, saved: null, canBegin: !stats?.dailyResults[dateKey] };
 }
