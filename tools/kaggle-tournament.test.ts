@@ -22,6 +22,11 @@ const launcher = fileURLToPath(new URL('./kaggle-tournament.mjs', import.meta.ur
 const id = 'fixture-study';
 let root: string, repo: string, out: string;
 const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8', timeout: 3_000 }).trim();
+function pin(commit: string) {
+  git('-C', repo, 'update-ref', 'refs/heads/fixture', commit);
+  git('-C', repo, 'update-ref', 'refs/remotes/origin/fixture', commit);
+}
+
 beforeEach(() => {
   // The isolated scheduler compares HOME with the physical path from process.cwd().
   root = realpathSync(mkdtempSync(join(tmpdir(), 'kd-kaggle-fixture-')));
@@ -32,8 +37,12 @@ beforeEach(() => {
   git('init', '--quiet', '-b', 'fixture', repo);
   writeFileSync(join(repo, '.git', 'objects', 'info', 'alternates'), `${objects}\n`);
   writeFileSync(join(repo, '.git', 'shallow'), `${commit}\n`);
-  git('-C', repo, 'update-ref', 'refs/heads/fixture', commit);
-  git('-C', repo, 'update-ref', 'refs/remotes/origin/fixture', commit);
+  // The CLI extracts its pin on each push. Keep the real scheduler and omit unrelated app and test files.
+  git('-C', repo, 'restore', '--staged', '--source', commit, '--', 'package.json', 'package-lock.json', 'tsconfig.json',
+    'src', 'sim/probes', 'tools/check-linked-install.mjs', 'tools/lib/results-root.mjs',
+    ':!src/interface', ':!src/render', ':!src/plugin', ':!src/**/*.test.ts');
+  pin(git('-C', repo, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit-tree',
+    git('-C', repo, 'write-tree'), '-m', 'Schedule fixture'));
   git('-C', repo, 'config', 'remote.origin.url', repoUrl);
   git('-C', repo, 'checkout', 'HEAD', '--', 'src/sim/tournament.ts', 'package-lock.json');
   const tsx = join(repo, 'node_modules', 'tsx');
@@ -80,11 +89,12 @@ if (command === 'push') {
 `, { mode: 0o700 });
   writeFileSync(join(root, 'modes'), '');
 });
-afterEach(() => { if (root) rmSync(root, { recursive: true, force: true }); });
+afterEach(() => { if (root) rmSync(root, { recursive: true, force: true, maxRetries: 2 }); });
 
 function cli(command: string, ...args: string[]) {
   return spawnSync(process.execPath, [launcher, command, '--id', id, ...args], {
-    cwd: repo, encoding: 'utf8', timeout: 4_000,
+    // Push, including a retry, extracts the pinned tree and starts the scheduler. Keep each case's overall limit.
+    cwd: repo, encoding: 'utf8', timeout: command === 'push' ? 6_000 : 4_000,
     env: { ...process.env, HOME: root, TMPDIR: root, PATH: `${join(root, 'bin')}${delimiter}${process.env.PATH}`,
       GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_COUNT: '0', GIT_CONFIG_PARAMETERS: '',
       FIXTURE_ROOT: root, KING_DOWN_RESULTS_DIR: out, KAGGLE_API_TOKEN: 'fixture-only' },
@@ -125,7 +135,7 @@ it('never dispatches an unavailable pin or an unsupported unpaired schedule', ()
   expect(absent.status).toBe(1);
   expect(absent.stderr).toContain('Pinned commit is unavailable');
   const unpaired = cli('push', '--user', 'fixture-user', '--', ...runArgs, '--mirrorOnly');
-  expect(unpaired.status).toBe(1);
+  expect(unpaired.status, unpaired.error?.message ?? unpaired.signal ?? '').toBe(1);
   expect(unpaired.stderr).toContain('cannot be recorded as a colour-paired study');
   git('-C', repo, 'config', 'remote.origin.url', join(root, 'untrusted'));
   const untrusted = cli('push', '--ref', 'HEAD', '--user', 'fixture-user', '--', ...runArgs);
@@ -146,6 +156,7 @@ it('never dispatches an unavailable pin or an unsupported unpaired schedule', ()
 });
 
 it('uses the real schedule at the pin and records acceptance, refusal and lost acknowledgement before retrying', () => {
+  pin(git('rev-parse', 'HEAD')); // Exercise the complete published tree against a dirty checkout.
   writeFileSync(join(repo, 'src/sim/tournament.ts'), 'throw new Error("fixture dirty checkout");\n');
   writeFileSync(join(root, 'modes'), 'accepted,refused,lost');
   const pushed = cli('push', '--shards', '3', '--ref', 'HEAD', '--user', 'fixture-user', '--', ...runArgs);
