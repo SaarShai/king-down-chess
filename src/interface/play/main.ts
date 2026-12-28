@@ -3265,11 +3265,18 @@ async function finish() {
   if (firstMatch() && !gauntletActive && !trySpotlight && !battleAt(game)) { matchPlayed = true; store(GAME_KEY, setup); }
   if (matchIsNew) { newsTold(matchIsNew); matchIsNew = undefined; }
   drama.committed(game, mine);
-  // The end of a puzzle and of a match wait until the figure stands: until then nobody can choose.
-  if (air && (gauntletActive || game.status !== 'playing')) { thinking = true; await air; if (own !== generation) return; thinking = false; }
+  // Back can interrupt the last move. As for a Bot reply, count the saved match before waiting to show it.
+  let recorded = false;
+  if (air && (gauntletActive || game.status !== 'playing')) {
+    if (normalBotMatch()) {
+      liveGame = false; stopGameTime();
+      recordFinishedMatch(); recorded = true;
+    }
+    thinking = true; await air; if (own !== generation) return; thinking = false;
+  }
   // A Daily Puzzle judges the turn: the Bot does not reply and the game end has no result card.
   if (gauntletActive && puzzleJudged(mine)) return;
-  if (game.status !== 'playing') { showResult(); return; }
+  if (game.status !== 'playing') { showResult(undefined, recorded); return; }
   if (!air && checkWasInFlight && game.inCheck && !checkShown) finalCheckCue(game.pos);
   passTurn(true, sealed); void reply(air); announce(text.sent);
 }

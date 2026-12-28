@@ -33,7 +33,7 @@ describe('the Daily Puzzles seams of main.ts', () => {
     expect(main).toMatch(/q\.get\('daily'\) === '1' \|\| q\.get\('puzzles'\) === '1'/);
   });
   it('a puzzle turn goes to the run before the Bot or the result card', () => {
-    const hook = main.indexOf('if (gauntletActive && puzzleJudged(mine)) return;'), result = main.indexOf("if (game.status !== 'playing') { showResult(); return; }\n  if (!air && checkWasInFlight");
+    const hook = main.indexOf('if (gauntletActive && puzzleJudged(mine)) return;'), result = main.indexOf("if (game.status !== 'playing') { showResult(undefined, recorded); return; }\n  if (!air && checkWasInFlight");
     expect(hook).toBeGreaterThan(0);
     expect(hook).toBeLessThan(result);
     expect(main).toContain('if (!gauntletRun?.turnDone?.(judged)) return false;');

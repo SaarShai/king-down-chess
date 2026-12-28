@@ -2,16 +2,30 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { parseSync, transformSync } from 'rolldown/utils';
 import { afterEach, expect, it, vi } from 'vitest';
+import { Game } from '../../game';
+import { parseSq } from '../../rules/engine';
+import { readSave } from '../../screen/save';
+import { memoryStorage } from '../people/fake-server';
+import { countGame, loadProgress, secondTry } from './progress';
+import { crownEarned } from './crowns/result';
+import { crownAt, crownsWon } from './crowns/road';
+import { clearResult, markedResult, markResult } from './result-mark';
+import { countRival, rivalEnding, rivalRecord } from './rivals';
+import { gameType, readStored, rulesOf, SaveWriter, snapshot } from './saved';
+import { keepMatch, keptMatches } from './shelf/matches';
+import { kingLabel } from './texts';
+import { DraftTurn } from './turn';
 
 const filename = new URL(process.env.KINGDOWN_MATE_HOLD_SOURCE ?? './main.ts', import.meta.url);
 const source = readFileSync(filename, 'utf8');
 const declarations = parseSync(filename.pathname, source).program.body
-  .filter(node => node.type === 'FunctionDeclaration' && ['showResult', 'recordFinishedMatch', 'battleSkip', 'concede', 'normalBotMatch', 'fallen', 'spokenResult', 'whyResult', 'resultLine', 'resultLight', 'holdMate', 'armResult', 'reply', 'setMotion', 'readerModel'].includes(node.id?.name ?? ''));
+  .filter(node => node.type === 'FunctionDeclaration' && ['finish', 'rushBoard', 'rememberSoloResult', 'keepPast', 'pauseLocalGame',
+    'showResult', 'recordFinishedMatch', 'battleSkip', 'concede', 'normalBotMatch', 'fallen', 'spokenResult', 'whyResult', 'resultLine', 'resultLight', 'holdMate', 'armResult', 'reply', 'setMotion', 'readerModel'].includes(node.id?.name ?? ''));
 // Run the play screen's real solo result sequence with stub collaborators and fake timers.
 const page = transformSync(filename.pathname, declarations.map(node => source.slice(node.start, node.end)).join('\n')).code;
-afterEach(() => { vi.useRealTimers(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
-function screen({ reduce = false, hidden = false, taken = false, start = true, checkShown = false } = {}) {
+function screen({ reduce = false, hidden = false, taken = false, start = true, checkShown = false, storeResult = false } = {}) {
   vi.useFakeTimers();
   const noop = () => {}, effect = () => ({ cancel: noop, finish: noop }), motion = { reduce };
   const play = vi.fn(() => new Promise<void>(() => {})), closeIn = vi.fn(effect);
@@ -28,7 +42,7 @@ function screen({ reduce = false, hidden = false, taken = false, start = true, c
   };
   const scope: Record<string, unknown> = {
     saveBlocked: () => false, quietLine: () => undefined, gauntletActive: false, gauntletRun: null, gauntletSkill: null, gauntletBoss: null, gauntletPrompt: null,
-    gameHelp: undefined, spotlightIdle: () => false, closeStaleDialogs: noop, countGame: noop, secondTry: () => false, rememberSoloResult: vi.fn(), gameType: noop, stopGameTime: noop, ended: false, thinking: false, liveGame: true, reading: 'normal', shown: null,
+    gameHelp: undefined, spotlightIdle: () => false, closeStaleDialogs: noop, countGame: noop, secondTry: () => false, gameType: noop, stopGameTime: noop, ended: false, thinking: false, liveGame: true, reading: 'normal', shown: null,
     trySpotlight: null, isTryScene: () => false, toFen: () => '',
     drama: { ended: noop, thinking: noop, replied: noop },
     game, scroll: undefined, onlineActive: false, mercyMate: () => '', cpu: () => 1, text: { win: 'You win', loss: 'You lose' },
@@ -50,6 +64,7 @@ function screen({ reduce = false, hidden = false, taken = false, start = true, c
     matchMedia: () => ({ matches: motion.reduce }), setInterfaceMotion: noop, setFxMotion: noop, homeView: undefined, motion: 'normal', boardReplay: { cancel: noop },
   };
   runInNewContext(page, scope, { filename: filename.pathname });
+  if (!storeResult) scope.rememberSoloResult = vi.fn();
   if (start) (scope.showResult as () => void)();
   const hide = () => { document.hidden = true; listeners.forEach(run => run()); };
   return { scope, narrator, play, closeIn, motion, hide, skips, listeners, card: () => scope.reading === 'result' };
@@ -215,6 +230,64 @@ it('counts a game played in memory when storage fails without a competing tab', 
   Object.assign(scope.engine as object, { cancel: vi.fn() });
   expect((scope.concede as (onTime: boolean) => boolean)(false)).toBe(true);
   expect(count).toHaveBeenCalledOnce();
+});
+
+it.each(['stay', 'leave', 'exercise'].flatMap(action => [false, true].map(crown => ({ action, crown }))))(
+  'counts only a match at End turn while the mating move is still playing ($action, crown $crown)', async ({ action, crown }) => {
+  vi.stubGlobal('localStorage', memoryStorage());
+  vi.stubGlobal('sessionStorage', memoryStorage());
+  const { scope, card } = screen({ start: false, storeResult: true });
+  const game = crown
+    ? new Game('RNBQKBNR', rulesOf('powers', [{ king: 'Spirit', power: 'Mercy' }, { king: 'Shadow', power: 'Darkness' }], [[], []]))
+    : new Game(undefined, rulesOf('pieces', [null, null], [[], []]));
+  if (crown) expect(game.playLan(['e2-e4', 'e7-e5', 'Qd1-h5', 'Nb8-c6', 'Bf1-c4', 'Ng8-f6'])).toBe(6);
+  else game.load(game.context.fromFen('7k/8/6K1/8/8/8/8/R7 w - - 0 1'));
+  const award = vi.fn(crownEarned);
+  const draft = new DraftTurn(game), writer = new SaveWriter(vi.fn()), name = kingLabel(game.rules.kings[1]?.king, 1);
+  const save = vi.fn((step: boolean) => writer.game(snapshot(draft), { skill: 'casual', coords: true, sound: false, pace: 'normal' }, step));
+  const credit = () => ({ games: loadProgress().games, wins: rivalRecord(name)?.you ?? 0, past: keptMatches().matches.map(m => m.end) });
+  let land!: () => void;
+  draft.stage(draft.at(parseSq(crown ? 'h5' : 'a1'), parseSq(crown ? 'f7' : 'a8'))[0]);
+  Object.assign(scope.board as object, { rush: () => true });
+  const ended = vi.fn(), offer = vi.fn();
+  Object.assign(scope.drama as object, { committed: vi.fn(), ended });
+  Object.assign(scope, {
+    game, draft, writer, save, saveBlocked: () => writer.blocked, enteredAt: 0, clock: null, arrangement: undefined, choice: [],
+    playingAction: draft.steps[0], lastPlay: new Promise<void>(resolve => { land = resolve; }),
+    freeText: () => '', clearChoice: vi.fn(), firstMatch: () => false, matchIsNew: undefined,
+    countGame, gameType, secondTry, snapshot, markResult, timedOutGame: false, rivalEnding, rivalName: () => name,
+    countRival, readSave, keepMatch, playedOptions: {}, crownEarned: award, countOffer: offer, isTryScene: () => action === 'exercise',
+  });
+  writer.replace(); save(true);
+  expect(readStored().kind).toBe('resume');
+  expect(credit()).toEqual({ games: 0, wins: 0, past: [] });
+  const done = (scope.finish as () => Promise<void>)();
+  expect(game.status).toBe('checkmate');
+  if (action === 'exercise') {
+    scope.generation = 2; land(); await done;
+    expect(credit()).toEqual({ games: 0, wins: 0, past: [] });
+    expect(award).not.toHaveBeenCalled();
+    expect(offer).not.toHaveBeenCalled();
+    return;
+  }
+  expect(readStored().kind).toBe('finished');
+  expect(card()).toBe(false);
+  const reload = markedResult(readStored())!;
+  const pending = { ...credit(), marked: reload.game.status, live: scope.liveGame };
+  expect(crownAt(reload.finished.at)?.king).toBe(crown ? 'Shadow' : undefined);
+  if (action === 'leave') {
+    clearResult(); (scope.pauseLocalGame as () => void)(); scope.generation = 2;
+  }
+  land(); await done; await vi.advanceTimersByTimeAsync(3000);
+  const won = { games: 1, wins: 1, past: ['won'] };
+  expect(offer).toHaveBeenCalledOnce();
+  expect(ended).toHaveBeenCalledTimes(Number(action === 'stay'));
+  expect(award).toHaveBeenCalledOnce();
+  expect(crownsWon().map(w => w.king)).toEqual(crown ? ['Shadow'] : []);
+  expect({ pending, final: credit() }).toEqual({ pending: { ...won, marked: 'checkmate', live: false }, final: won });
+  expect(card()).toBe(action === 'stay');
+  expect(markedResult(readStored())?.game.status).toBe(action === 'stay' ? 'checkmate' : undefined);
+  expect(save).toHaveBeenCalledTimes(2); // Staging and End turn. Leaving cannot rewrite the finished save.
 });
 
 it('records a mating reply once even if Back interrupts its playback', async () => {

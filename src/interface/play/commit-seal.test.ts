@@ -26,6 +26,7 @@ function screen({ online = false, free = false, end = 'playing', clock = null as
     draft: { canFinish: true, position: {}, commit: () => { game.status = end; return [{}]; } },
     drama: { committed: noop, handOver: noop },
     game, board: undefined, trySpotlight: null, matchIsNew: undefined, skipBoard: noop, rushBoard: noop, turnText: noop, turnActions: noop, clearChoice: noop, save: noop, firstMatch: () => false,
+    liveGame: true, stopGameTime: noop, normalBotMatch: () => true, recordFinishedMatch: vi.fn(),
     scroll: undefined, showResult: noop, finalCheckCue: noop, reply: async () => {}, announce: noop, text: { sent: '' }, coach: null,
   };
   runInNewContext(page, scope, { filename: filename.pathname });
@@ -52,8 +53,9 @@ it('seals the player own End turn, offline and online', async () => {
 
 it('does not seal an End turn after a free action alone, or a turn that ends the game', async () => {
   for (const options of [{ free: true }, { end: 'checkmate' }, { online: true, end: 'checkmate' }, { online: true, free: true }]) {
-    const { finish, seal } = screen(options);
+    const { scope, finish, seal } = screen(options);
     await finish();
+    if (options.online) expect(scope.recordFinishedMatch).not.toHaveBeenCalled();
     expect(seal, JSON.stringify(options)).not.toHaveBeenCalled();
   }
 });
@@ -146,6 +148,7 @@ it('a quick End turn cuts nobody: the board plays the rest of the move faster, t
     const done = finish(); await Promise.resolve(); expect(skipBoard).not.toHaveBeenCalled(); expect(showResult).not.toHaveBeenCalled(); expect(scope.thinking).toBe(end !== 'playing');
     if (end === 'playing') expect(reply).toHaveBeenCalledExactlyOnceWith(air); else expect(reply).not.toHaveBeenCalled();
     stands(); await done; expect(showResult).toHaveBeenCalledTimes(Number(end !== 'playing')); expect(scope.thinking).toBe(false);
+    expect(scope.recordFinishedMatch).toHaveBeenCalledTimes(Number(end !== 'playing'));
   }
   // The player leaves for another match before he stands: no result comes there.
   let stands!: () => void; const { scope, finish } = screen({ end: 'checkmate' }), showResult = vi.fn(); Object.assign(scope, { showResult, rushBoard: () => new Promise<void>(done => { stands = done; }) });
