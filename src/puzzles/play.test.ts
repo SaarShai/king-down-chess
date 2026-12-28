@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { GameRules } from '../game-rules';
 import { TEACHING_PACK } from './index';
-import { countdownPrompt, judgeTurn, puzzleGame } from './play';
+import { countdownPrompt, judgeTurn, puzzleGame, turnsLeft } from './play';
 import { seasonPuzzle } from './season-1';
 import type { TacticPuzzle } from './types';
 
@@ -53,6 +54,31 @@ describe('the judge: the tree of a mate in three', () => {
     expect(verdict).toEqual({ kind: 'solved' });
   });
 
+  it('generates the legal moves once for all defences of the same position', () => {
+    const game = puzzleGame(p);
+    expect(game.playLan(['Kf5-g4'])).toBe(1);
+    const lists = vi.spyOn(GameRules.prototype, 'legalMoves');
+    try {
+      expect(judgeTurn(p, game)).toEqual({ kind: 'reply', lans: ['Af3-g2'], remainingTurns: 2 });
+      const positions = lists.mock.calls.map(([pos]) => pos);
+      expect(positions).toContain(game.pos);
+      expect(new Set(positions).size).toBe(positions.length);
+    } finally { lists.mockRestore(); }
+  });
+
+  it('checks who can move even when the position is reused', () => {
+    const game = puzzleGame(p), solver = game.pos.turn;
+    expect(game.playLan(['Kf5-g4'])).toBe(1);
+    const pos = { ...game.pos };
+    const count = () => turnsLeft(game.context, pos, p.tree!.moves['Kf5-g4'], solver);
+    expect(count()).toBe(2);
+    // Same pieces, but none of White's defences is legal on Black's turn.
+    pos.turn = solver;
+    expect(count()).toBe(Infinity);
+    pos.turn = game.pos.turn;
+    expect(count()).toBe(2);
+  });
+
   it('a third defence: the King walks, and the judge follows that branch', () => {
     expect(judged(p, ['Kf5-g4', 'Kh1-h2', 'Kg4*f3']).verdict).toEqual({ kind: 'reply', lans: ['Kh2-h1'], remainingTurns: 1 });
     expect(judged(p, ['Kf5-g4', 'Kh1-h2', 'Kg4*f3', 'Kh2-h1', 'Kg4-h3']).verdict).toEqual({ kind: 'solved' });
@@ -76,6 +102,8 @@ describe('the judge: the full state', () => {
   it('a free Freeze on another square, then the same move, is wrong: the pieces stand the same, the state does not', () => {
     const p = season('above-the-noise');
     expect(p.solutionLans.slice(0, 2)).toEqual(['!F:h5', 'Rf8-g8']);
+    expect(judgeTurn(p, puzzleGame(p))).toEqual({ kind: 'wrong' });
+    expect(judged(p, ['!F:h5']).verdict).toEqual({ kind: 'wrong' });
     expect(judged(p, ['!F:h5', 'Rf8-g8']).verdict.kind).not.toBe('wrong');
     const right = judged(p, ['!F:h5', 'Rf8-g8']).game, other = judged(p, ['!F:g4', 'Rf8-g8']);
     expect(other.game.pos.board).toEqual(right.pos.board);
