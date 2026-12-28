@@ -58,8 +58,8 @@ describe('model names in the docs', () => {
   });
 
   it('no Markdown file outside the exempt files holds a model name', () => {
-    // An exempt file is not read.
+    // This scans the full checkout. On a busy runner the reads alone can exceed the unit test limit.
     const files = markdownFiles().filter(file => !exempt(file));
     expect(files.flatMap(file => modelNameFaults(file, readFileSync(join(root, file), 'utf8')))).toEqual([]);
-  });
+  }, 20_000);
 });

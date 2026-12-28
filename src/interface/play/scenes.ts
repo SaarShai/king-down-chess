@@ -215,7 +215,11 @@ if (!scene) {
   sessionStorage.setItem('kingdown.title-seen', '1');
   localStorage.setItem('kingdown.solo-launch-seen', '1');
   if (scene.played) localStorage.setItem('kingdown.progress', JSON.stringify({ games: 1 }));
-  if (scene.save) localStorage.setItem('kingdown.save', JSON.stringify(scene.save));
+  if (scene.save) {
+    // Scenes that show a saved match beside online games belong to the signed-in player.
+    if (scene.games || scene.online) localStorage.setItem('kingdown.sync-owner', JSON.stringify({ userId: ME }));
+    localStorage.setItem('kingdown.save', JSON.stringify(scene.save));
+  }
   if (scene.games) localStorage.setItem('kingdown.auth', JSON.stringify(session));
   if (scene.online) { localStorage.setItem('kingdown.auth', JSON.stringify(session)); history.replaceState(null, '', `${location.search}#online=${GAME}`); }
   await import('./main');

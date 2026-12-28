@@ -32,9 +32,9 @@
   & .home-deal-rule { background: var(--px-in-card); border: 0 solid transparent; border-image: var(--px-card); color: var(--p-dark); }
   & .play-home .title-letters { animation: none; }
   & .play-home .title-foil { display: none; }
-  /* The title is drawn in whole pixels: home.css (Oak) gives its width for each window. */
-  & .play-home .table-title img { content: var(--px-title); width: var(--title); height: auto; max-width: none; margin: 0; filter: none; animation: none; }
-  @media (max-height: 50.6875rem) and (max-aspect-ratio: 112/100), (max-width: 21.8125rem) { & .play-home .table-title img { content: url('./art/title-small.webp'); } }
+  /* Reserve each title's height while WebKit loads the replacement image at a breakpoint. */
+  & .play-home .table-title img { content: var(--px-title); width: var(--title); height: auto; aspect-ratio: 140 / 81; max-width: none; margin: 0; filter: none; animation: none; }
+  @media (max-height: 50.6875rem) and (max-aspect-ratio: 112/100), (max-width: 21.8125rem) { & .play-home .table-title img { content: url('./art/title-small.webp'); aspect-ratio: 96 / 57; } }
   & .play-home .home-topbar-modes::before { background: var(--px-beam), var(--px-oak); background-position: 50% 0, 50% calc(4 * var(--u)); }
   & .play-home .home-topbar-modes .kd-button { color: var(--p-cream); font-weight: 700; }
   & .play-home .home-seat-name { font-family: var(--font-title); text-transform: none; }

@@ -301,7 +301,7 @@ try {
   assert.equal(await page.locator('#pick-0 .power-choice [aria-pressed="true"]').evaluate(el => getComputedStyle(el, '::before').borderTopColor), 'rgb(233, 192, 113)', 'the selected power has a gold tablet edge');
   assert.equal(await page.getByRole('group', { name: "White's king" }).getByRole('button', { name: 'Spirit', pressed: true }).count(), 1);
   assert.equal(await powerLine(page, 0), 'Holy Light (always on). Enemy pawns cannot capture your king. Your pieces beside, in front of or behind it cannot be captured.');
-  assert.equal(await powerLine(page, 1), 'Death Touch (always on). Your king captures an enemy next to it, or two squares away straight forward or back over an empty square, without moving. It can only capture this way.');
+  assert.equal(await powerLine(page, 1), 'Death Touch (always on). Your king captures only an enemy next to it and stays on its square.');
   assert.match(await page.textContent('#pick-0 h3'), /you/);
   assert.match(await page.textContent('#pick-1 h3'), /· Bot$/);
   await shot(page, 'desktop-powers.jpg', jpeg);

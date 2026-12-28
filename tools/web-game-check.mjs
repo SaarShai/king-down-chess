@@ -429,6 +429,8 @@ try {
       const at = new URL(route.request().url()).origin;
       return at === origin ? route.continue() : at === accountOrigin ? route.fallback() : (failures.push('External request blocked'), route.abort());
     });
+    // The signed-in player has already read the one-time notice on the current board.
+    await tab.addInitScript(() => localStorage.setItem('kingdown.solo-launch-seen', '1'));
     const board = await tab.newPage(), boardErrors = trapErrors(board);
     await board.goto(origin + '/g/' + solo.game_id);
     const handoff = board.locator('dialog.launch-handoff[open]');
@@ -437,8 +439,10 @@ try {
     assert.match(await handoff.locator('#launch-handoff-line').innerText(), /Your online game stays saved\./, 'The hand-over keeps the online game');
     await shot(board, 'web-solo-handoff');
     await handoff.getByRole('button', { name: 'Open local game', exact: true }).click();
-    await board.waitForURL(url => new URL(url).pathname === '/index.html');
-    await board.waitForFunction(() => window.view?.ready);
+    await board.waitForURL(url => url.pathname === '/next.html');
+    await board.locator('.play-home .home-resume[data-saved="computer"]').click();
+    await board.locator('.play-game[data-state="ready"] .play-grid').waitFor();
+    assert.equal(await board.locator('.play-grid .play-square').count(), 64, 'The transferred game opens on the current board');
     const local = await board.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')));
     assert.deepEqual([local.white, local.black, local.moves], ['human', 'ai', []], 'The local board gets the solo game');
     await tab.close(); assertNoErrors(boardErrors);

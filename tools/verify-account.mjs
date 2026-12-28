@@ -38,16 +38,19 @@ const wrongCode = [{
 }];
 
 /** A page with the fake server. `row` is the player's user_data row; `down` makes every request fail. */
-async function open({ query = '', stored = null, row = null, down = false, phone = false, verifier = false, delay = 0, title = false, saved = null, email = false, github = true } = {}) {
+async function open({ query = '', stored = null, row = null, down = false, phone = false, verifier = false, delay = 0, title = false, saved = null, savedOwner = null, email = false, github = true } = {}) {
   const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 900 } });
-  await ctx.addInitScript(([s, v, t, save]) => {
+  await ctx.addInitScript(([s, v, t, save, owner]) => {
     if (!t) sessionStorage.setItem('kingdown.title-seen', '1');
     if (sessionStorage.getItem('seeded')) return;
     sessionStorage.setItem('seeded', '1');
-    if (save) localStorage.setItem('kingdown.save', JSON.stringify(save));
+    if (save) {
+      if (owner) localStorage.setItem('kingdown.sync-owner', JSON.stringify({ userId: owner }));
+      localStorage.setItem('kingdown.save', JSON.stringify(save));
+    }
     if (s) localStorage.setItem('kingdown.auth', JSON.stringify(s));
     if (v) localStorage.setItem('kingdown.auth-code-verifier', JSON.stringify('the-verifier'));
-  }, [stored, verifier, title, saved]);
+  }, [stored, verifier, title, saved, savedOwner]);
   const server = { row, requests: [], errors: null, scripts: [], pictures: [], phone };
   // The check site has no API. The launch preview answers 404 there; a closed status is what a closed API gives.
   await ctx.route(url => url.pathname === '/api/status', r => r.fulfill({ json: { account_access: 'closed', valid_for_ms: 0 } }));
@@ -153,7 +156,7 @@ try {
   ok('Continue with Google: authorize?provider=google, redirect_to this page, an S256 code challenge');
 
   // 3. Back from the sign-in page: the code is exchanged, the address cleaned, the player signed in,
-  // and an empty account gets this device's game.
+  // and an empty account gets its own opening lineup.
   {
     const { page, server, close } = await open({ query: '?code=the-code', verifier: true });
     await page.locator('#account-body b').waitFor({ state: 'attached' });
@@ -181,7 +184,7 @@ try {
     assert.deepEqual(calls(server), ['GET /auth/v1/settings']);
     await close();
   }
-  ok('return: the code is exchanged (PKCE), the address cleaned, the empty account gets this device\'s game; a refused sign-in says so quietly');
+  ok('return: the code is exchanged (PKCE), the address cleaned, the empty account gets its opening lineup; a refused sign-in says so quietly');
 
   // 4. Signed in, the account newer: its settings and game come down; a move goes up 2 s later.
   const now = Date.now() + 60_000;
@@ -219,10 +222,12 @@ try {
   }
   ok('signed in: the account\'s newer settings and game come down on load; name, Sign out, Delete; a move goes up alone, 2 s later');
 
-  // 5. Delete my account: a confirm that says what goes, the server call, signed out, play goes on.
+  // 5. Request deletion and sign out. The guest resumes their own game, never the account's.
   {
-    const p = await open({ stored: session(), row: structuredClone(row) }), { page, server, close } = p;
-    await waitForUi(page, ui => ui.lan.length === 2);
+    const guest = { ...row.saved_game.v, moves: ['d2-d4', 'd7-d5'] };
+    const p = await open({ stored: session(), row: structuredClone(row), saved: guest, savedOwner: 'anonymous' }), { page, server, close } = p;
+    await waitForUi(page, ui => ui.lan[0] === 'e2-e4' && ui.lan.length === 2);
+    assert.deepEqual(await moves(page), row.saved_game.v.moves);
     await settings(page);
     await page.click('#account-body >> text=Delete my account');
     const dlg = page.locator('#delete-account');
@@ -244,12 +249,16 @@ try {
     assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.auth')), null);
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'menu-title', 'Account opens in the Menu after deletion');
     await closeMenu(page);
+    await waitForUi(page, ui => ui.lan[0] === 'd2-d4' && ui.lan.length === 2);
+    assert.deepEqual(await moves(page), guest.moves, 'sign-out restores the guest board');
     const posts = server.requests.filter(r => r.method === 'POST' && r.path === '/rest/v1/user_data').length;
     await tap(p, 6); await tap(p, 21); // g1-f3
     await waitForUi(page, ui => ui.lan.length === 3);
     await new Promise(r => setTimeout(r, 2600));
     assert.equal(server.requests.filter(r => r.method === 'POST' && r.path === '/rest/v1/user_data').length, posts, 'nothing goes up after deletion');
-    assert.deepEqual((await save(page)).moves, ['e2-e4', 'e7-e5', 'Ng1-f3'], 'the game stays saved on this device');
+    assert.deepEqual((await save(page)).moves, [...guest.moves, 'Ng1-f3'], 'the guest move stays on this device');
+    const parked = await page.evaluate(id => JSON.parse(JSON.parse(localStorage.getItem('kingdown.local.' + id))[0]), UID);
+    assert.deepEqual(parked.moves, row.saved_game.v.moves, 'the guest move leaves the signed-out player’s game alone');
     assert.deepEqual(server.errors, []);
     await close();
   }
@@ -263,7 +272,7 @@ try {
     assert.equal(await page.evaluate(() => localStorage.getItem('kingdown.auth')), null);
     await close();
   }
-  ok('Delete my account: the confirm names what goes, Keep deletes nothing, delete_my_account then sign-out; the game plays on, saved here only; Sign out works');
+  ok('Delete my account: the confirm names what goes, Keep deletes nothing, delete_my_account then sign-out; the guest game resumes, saved here only; Sign out works');
 
   // Email code: the address, a wrong code, then the right code. Only the settings say whether the form shows.
   for (const phone of [false, true]) {
@@ -322,7 +331,7 @@ try {
   {
     const aiToMove = structuredClone(row);
     aiToMove.saved_game.v = { ...aiToMove.saved_game.v, moves: ['e2-e4'], black: 'ai' };
-    const p = await open({ stored: session(), row: aiToMove, delay: 300, title: true, saved: { ...row.saved_game.v, moves: ['e2-e4', 'e7-e5'] } }), { page, close } = p;
+    const p = await open({ stored: session(), row: aiToMove, delay: 300, title: true, savedOwner: UID, saved: { ...row.saved_game.v, moves: ['e2-e4', 'e7-e5'] } }), { page, close } = p;
     await arriveContinue(page).waitFor();
     await page.waitForFunction(() => document.querySelector('#home-progress').textContent === 'Move 1');
     await new Promise(r => setTimeout(r, 1500));

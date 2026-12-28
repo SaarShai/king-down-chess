@@ -187,7 +187,7 @@ for (const channel of ['webkit', 'chromium']) {
         }, height);
         const bounds = selector => home(page).locator(selector).boundingBox();
         const title = await bounds('.table-title img');
-        assert(title && title.width && title.height, 'the title is visible');
+        assert(title && title.width && title.height, `the title is visible at ${width}x${height}`);
         const occupied = [['title', title]];
         // The exercises open from Play and Learn, so the cover holds no puzzle board (b49b576da).
         assert.equal(await home(page).locator('.seal-board').count(), 0, 'the cover shows no puzzle board');

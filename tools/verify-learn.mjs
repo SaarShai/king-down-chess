@@ -49,7 +49,7 @@ const KEY = 'kingdown.learn.v1';
 const WRONG = 'Not this move.';
 // The campaign trap of puzzle 2 (src/puzzles/campaign.ts): the Beast stops one capture early.
 const TRAP_WHY = WRONG;
-const SAVE_KEYS = ['kingdown.save', 'kingdown.arrange', 'kingdown.side', 'kingdown.game-options', 'kingdown.game-type'];
+const SAVE_KEYS = ['kingdown.save', 'kingdown.arrange', 'kingdown.arrangement', 'kingdown.side', 'kingdown.game-options', 'kingdown.game-type', 'kingdown.game-level'];
 // The paper of a puzzle says "Checkmate in 1" (in 2 for a puzzle with a reply of the Bot) and then `goal`, its sentence.
 // The written line of each puzzle (src/puzzles/teaching-pack.ts) as the clicks of a player. `use`: a card or the
 // King's power to press first; `pick`: a button of the choice box; `end`: End turn; `bot`: the square where the
@@ -63,7 +63,7 @@ const PUZZLES = [
   P(['Block the check with your Guard', 'Block the check with your Guard'], 'e7', 'f6', 'end'),
   P(['Maesters swap with friendly neighbours', 'Swap the Maester with your piece next to it'], 'a1', 'b1', 'end'),
   P(['Your King protects the piece ahead', 'The piece in front of your king cannot be captured'], 'a4', 'e8', 'end'),
-  P(['Death Touch checks 2 ahead', 'Your king also attacks two squares ahead'], 'e5', 'e6', 'end'),
+  P(['Capture without moving your King', 'Capture without moving your king'], 'f7', 'e8', 'end'),
   P(['Haste lets a piece move twice', 'Haste moves one piece twice. No captures'], { use: 'Haste' }, 'e4', 'g5', 'f7', 'end'),
   P(['Ice Wall first, then move', 'Use Ice Wall to stop a capture, then move'], { use: 'Ice Wall' }, 'h5', 'h5', 'f7', 'end'),
   P(['March lets pawns go 2 squares', 'March moves a pawn two empty squares ahead'], 'e6', 'e8', { pick: 'Queen' }, 'end'),
@@ -276,6 +276,7 @@ async function step(page, s) {
 // puzzle 20 asks in its second turn, and puzzle 2 asks in the middle of the Beast's capture chain.
 const HINTS = {
   1: { at: 2, piece: 'd4', target: 'g7' },
+  7: { at: 0, piece: 'f7', target: 'e8' },
   8: { at: 0, control: 'Haste', piece: 'e4', target: 'g5' },
   9: { at: 2, piece: 'h5', target: 'f7' },
   12: { at: 0, control: 'Burn', piece: 'd1', target: 'd5' },
