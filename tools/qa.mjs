@@ -11,7 +11,7 @@ import { powerButtonText, usePower, endTurn, startNewGame } from './app-ui.mjs';
  * targeting, animation state, undo, save/restore of the active rules, and an AI reply in a lab
  * position. Real mouse clicks; the hover probe works around the camera angle (LESSONS.md 2026-09-14).
  *
- * Each case reports PASS or FAIL. Any failed case fails the run.
+ * Each case reports PASS or FAIL. A failed case or an empty selection fails the run.
  */
 import { lanMoves } from './app-ui.mjs';
 import { setUpGame, startGame } from './new-game-ui.mjs';
@@ -33,15 +33,7 @@ const pass = (id, ok, detail) => {
 };
 const CODE = { L: 8, l: 24, p: 17, n: 18, O: 12, C: 13, k: 22, P: 1, N: 2, Q: 5, A: 7 }; // type | colour<<4
 
-const browser = await launch();
-
-async function newPage() {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-  await ctx.addInitScript(() => sessionStorage.setItem('kingdown.title-seen', '1')); // skip the title screen (main.ts)
-  const page = await ctx.newPage();
-  const errors = trapErrors(page);
-  return { ctx, page, errors };
-}
+let browser;
 
 /** `players`: who plays White and Black (`?players=`, main.ts); two people unless a case says otherwise. */
 async function boot(page, query, { players = 'human,human' } = {}) {
@@ -85,8 +77,13 @@ const settled = async page => {
 
 async function caseFn(id, query, fn, opts = {}) {
   if (ONLY && !id.includes(ONLY)) return;
-  const { ctx, page, errors } = await newPage();
+  browser ??= await launch();
+  let ctx;
   try {
+    ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await ctx.addInitScript(() => sessionStorage.setItem('kingdown.title-seen', '1'));
+    const page = await ctx.newPage();
+    const errors = trapErrors(page);
     await boot(page, query, opts);
     const out = await fn(page, errors);
     const ok = out && typeof out === 'object' && 'ok' in out ? out.ok : !out || out === true;
@@ -94,7 +91,7 @@ async function caseFn(id, query, fn, opts = {}) {
     pass(id, ok, out && typeof out === 'object' ? out.detail ?? '' : typeof out === 'string' ? out : 'ok');
   } catch (e) {
     pass(id, false, (e && e.message) || String(e));
-  } finally { await ctx.close(); }
+  } finally { await ctx?.close(); }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -361,6 +358,10 @@ await caseFn('strike: an armed knight moves as a queen once (flame:strike)', `?k
   return ok ? true : `info=${info.includes('Strike')} unarmed="${unarmed}" moves="${s.moves}" d8=${s.scene[sqOf('d8')] ?? 'empty'} spent=${spent} errors=${errors.join(' | ')}`;
 });
 
+if (!results.length) {
+  console.error('FAIL no QA cases ran. Check QA_ONLY.');
+  process.exit(1);
+}
 await browser.close();
 console.log('\n' + results.map(c => `${c.ok ? 'PASS' : 'FAIL'} ${c.id}`).join('\n'));
 const failed = results.filter(c => !c.ok).length;
