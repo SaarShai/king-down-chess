@@ -389,6 +389,57 @@ suite('PostgreSQL online games (real connections and processes)', () => {
   expect(await snapshot()).toEqual(before);
  },30000);
 
+ it('returns the same player fields and types with or without a row lock', async () => {
+  const host = await user('snapshot'), id = await friend(host, b), store = games[0].store;
+  await store.transaction(async client => {
+   await client.query("set local time zone 'Asia/Kathmandu'");
+   await client.query("update public.profiles set icon='ogre' where id=$1", [host]);
+   // One seat has never been seen. Compare both alongside arrays, JSON, counters and dates.
+   await client.query(`update public.game_players set last_seen_at=case when seat=0 then now() end,
+    last_surface='web', ended_at=now(), draw_offers=1, said=array['hello'],
+    choice='{"order":"RNBQKBNR","king":null}' where game_id=$1`, [id]);
+   for (const state of [false, true]) {
+    const read = await store.load(id, { client, state });
+    const locked = await store.load(id, { client, state, lock: true });
+    // Only the time elapsed since the last visit changes between statements.
+    for (const game of [read, locked]) for (const player of game.players) {
+     if (player.last_seen_at === null) expect(player.last_seen_ms).toBeNull();
+     else {
+      expect(player.last_seen_ms).toEqual(expect.any(Number));
+      player.last_seen_ms = 0;
+     }
+    }
+    expect(read).toStrictEqual(locked);
+   }
+  });
+ });
+
+ it('never pairs an older board with the next turn’s player actions', async () => {
+  const id = await friend(a, b), store = games[0].store;
+  const read = admin.query.bind(admin);
+  for (const [i, lan] of ['f2-f3', 'e7-e5', 'g2-g4', 'Qd8-h4'].entries()) {
+   // Commit on another connection immediately after PostgreSQL has read the board.
+   const query = vi.spyOn(admin, 'query').mockImplementationOnce((async (sql: string, args: unknown[]) => {
+    const reply = await read(sql, args);
+    await games[1].command(i % 2 ? b : a, id, turn(i + 1, lan));
+    return reply;
+   }) as typeof admin.query);
+   try {
+    const board = await store.load(id, { state: i % 2 === 0 });
+    expect(board.revision).toBe(i + 1);
+    expect(board.players.map(p => p.action)).toEqual(i % 2 ? ['waiting', 'ready'] : ['ready', 'waiting']);
+    expect(board.players.map(p => p.turns_played)).toEqual([Math.ceil(i / 2), Math.floor(i / 2)]);
+    expect(query).toHaveBeenCalledTimes(1);
+   } finally { query.mockRestore(); }
+  }
+  const done = await store.load(id);
+  for (const p of done.players) {
+   expect(p.action).toBe('done');
+   expect(p.ended_at).toBeInstanceOf(Date);
+   expect(p.last_seen_at).toBeInstanceOf(Date);
+  }
+ }, 30000);
+
  it('keeps views small and read-only, and lists your turn first',async () => {
   // Fresh players, so games of the other tests do not join the lists.
   const [d,e,f] = [await user('dee'),await user('eve'),await user('fay')];

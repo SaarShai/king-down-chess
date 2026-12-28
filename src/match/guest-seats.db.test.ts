@@ -103,6 +103,20 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
   expect(view.invitation).toBeUndefined();
   expect(JSON.stringify(view)).not.toContain(host);
   expect(seat.name).toMatch(/^[a-z][a-z0-9_-]{1,18}[a-z0-9]$/);
+  await games.store.transaction(async client => {
+   const read = await games.store.load(gameId, { client });
+   const locked = await games.store.load(gameId, { client, lock: true });
+   // The query time can change. Seat identity and field types cannot.
+   expect(read.players[1]).toMatchObject({ user_id: null, guest_id: seat.id, handle: seat.name });
+   const { last_seen_ms: elapsed, ...before } = read.players[1];
+   const { last_seen_ms: later, ...after } = locked.players[1];
+   expect(before).toStrictEqual(after);
+   if (before.last_seen_at == null) expect([elapsed, later]).toEqual([null, null]);
+   else {
+    expect(elapsed).toEqual(expect.any(Number));
+    expect(later).toBeGreaterThanOrEqual(elapsed!);
+   }
+  });
   expect(await rows('select seat,user_id,guest_id,handle_at_start from public.game_players where game_id=$1 order by seat', [gameId]))
    .toEqual([{ seat: 0, user_id: host, guest_id: null, handle_at_start: expect.any(String) }, { seat: 1, user_id: null, guest_id: seat.id, handle_at_start: seat.name }]);
   expect(await rows('select state,used_by,used_by_guest from public.game_invites where game_id=$1', [gameId])).toEqual([{ state: 'accepted', used_by: null, used_by_guest: seat.id }]);
