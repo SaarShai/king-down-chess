@@ -3,7 +3,6 @@ import { matchesGlob } from 'node:path';
 import { checks } from './lib/registry.mjs';
 
 const board = 'tools/plugin-board';
-const fixtures = ['opening', 'board'];
 export const testGlobs = [
   'src/**/*.test.ts', 'tools/**/*.test.ts', '.claude/hooks/**/*.test.ts',
   '{docs/2d-first-pieces,src/render/painted}/**/*.test.mjs',
@@ -72,7 +71,9 @@ export function checkShards({ registry = checks, selection = { mode: 'full', tes
   add('test (app)', 'chromium', [app], desktop, desktop.length ? '3' : '');
   // The two game-screen sizes share the second test job, so the matrix needs no further runner.
   const games = selected.filter(check => check.name === 'play-scenes' && check.ciParts?.includes('4'));
-  const ordinary = files.filter(file => file !== app && !boardFiles.includes(file));
+  // The wide result page needs software WebGL. Run it alone before the short board checks, on an existing runner.
+  const result = 'src/interface/play/turning-point/result.browser.test.ts';
+  const ordinary = files.filter(file => file !== app && file !== result && !boardFiles.includes(file));
   // Pay for the test database and Python installation only once across these two shards.
   const provisioned = ordinary.filter(file => needsPython(file) || needsDatabase(file));
   balance(ordinary.filter(file => !provisioned.includes(file)), 2, file => testSeconds.get(file) ?? 3, provisioned)
@@ -91,8 +92,9 @@ export function checkShards({ registry = checks, selection = { mode: 'full', tes
   const fixture = selected.filter(check => check.ci === 'fixture');
   for (const browser of ['chromium', 'webkit']) {
     const name = browser === 'webkit' ? 'browser-webkit-ui' : 'browser-ui';
-    fixtures.forEach((part, i) => add(`${name} (${part})`, browser,
-      browser === 'chromium' && i === 0 ? [boardFiles[1]] : [], fixture, part));
+    for (const [part, test] of Object.entries({ opening: boardFiles[1], board: result })) {
+      add(`${name} (${part})`, browser, browser === 'chromium' ? [test] : [], fixture, part);
+    }
   }
   for (const check of selected.filter(check => check.ci === 'standalone')) {
     const browser = check.ciBrowsers?.[0] ?? check.channel ?? 'chromium';
