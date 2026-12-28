@@ -20,7 +20,7 @@
 // faults that prove the runner: selftest-dirty writes a scratch file into the checkout, selftest-fail
 // fails, selftest-hang never ends, selftest-hold sleeps 15 s so that two runs can be seen together.
 export const checks = [
-  { name: 'muse-docs', ci: 'journey', script: 'tools/verify-muse-docs.mjs', limit: 60, channel: 'chrome', byName: true },
+  { name: 'muse-docs', ci: 'journey', ciSeconds: 2, script: 'tools/verify-muse-docs.mjs', limit: 60, channel: 'chrome', byName: true },
   // Setup retries use the real poll; the expanded cases at four sizes take about 570 seconds.
   { name: 'owner-playtest-r5', script: 'tools/verify-owner-playtest-r5.mjs', limit: 660, channel: 'chromium', byName: true, external: true },
   { name: 'owner-playtest-r4', script: 'tools/verify-owner-playtest-r4.mjs', limit: 240, channel: 'chromium', byName: true, external: true },
@@ -29,9 +29,9 @@ export const checks = [
   { name: 'owner-playtest-b', script: 'tools/verify-owner-playtest-b.mjs', previewPort: 5443, limit: 300, channel: 'chromium', byName: true },
   // Uses the local online stack at PLAYABLE_URL; it must keep the lane's assigned port.
   { name: 'next-arrange', script: 'tools/verify-next-arrange.mjs', limit: 480, channel: 'chromium', byName: true, external: true },
-  { name: 'next-art-wait', ci: 'journey', ciSeconds: 28.1, ciBrowsers: ['chromium', 'webkit'], script: 'tools/verify-next-art-wait.mjs', limit: 240, channel: 'chromium', byName: true },
+  { name: 'next-art-wait', ci: 'journey', ciSeconds: 150, ciBrowsers: ['chromium', 'webkit'], script: 'tools/verify-next-art-wait.mjs', limit: 240, channel: 'chromium', byName: true },
   { name: 'next-menus', ciStep: 'play-scenes (1)', script: 'tools/verify-next-menus.mjs', limit: 900, channel: 'chromium', byName: true },
-  { name: 'daylight-tabs', ci: 'journey', ciSeconds: 25, ciBrowsers: ['chromium', 'webkit'], script: 'tools/verify-daylight-tabs.mjs', limit: 180, byName: true },
+  { name: 'daylight-tabs', ci: 'journey', ciSeconds: 177, ciBrowsers: ['chromium', 'webkit'], script: 'tools/verify-daylight-tabs.mjs', limit: 180, byName: true },
   { name: 'painted-leaps', script: 'tools/verify-painted-leaps.mjs', limit: 120, channel: 'chromium', byName: true },
   { name: 'leap-start', ciSeconds: 44, script: 'tools/verify-painted-leaps.mjs', args: ['start'], limit: 240, channel: 'chromium', exclusive: true },
   { name: 'movement-runtime', script: 'tools/verify-movement-runtime.mjs', limit: 120, channel: 'chromium', byName: true, exclusive: true },
@@ -43,7 +43,7 @@ export const checks = [
   { name: 'character-runtime', script: 'tools/verify-character-runtime.mjs', limit: 600, channel: 'chromium', byName: true },
   { name: 'layout-title', script: 'tools/verify-layout.mjs', args: ['title'], limit: 120, channel: 'chromium', byName: true },
   { name: 'layout-zoom', script: 'tools/verify-layout.mjs', args: ['zoom'], limit: 120, channel: 'chromium', byName: true },
-  { name: 'layout-result', ci: 'journey', ciSeconds: 8, script: 'tools/verify-layout.mjs', args: ['result'], limit: 240, channel: 'chromium', byName: true },
+  { name: 'layout-result', ci: 'journey', ciSeconds: 128, script: 'tools/verify-layout.mjs', args: ['result'], limit: 240, channel: 'chromium', byName: true },
   // The What If line on the result card (week 2 release candidate); it asserts reveal times, so it runs alone.
   { name: 'what-if', script: 'tools/verify-what-if.mjs', limit: 300, channel: 'chromium', byName: true, exclusive: true },
   { name: 'effects-animation', script: 'docs/specs/effects-animation/verify.mjs', limit: 180, channel: 'chromium', byName: true },
@@ -77,7 +77,7 @@ export const checks = [
   { name: 'visual-design', ciSeconds: 62, script: 'docs/visual-design/verify.mjs', limit: 240 },
   // Workshop is parked (docs/PARKED.md), so this check fails; src/workshop/review.docs.test.ts reads its groups.
   { name: 'workshop', script: 'tools/verify-workshop.mjs', limit: 240, byName: true },
-  { name: 'qa', ciSeconds: 358, script: 'tools/qa.mjs', limit: 900, channel: 'chromium', exclusive: true },
+  { name: 'qa', ciSeconds: 480, script: 'tools/qa.mjs', limit: 900, channel: 'chromium', exclusive: true },
   { name: 'selftest', ciSeconds: 1, script: 'tools/check-selftest.mjs', limit: 120 },
   // Plugin checks build their own artifact; OAuth and HTTP checks need local PostgreSQL (db).
   { name: 'plugin-oauth', ci: 'plugin', script: 'tools/plugin-browser-check.mjs', args: ['oauth'], limit: 240, channel: 'chromium', byName: true, exclusive: true, db: true },
@@ -99,13 +99,13 @@ export const checks = [
   { name: 'plugin-ui-http', ci: 'plugin', script: 'tools/plugin-browser-check.mjs', args: ['http'], limit: 480, channel: 'chromium', byName: true, exclusive: true, db: true },
   { name: 'web-game', ci: 'journey', ciSeconds: 175, script: 'tools/web-game-check.mjs', limit: 480, channel: 'chromium', byName: true, exclusive: true, db: true },
   // Guest friend links (docs/specs/guest-friend-links): link, Play now, board, keep line, claim; Chromium and WebKit, phone and desktop.
-  { name: 'guest-link', ci: 'journey', webkit: true, ciSeconds: 150, script: 'tools/guest-link-check.mjs', limit: 480, channel: 'chromium', byName: true, exclusive: true, db: true },
+  { name: 'guest-link', ci: 'journey', webkit: true, ciSeconds: 208, script: 'tools/guest-link-check.mjs', limit: 480, channel: 'chromium', byName: true, exclusive: true, db: true },
   // The same two checks on a staging build: they run the Ranked flows that production hides (staging-first-game/67).
   { name: 'plugin-ui-http-staging', script: 'tools/plugin-browser-check.mjs', args: ['http'], env: { VITE_KINGDOWN_STAGE: 'staging' }, limit: 480, channel: 'chromium', byName: true, exclusive: true, db: true },
   { name: 'web-game-staging', script: 'tools/web-game-check.mjs', env: { VITE_KINGDOWN_STAGE: 'staging' }, limit: 480, channel: 'chromium', byName: true, exclusive: true, db: true },
   { name: 'account-discovery', script: 'tools/web-game-check.mjs', args: ['discovery'], limit: 240, channel: 'chromium', byName: true, exclusive: true, db: true },
   { name: 'staging-login', script: 'tools/web-game-check.mjs', args: ['staging-login'], limit: 240, channel: 'chromium', byName: true, exclusive: true, db: true },
-  { name: 'signin-speed', ci: 'journey', webkit: true, ciSeconds: 42, script: 'tools/web-game-check.mjs', args: ['signin-speed'], limit: 300, channel: 'chromium', byName: true, exclusive: true, db: true },
+  { name: 'signin-speed', ci: 'journey', webkit: true, ciSeconds: 156, script: 'tools/web-game-check.mjs', args: ['signin-speed'], limit: 300, channel: 'chromium', byName: true, exclusive: true, db: true },
   { name: 'desktop-performance', script: 'tools/web-game-check.mjs', args: ['desktop'], limit: 600, channel: 'chromium', byName: true, exclusive: true, db: true },
   { name: 'production-comparison', script: 'tools/production-comparison.mjs', limit: 360, channel: 'chromium', byName: true, exclusive: true },
   { name: 'shared-mechanics', script: 'tools/web-game-check.mjs', args: ['mechanics'], limit: 480, channel: 'chromium', byName: true, exclusive: true, db: true },
@@ -126,11 +126,11 @@ export const checks = [
   { name: 'gauntlet', ciTestPages: true, script: 'tools/verify-gauntlet.mjs', limit: 300, channel: 'chromium', byName: true },
   // The Daily Puzzles (?daily=1): a real 3-puzzle run at 375x667 and 1280x800 in the built page, and the next-day rules.
   // CI runs it in a journey shard on each pull request (owner, 2026-12-01). ciSeconds: the CI time of run 46626306588.
-  { name: 'daily-puzzles', ci: 'journey', ciSeconds: 74, script: 'tools/verify-daily-puzzles.mjs', limit: 300, channel: 'chromium', byName: true },
+  { name: 'daily-puzzles', ci: 'journey', ciSeconds: 177, script: 'tools/verify-daily-puzzles.mjs', limit: 300, channel: 'chromium', byName: true },
   // Learn the pieces (?learn=1): the map, a hint, a wrong move and a reload at 375x667, the strip at 390x844 and at 150%
   // text, and all 20 teaching puzzles by real clicks at 1280x800 in the built page. CI runs it as daily-puzzles.
   // ciSeconds: the CI time of run 46626306588.
-  { name: 'learn', ci: 'journey', ciSeconds: 258, script: 'tools/verify-learn.mjs', limit: 600, channel: 'chromium', byName: true },
+  { name: 'learn', ci: 'journey', ciSeconds: 576, script: 'tools/verify-learn.mjs', limit: 600, channel: 'chromium', byName: true },
   // The parked hints in the Try King Down studies (KD-2026-12-13-HINTS): hint controls only with ?hints=on.
   { name: 'try-king-down-hints', ci: 'journey', ciSeconds: 20, script: 'tools/verify-try-king-down-hints.mjs', limit: 120, channel: 'chromium', byName: true },
   // New Game: the Bot's random king and its picker, and the Cards popup with its intro and the 11-card gallery.
@@ -142,7 +142,7 @@ export const checks = [
   // pictures held, the contrast of the paused clock, and the History list after Collapse at 320x568. The People sheet
   // also gets its sign-in ways late (all, one of two, or a failed request): Close and "Not now" keep their places.
   { name: 'ui-sweep', script: 'tools/verify-ui-sweep.mjs', limit: 600, channel: 'chromium', byName: true },
-  { name: 'turn-slip', ci: 'journey', script: 'tools/verify-turn-slip.mjs', limit: 180, channel: 'chromium', byName: true },
+  { name: 'turn-slip', ci: 'journey', ciSeconds: 90, script: 'tools/verify-turn-slip.mjs', limit: 180, channel: 'chromium', byName: true },
   // Home on a phone with a game in progress, at 320x568, 360x640 and 390x844 with motion on: no top button covers a piece
   // name of the intro film, the Continue card stays on the screen, and the film gives way to the still with no jump.
   // The play screen scenes at four sizes and two text scales; the runner builds the page in for it (ciTestPages).

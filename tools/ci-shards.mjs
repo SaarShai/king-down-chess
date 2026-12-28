@@ -29,10 +29,10 @@ const needsPython = file => file.startsWith('tools/anim/') || [
 ].some(name => file === `tools/${name}.test.ts`);
 const needsDatabase = file => file.endsWith('.db.test.ts') || file === 'tools/engines.test.ts';
 
-function balance(items, count, seconds, first = []) {
-  const bins = Array.from({ length: count }, () => ({ items: [], total: 0 }));
+function balance(items, initial, seconds, first = []) {
+  const bins = initial.map(total => ({ items: [], total }));
   bins[0].items.push(...first);
-  bins[0].total = first.reduce((sum, item) => sum + seconds(item), 0);
+  bins[0].total += first.reduce((sum, item) => sum + seconds(item), 0);
   for (const item of [...items].sort((a, b) => seconds(b) - seconds(a))) {
     const bin = bins.reduce((lightest, candidate) => candidate.total < lightest.total ? candidate : lightest);
     bin.items.push(item);
@@ -75,7 +75,7 @@ export function checkShards({ registry = checks, selection = { mode: 'full', tes
   const ordinary = files.filter(file => file !== app && !boardFiles.includes(file));
   // Pay for the test database and Python installation only once across these two shards.
   const provisioned = ordinary.filter(file => needsPython(file) || needsDatabase(file));
-  balance(ordinary.filter(file => !provisioned.includes(file)), 2, file => testSeconds.get(file) ?? 3, provisioned)
+  balance(ordinary.filter(file => !provisioned.includes(file)), [0, 0], file => testSeconds.get(file) ?? 3, provisioned)
     .forEach((group, i) => add(`test (${i + 1})`, 'chromium', group, i === 1 ? games : [], i === 1 && games.length ? '4' : ''));
   add('verify', 'chromium', [boardFiles[0], boardFiles[2]]);
 
@@ -85,14 +85,20 @@ export function checkShards({ registry = checks, selection = { mode: 'full', tes
   add('browser-webkit-board (drafts)', 'webkit', [boardFiles[2]], selected.filter(check => check.ci === 'release'));
 
   const journeys = selected.filter(check => !check.ci || check.ci === 'journey');
-  balance(journeys, 3, check => check.ciSeconds ?? check.limit)
-    .forEach((group, i) => add(`browser-default (${i + 1})`, 'chromium', [], selected.filter(check => group.includes(check))));
-  add('browser-ui (http)', 'chromium', [], selected.filter(check => check.ci === 'plugin'), 'parallel');
+  const http = selected.filter(check => check.ci === 'plugin');
   const fixture = selected.filter(check => check.ci === 'fixture');
+  // Allow for the HTTP, opening and board work already on these Chromium jobs.
+  // Six December runs, median test and check time rounded to 10 seconds.
+  const initial = all && http.length && fixture.length ? [0, 0, 0, 410, 470, 400] : [0, 0, 0];
+  const groups = balance(journeys, initial, check => check.ciSeconds ?? check.limit)
+    .map(group => selected.filter(check => group.includes(check)));
+  groups.slice(0, 3).forEach((group, i) => add(`browser-default (${i + 1})`, 'chromium', [], group));
+  add('browser-ui (http)', 'chromium', [], [...http, ...(groups[3] ?? [])], 'parallel');
   for (const browser of ['chromium', 'webkit']) {
     const name = browser === 'webkit' ? 'browser-webkit-ui' : 'browser-ui';
     fixtures.forEach((part, i) => add(`${name} (${part})`, browser,
-      browser === 'chromium' && i === 0 ? [boardFiles[1]] : [], fixture, part));
+      browser === 'chromium' && i === 0 ? [boardFiles[1]] : [],
+      browser === 'chromium' ? [...fixture, ...(groups[4 + i] ?? [])] : fixture, part));
   }
   for (const check of selected.filter(check => check.ci === 'standalone')) {
     const browser = check.ciBrowsers?.[0] ?? check.channel ?? 'chromium';

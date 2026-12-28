@@ -83,6 +83,26 @@ it.each(['daylight-tabs', 'next-art-wait'])('installs both engines in the %s jou
   ]);
 });
 
+it('shares journeys without adding fixtures or missing a browser on a partial run', () => {
+  const shared = checkShards().filter(job => job.name.startsWith('browser-ui ('));
+  const moved: string[] = [];
+  expect(shared).toHaveLength(3);
+  for (const job of shared) {
+    const assigned = checks.filter(c => job.checks.includes(c.name));
+    const journeys = assigned.filter(c => !c.ci || c.ci === 'journey');
+    expect(journeys.length, job.name).toBeGreaterThan(0);
+    moved.push(...journeys.map(c => c.name));
+    const engines = new Set(['chromium', ...assigned.flatMap(c => c.ciBrowsers ?? [])]);
+    expect(new Set(job.browsers)).toEqual(engines);
+  }
+  const selection = { mode: 'selected', tests: [], checks: moved };
+  const jobs = checkShards({ selection }).filter(job => job.browser === 'chromium');
+  expect(stable(jobs.flatMap(job => job.checks))).toEqual(stable(moved));
+  for (const job of jobs) {
+    expect(job).toMatchObject({ tests: [], part: '', database: checks.some(c => c.db && job.checks.includes(c.name)) });
+  }
+});
+
 it('assigns a new default and a new WebKit check without a workflow edit', () => {
   const registry = [...checks,
     { name: 'new-default', limit: 60 },
