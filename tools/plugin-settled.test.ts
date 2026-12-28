@@ -3,7 +3,7 @@
 // computer command this way after the replay of a computer action that keeps the turn. openBoardMenu() waits for that
 // command and its replay, so its tap opens Menu.
 import type { FrameLocator, Page } from 'playwright';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { launch } from './lib/checks.mjs';
 import { openBoardMenu, settled } from './lib/plugin-settled.mjs';
 
@@ -63,4 +63,32 @@ it('taps Menu after the second command of a computer turn and its replay', () =>
   await openBoardMenu(page, frame);
   expect(await frame.locator('#board-sheet').evaluate(sheet => (sheet as HTMLDialogElement).open)).toBe(true);
   expect(await page.evaluate(() => (window as any).harnessCalls.length)).toBe(1);
+}), 30000);
+
+// Count only host message listeners added after setup. Drop the first echo and send three invalid replies instead.
+const missedFence = `<button id="reload">Reload</button><script>
+  const live = parent.live = new Set();
+  const add = parent.addEventListener.bind(parent), remove = parent.removeEventListener.bind(parent);
+  parent.addEventListener = (type, fn, ...rest) => { if (type === 'message') live.add(fn); add(type, fn, ...rest); };
+  parent.removeEventListener = (type, fn, ...rest) => { if (type === 'message') live.delete(fn); remove(type, fn, ...rest); };
+  parent.probes = 0;
+  addEventListener('message', ({ source, data }) => {
+    if (source !== parent || data?.harness !== 'fence') return;
+    if (++parent.probes > 1) return parent.postMessage(data, '*');
+    parent.dispatchEvent(new MessageEvent('message', { source: parent, data }));
+    parent.postMessage({ ...data, harness: 'other' }, '*');
+    parent.postMessage({ ...data, id: 'other' }, '*');
+  });
+</script>`;
+
+it('releases the listener and pending evaluation when a fence gets no matching reply', () => withWidget(missedFence, async (page, frame) => {
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
+  const evaluate = vi.spyOn(page, 'evaluate');
+  try {
+    await settled(page, frame);
+    const pending = evaluate.mock.settledResults.filter(result => result.type === 'incomplete').length;
+    const counts = await page.evaluate(() => ({ probes: (window as any).probes, live: (window as any).live.size }));
+    expect({ ...counts, pending }).toEqual({ probes: 4, live: 0, pending: 0 });
+  } finally { evaluate.mockRestore(); }
 }), 30000);

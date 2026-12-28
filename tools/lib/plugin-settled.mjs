@@ -1,7 +1,7 @@
 import { STEP } from './checks.mjs';
 
 // One round trip may not answer: a remount replaces the frame, or the page clock is paused. Node keeps this limit,
-// so the page clock cannot stop it; an answer that comes later goes to a promise that nobody reads.
+// so the page clock cannot stop it.
 const ROUND_TRIP = 1000;
 // The frame's CSP forbids a string expression, so one function gives both the wait and the state report.
 const frameState = report => {
@@ -43,18 +43,32 @@ export async function settled(page, frame) {
   const roundTrip = async answer => {
     let timer;
     answer.catch(() => {});
-    try { return await Promise.race([answer, new Promise(resolve => { timer = setTimeout(resolve, ROUND_TRIP, false); })]); }
+    try { return await Promise.race([answer, new Promise(resolve => { timer = setTimeout(resolve, Math.min(ROUND_TRIP, timeout()), false); })]); }
     finally { clearTimeout(timer); }
   };
-  const fence = () => roundTrip(page.evaluate(id => new Promise(resolve => {
-    const target = window.harnessWidgets.at(-1).frame.contentWindow;
-    function echo(event) {
-      if (event.source !== target || event.data?.harness !== 'fence' || event.data.id !== id) return;
-      removeEventListener('message', echo); resolve(true);
-    }
-    addEventListener('message', echo);
-    target.postMessage({ harness: 'fence', id }, '*');
-  }), `settled-${Math.random()}`));
+  const fence = async () => {
+    const id = `settled-${Math.random()}`;
+    const answered = await roundTrip(page.evaluate(id => new Promise(resolve => {
+      const target = window.harnessWidgets.at(-1).frame.contentWindow;
+      const pending = window.harnessFences ??= new Map();
+      function finish(ok) {
+        removeEventListener('message', echo);
+        pending.delete(id);
+        resolve(ok);
+      }
+      function echo(event) {
+        if (event.source !== target || event.data?.harness !== 'fence' || event.data.id !== id) return;
+        finish(true);
+      }
+      // postMessage queues a task. If sending throws, no listener needs cleanup.
+      target.postMessage({ harness: 'fence', id }, '*');
+      pending.set(id, finish);
+      addEventListener('message', echo);
+    }), id));
+    // The Node timeout ends the race but leaves the host listening, even if the frame is gone.
+    if (!answered) await roundTrip(page.evaluate(id => window.harnessFences?.get(id)?.(false), id));
+    return answered;
+  };
   // A detached frame (a remount) gives no answer; the pass then runs again.
   const timers = async widget => {
     const now = () => widget.evaluate(() => Date.now()).catch(() => undefined), start = await now();
