@@ -2147,3 +2147,22 @@ it.each(['unreadable', 'quota', 'lesson'])('an old bookmark clears the old board
   expect(play.save()).toBe(false);
   expect([...stored]).toEqual(before);
 });
+
+it.each(['new', 'resign', 'account'])('a switch invalidates first deal and board choices while the menu shows %s', menuPage => {
+  const { play } = page();
+  play.restore(null, { ...request, title: true });
+  const start = play.generation();
+  const dialog = (id: string) => document.getElementById(id) as HTMLDialogElement;
+  const menu = dialog('menu-sheet');
+  menu.querySelector = ((selector: string) => selector.includes('"' + menuPage + '"') ? {} : null) as typeof menu.querySelector;
+  dialog('over').returnValue = 'rematch';
+  stored.set(SAVE_KEY, JSON.stringify(original));
+  play.fromAccount(['settings', 'lessons', 'saved_game'], true);
+  expect(play.generation()).not.toBe(start);
+  expect(dialog('title-screen').close).toHaveBeenCalled();
+  expect(dialog('new-game').close).toHaveBeenCalled();
+  expect(menu.close).toHaveBeenCalledTimes(menuPage === 'account' ? 0 : 1);
+  expect(dialog('over').returnValue).toBe('');
+  expect(play.game().history.map(h => h.lan)).toEqual(original.moves);
+  expect(readSave().save?.moves).toEqual(original.moves);
+});

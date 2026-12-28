@@ -5,7 +5,7 @@ const PAGES: Record<string, { title: string; parent?: string }> = {
   resign: { title: 'Resign', parent: 'menu' },
 };
 
-export function initMenu(actions: { playAgain: () => void; resignSide: () => number | null }): void {
+export function initMenu(actions: { samePlayer: () => boolean; playAgain: () => void; resignSide: () => number | null }): void {
   const sheet = document.getElementById('menu-sheet') as HTMLDialogElement;
   const button = document.getElementById('menu-btn')!;
   const back = document.getElementById('menu-back')!;
@@ -64,6 +64,10 @@ export function initMenu(actions: { playAgain: () => void; resignSide: () => num
   sheet.addEventListener('click', e => {
     const target = (e.target as HTMLElement).closest<HTMLElement>('button');
     if (!target) return;
+    if (['new-game-btn', 'play-again', 'resign-confirm'].includes(target.id)
+      && (!sheet.open || target.closest<HTMLElement>('[data-menu-page]')?.hidden || !actions.samePlayer())) {
+      e.stopImmediatePropagation(); return;
+    }
     if (target.getAttribute('aria-disabled') === 'true') { e.stopImmediatePropagation(); return; }
     if (target.dataset.go) { go(target.dataset.go); return; }
     if (['new-game-btn', 'rules-btn', 'resign-confirm'].includes(target.id)) close();

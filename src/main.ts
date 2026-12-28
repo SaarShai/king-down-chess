@@ -98,11 +98,20 @@ const play = connectPlay(view, {
   keys: () => keys, account: () => account, setup: () => setup, openNewGame: () => openNewGame(),
 });
 
+// A press can arrive before another tab's storage event. Cancel it if the board changes hands.
+const playerChanged = () => play.fromAccount(['settings', 'lessons', 'saved_game'], true);
+function samePlayer(): boolean {
+  if (!openLocalPlayer()) return true;
+  playerChanged();
+  return false;
+}
+
 /* ---- New game ---- */
 const SETUP_KEY = 'kingdown.new-game';
 const loadSetup = (): Setup | null => { try { return parseSetup(JSON.parse(localStorage.getItem(SETUP_KEY) ?? 'null')); } catch { return null; } };
 /** Start game: the dialog's setup becomes the next game's, and its army starts. */
 const dialog = newGameDialog(s => {
+  if (!$<HTMLDialogElement>('new-game').open || !samePlayer()) return;
   setup = s;
   try { localStorage.setItem(SETUP_KEY, JSON.stringify(s)); } catch { /* private mode: the choices last this visit */ }
   play.newGame(s.army === 'classic' ? CLASSIC_CHESS : undefined);
@@ -111,7 +120,7 @@ const openGameSetup = (choices: Setup): void => dialog.open(choices, play.warnin
 
 const openNewGame = (): void => openGameSetup(setup);
 $('new-game-btn').onclick = openNewGame;
-initMenu({ playAgain: () => play.newGame(), resignSide: play.resigner });
+initMenu({ samePlayer, playAgain: () => play.newGame(), resignSide: play.resigner });
 initTable(() => { void play.showPly(null, false); });
 // Nothing between connectPlay and this line may call refresh(), drawMarks() or showPly(): they read `keys`.
 const keys = connectKeys($('board'), play, play.commands);
@@ -161,10 +170,10 @@ play.restore(saved, { link: openLink, continues, urlRules: !!(preset || kings ||
     : unread ? `The game link holds a piece that this version cannot read.${saved ? ' Your saved game stays.' : ''}` : '' });
 // The browser checks (tools/qa.mjs) read the live position; set after restore, so a check that waits for it sees the restored game.
 (window as unknown as Record<string, unknown>).fen = () => toFen(play.game().pos);
+const titleGeneration = play.generation();
 await view.ready();
-const playerChanged = () => play.fromAccount(['settings', 'lessons', 'saved_game'], true);
 watchLocalPlayer(playerChanged);
-if (openLocalPlayer()) playerChanged(); // Another tab can sign out while the pieces load.
+samePlayer(); // Another tab can sign out while the pieces load.
 document.documentElement.classList.add('local-ready');
 if ($('asset-status').textContent === 'Loading pieces…') $('asset-status').textContent = '';
 guide.fill(); // after every setRules path (URL preset / save restore)
@@ -172,7 +181,7 @@ setSound(settings.sound());
 play.moments.restore();
 play.refresh();
 if (showHome) home.open();
-if (!fen) play.save(); // pin the random back rank so a reload keeps this game (and keep an opened link's game)
+if (!fen && play.generation() === titleGeneration) play.save(); // pin the random back rank so a reload keeps this game (and keep an opened link's game)
 void import('./account/account').then(m => { account = m; m.changed(); m.startAccount(play.fromAccount, play.savedGames); })
   .catch(() => { /* offline on a first visit: play on without an account */ });
 if (!gameLink && params.has('design')) { // an old Workshop `?design=` link: the Workshop is parked, so the page shows the game
@@ -180,8 +189,10 @@ if (!gameLink && params.has('design')) { // an old Workshop `?design=` link: the
   url.searchParams.delete('design');
   history.replaceState(null, '', url);
 }
-const titleChoice = await titleClosed; // the computer waits for the player, and no dialog opens over the title
+const picked = await titleClosed; // the computer waits for the player, and no dialog opens over the title
 await play.previously.start();
+// A choice made before the pieces loaded or before a replay ended belongs to that game alone.
+const titleChoice = samePlayer() && play.generation() === titleGeneration ? picked : 'continue';
 if (titleChoice === 'start') startFirstDeal(SETUP_KEY, (s, army) => { setup = s; play.newGame(army); teachFirstGame(play.game()); play.refresh(); });
 else {
   if (titleChoice === 'play') {

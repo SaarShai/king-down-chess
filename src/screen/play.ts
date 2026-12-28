@@ -960,6 +960,16 @@ export function connectPlay(view: BoardView, c: {
 
   /** Sections the account had newer than this device; account/sync.ts already wrote them to the save. */
   function fromAccount(down: string[], switched = false): void {
+    if (switched || down.includes('saved_game')) {
+      // These choices name the previous game. A close event for a rematch can still be in the queue.
+      $<HTMLDialogElement>('title-screen').close('continue');
+      $<HTMLDialogElement>('new-game').close();
+      const menu = $<HTMLDialogElement>('menu-sheet');
+      if (menu.querySelector('[data-menu-page="new"]:not([hidden]), [data-menu-page="resign"]:not([hidden])')) menu.close();
+      const over = $<HTMLDialogElement>('over');
+      over.returnValue = '';
+      over.close();
+    }
     if (switched) {
       // A failed read must leave neither a position to display nor a lesson that returns to the old game.
       reset();
@@ -976,7 +986,6 @@ export function connectPlay(view: BoardView, c: {
       settings.resetSettings();
       savedJSON = gameJSON(null);
       loadedTime(null);
-      $<HTMLDialogElement>('over').close('');
       $('title-continue').hidden = true;
       sync(game.pos);
       orient();
@@ -1121,7 +1130,7 @@ export function connectPlay(view: BoardView, c: {
   };
 
   return {
-    game: () => game, sides: (): readonly [Side, Side] => sides, preset: () => preset, skill: () => skill, setSkill: (level: SkillName): void => { skill = level; },
+    generation: () => gen, game: () => game, sides: (): readonly [Side, Side] => sides, preset: () => preset, skill: () => skill, setSkill: (level: SkillName): void => { skill = level; },
     shownPos, selected: () => selected, pending: () => pending, inspected: () => inspected, candidates, flipped: () => flipped,
     refresh, drawMarks, save, saveSettings: () => save(false, true), reset, maybeAi, ended, resigner, showPly, newGame, startLesson, openSaved, fromAccount, seat, restore,
     savedGames: {
