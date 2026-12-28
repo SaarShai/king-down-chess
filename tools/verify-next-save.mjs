@@ -45,6 +45,15 @@ const goal = /^Checkmate wins\.(?:\n|$)/; // a second line can say how to begin
 const writes = page => page.evaluate(() => window.writes);
 // The match stays hidden until its board has loaded: on a busy machine that is seconds after the state is ready.
 const ready = page => page.waitForFunction(lines => document.body.dataset.page === 'game' && document.querySelector('.play-game')?.checkVisibility({ visibilityProperty: true }) && lines.includes(document.querySelector('.play-state')?.textContent), [text.ready, text.first, text.check]);
+// Tapping another piece must keep the staged move on the board and in the save.
+async function tapAnotherPiece(page) {
+  const game = page.locator('.play-game');
+  await game.getByRole('gridcell', { name: /^d2 / }).click();
+  await game.getByRole('gridcell', { name: /^e4 .*Pawn/ }).waitFor();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('kingdown.save')));
+  assert.deepEqual([saved.moves, saved.staged], [['e2-e4'], 1]);
+  return saved.back;
+}
 try {
   {
     // The second visit of a player who chooses Powers on Home (launch decision 26): a step, Undo, a step, End turn and the reply.
@@ -66,11 +75,7 @@ try {
     await driver.movePawn();
     assert.doesNotMatch(await guidance(page), /New:|Holy Light/, 'the staged move replaces the news');
     assert.deepEqual((await writes(page)).at(-1), { moves: 1, staged: 1, skill: 'beginner', pace: 'normal', coords: true, sound: true }, 'a step writes the staged turn; there is one motion speed; sound is on by default');
-    // The move waits for End turn. Two test players tapped another piece here, and their move went back without a word.
-    await page.locator('.play-game').getByRole('gridcell', { name: /^d2 / }).click();
-    await page.locator('.play-game').getByText(UNDO_FIRST).locator('visible=true').first().waitFor({ timeout: 5000 });
-    assert.deepEqual(await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('kingdown.save')); return [s.moves.length, s.staged]; }), [1, 1], 'a tap on another piece keeps the move that waits');
-    await page.locator('.play-game').getByRole('gridcell', { name: /^e4 .*Pawn/ }).waitFor();
+    await tapAnotherPiece(page);
     await button(page, text.undo).click();
     assert.deepEqual((await writes(page)).at(-1).moves, 0, 'Undo writes');
     assert.match(await guidance(page), news, 'Undo restores the news');
@@ -78,6 +83,25 @@ try {
     assert.doesNotMatch(await guidance(page), /New:|checkmate/i, 'the news gives way to the reply');
     const after = (await writes(page)).slice(-3).map(w => [w.moves > 1 ? 'more' : w.moves, w.staged]);
     assert.deepEqual(after, [[1, 1], [1, 0], ['more', 0]], 'End turn writes the handed-over turn, then the reply writes');
+    await context.close();
+  }
+  // Deal both cases with danger marks on by default. A Paladin on e8 can take the pawn.
+  for (const [back, threat] of [['NRAMKGOS', ''], ['SARKLBMM', 'Their Paladin can capture it here.']]) {
+    const { page, context, driver } = await open(null, null, RETURNING);
+    await page.evaluate(back => sessionStorage.setItem('kingdown.new-game-return', JSON.stringify({
+      setup: 'pieces', level: 'casual', sideChoice: 'light', opponent: 'computer', options: {},
+      deal: { back, player: 0, rules: { kings: [null, null], hands: [[], []] } },
+    })), back);
+    await button(page, 'Play against the Bot').click();
+    await button(page, 'Start match').click();
+    await ready(page);
+    await driver.movePawn();
+    const game = page.locator('.play-game'), warning = game.locator('.play-loss:visible');
+    if (threat) await warning.filter({ hasText: threat }).waitFor({ timeout: 5000 });
+    assert.equal(await tapAnotherPiece(page), back);
+    if (!threat) await game.getByText(UNDO_FIRST).locator('visible=true').first().waitFor({ timeout: 5000 });
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    assert.deepEqual(await warning.allTextContents(), threat ? [threat] : []);
     await context.close();
   }
   {
