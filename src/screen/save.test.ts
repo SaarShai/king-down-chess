@@ -3,7 +3,7 @@ import { SETTINGS as SYNCED } from '../account/sync';
 import { gameJSON, readSave, savedGame, SAVE_KEY, SETTINGS, storedSettings, writeSave, type Save, type SaveRead } from './save';
 import { settingsOf } from './settings';
 import { toFen } from '../rules/setup';
-import { RULES_2017 } from '../rules/rules';
+import { POWERS_BALANCED, RULES_2017 } from '../rules/rules';
 import { Game } from '../game';
 import { DARK_ROOK_CASES, DARK_ROOK_SAVE } from '../render/papercraft/pick-fixtures.mjs';
 
@@ -178,6 +178,32 @@ describe('saved game candidates', () => {
     const reloaded = savedGame({ ...save, moves: [lan] });
     expect(toFen(reloaded.pos)).toBe(toFen(game.pos));
     expect(reloaded.pos.used).toEqual([1, 0]);
+  });
+
+  it.each([
+    { card: 'Strike', mark: '!', moves: ['e2-e3', 'e7-e6'], next: ['Qd1-e2', 'Qd8-e7', 'Qe2-d1'] },
+    { card: 'March', mark: '!M', moves: ['e2-e3', 'e7-e6', 'd2-d3', 'b7-b6'], next: ['d3-d5', 'b6-b4', 'e3-e5'] },
+  ])('restores and undoes old $card moves and both Mirror copies', ({ card, mark, moves, next: [a, b, again] }) => {
+    const hand = [card, 'Mirror', 'MirrorB'], mud = { king: 'Mud', power: 'March' };
+    const kings = card === 'March' ? [mud, mud] : [null, null];
+    const start = { ...base, rules: { ...POWERS_BALANCED, kings, hands: [hand, hand] }, moves };
+    const plain = savedGame({ ...start, moves: [...moves, a, b] });
+    const before = toFen(plain.positionAfter(moves.length)), after = toFen(plain.pos);
+    // Only Black can use Mirror. White has not yet seen an opposing card.
+    const opening = [['', 1], ['!Z', 4]] as const, replies = [...opening, ['!Y', 2]] as const;
+    for (const [white, whiteBit] of opening) for (const [black, blackBit] of replies) {
+      const pair = [a + mark + white, b + mark + black];
+      const game = savedGame({ ...start, moves: [...moves, ...pair] });
+      expect(game.history.map(h => h.lan)).toEqual([...moves, ...pair]);
+      const end = `${after} u${whiteBit}.${blackBit}/y${card}.${card}`;
+      expect(toFen(game.pos)).toBe(end);
+      expect(game.legal.map(m => game.context.toLan(game.pos, m))).toContain(again);
+      expect(game.playLan([again + mark + white], 'recorded')).toBe(0); // already spent
+      game.undo(); game.undo();
+      expect(toFen(game.pos)).toBe(before);
+      expect(game.playLan(pair, 'recorded')).toBe(2);
+      expect(toFen(game.pos)).toBe(end);
+    }
   });
 });
 
