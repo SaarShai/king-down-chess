@@ -2,11 +2,39 @@ import { expect, it, vi } from 'vitest';
 import { firstState, setPuzzles } from '../../puzzles/daily';
 import * as cuts from '../play/page/dots';
 import { open } from '../play/page/letters';
+import type { Page } from '../play/page/frame';
 import { solvedBox, startBox } from './hall-box';
-import { sealName, sealNodes } from './screens';
+import { SHARE_FAILED, sealName, sealNodes } from './screens';
 
 vi.mock('../play/page/letters', async original => ({ ...await original<object>(), write: vi.fn() }));
 vi.mock('../play/hall/asked', async original => ({ ...await original<object>(), phoneHall: () => true }));
+
+it('keeps the original Share button when a clip opens, even after a picture result', async () => {
+  open(cuts);
+  const status = { textContent: '', setAttribute() {} }, source = { focus: vi.fn() }, swap = vi.fn();
+  vi.stubGlobal('document', { createElement: () => status });
+  try {
+    const openClip = vi.fn(() => true);
+    const onShare = vi.fn().mockResolvedValueOnce({ done: 'shared', copied: false, saved: false })
+      .mockRejectedValueOnce(new Error('unavailable'));
+    const box = solvedBox(firstState(1), { earlier: true, openClip, onShare });
+    box.open!({ element: { querySelector: () => source }, swap } as unknown as Page);
+    const share = box.first().keys.find(key => key.id === 'share')!;
+    for (const [count, text] of [undefined, 'Shared.', SHARE_FAILED, ''].entries()) {
+      if (count) {
+        openClip.mockReturnValueOnce(false);
+        await new Promise<void>(done => { source.focus.mockImplementationOnce(() => done()); share.press(); });
+        expect(status.textContent).toBe(text);
+      }
+      share.press();
+      await Promise.resolve();
+      expect(openClip).toHaveBeenLastCalledWith(source);
+      expect(onShare).toHaveBeenCalledTimes(count);
+      expect(swap).toHaveBeenCalledTimes(count);
+      expect(source.focus).toHaveBeenCalledTimes(count);
+    }
+  } finally { vi.unstubAllGlobals(); }
+});
 
 it('keeps the full explanation above the medals on the phone chest', () => {
   open(cuts);
