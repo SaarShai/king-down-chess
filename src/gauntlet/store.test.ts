@@ -84,6 +84,34 @@ describe('gauntlet store', () => {
     expect(openDaily(day, true, at(day), createDailyRun(day), null)!.saved).toBeNull();
   });
 
+  it.each(['win', 'loss'] as const)('keeps a Daily %s final when only the result was saved', outcome => {
+    const day = '2026-12-05', next = '2026-12-06', today = new Date(day), tomorrow = new Date(next);
+    let battle = resolveBattle(pickStarter(createDailyRun(day), 0), 'loss');
+    for (let i = 0; i < 3; i++) {
+      const draft = resolveBattle(battle, 'win');
+      battle = applyDraft(draft, draft.pendingDraft![i].id);
+    }
+    const draft = resolveBattle(battle, 'win');
+    const last = applyDraft(draft, draft.pendingDraft![0].id);
+    const result = resolveBattle(last, outcome);
+    expect(result.status).toBe(outcome === 'win' ? 'won' : 'lost');
+    for (const checkpoint of [draft, last]) {
+      const st = stub();
+      expect(saveRun(checkpoint, st)).toBe(true);
+      const blocked = { ...st, setItem: () => { throw new Error('interrupted'); } };
+      if (checkpoint === draft) expect(saveRun(last, blocked)).toBe(false);
+      expect(saveRun(result, blocked)).toBe(false);
+      expect(openDaily(next, true, tomorrow, loadRun('daily', st), readStats(st))?.saved).toEqual(checkpoint);
+      expect(saveStats(recordFinish(null, result), st)).toBe(true);
+      const saved = loadRun('daily', st), stats = readStats(st);
+      expect(stats?.dailyResults[day]).toMatchObject({ status: result.status, heartsLeft: result.hearts });
+      expect.soft(openDaily(day, false, today, saved, stats)).toEqual({ dateKey: day, saved: null, canBegin: false });
+      expect.soft(openDaily(next, true, tomorrow, saved, stats)).toEqual({ dateKey: next, saved: null, canBegin: true });
+      expect.soft(openDaily(day, false, tomorrow, saved, stats)).toBeNull();
+      expect(openDaily(day, false, today, result, stats)?.saved).toEqual(result);
+    }
+  });
+
   it('saves and loads a run per mode, with only the two Gauntlet keys, never the game save', () => {
     const save = '{"version":3,"game":"keep me"}';
     const st = stub({ 'kingdown.save': save });
