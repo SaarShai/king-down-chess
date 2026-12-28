@@ -6,7 +6,7 @@ import guide from 'virtual:field-guide';
 import * as dots from '../page/dots';
 import { open, widthOf } from '../page/letters';
 import { matchLines } from '../../clips/lesson';
-import { newPromotionText, FOUR_PROMOTION, LINEUP_PROMOTION } from '../../../promotion-text';
+import { guidePromotion, newPromotionText, FOUR_PROMOTION, LINEUP_PROMOTION } from '../../../promotion-text';
 import { DEFAULT_RULES, POWERS_OCTOBER } from '../../../rules/rules';
 import { column, hallGuide, lay, lineOf, often, phoneArt, railOf } from './hall-guide';
 import { isPainted, LAST_ROW } from './spot';
@@ -18,6 +18,16 @@ test('every page of the phone Guide has its picture', () => {
   // A picture that does not come leaves the page before it on the screen, so a missing file is a page that nobody can open.
   expect(shown.length).toBeGreaterThan(40);
   for (const entry of shown) expect(existsSync(new URL(`../../../../public${phoneArt(entry)}`, import.meta.url)), phoneArt(entry)).toBe(true);
+});
+
+test('Burn restricts the attacking piece, so a pawn can still be a target', () => {
+  expect(lineOf(shown.find(entry => entry.id === 'card/Burn')!)).toContain('Your pawns, Guards and king cannot use Burn.');
+});
+
+test('Control excludes pushes, swaps and Guard captures in the Guide', () => {
+  const control = lineOf(shown.find(entry => entry.id === 'card/Control')!);
+  expect(control).toContain('No pawns, kings, pushes or swaps.');
+  expect(control).toContain('Guards cannot capture.');
 });
 
 test('every rule of the phone Guide keeps all its words and stays inside its column', () => {
@@ -40,13 +50,20 @@ test('desktop pages show every word in two lines and retain the match rules', ()
     expect(lines.join(' '), entry.id).toBe(line);
     for (const part of lines) expect(widthOf(part, size), part).toBeLessThanOrEqual(room);
   }
-  expect(matchLines()).toContain(LINEUP_PROMOTION);
-  expect(matchLines(FOUR_PROMOTION)).toContain(FOUR_PROMOTION);
-  expect(matchLines(FOUR_PROMOTION)).not.toContain(LINEUP_PROMOTION);
   const power = (key: string) => shown.find(e => e.id === 'power/' + key)!;
   for (const id of ['Freeze', 'Sacrifice', 'IceWall']) expect(often(power(id)), id).toContain('Once per match.');
   expect(often(power('Leap'))).toContain('3 uses.');
   expect(often(power('IceWall'), { ...DEFAULT_RULES, ...POWERS_OCTOBER })).toContain('2 uses.');
+});
+
+test('More rules keeps the lineup demo for the general Guide and follows the match when playing', () => {
+  const general = newPromotionText + ' In Learn and Daily, choose a queen, rook, bishop or knight.';
+  expect(matchLines()).toContain(general);
+  expect(guidePromotion()).toEqual({ line: general, standard: false });
+  expect(guidePromotion('lineup:RBAKGABR:RBAKGABR')).toEqual({ line: LINEUP_PROMOTION, standard: false });
+  expect(guidePromotion('standard')).toEqual({ line: FOUR_PROMOTION, standard: true });
+  expect(matchLines(FOUR_PROMOTION)).toContain(FOUR_PROMOTION);
+  expect(matchLines(FOUR_PROMOTION)).not.toContain(general);
 });
 
 test('every live card in the Guide uses the same full picture as the reveal', () => {
@@ -80,7 +97,9 @@ test('Last row on a phone shows the lineup and its own demo, and can return to C
     const page = hallGuide(spot, { go }).first();
     expect(page.phone).toBe(true);
     expect(page.pictures).toContain('/ui/lands/guide/last-row.webp');
-    expect(page.words?.[1].text.replaceAll('\n', ' ')).toBe(newPromotionText);
+    const rule = page.words![1].text;
+    expect(rule.replaceAll('\n', ' ')).toBe(newPromotionText + ' In Learn and Daily, choose a queen, rook, bishop or knight.');
+    expect(rule.split('\n').length).toBeLessThanOrEqual(4);
     expect(page.keys.find(key => key.marks?.['aria-current'] === 'true')?.id).toBe('Last row');
     expect(page.keys.some(key => key.id === 'watch')).toBe(true);
     page.keys.find(key => key.id === 'Check')!.press();

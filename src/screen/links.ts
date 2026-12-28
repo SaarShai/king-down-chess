@@ -1,4 +1,4 @@
-import { isLineup } from '../rules/rules';
+import { isLineup, parseKings } from '../rules/rules';
 import { copyText } from '../clipboard';
 import { moveNumbers } from '../move-text';
 import type { Game } from '../game';
@@ -11,12 +11,23 @@ import { toFen } from '../rules/setup';
 export const RULE_PRESETS: Readonly<Record<string, Readonly<Rules>>> = { 2017: RULES_2017, 2021: RULES_2021,
   ...Object.fromEntries(Object.entries(POWER_READINGS).filter(([name]) => name !== TODAYS_READING).map(([name, powers]) => [name, Object.freeze({ ...DEFAULT_RULES, ...powers })])) };
 
-/** The `?rules=` name of the preset that these rules play, or null for the current rules. */
+/** A powered game names its reading even when that reading is current. */
 export function rulesName(rules: Rules): string | null {
   const same = (preset: Rules): boolean => (Object.keys(preset) as (keyof Rules)[])
     .every(k => k === 'kings' || k === 'design' || JSON.stringify(preset[k]) === JSON.stringify(rules[k]));
   const name = Object.keys(RULE_PRESETS).find(name => same(RULE_PRESETS[name])) ?? readingOf(rules); // cards or a longer Beast chain do not hide older powers
-  return name && name !== TODAYS_READING ? name : null;
+  return name ?? null;
+}
+
+/** Launch links omitted the reading. Only a whole powered game gets that fallback, never a practice position. */
+export function linkedGameRules(params: URLSearchParams, current: Rules): Rules {
+  if (!params.has('moves') || !(params.has('army') || params.has('fen'))) return { ...current };
+  const encoded = params.get('kings');
+  const kings = encoded ? parseKings(encoded) : current.kings;
+  const name = params.get('rules') ?? (encoded && kings.some(Boolean) ? 'wall' : null);
+  const preset = name === TODAYS_READING ? { ...DEFAULT_RULES, ...POWER_READINGS[name] }
+    : name && Object.hasOwn(RULE_PRESETS, name) ? RULE_PRESETS[name] : undefined;
+  return { ...(preset ?? current), kings, design: current.design };
 }
 
 /**
@@ -26,9 +37,9 @@ export function rulesName(rules: Rules): string | null {
 export function gameUrl(page: { origin: string; pathname: string }, rules: string | null, kings: Rules['kings'],
   start: { army: string } | { fen: string }, lans: readonly string[], design?: string, promotion?: Rules['promotionSet']): string {
   const url = new URL(page.pathname, page.origin);
-  if (rules) url.searchParams.set('rules', rules);
-  if (promotion && isLineup(promotion)) url.searchParams.set('promotion', 'lineup');
   const k = kingsParam(kings);
+  if (rules || k) url.searchParams.set('rules', rules ?? TODAYS_READING);
+  if (promotion && isLineup(promotion)) url.searchParams.set('promotion', 'lineup');
   if (k) url.searchParams.set('kings', k);
   if (design) url.searchParams.set('design', design);
   if ('army' in start) url.searchParams.set('army', start.army);

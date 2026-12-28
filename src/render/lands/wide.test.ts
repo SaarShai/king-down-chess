@@ -17,7 +17,7 @@ it.each(sizes)('centres the live camera and keeps the whole sword at %i by %i (%
   expect(lower.y + 931 * lower.dot).toBeLessThanOrEqual(height);
   expect(lower.x).toBeGreaterThanOrEqual(0);
   expect(lower.x + 718 * lower.dot).toBeLessThanOrEqual(width);
-  const { across, above } = margins(fit, { x: 0, y: 0 } as DOMRect);
+  const { across, above } = margins(fit, { x: 0, y: 0 }, width, height);
   expect(x - across * dot).toBeLessThanOrEqual(0);
   expect(x + (718 + across) * dot).toBeGreaterThanOrEqual(width);
   expect(y - above * dot).toBeLessThanOrEqual(0);

@@ -3,8 +3,18 @@ import { cardName } from '../../powers-ui';
 import { TAG_POWER } from '../../rules/engine';
 import { cardLine, lostNames, pieces } from '../play/texts';
 
-/** Name the rule of a lone card without showing a move. With two cards, the choice is part of the puzzle: name neither. */
+/**
+ * The line under the goal. A puzzle that was made while Death Touch reached 2 squares keeps that reach (season-1.ts) and says so:
+ * the player's next match has the shorter one.
+ */
 export function dailyCardRule(game: Game): string | undefined {
+  const { kings, deathTouchReach } = game.rules, rule = cardRule(game);
+  if (!deathTouchReach || !kings.some(king => king?.power === 'DeathTouch')) return rule;
+  const whose = kings[game.pos.turn]?.power === 'DeathTouch' ? 'your' : 'Bot’s';
+  return rule ? `Earlier rules. ${rule}` : `Earlier rules: ${whose} King also reaches 2 squares ahead or back.`;
+}
+/** Name the rule of a lone card without showing a move. With two cards, the choice is part of the puzzle: name neither. */
+function cardRule(game: Game): string | undefined {
   const hand = game.rules.hands[game.pos.turn];
   if (!hand.length) {
     const rival = game.pos.turn === 0 ? 1 : 0;

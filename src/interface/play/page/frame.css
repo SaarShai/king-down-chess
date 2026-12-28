@@ -4,6 +4,7 @@
   &:not([open]) { display: none; }
   &::backdrop { background: none; backdrop-filter: none; animation: none; }
   & > .look-art { position: absolute; inset: 0; width: 718px; height: 937px; display: block; image-rendering: pixelated; }
+  & > .look-life { position: absolute; display: block; image-rendering: pixelated; pointer-events: none; opacity: 0; transition: opacity .6s linear; &[data-on] { opacity: 1; } }
   & > .look-ground { position: absolute; inset: 0; }
   /* The phone: 585 dots are 390 px. */
   &[data-phone] { width: 585px; height: 1266px; zoom: calc(2 / 3); & > .look-art { width: 585px; height: 1266px; } & [data-key]:focus-visible { outline-width: 3px; } }

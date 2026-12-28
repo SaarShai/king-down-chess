@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { POWERS_BALANCED } from '../rules/rules';
 import { TEACHING_PACK } from './index';
 import { judgeTurn, puzzleGame, solutionTurns } from './play';
 import { SEASON_1, SEASON_1_RESERVE, SEASON_1_SETS, seasonPuzzle } from './season-1';
@@ -48,7 +49,10 @@ describe('season 1: the pack', () => {
 describe.each(SEASON_1.map(p => [p.id, p] as const))('season 1: %s', (_, p: TacticPuzzle) => {
   it('starts legal under the balanced powers, with a tree and a trap', () => {
     expect(p.base).toBe('balanced');
-    expect(Object.keys(p.rules).every(k => k === 'kings' || k === 'hands')).toBe(true);
+    const originalTouch = !POWERS_BALANCED.deathTouchReach && p.rules.kings?.some(k => k?.power === 'DeathTouch');
+    const { deathTouchReach, ...setup } = p.rules;
+    expect(deathTouchReach).toBe(originalTouch ? true : undefined);
+    expect(Object.keys(setup).every(k => k === 'kings' || k === 'hands')).toBe(true);
     const game = puzzleGame(p);
     expect(game.status).toBe('playing');
     expect(game.pos.turn).toBe(p.fen.split(' ')[1] === 'w' ? 0 : 1);

@@ -8,6 +8,7 @@ import type { Action, CreateOptions, DraftInput, DraftPreview, ErrorCode, Friend
 import type { PlayerSettings } from '../plugin/settings';
 import type { Icon } from '../account/profile';
 import type { ClaimReply, GuestReply } from '../match/protocol';
+import type { ArchivePage, ArchiveKey, ArchiveSource, ArchiveReplay, ArchiveStats, Receipt, SoloRecord } from '../match/archive-format';
 import type { InviteLink, StatusReply } from '../api/http';
 import { READS } from '../match/readers';
 import { CachePolicyUnavailable, withPrivateCachePolicy } from './cache-policy';
@@ -67,7 +68,7 @@ function requestSignal(owners: AbortSignal[], timeoutMs = REQUEST_TIMEOUT_MS): {
 // Keep strict request bodies and the old /status reply intact.
 const reader = `?reads=${READS}`;
 
-export function onlineClient({ token, seat, session, origin = '', fetch: send = (input, init) => fetch(input, init), tries = 4, wait = ms => new Promise(done => setTimeout(done, ms)) }: ClientOptions) {
+function transport({ token, seat, session, origin = '', fetch: send = (input, init) => fetch(input, init), tries = 4, wait = ms => new Promise(done => setTimeout(done, ms)) }: ClientOptions) {
   async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal, account = session?.()): Promise<T> {
     const owners = [signal, account].filter(owner => owner !== undefined);
     const live = () => { for (const owner of owners) owner.throwIfAborted(); };
@@ -99,6 +100,63 @@ export function onlineClient({ token, seat, session, origin = '', fetch: send = 
       cleanup();
     }
   }
+  return { call, origin, send, session, tries, wait };
+}
+
+/** Separate from the shipped website operations. The archive needs its own rollout. */
+export function archiveClient(options: ClientOptions) {
+  const { call, session, tries } = transport(options);
+  function pause(ms:number, signal?:AbortSignal, account?:AbortSignal) {
+    return new Promise<void>((resolve,reject) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const signals = [signal,account].filter(s => s !== undefined);
+      const clear = () => {
+        if (timer !== undefined) clearTimeout(timer);
+        for (const s of signals) s.removeEventListener('abort',abort);
+      };
+      function abort() { clear(); reject(signals.find(s => s.aborted)?.reason); }
+      if (signals.some(s => s.aborted)) return abort();
+      for (const s of signals) s.addEventListener('abort',abort,{once:true});
+      function done() { clear(); resolve(); }
+      if (options.wait) Promise.resolve().then(() => options.wait!(ms)).then(done,error => {clear();reject(error);});
+      else timer = setTimeout(done,ms);
+    });
+  }
+  // The server treats repeated saves and repeated hides as idempotent. Keep the
+  // original session for every attempt. A sign-out, conflict or minute limit stops retries.
+  async function write(expected: Receipt['status'], path: string, body: unknown, id: string, signal?: AbortSignal) {
+    const account = session?.();
+    for (let attempt = 1; ; attempt++) {
+      signal?.throwIfAborted();
+      account?.throwIfAborted();
+      try {
+        const reply = await call<Receipt>('POST', path, body, signal, account);
+        if (typeof reply?.id !== 'string' || reply.id.toLowerCase() !== id.toLowerCase() || reply.status !== expected) {
+          throw new OnlineError('UNAVAILABLE', 503, 'Missing match receipt.');
+        }
+        return { id, status:expected };
+      } catch (error) {
+        if (!retryable(error) || attempt >= tries || signal?.aborted || account?.aborted) throw error;
+        await pause(500 * 2 ** (attempt - 1) * (1 + Math.random()),signal,account);
+      }
+    }
+  }
+  return {
+    saveSolo: (owner: string, match: SoloRecord, signal?: AbortSignal) =>
+      write('stored', '/api/me/archive', { owner, match }, match.id, signal),
+    archive: (source: ArchiveSource, before?: string, signal?: AbortSignal) =>
+      call<ArchivePage>('GET', '/api/me/archive?' + new URLSearchParams({ source, ...(before && { before }) }), undefined, signal),
+    archiveTotals: (source: ArchiveSource, signal?: AbortSignal) =>
+      call<ArchiveStats>('GET', '/api/me/archive/totals?source=' + source, undefined, signal),
+    replay: ({ source, id }: ArchiveKey, signal?: AbortSignal) =>
+      call<ArchiveReplay>('GET', '/api/me/archive/' + encodeURIComponent(id) + '?source=' + source, undefined, signal),
+    hideReplay: (owner: string, { source, id }: ArchiveKey, signal?: AbortSignal) =>
+      write('hidden', '/api/me/archive/' + encodeURIComponent(id) + '/hide?source=' + source, { owner }, id, signal),
+  };
+}
+
+export function onlineClient(options: ClientOptions) {
+  const { call, origin, send, session, tries, wait } = transport(options);
   return {
     /** The service state with `guest_join` and `guest_counts` (no credential). A failed read gives both false. */
     async status(signal?: AbortSignal, feature: 'guest' | 'friends' = 'guest'): Promise<StatusReply> {
@@ -128,7 +186,7 @@ export function onlineClient({ token, seat, session, origin = '', fetch: send = 
     /** A friend game comes with its invitation. */
     create: (options: CreateOptions, command_id: string = crypto.randomUUID(), signal?: AbortSignal) => call<{ view: View; invite?: InviteLink }>('POST', '/api/games' + reader, { ...options, ...(command_id && { command_id }) }, signal),
     preview: (key: { token: string } | { code: string } | { invite_id: string }, signal?: AbortSignal, resume = false) => call<JoinPreview>('POST', '/api/invites/preview' + (resume ? '?resume=1' : ''), key, signal),
-    settings: (changes?: Partial<PlayerSettings>, signal?: AbortSignal) => call<{ settings: PlayerSettings; me: { handle: string | null; icon: Icon | null; deletion?: { run_after: string } } }>(changes && Object.keys(changes).length ? 'PATCH' : 'GET', '/api/me/settings', changes && Object.keys(changes).length ? changes : undefined, signal),
+    settings: (changes?: Partial<PlayerSettings>, signal?: AbortSignal) => call<{ archiveVersion?: 1; settings: PlayerSettings; me: { handle: string | null; icon: Icon | null; deletion?: { run_after: string } } }>(changes && Object.keys(changes).length ? 'PATCH' : 'GET', '/api/me/settings', changes && Object.keys(changes).length ? changes : undefined, signal),
     handle: (input: { handle?: string; icon?: Icon; check?: boolean }, signal?: AbortSignal) => call<{ me: { handle: string | null; icon: Icon | null }; available?: boolean }>('POST', '/api/me/handle', input, signal),
     record: (cursor: { before?: string; blocks_after?: string; notices_before?: string } = {}, signal?: AbortSignal) => call<{ handle: string | null; icon: Icon | null; record: PlayerRecord; blocks: { user_id: string; handle: string | null }[]; history: HistoryEntry[]; next_before: string | null; next_blocks_after: string | null } & AccountNotices>('GET', '/api/me/record' + (Object.keys(cursor).length ? '?' + new URLSearchParams(cursor) : ''), undefined, signal),
     lobby: (signal?: AbortSignal) => call<Lobby & { server_now: string }>('GET', '/api/lobby', undefined, signal),
@@ -180,6 +238,7 @@ export function onlineClient({ token, seat, session, origin = '', fetch: send = 
     profile: () => call<MyProfile>('GET', '/api/me/profile'),
     updateProfile: (changes: Partial<Settings>) => call<MyProfile>('PATCH', '/api/me/profile', changes),
     setHandle: async (handle: string) => (await call<{ me: Pick<MyProfile, 'handle' | 'icon'> }>('POST', '/api/me/handle', { handle })).me,
+    progress: (marks: Record<string, number>, signal?: AbortSignal) => call<{ marks: Record<string, number> }>('POST', '/api/me/progress', { marks }, signal),
     requestDeletion: () => call<MyProfile>('POST', '/api/me/deletion'),
     cancelDeletion: () => call<MyProfile>('DELETE', '/api/me/deletion'),
     notifications: () => call<Record<NotifyKind, { email: boolean; push: boolean }>>('GET', '/api/me/notifications'),

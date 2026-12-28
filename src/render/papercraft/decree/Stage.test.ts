@@ -12,7 +12,7 @@ import { Stage } from './Stage';
 import { BASTION } from './Firewall';
 import { boardStates } from '../../effects/states';
 
-const rules=new GameRules({...POWERS_BALANCED,kings:[{king:'Shadow',power:'DeathTouch'},null]});
+const rules=new GameRules({...POWERS_BALANCED,deathTouchReach:true,kings:[{king:'Shadow',power:'DeathTouch'},null]}); // the longer reach of a match from before the first update
 const pos=rules.fromFen('4k3/8/8/8/8/4n3/8/4K3 w - - 0 9');
 
 function fixture() {

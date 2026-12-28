@@ -10,6 +10,8 @@ export const fireAsked = () => swordAsked();
 /** When the arches are closed, when they fall, and when only the quiet flames are left. */
 const UP = [0, 13, 26, 43, 60, 76], CLOSED = 93, DRAWING = 40, DOWN = [1093, 1126, 1155, 1184, 1213, 1241, 1268], LOW = 1293, GROW = [1126, 1330] as const;
 export const FIRE_MS = 1400;
+/** From the king's sole to the first arch. The other arches still follow at 45 ms per square. */
+export const FIRE_LEAD = 90;
 /** The quiet flames are so many rows high. */
 const ROWS = 28;
 /** The trailer holds each flame for three frames at 28 fps. */
@@ -17,6 +19,14 @@ export const FLAME_MS = 3000 / 28;
 const last = (ages: readonly number[], ms: number) => Math.max(0, ages.filter(age => ms >= age).length - 1);
 /** A skip lets the arches fall at once: they do not vanish. */
 export const falling = (ms: number) => Math.max(ms, DOWN[0]);
+
+// Four exposures from the floor track. The light follows the striking heel when the figure turns.
+export function stampOn(layers: PixelLayers, floor: Spot, left: boolean, footX: number, ms: number): void {
+  if (ms < 0 || ms >= FIRE_LEAD) return;
+  const ink = layers.floor(floor);
+  ink.shine('fire-light-low', left);
+  if (ms < 70) ink.stamp(`fire-sole-${last([0, 17, 34, 52], ms)}`, left ? -footX : footX, 0, left);
+}
 
 /** The arch over one piece. It returns how many rows of the quiet flames stand already, all of them later on. */
 export function archOn(layers: PixelLayers, at: Spot, floor: Spot, left: boolean, ms: number): number {

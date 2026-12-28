@@ -12,6 +12,7 @@ import { cleanup } from '../online/jobs';
 import { createPinnedMatch, loadMatch } from './index';
 import type { View } from './protocol';
 import { GameService, GUEST_HOST_SEATS, guestName } from './service';
+import { MATCH_PARTS } from './parts';
 import { DEFAULT_OPTIONS } from './setup';
 import { PostgresMatchStore } from './store';
 
@@ -61,7 +62,7 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
   const write = createFunnelWriter(runtime);
   games = new GameService(new PostgresMatchStore(runtime), secret, (...args) => {
    const count = write(...args); pendingCounts.push(count); return count;
-  });
+  }, { ...MATCH_PARTS, guestRematch: true });
  }, 120_000);
  beforeEach(async () => {
   await flushCounts();
@@ -98,7 +99,7 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
 
  it('seats a guest on an open link, keeps the same view for a retry, and shows the guest to the host', async () => {
   const { host, gameId, token, key, view, seat } = await join();
-  expect(view).toMatchObject({ game_id: gameId, seat: 1, status: 'playing', kind: 'friend', rating_policy: 'casual', rematch_allowed: false });
+  expect(view).toMatchObject({ game_id: gameId, seat: 1, status: 'playing', kind: 'friend', rating_policy: 'casual', rematch_allowed: true });
   expect(view.invitation).toBeUndefined();
   expect(JSON.stringify(view)).not.toContain(host);
   expect(seat.name).toMatch(/^[a-z][a-z0-9_-]{1,18}[a-z0-9]$/);
@@ -113,7 +114,7 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
   // The host sees a guest, not a deleted player; the host's inbox does too.
   const hostView = await games.view(host, gameId);
   expect(hostView.opponent).toMatchObject({ handle: seat.name, guest: true, deleted: false, computer: false });
-  expect(hostView.rematch_allowed).toBe(false);
+  expect(hostView.rematch_allowed).toBe(true);
   expect((await games.inbox(host))[0].opponent).toMatchObject({ handle: seat.name, guest: true, deleted: false });
   expect(await games.guest(seat)).toEqual({ id: seat.id, name: seat.name, games: [gameId] });
  });
@@ -258,12 +259,83 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
   expect(await games.view(guest, made.game_id)).toMatchObject({ seat: 0, turn: 1, revision: moved.revision });
  });
 
- it('refuses a rematch for a guest and for an account whose opponent is a guest', async () => {
+ const ask = (choice: 'offer' | 'accept' | 'decline') => ({ type: 'rematch' as const, choice });
+ it('refuses a rematch for a guest and for an account whose opponent is a guest while that part is off', async () => {
+  const { host, gameId, guest, view } = await join(), today = new GameService(games.store, secret);
+  expect(MATCH_PARTS.guestRematch).toBe(false);
+  expect((await today.view(guest, gameId)).rematch_allowed).toBe(false);
+  const ended = await today.command(guest, gameId, command(view, { type: 'resign' }));
+  for (const who of [guest, host]) for (const choice of ['offer', 'accept', 'decline'] as const)
+   await expect(today.command(who, gameId, command(ended, ask(choice)))).rejects.toMatchObject({ code: 'ACCOUNT_NEEDED', status: 403 });
+  expect((await today.view(host, gameId)).rematch_allowed).toBe(false);
+ });
+ it('takes no question from a guest for a host who takes no new matches, and still takes the answer of that host', async () => {
   const { host, gameId, guest, view } = await join();
   const ended = await games.command(guest, gameId, command(view, { type: 'resign' }));
-  await expect(games.command(guest, gameId, command(ended, { type: 'rematch', choice: 'offer' }))).rejects.toMatchObject({ code: 'ACCOUNT_NEEDED', status: 403 });
-  const hostView = await games.view(host, gameId);
-  await expect(games.command(host, gameId, command(hostView, { type: 'rematch', choice: 'offer' }))).rejects.toMatchObject({ code: 'ACCOUNT_NEEDED', status: 403 });
+  await admin.query("update public.profiles set challenge_from='nobody' where id=$1", [host]);
+  await expect(games.command(guest, gameId, command(ended, ask('offer')))).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
+  await admin.query("update public.profiles set challenge_from='everyone' where id=$1", [host]);
+  const offered = await games.command(guest, gameId, command(ended, ask('offer')));
+  await admin.query("update public.profiles set challenge_from='nobody' where id=$1", [host]);
+  expect((await games.command(host, gameId, command(offered, ask('accept')))).rematch_game_id).toBeTruthy();
+ });
+ it.each(['guest', 'host'] as const)('a rematch asked by the %s starts when the other says yes, with the sides changed and no new invitation', async first => {
+  const { host, gameId, guest, view, seat } = await join();
+  const ended = await games.command(guest, gameId, command(view, { type: 'resign' }));
+  const [asks, answers] = first === 'guest' ? [guest, host] : [host, guest];
+  const offered = await games.command(asks, gameId, command(ended, ask('offer')));
+  expect(offered).toMatchObject({ rematch_allowed: true, rematch_offer: first === 'guest' ? 1 : 0 });
+  await expect(games.command(asks, gameId, command(offered, ask('accept')))).rejects.toMatchObject({ code: 'NOT_ALLOWED' }); // not by the one who asked
+  const accepted = await games.command(answers, gameId, command(offered, ask('accept'))), next = accepted.rematch_game_id!;
+  expect(await rows('select seat,user_id,guest_id,handle_at_start from public.game_players where game_id=$1 order by seat', [next]))
+   .toEqual([{ seat: 0, user_id: null, guest_id: seat.id, handle_at_start: seat.name }, { seat: 1, user_id: host, guest_id: null, handle_at_start: expect.any(String) }]);
+  expect(await rows('select 1 from public.game_invites where game_id=$1', [next])).toEqual([]);
+  const theirs = await games.view(guest, next); // the guest has White now
+  expect(theirs).toMatchObject({ seat: 0, status: 'playing', action: 'ready', kind: 'friend', rating_policy: 'casual' });
+  expect(JSON.stringify(theirs)).not.toContain(host);
+  expect((await games.command(guest, next, command(theirs, { type: 'turn', actions: [theirs.legal[0]] }))).turn).toBe(1);
+  expect((await games.guest(seat)).games).toEqual([next, gameId]);
+  // The guest can keep both matches in an account.
+  expect((await rows('select count(*)::int as n from public.guest_seats'))[0].n).toBe(1);
+ });
+ it('one no ends the question for the player who asked, not for the other', async () => {
+  const { host, gameId, guest, view } = await join();
+  let now = await games.command(guest, gameId, command(view, { type: 'resign' }));
+  now = await games.command(guest, gameId, command(now, ask('offer'))); now = await games.command(host, gameId, command(now, ask('decline')));
+  expect([(await games.view(guest, gameId)).rematch_allowed, (await games.view(host, gameId)).rematch_allowed]).toEqual([false, true]);
+  await expect(games.command(guest, gameId, command(now, ask('offer')))).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
+  expect(await games.command(host, gameId, command(now, ask('offer')))).toMatchObject({ rematch_offer: 0 });
+ });
+ it('starts no rematch with guests switched off, with three open matches, with a seat that is gone, or after a claim, when the rule for two accounts counts', async () => {
+  const { host, gameId, guest, view, key, seat } = await join();
+  const ended = await games.command(guest, gameId, command(view, { type: 'resign' })), offered = await games.command(guest, gameId, command(ended, ask('offer')));
+  const yes = () => games.command(host, gameId, command(offered, ask('accept')));
+  await switches(false);
+  await expect(yes()).rejects.toMatchObject({ code: 'GUEST_OFF' }); expect((await games.view(host, gameId)).rematch_allowed).toBe(false);
+  await switches(true);
+  const more = [await join(undefined, key), await join(undefined, key), await join(undefined, key)];
+  await expect(yes()).rejects.toMatchObject({ code: 'GUEST_GAME_LIMIT' });
+  await games.command(guest, more[0].gameId, command(more[0].view, { type: 'resign' }));
+  await admin.query("update public.guest_seats set expires_at=now()-interval '1 minute' where id=$1", [seat.id]);
+  await expect(yes()).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
+  await admin.query("update public.guest_seats set expires_at=now()+interval '30 days' where id=$1", [seat.id]);
+  const keeper = await account('keeper'); await games.claim(keeper, key);
+  // Two accounts now. A guest's join is no proof that these accounts met, so neither page offers it and the server refuses.
+  for (const who of [keeper, host]) expect((await games.view(who, gameId)).rematch_allowed).toBe(false);
+  await expect(yes()).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
+  expect(await rows('select 1 from public.games where rematch_game_id is not null', [])).toEqual([]);
+ });
+
+ it('starts only one more match for a guest when two people say yes at the same moment', async () => {
+  const key = seatKey(), asked: Awaited<ReturnType<typeof join>>[] = [];
+  for (let i = 0; i < 2; i++) {
+   const made = await join(undefined, key), ended = await games.command(made.guest, made.gameId, command(made.view, { type: 'resign' }));
+   asked.push({ ...made, view: await games.command(made.guest, made.gameId, command(ended, ask('offer'))) });
+  }
+  for (let i = 0; i < 2; i++) await join(undefined, key);
+  const answers = await Promise.allSettled(asked.map(({ host, gameId, view }) => games.command(host, gameId, command(view, ask('accept')))));
+  expect(answers.flatMap(answer => answer.status === 'rejected' ? [answer.reason.code] : [])).toEqual(['GUEST_GAME_LIMIT']);
+  expect(await rows("select count(*)::int as n from public.game_players p join public.games g on g.id=p.game_id where p.guest_id=$1 and g.status in ('waiting','setup','playing')", [asked[0].seat.id])).toEqual([{ n: 3 }]);
  });
 
  it('plays four plies with the pinned engine, manual setup and the eleven-card pool, then claims the board', async () => {
@@ -289,8 +361,8 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
    const promotionSet = 'standard'; // ONLINE_PROMOTION
    for (const [ply, squares] of ['e2e4', 'e7e5', 'g1f3', 'b8c6'].entries()) {
     const actor = ply % 2 ? guest : host, view = await games.view(actor, id), expected = await oracle.snapshot();
-    // Ice Wall and the two recorded starting ranks are the only rule changes since that release.
-    expect(view.rules).toEqual({ ...expected.rules, iceWallUses: 1, promotionSet }); expect(view.legal).toEqual(expected.legal);
+    // Ice Wall, the reach of Death Touch and the two recorded starting ranks are the only rule changes since that release.
+    expect(view.rules).toEqual({ ...expected.rules, iceWallUses: 1, deathTouchReach: false, promotionSet }); expect(view.legal).toEqual(expected.legal);
     const lan = view.legal.find(move => move.replace(/[^a-h1-8]/g, '') === squares);
     expect(lan, squares).toBeDefined();
     const after = await oracle.apply({ id: 'turn-' + ply, expectedRevision: ply, lan: lan! });
@@ -303,7 +375,7 @@ suite('guest seats on PostgreSQL (runtime role)', () => {
    expect(after).toMatchObject({ fen: before.fen, rules: before.rules, history: before.history, revision: before.revision, seat: before.seat });
    const [saved] = await rows('select state from public.games where id=$1', [id]);
    const replay = await loadMatch(saved.state);
-   try { const released = await oracle.snapshot(); expect(await replay.snapshot()).toEqual({ ...released, rules: { ...released.rules, iceWallUses: 1, promotionSet } }); } finally { await replay.close(); }
+   try { const released = await oracle.snapshot(); expect(await replay.snapshot()).toEqual({ ...released, rules: { ...released.rules, iceWallUses: 1, deathTouchReach: false, promotionSet } }); } finally { await replay.close(); }
   } finally { await oracle.close(); }
  });
 

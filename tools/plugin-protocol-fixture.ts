@@ -3,6 +3,7 @@ import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { createMatch, loadMatch, type LocalMatch, type MatchSetup } from '../src/match';
 import { MatchServiceError, type PostgresMatchStore } from '../src/match/store';
 import { INVITE_NOTICES } from '../src/match/invite-notices';
+import { MATCH_PARTS, type MatchParts } from '../src/match/parts';
 import { FRIEND_CODE_DAYS, GameService, startKey, TURN_DAYS, UNFINISHED } from '../src/match/service';
 import { createSchema, commandSchema, inviteSchema, friendsSchema, invitationsSchema, type CreateOptions, type RatingPolicy, type InboxEntry, type View, type Seat, type LoggedCommand, type HistoryEntry, type PlayerRecord, type InvitationRow, type InvitationState, type Friend } from '../src/match/protocol';
 import { RANKED_OPTIONS, buildSetup, defaultChoice, draw, seatChoicesNeeded, switches, validateChoice, type Draw, type Choice } from '../src/match/setup';
@@ -26,7 +27,7 @@ export type FixtureSeedInput = Omit<FixtureSeed,'history'> & { history?: (Omit<H
  * page's own engine identity, as on the hosted service; the default runs the source engine. */
 export type FixtureEngine = { createMatch: typeof createMatch; loadMatch: typeof loadMatch };
 // The default reads the module bindings at each call, so a test can spy on them.
-export function fixtureService(engine: FixtureEngine = { createMatch: (...args) => createMatch(...args), loadMatch: (...args) => loadMatch(...args) }): Pick<PluginService,keyof PluginService> & { seedPosition(setup:MatchSetup,black:boolean):Promise<string>; seed(actor:string,data:FixtureSeedInput):void; deleteMatch(id:string):Promise<void>; close():Promise<void> } {
+export function fixtureService(engine: FixtureEngine = { createMatch: (...args) => createMatch(...args), loadMatch: (...args) => loadMatch(...args) }, parts: Readonly<MatchParts> = MATCH_PARTS): Pick<PluginService,keyof PluginService> & { seedPosition(setup:MatchSetup,black:boolean):Promise<string>; seed(actor:string,data:FixtureSeedInput):void; deleteMatch(id:string):Promise<void>; close():Promise<void> } {
  // A start command ID names the game it made, joined or reused, with its input, as the database's start receipt does.
  const games = new Map<string,Game>(), starts = new Map<string,{game:string;input:string}>(), boards = new Map<string,{actor:string;game:string|null;selected:boolean}>(), profiles = new Map<string,{user_id:string;handle:string|null;icon:Icon|null}>(), settings = new Map<string,PlayerSettings>(), seeds = new Map<string,FixtureSeed>();
  const blocks = new Set<string>();
@@ -99,6 +100,11 @@ export function fixtureService(engine: FixtureEngine = { createMatch: (...args) 
   const game:Game = {rating_policy:options.mode === 'ranked' ? 'ranked-v1' : 'casual',id:randomUUID(),creator:actor,input:options,players:[null,null],choices:[null,null],ready:[!needs,!needs],drawn,turns:[0,0],revision:0,status:solo ? 'setup' : 'waiting',commands:new Map(),log:[],draw_offer:null,rematch_offer:null,rematch_game_id:null,created:Date.now(),updated:Date.now(),setup_deadline:null,deadline:null};
   game.players[seat] = actor;
   if (drawn) for (const s of [0,1] as const) { game.choices[s] = defaultChoice(options.options!,drawn,s,Math.random,solo && s !== seat); if (solo && s !== seat) game.ready[s] = true; }
+  if (options.king && !parts.kingWithInvite) fail('INVALID_INPUT',400,'Invalid input');
+  if (options.king) {
+   const choice = { king: options.king, order: drawn!.army }, error = validateChoice(options.options!,drawn!,choice); if (error) fail('INVALID_INPUT',400,error);
+   game.choices[seat] = choice; game.ready[seat] = !options.options!.arrangement;
+  }
   games.set(game.id,game); if (commandId !== undefined) starts.set(`${actor}:${commandId}`,{game:game.id,input:JSON.stringify(startKey(options))});
   const issued = send ? await issueInvite(game, actor, recipient) : undefined;
   if (solo) await enter(game); else if (!options.options) { await start(game); game.status = 'waiting'; }
@@ -245,9 +251,14 @@ export function fixtureService(engine: FixtureEngine = { createMatch: (...args) 
     if (action.choice === 'decline') g.rematch_offer = null; else if (action.choice === 'offer' && g.input.kind !== 'solo') g.rematch_offer = seat;
     else {
      const creator = g.players.find(Boolean)!;
-     const rematch = await create(creator,{...g.input,mode:'casual',colour:g.players[0] === creator ? 'black' : 'white'});
+     const rematch = await create(creator,{...g.input,king:undefined,mode:'casual',colour:g.players[0] === creator ? 'black' : 'white'});
      const next = load(rematch.game_id);
-     if (g.input.kind !== 'solo') { next.players = [g.players[1],g.players[0]]; await enter(next); }
+     if (g.input.kind !== 'solo') {
+      next.players = [g.players[1],g.players[0]];
+      const king = parts.kingWithInvite ? g.choices[1-seat]?.king : undefined;
+      if (g.input.options?.kingPowers && king) { next.choices[seat] = {king,order:next.drawn!.army}; next.ready[seat] = !g.input.options.arrangement; }
+      await enter(next);
+     }
      g.rematch_game_id = next.id; g.rematch_offer = null;
     }
    }

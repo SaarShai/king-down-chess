@@ -1,11 +1,12 @@
 import { kingDisplayName } from '../../king-label';
 import { GameRules } from '../../game-rules';
+import type { PromotionSet } from '../../rules/rules';
 import { A, B, G, K, KINGS, L, M, N, O, P, Q, R, S, type PieceType, type PowerName } from '../../rules/engine';
 import { RELEASED_CARDS } from '../../content/cards';
 import { POWER_NAME, usesAllowed } from '../../powers-ui';
 import { rulesOf } from './saved';
 import { powerMark } from './power-mark';
-import { cardLine, guideTabLabels as tabLabels, pieces, powerLines, text } from './texts';
+import { cardLine, guideTabLabels as tabLabels, pieces, powerLine, text } from './texts';
 import { learningPanel } from './learning-panel';
 import { effectRule, guideFollowUp, newPieces, type LearnSubject } from './learning';
 import { button, icon } from '../ui/kit.js';
@@ -22,7 +23,7 @@ export function guideEntries(section: string): GuideEntry[] {
   if (section === 'Kings and powers') return Object.entries(KINGS).flatMap(([king, powers]) => powers.map(power => {
     const uses = usesAllowed(power, context.rules);
     const subject = { kind: 'power' as const, id: power };
-    return { id: power, name: POWER_NAME[power], short: powerLines[power]!, full: effectRule(subject, context), art: pieceArt(`king-${king.toLowerCase()}-w`), subject, kind: `${kingDisplayName(king)} King · ${uses == null || uses === 0 ? 'Always on' : `${uses} ${uses === 1 ? 'use' : 'uses'} per match`}` };
+    return { id: power, name: POWER_NAME[power], short: powerLine(power, context.rules), full: effectRule(subject, context), art: pieceArt(`king-${king.toLowerCase()}-w`), subject, kind: `${kingDisplayName(king)} King · ${uses == null || uses === 0 ? 'Always on' : `${uses} ${uses === 1 ? 'use' : 'uses'} per match`}` };
   }));
   if (section === 'Cards') return RELEASED_CARDS.map(card => {
     const subject = { kind: 'card' as const, id: card.id };
@@ -130,6 +131,7 @@ function restore(page: HTMLElement, target: HTMLElement | null, block: ScrollLog
   });
 }
 export interface GuideOptions {
+  ideas?: boolean;
   focused?: boolean;
   /** The player asked about a King on the board: its power leads with the King's own rule. */
   king?: boolean;
@@ -137,7 +139,8 @@ export interface GuideOptions {
   match?: {
     /** The normal chess game, with castling and en passant. */
     classic?: boolean;
-    promotion?: string;
+    promotionSet?: PromotionSet;
+    deathTouchReach?: boolean;
     pieces: string[]; cards: string[]; powers: string[];
     rule(id: string): string | undefined;
     example(id: string): string | undefined;

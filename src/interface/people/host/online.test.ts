@@ -10,6 +10,7 @@ import { cardOrder, deadlineLine, gameOrder, homeInvite, personGame, requestOfVi
 import { computerPortrait } from './portrait';
 import type { PeopleState } from '../controller';
 import { fixtureService } from '../../../../tools/plugin-protocol-fixture';
+import { MATCH_PARTS } from '../../../match/parts';
 import type { InboxEntry, View } from '../../../match/protocol';
 import { passingNote, personText } from '../screens/copy';
 import { peopleController } from '../controller';
@@ -1402,9 +1403,39 @@ it.each(['invite', 'inviteBack', 'createLink'] as const)('gives the invited frie
     }
     const create = server.calls.find(call => call.method === 'POST' && call.path === '/api/games?reads=1');
     expect(create?.body).toMatchObject({ colour: 'black' });
+    expect(create?.body).not.toHaveProperty('king');
     const id = host.views[0].game_id;
     expect(await service.view('bob', id)).toMatchObject({ status: 'playing', seat: 0, turn: 0 });
     expect(await service.view('alice', id)).toMatchObject({ seat: 1, turn: 0 });
+  } finally { await service.close(); }
+});
+
+it.each(['invite', 'inviteBack', 'createLink'] as const)('sends the king of the seat via %s, so the friend starts the match alone', async path => {
+  vi.stubGlobal('location', new URL('https://kingdown.test/next.html')); vi.stubGlobal('history', { state: {}, replaceState: vi.fn() });
+  vi.stubGlobal('sessionStorage', memoryStorage()); vi.stubGlobal('navigator', {}); vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  const parts = { ...MATCH_PARTS, kingWithInvite: true }, service = fixtureService(undefined, parts);
+  try {
+    for (const handle of ['alice', 'bob']) await service.handle(handle, { handle });
+    const server = fakeServer(service), storage = memoryStorage();
+    storage.setItem('kingdown.game-options', JSON.stringify({ king: { king: 'Flame', power: 'Haste' } }));
+    const { onlineHost } = await import('./index');
+    const host = onlineHost({ parts, auth: async () => ({ onSession() {}, readSession: async () => ({ userId: 'alice', accessToken: 'alice' }) }) as never,
+      storage, fetch: server.fetch, rules: () => 'powers', setRules() {}, changed() {}, open() {}, home() {}, toast() {} });
+    await host.signIn();
+    // The New match sheet has its own king. With cards, Mud plays the power that the cards allow.
+    if (path === 'invite') await host.host.invite('bob', 'both', { ...PANEL_OPTIONS, king: { king: 'Mud', power: 'Leap' } });
+    else if (path === 'inviteBack') await host.host.inviteBack!('bob', null);
+    else await host.host.createLink('powers');
+    const king = path === 'invite' ? { king: 'Mud', power: 'March' } : { king: 'Flame', power: 'Haste' }, made = host.views[0];
+    expect(server.calls.find(call => call.method === 'POST' && call.path === '/api/games?reads=1')?.body).toMatchObject({ king });
+    expect(JSON.parse(storage.getItem(seatKingKey('alice', made))!)).toEqual(king);
+    const sent = server.calls.length;
+    await service.join('bob', path === 'createLink' ? new URL(host.linkFor(made)!).hash.slice('#join='.length) : { invite_id: made.invitation!.invite_id });
+    const friend = peopleController({ userId: 'bob', storage: memoryStorage(), server: peopleServer(onlineClient({ token: async () => 'bob', fetch: server.fetch })) });
+    await friend.open(made.game_id); expect(await friend.ready()).toBe(true);
+    const view = await service.view('bob', made.game_id);
+    expect(view).toMatchObject({ status: 'playing', seat: 0, turn: 0, action: 'ready' }); expect(view.kings![1]).toEqual(king);
+    expect(server.calls.slice(sent).filter(call => call.actor === 'alice')).toEqual([]);
   } finally { await service.close(); }
 });
 

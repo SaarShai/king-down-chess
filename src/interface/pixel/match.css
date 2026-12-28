@@ -145,4 +145,145 @@
 
   /* The focus ring: a dark line for the light grounds, and a gold one for the dark grounds. */
   & :is(button, a, input, select, textarea, summary, [role=tab], [role=button], [role=radio], [tabindex='0']):focus-visible:not(.play-square) { outline: var(--u) solid var(--p-gold); outline-offset: var(--u); box-shadow: 0 0 0 var(--u) #1c131c !important; }
+
+  /* The 2D Pixel canvas fills the square. Only the perspective board has
+     empty space at the top and bottom for the table and the two portraits. */
+  &:not(#_#_) .play-game[data-log]:not([data-board], [data-puzzle], [data-seal], [data-look], [data-look-shelf]):has(> .play-board > .play-board-host[data-engine=pixel]) {
+    /* The canvas and its grid move together, including on rotation. */
+    --flat-x: calc(var(--board-x) + (var(--board) - var(--flat-side)) / 2);
+    & > .play-board {
+      --board: var(--flat-side); left: var(--flat-x); top: var(--flat-y);
+      & > .play-board-host { clip-path: none; }
+    }
+    &[data-layout=wide] {
+      /* On its side the perspective box can be taller than the window. */
+      --flat-side: min(var(--board), var(--usable-height) - 8px);
+      --flat-y: clamp((var(--usable-height) - var(--flat-side)) * .5, var(--board-y), var(--usable-height) - var(--flat-side) - 2px);
+    }
+
+    &[data-layout=portrait] {
+      /* Keep the foot fixed. Spend the space above the board first, then
+         the space in the scroll and the hand. The open list ends at the foot. */
+      --flat-head: calc(var(--t-foe-y) + var(--t-foe-h) + 5px);
+      --flat-gap: 4px;
+      --flat-hand: 0px;
+      &:has(> .play-own > .play-hand) { --flat-hand: 62px; }
+      /* Keep a touch row for the scroll even in a square window. */
+      --flat-limit: calc(var(--t-wait-y) - 2px - var(--flat-hand) - 46px);
+      --flat-side: min(var(--board), var(--flat-limit) - var(--flat-head) - var(--flat-gap));
+      --flat-y: clamp(var(--flat-head), var(--board-y), var(--t-log-y) - var(--flat-side) - var(--flat-gap));
+      --flat-bottom: calc(var(--flat-y) + var(--flat-side));
+      --wood: max(var(--t-top), var(--flat-bottom));
+      --flat-log: max(var(--t-log-y), var(--flat-bottom) + var(--flat-gap));
+      --flat-log-h: min(max(66px, var(--t-log-y) + var(--t-log-h) - var(--flat-log)), var(--flat-limit) + 46px - var(--flat-log));
+      --flat-card-height: var(--t-hand-h);
+      --flat-cards: max(var(--t-hand-y), var(--flat-log) + var(--flat-log-h) + 4px);
+      --flat-list: max(var(--t-list-y), var(--flat-bottom) + 2px);
+      --flat-open: calc(var(--t-list-y) + var(--t-open) - var(--flat-list));
+      & > :is(.play-reader, .match-scroll, .play-own, .play-clock) {
+        --t-log-y: var(--flat-log); --t-log-h: var(--flat-log-h);
+        --t-list-y: var(--flat-list); --t-open: var(--flat-open);
+      }
+      & > :is(.play-reader:not([data-floating=true]), .match-scroll) {
+        --rod: clamp(6px, (var(--flat-log-h) - 42px) / 2, 10px);
+      }
+      & > .play-own {
+        --t-hand-y: var(--flat-cards);
+        --t-hand-h: min(var(--flat-card-height), var(--t-wait-y) - var(--flat-cards) - 2px);
+        & > .play-power { top: max(var(--flat-bottom) + 2px, var(--t-power-y)); }
+      }
+      &:not([data-scroll-open]) > .play-clock { top: max(var(--flat-bottom) + 2px, var(--t-clock-y)); }
+
+      /* Small phones use the existing compact portrait where it fits. */
+      @media (max-width: 575px) {
+        &:not([data-disc]):has(> .play-own > .play-power) { --flat-gap: 50px; }
+        /* A timer that used the perspective margin can share the power column. */
+        &[data-clock][data-disc]:not([data-scroll-open]):has(> .play-own > .play-hand) {
+          & > :is(.match-scroll, .play-reader) { --t-log-w: calc(var(--t-wait-w) - 54px); }
+          & > .play-own > .play-power { top: calc(var(--flat-log) - 2px); }
+          & > .play-clock {
+            left: calc(var(--t-wait-x) + var(--t-wait-w) - 46px);
+            top: calc(var(--flat-log) + var(--flat-log-h) - 21px);
+            --clock-w: 46px; --clock-h: 21px;
+            & .play-clock-icon { display: none; }
+            & .play-clock-time { font-size: min(1rem, 16px); }
+          }
+        }
+        --flat-bust: clamp(0px, round(down, var(--flat-log) - var(--flat-bottom) + 20px, 56px), var(--t-bust-w));
+        & > .play-own > .own-bust {
+          top: max(var(--t-bust-y), var(--flat-bottom) + 2px, var(--flat-log) - var(--flat-bust));
+          width: var(--flat-bust); height: var(--flat-bust); object-fit: contain;
+        }
+      }
+
+      /* On a tablet the two scrolls can stand beside the portraits. */
+      @media (min-width: 576px) {
+        --flat-head: max(50px, var(--t-menu-y) + 48px);
+        --flat-name: calc(var(--t-wait-x) + 68px);
+        --flat-foe: calc(var(--flat-name) + 134px);
+        & > :is(.play-opp, .play-reader) {
+          --t-foe-y: var(--t-menu-y); --t-foe-h: 44px;
+          --t-foe-x: var(--flat-foe); --t-foe-w: calc(var(--t-name-x) + var(--t-name-w) - var(--flat-foe));
+        }
+        & > .play-opp .play-opponent-group > strong { left: var(--flat-name); width: 120px; }
+        & > .play-opp .rival-seat {
+          --size: 56px; --cut: 0px;
+          --start: max(1px, var(--t-menu-y) - 4px);
+          clip-path: inset(0 0 calc(100% + var(--start) - var(--size) * .3 - var(--flat-y)));
+          left: calc(var(--t-wait-x) - var(--size) * .64);
+          top: calc(var(--start) - var(--size) * .3);
+        }
+        --flat-width: calc(var(--t-wait-x) + var(--t-wait-w) - var(--flat-name));
+        &:has(> .play-own > .play-power) {
+          --flat-width: calc(var(--t-power-x) - 8px - var(--flat-name));
+          & > .play-own > .play-power { top: calc(var(--flat-log) + (var(--flat-log-h) - var(--t-power-h)) / 2); }
+        }
+        --flat-left: var(--flat-name);
+        --flat-clock: 0px;
+        &[data-clock] { --flat-clock: calc(var(--t-clock-w) + 12px); }
+        &:not([data-scroll-open]) > .play-clock {
+          left: calc(var(--flat-left) + var(--flat-width) - var(--t-clock-w));
+          top: calc(var(--flat-log) + (var(--flat-log-h) - var(--t-clock-h)) / 2);
+        }
+        & > :is(.match-scroll, .play-reader) { --t-log-x: var(--flat-left); --t-log-w: calc(var(--flat-width) - var(--flat-clock)); }
+        & > .play-own > .own-bust {
+          top: max(var(--flat-bottom) + 2px, var(--flat-log) + var(--flat-log-h) / 2 - 28px);
+          width: 56px; height: 56px; object-fit: contain;
+        }
+      }
+      /* Use the compact scroll type when the paper has only two lines. */
+      @media (min-width: 576px) and (min-aspect-ratio: 39/50) and (max-height: 1150px) {
+        &[data-says=words] > .play-reader:not([data-floating=true]) {
+          --say: min(.875rem, 14px); --name: var(--say);
+          & .play-narr-copy { font-size: var(--say); line-height: 1.1; }
+          & .play-narr-copy > :not(:empty, .turn-clock) { display: inline; line-height: 1.1; }
+          &:has(.play-clip) {
+            & .play-narr-copy::before { content: ''; float: right; width: 28px; height: 16px; }
+            & .play-headline { padding: 0; }
+          }
+          & .play-narr-copy > * + *::before { content: ' '; }
+        }
+        /* In a short tablet window the hand shares the row with the paper. */
+        &:has(> .play-own > .play-hand) {
+          --flat-gap: 7px; --flat-hand: 0px;
+          --flat-log-h: calc(var(--t-wait-y) - var(--flat-log) - 2px);
+          --flat-log: calc(var(--flat-bottom) + var(--flat-gap));
+          --flat-deal: min(320px, var(--t-wait-w) * .44);
+          --flat-paper: calc(var(--t-wait-w) + 2 * var(--t-wait-x) - 24px - var(--flat-deal));
+          --flat-width: calc(var(--flat-paper) - 12px);
+          --flat-left: 12px;
+          & > .play-own {
+            --t-hand-x: calc(12px + var(--flat-paper));
+            --t-hand-y: var(--flat-log); --t-hand-h: var(--flat-log-h); --t-hand-w: var(--flat-deal);
+            & > .own-bust { display: none; }
+          }
+          &:has(> .play-own > .play-power) {
+            --flat-width: calc(var(--flat-paper) - 68px);
+            & > .play-own > .play-power { left: calc(22px + var(--flat-width)); top: calc(var(--flat-log) + var(--flat-log-h) / 2 - 23px); width: 46px; }
+            & .play-power-copy { clip-path: inset(50%); position: absolute; }
+          }
+        }
+      }
+    }
+  }
 }

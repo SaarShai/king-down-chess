@@ -2,6 +2,7 @@
  * The clips of the king powers, and the two starts of a script: a power starts at the king's medal, its card in the hand.
  * One script serves both. Where the card is not the same as the power (March), its start has its own taps.
  */
+import { POWERS_BALANCED } from '../../rules/rules';
 import type { CardName, KingName, PowerName } from '../../rules/engine';
 import type { Beat, Clip } from './script';
 
@@ -27,10 +28,16 @@ const LEAP: Clip = { id: 'leap', name: 'Leap', hero: 'c1', crop: 'b1', ranks: 5,
   fen: '7k/8/8/2b5/8/2P5/2P5/2RN3K w - - 0 1',
   beats: [[900, 'c1'], [2000, 'power'], [3300, 'e1', 'no'], [4600, 'c5'], [6400, 'end']], stills: [1500, 4580, 6380] };
 
+export function deathTouchClip(reach = POWERS_BALANCED.deathTouchReach): Clip {
+  return { id: 'deathtouch', name: 'Death Touch', hero: 'd3', crop: 'b1', ranks: 5, ms: 9200, mode: 'powers',
+    kings: [{ king: 'Shadow', power: 'DeathTouch' }, null], deathTouchReach: reach,
+    fen: reach ? '7k/8/8/3n1p2/8/1n1K4/2p5/3n4 w - - 0 1' : '7k/8/8/3n1p2/2n5/3K4/2p5/8 w - - 0 1',
+    beats: [[900, 'd3'], [2000, reach ? 'b3' : 'd5', 'no'], [3200, reach ? 'd5' : 'c4'], [4600, 'end'],
+      [5100, 'foe', 'f5-f4'], [5900, 'd3'], [6700, 'c2'], [8100, 'end']], stills: [1900, 3500, 8080] };
+}
+
 export const POWER_CLIPS: readonly Clip[] = [
-  { id: 'deathtouch', name: 'Death Touch', hero: 'd3', crop: 'b1', ranks: 5, ms: 9200, mode: 'powers', kings: [{ king: 'Shadow', power: 'DeathTouch' }, null],
-    fen: '7k/8/8/3n1p2/8/1n1K4/2p5/3n4 w - - 0 1', // three knights that nothing protects, so only the direction differs; to his right it stays empty, because his sword goes there
-    beats: [[900, 'd3'], [2000, 'b3', 'no'], [3200, 'd5'], [4600, 'end'], [5100, 'foe', 'f5-f4'], [5900, 'd3'], [6700, 'c2'], [8100, 'end']], stills: [1900, 3500, 8080] },
+  deathTouchClip(),
   { id: 'nightking', name: 'Darkness: your King', hero: 'd2', crop: 'b1', ms: 6600, mode: 'powers', kings: [{ king: 'Shadow', power: 'Darkness' }, null],
     fen: '7k/8/8/8/8/3P4/3K4/8 w - - 0 1',
     beats: [[900, 'd2'], [2200, 'd4', 'no'], [3500, 'f4'], [5200, 'end']], stills: [2000, 3480, 5180] },

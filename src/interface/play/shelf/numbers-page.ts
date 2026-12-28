@@ -13,7 +13,7 @@ import { courtScores } from './scores';
 /** The places in the picture of 718 x 937 dots, and in the one of the phone, 585 x 1266.
  * flags: the middle of each flag, the line of its name and the line of its number. moves: the words below the figures, in the middle, on the left, on the right; `knight`: his spear moves them aside. */
 const WINDOW = {
-  folder: '/ui/lands/shelf/', wide: 718, head: 41, flags: [[94, 199, 229], [200, 191, 218], [306, 182, 207], [412, 182, 207], [518, 191, 218], [624, 199, 229]], moves: [[361, 660], [150, 641], [564, 641]], knight: 18, daily: 811, play: 889, close: [650, 6, 60, 60], cross: [680, 36], done: [150, 856, 418, 66],
+  folder: '/ui/lands/shelf/', wide: 718, head: 46, flags: [[94, 199, 229], [200, 191, 218], [306, 182, 207], [412, 182, 207], [518, 191, 218], [624, 199, 229]], moves: [[361, 660], [150, 641], [564, 641]], knight: 18, daily: 811, play: 889, close: [650, 6, 60, 60], cross: [680, 36], done: [150, 856, 418, 66],
   crowns: CROWNS, coins: COINS, figures: FIGURES, sign: DONE,
 } as const;
 const PHONE = {
@@ -39,7 +39,9 @@ export function numbersPage(own: { numbers(): Numbers; play(): void }): { first(
     const lay = (pen: CanvasRenderingContext2D, sheet: HTMLImageElement, [x, y, w, h, left, top]: Part, down = 0) => pen.drawImage(sheet, x, y, w, h, left, top + down, w, h);
     const won = wins ? many(wins, 'win', 'wins') : '', all = many(matches, 'match', 'matches'), said = none ? 'No matches yet' : won ? `${won} in ${all}` : all;
     const words: Line[] = [
-      { text: said, as: 'h1', word: { size: 16, x: -300, y: -300 } }, ...FLAGS.map((king, i): Line => ({ text: `${kingLabel(king, 0)}: ${many(kings[i], 'win', 'wins')}${crowns?.[i] ? ', crown won' : ''}`, word: { size: 16, x: -300, y: -300 } })),
+      { text: said, as: 'h1', word: { size: 16, x: -300, y: -300 } },
+      { text: 'Bot matches on this device', word: { size: phone ? 24 : 18, x: middle, y: phone ? 74 : 16, tone: SNOW, edge: EDGE } },
+      ...FLAGS.map((king, i): Line => ({ text: `${kingLabel(king, 0)}: ${many(kings[i], 'win', 'wins')}${crowns?.[i] ? ', crown won' : ''}`, word: { size: 16, x: -300, y: -300 } })),
       ...none ? [] : cast.filter(({ moves }) => moves).map(({ piece, moves }): Line => ({ text: `${piece[0].toUpperCase()}${piece.slice(1)}: ${many(moves, 'move', 'moves')}`, word: { size: 16, x: -300, y: -300 } })),
       ...daily ? [{ text: `${daily} Daily ${daily === 1 ? 'puzzle' : 'puzzles'} solved`, word: { size: 24, x: middle, y: set.daily, tone: SNOW, edge: EDGE } }] : [],
     ];

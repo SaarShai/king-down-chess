@@ -28,6 +28,7 @@ export interface Clip {
   /** Ranks of the cut-out, when four are not enough. */
   ranks?: number;
   promotionSet?: PromotionSet;
+  deathTouchReach?: boolean;
   mode?: GameMode; kings?: readonly [KingChoice | null, KingChoice | null]; hand?: readonly CardName[];
   /** The figure that the clip is about: its square at the start. */
   hero: string;
@@ -79,7 +80,7 @@ function attackers(rules: GameRules, pos: Position): { by: number[]; king: numbe
 export function rulesOf(clip: Clip): GameRules {
   const mode = clip.mode ?? 'pieces', kings = clip.kings ?? [null, null];
   const rules = gameConfig('play').rules(mode, [...kings] as [KingChoice | null, KingChoice | null], [[...clip.hand ?? []], [...clip.hand ?? []]]);
-  return new GameRules(clip.promotionSet ? { ...rules, promotionSet: clip.promotionSet } : rules);
+  return new GameRules({ ...rules, ...(clip.promotionSet && { promotionSet: clip.promotionSet }), ...(clip.deathTouchReach !== undefined && { deathTouchReach: clip.deathTouchReach }) });
 }
 
 export function compile(clip: Clip): Script {

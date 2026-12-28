@@ -7,7 +7,7 @@ import { newHandleProblem, ICONS } from '../account/profile';
 import { fail, GameService, id, parse } from '../match/service';
 import type { PostgresMatchStore } from '../match/store';
 import type { CreationMode, RatingPolicy } from '../match/protocol';
-import { AccountService, knownName, who } from '../online/accounts';
+import { AccountService, handleTaken, knownName, who } from '../online/accounts';
 import { SettingsService, settingsSchema, type PlayerSettings } from './settings';
 import { SafetyService } from '../online/safety';
 
@@ -94,8 +94,7 @@ export class PluginService {
       if (problem) fail('INVALID_INPUT', 400, problem);
       checkTry(actor);
       await this.store.lookupTry(actor); // the answer tells which names exist, as the friend search does: one limit for a day
-      const taken = (await this.store.pool.query('select exists(select from public.profiles where handle=$1 and id<>$2) or exists(select from public.reserved_handles where handle=$1) as taken', [name, actor])).rows[0].taken;
-      if (taken) fail('HANDLE_TAKEN', 409, 'This handle is taken');
+      if (await handleTaken(this.store.pool, actor, name)) fail('HANDLE_TAKEN', 409, 'This handle is taken');
     } else {
       if (handle !== undefined) await this.accounts.setHandle(actor, { handle });
       if (icon !== undefined && (await this.profile(actor)).icon !== icon) await this.accounts.updateSettings(actor, { icon });

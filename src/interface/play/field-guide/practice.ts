@@ -4,12 +4,12 @@ import { targetOf } from '../turn';
 import { sentence } from '../texts';
 import { action, topicRules, visibleCells } from './position';
 
-type Topic = typeof guide.entries[number];
+type Topic = typeof guide.entries[number] & { deathTouchReach?: boolean };
 type Frame = Topic['demos'][number]['frames'][number];
 
 /** A dot is a playable move from this example. Never read the player's board or its draft. */
 export function practiceOn(topic: Topic, frame: Frame) {
-  const { context } = topicRules(topic.id);
+  const { context } = topicRules(topic.id, topic.deathTouchReach);
   const before = context.fromFen(frame.fen);
   const visible = frame.cells.map(cell => parseSq(cell.square));
   const moves = context.legalMoves(before);

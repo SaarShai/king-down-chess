@@ -214,6 +214,13 @@ it('a suspended frame does not consume a future effect', () => {
   expect(start).toHaveBeenCalled();
   sound.cancel();
 });
+it.each([['queen', 'hop', 480, 'leap-light'], ['king-spirit', 'mercy', 460, 'spirit']])('lets the %s leave the floor with the sound of %s', (by, power, jump, cue) => {
+  log.length = 0;
+  const score = new MovementScore(by, power, false, 1); score.cast(false, 0, true); score.stride?.(jump);
+  let heard = NaN;
+  for (let at = 0; at < jump && !(heard >= 0); at += 10) { score.tick(10); if (log.some(e => e.cue === cue)) heard = at + 10; }
+  expect(heard).toBeLessThanOrEqual(100); // the board has no wind-up before the jump
+});
 it('lands the pieces of an Earthquake when the last of them stops', () => {
   const landing = (pushed: number) => {
     log.length = 0;

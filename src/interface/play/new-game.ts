@@ -10,7 +10,7 @@ import { DEAL_CARDS, DOUBLE_KINDS, POOL_KINDS } from '../../match/setup';
 import { swordAsked } from '../../render/lands/bar-asked';
 import type { CardName, KingChoice } from '../../rules/rules';
 import { toFen } from '../../rules/setup';
-import { FIRST_DEAL } from '../../first-deal';
+import { firstDeal, isFirstDeal } from '../../first-deal';
 import { readLineup, type BotLineup } from './lineups';
 import { PLAY_CONFIG, hasCards, hasPowers, rulesOf, type BoardStyle, type GameType, type Level } from './saved';
 import { resolveSide, type SideChoice } from './sides';
@@ -324,11 +324,11 @@ export function quickDraft(candidate: NewGameDraft, custom = customSetupEnabled(
   const draft = changeDraft(candidate, { options, sideChoice: 'light' });
   return draft.options.opponentKing ? draft : rollBotKing(draft);
 }
-/** A new player's first Bot game deals the army that Home teaches. Later games draw at random, and so does a pool that the player changed. */
-export function firstArmy(draft: NewGameDraft, first: boolean, random: () => number = Math.random): NewGameDraft {
+/** A new player's first Bot game deals the army that Home teaches, or the one with the piece whose film brought them. Later games draw at random, and so does a pool that the player changed. */
+export function firstArmy(draft: NewGameDraft, first: boolean, random: () => number = Math.random, taught = firstDeal()): NewGameDraft {
   if (draft.fen) draft = changeDraft(draft, {}, random);
   const { pool, seconds } = draft.options, whole = poolLetters(pool, seconds) === poolLetters(POOL_KINDS);
-  const back = first && whole ? FIRST_DEAL : draft.back === FIRST_DEAL ? draft.options.lineup?.order ?? armyFor(draft.options, random) : draft.back;
+  const back = first && whole ? taught : isFirstDeal(draft.back) ? draft.options.lineup?.order ?? armyFor(draft.options, random) : draft.back;
   if (back === draft.back) return draft;
   const rules = { ...draft.rules, ...matchPromotions({ backRank: back }) };
   return { ...draft, back, rules, game: new Game(back, rules) };

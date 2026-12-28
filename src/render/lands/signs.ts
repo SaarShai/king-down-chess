@@ -1,3 +1,5 @@
+import { drawRoute } from './route';
+
 /** The signs that lie in the stone of a square, drawn dot by dot as in the stills that the owner called Right (26 December).
  * How a sign speaks: the stone moves (it comes up in your hand, it sinks after a move, it slides when you can push it), it is cut in red (capture, danger), or it breaks (check).
  * They lie below the figures, so nothing is painted over a piece. One hand draws them on every board: on the stones of a painting, or as thin colour over the drawn, the printed and the Symbols board. */
@@ -8,7 +10,7 @@ export interface Square { points: readonly Dot[]; foot: Dot }
 /** `stone`: the clean squares below the signs. Without it the signs are thin colour, for a board that the page draws itself. */
 export interface Ground { width: number; height: number; data: Uint8Array | Uint8ClampedArray; stone?: { data: Uint8Array | Uint8ClampedArray } }
 /** `to`: the square to which the stone slides, the square of the piece that is a danger, or the one that goes with a golden stone. */
-export interface Cue { square: number; kind: 'capture' | 'push' | 'both' | 'freeze' | 'danger' | 'picked' | 'step' | 'wall' | 'choose' | 'gold' | 'reach' | 'looked'; to?: number }
+export interface Cue { square: number; kind: 'capture' | 'push' | 'both' | 'freeze' | 'danger' | 'picked' | 'step' | 'wall' | 'choose' | 'gold' | 'reach' | 'looked' | 'target'; to?: number }
 export interface Signs {
   /** The squares of the last move, without the ones that were only hit. */
   last: readonly number[];
@@ -23,6 +25,8 @@ export interface Signs {
   /** The same in a check that is no checkmate: only puzzleSigns draws it. */
   watch?: readonly number[];
   chosen?: number;
+  /** A quiet move points to its step marker, then its open ring during the move. */
+  aim?: { from: number; to: number; landing?: boolean };
   cues?: readonly Cue[];
   /** A press that cannot be, on a board without the drawings that stand before a piece. */
   refused?: number;
@@ -35,6 +39,28 @@ export interface Signs {
 export const LIFT = 8;
 
 const rgb = (hex: string): Rgb => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)) as unknown as Rgb;
+const metal = (edge: string, shade: string, own: string, light: string) => ({ edge: rgb(edge), shade: rgb(shade), own: rgb(own), light: rgb(light) });
+const SILVER = metal('#241937', '#64598b', '#b6abed', '#fff9ff');
+const AQUA = metal('#0c2035', '#087a81', '#30e3c6', '#c5fff1');
+const BRASS = metal('#291527', '#a65924', '#ffc34c', '#fff5b0');
+// The facets of the warning ruby, one dot per cell.
+const RUBY = [
+  '...00...',
+  '..0120..',
+  '.012310.',
+  '01243310',
+  '02433350',
+  '04333350',
+  '01333350',
+  '01333550',
+  '01535510',
+  '01555510',
+  '.015510.',
+  '..0110..',
+  '...00...',
+];
+const SMALL_RUBY = ['..00..', '.0120.', '012430', '043350', '013350', '013550', '015510', '.0110.', '..00..'];
+const GARNET = ['#340c21', '#86102e', '#fff0c3', '#f32c38', '#ff8664', '#bb1032'].map(rgb);
 const mul = (c: Rgb, k: number, add = 0) => c.map(v => Math.max(0, Math.min(255, Math.trunc(v * k + add)))) as unknown as Rgb;
 /** Half goes to the even number, as in the stills. */
 const even = (v: number) => { const r = Math.round(v); return Math.abs(v % 1) === .5 && r % 2 ? r - 1 : r; };
@@ -51,13 +77,45 @@ class Mask {
   rim(x: number, y: number) { return !this.has(x, y) && (this.has(x + 1, y) || this.has(x - 1, y) || this.has(x, y + 1) || this.has(x, y - 1)); }
   each(run: (x: number, y: number) => void, wide = 0) { for (let y = this.y - wide; y < this.y + this.h + wide; y++) for (let x = this.x - wide; x < this.x + this.w + wide; x++) run(x, y); }
 }
-/** One print of a boot around its middle. The same few are drawn after every move, and each one asks for a hundred thousand edges, so a slow phone keeps them. */
-const boots = new Map<string, Mask>();
-function bootOf(turn: number, left: boolean, size: number): Mask {
+/** One carved boot. The toes point up. The missing corner is the arch.
+ * Rotate on the board grid once per direction. The light stays at the top right. */
+const SOLE = [
+  '..###..',
+  '.#####.',
+  '#######',
+  '#######',
+  '#######',
+  '.######',
+  '..#####',
+  '...###.',
+  '.......',
+  '.......',
+  '..####.',
+  '..####.',
+  '..####.',
+  '...##..',
+];
+const TRACK = metal('#261e33', '#7a6070', '#f4e4cc', '#fff6dc');
+type PrintDot = readonly [x: number, y: number, ink: Rgb];
+const boots = new Map<string, PrintDot[]>();
+function bootOf(turn: number, left: boolean, size: number): PrintDot[] {
   const name = `${turn} ${left} ${size}`, had = boots.get(name); if (had) return had;
-  const c = Math.cos(turn), s = Math.sin(turn), k = left ? -1 : 1, shape = [TOE, HEEL].map(g => g.map(([u, v]) => [(u * k * c + v * s) * size, (-u * k * s + v * c) * .88 * size] as Dot)), m = new Mask(-10, -10, 21, 21);
-  m.each((x, y) => { let n = 0; for (const v of [.125, .375, .625, .875]) for (const w of [.125, .375, .625, .875]) if (shape.some(g => inside(g, x + w, y + v))) n++; if (n > 7) m.add(x, y); });
-  boots.set(name, m); return m;
+  const c = Math.cos(turn), s = Math.sin(turn), k = left ? -1 : 1, r = Math.ceil(size * 8);
+  const mask = new Mask(-r, -r, 2 * r + 1, 2 * r + 1), dots: PrintDot[] = [];
+  mask.each((x, y) => {
+    const v = (y + .5) / .88, u = x + .5;
+    const col = Math.floor((u * c - v * s) * k / size + 3.5), row = Math.floor((u * s + v * c) / size + 7);
+    if (SOLE[row]?.[col] === '#') mask.add(x, y);
+  });
+  mask.each((x, y) => {
+    // A print is recessed. Its top lip catches shade and the lower lip catches light.
+    if (mask.has(x, y)) dots.push([x, y, !mask.has(x, y - 1) ? TRACK.shade : !mask.has(x + 1, y) || !mask.has(x, y + 1) ? TRACK.light : TRACK.own]);
+    else if (mask.rim(x, y)) dots.push([x, y, TRACK.edge]);
+  }, 1);
+  // Whole and half scales recur on resize. Keep arbitrary fractional zooms bounded.
+  if (boots.size >= 144) boots.clear();
+  boots.set(name, dots);
+  return dots;
 }
 function fill(points: readonly Dot[], run: (x: number, y: number) => void) {
   const ys = points.map(p => p[1]), top = Math.ceil(Math.min(...ys)), end = Math.floor(Math.max(...ys));
@@ -80,9 +138,6 @@ const RIME = [63, 0, 86, -14, 66, -29, 80, -7, 61, -16, 99, 7, 109, 22, 92, -19,
 /** The cracks round a bolt. */
 const SPLIT = [[[8, 2], [16, 4], [25, 4]], [[5, 5], [12, 9], [15, 15]], [[-4, 6], [-6, 12], [-9, 18]], [[-9, 0], [-17, 1], [-25, 5]], [[-8, -3], [-13, -8], [-21, -11]], [[0, -6], [-3, -12], [-4, -19]], [[7, -4], [10, -10], [20, -12]]] as const;
 const CUT = { line: '#2c0610', deep: '#7c0c20', mid: '#c4152f', lit: '#ef3f45', hot: '#ff8a78', lip: '#ffe3d2' }, CUT_DARK = { ...CUT, mid: '#dc2a36', lit: '#ff5f55', deep: '#b01228' };
-/** One boot, toe up. */
-const TOE: Dot[] = [[-2.4, -6], [-.2, -6.4], [1.6, -5.8], [3, -4], [3.5, -1.6], [3, .6], [2.2, 2], [-1.4, 2], [-2.4, .2], [-3.2, -2.4], [-3.3, -4.6]], HEEL: Dot[] = [[-1.9, 3.2], [2.4, 3.2], [2.5, 6.3], [-1.9, 6.3]];
-
 class Hand {
   /** The size of a square: 1 for one of 72 dots. */
   readonly u: number;
@@ -124,7 +179,7 @@ class Hand {
   private inner(sq: number, m: number): Dot[] { const [a, b, c, d] = this.quad(sq); return [[a[0] + m, a[1] + m], [b[0] - m - 1, b[1] + m], [c[0] - m - 1, c[1] - m - 1], [d[0] + m, d[1] - m - 1]]; }
   foot(sq: number): Dot { const [x, y] = this.at(sq).foot; return [even(x), even(y)]; }
   /** The left and the right end of each row of the stone. */
-  private rows(sq: number) { const [a, b, c, d] = this.inner(sq, 2), n = Math.max(1, d[1] - a[1]); return { top: a[1], ends: Array.from({ length: n + 1 }, (_, j) => [even(a[0] + (d[0] - a[0]) * j / n), even(b[0] + (c[0] - b[0]) * j / n)] as const) }; }
+  private rows(sq: number, inset = 2) { const [a, b, c, d] = this.inner(sq, inset), n = Math.max(1, d[1] - a[1]); return { top: a[1], ends: Array.from({ length: n + 1 }, (_, j) => [even(a[0] + (d[0] - a[0]) * j / n), even(b[0] + (c[0] - b[0]) * j / n)] as const) }; }
   /** The mean colour near the front edge of the stone. */
   private mean(sq: number): Rgb | undefined {
     if (!this.ground.stone) return;
@@ -153,10 +208,11 @@ class Hand {
     const ux = dx / n, uy = dy / n, px = -uy, py = ux, turn = Math.round((Math.atan2(-uy, ux) * 180 / Math.PI - 90) / 15) * 15 * Math.PI / 180;
     const stands = busy.map(sq => this.foot(sq)), free = (x: number, y: number) => !stands.some(([fx, fy]) => Math.abs(x - fx) < 21 * u && y > fy - 56 * u && y < fy + 8 * u);
     const put = (x: number, y: number, left: boolean, on: number, m: number) => { if (!inside(this.inner(on, m), x, y) || !free(x, y)) return; this.boot(Math.round(x), Math.round(y), turn, left); };
+    const landing = this.inner(to, 7);
     let best: readonly [cost: number, x: number, y: number] | undefined;
     for (let off = -32; off < 33; off++) for (let t = -30; t < 31; t++) {
       const x = b[0] - ux * t * u + px * off * u, y = y1 + (-uy * t + py * off) * .86 * u, cost = Math.abs(off) + Math.abs(t - 16) * .8 + (t < 0 ? 6 : 0);
-      if ((!best || cost < best[0]) && inside(this.inner(to, 7), x, y) && free(x, y)) best = [cost, x, y];
+      if ((!best || cost < best[0]) && inside(landing, x, y) && free(x, y)) best = [cost, x, y];
     }
     let side = 0; if (best) { put(best[1], best[2], false, to, 7); side = 1; }
     const way: (readonly [x: number, y: number, on: number])[] = [9, -6].map(t => [a[0] + ux * t * u, y0 + uy * t * .86 * u, from] as const), files = (to & 7) - (from & 7), ranks = (to >> 3) - (from >> 3), far = Math.max(Math.abs(files), Math.abs(ranks));
@@ -165,8 +221,7 @@ class Hand {
     for (const [x, y, on] of (way.length > 4 ? [way[0], ...way.slice(-3)] : way)) { const k = side++ % 2 ? 4.6 : -4.6; put(x + px * k * u, y + py * k * .86 * u, k > 0, on, 6); }
   }
   private boot(cx: number, cy: number, turn: number, left: boolean) {
-    const m = bootOf(turn, left, Math.max(.8, this.u));
-    m.each((x, y) => { if (m.has(x, y)) this.mix(cx + x, cy + y, rgb(m.has(x, y - 1) ? '#f6ecd6' : '#a8957c')); else if (m.rim(x, y)) this.mix(cx + x, cy + y, rgb('#1a1526')); });
+    for (const [x, y, colour] of bootOf(turn, left, Math.max(.8, this.u))) this.mix(cx + x, cy + y, colour);
   }
   /** Cut out of the stone and filled with red. The light comes from the upper left, and the grain of the stone stays. */
   private carve(m: Mask, sq: number) {
@@ -188,18 +243,54 @@ class Hand {
     }
     this.carve(m, sq);
   }
-  /** Your piece in danger: red teeth on the side from which it can be captured. */
+  /** Fittings follow the sides of the stone. A card target has a diamond cut into each elbow. */
+  corners(sq: number, target: boolean) {
+    const metal = target ? AQUA : SILVER;
+    this.poly(this.inner(sq, 3), target ? metal.own : rgb('#b4a3ff'), target ? .16 : .21);
+    const { top, ends } = this.rows(sq, 4), m = box(this.quad(sq));
+    const arm = this.thin(target ? 18 : 16), width = Math.max(3, this.thin(4)) + Number(target);
+    ends.forEach(([left, right], row) => {
+      const y = Math.min(row, ends.length - 1 - row);
+      if (y >= arm) return;
+      for (let x = 0; x < arm; x++) {
+        const depth = Math.min(x, y), along = Math.max(x, y);
+        if (x + y < 3 || (x + y > 2 * width + 2 && (depth >= width || along + depth * 2 >= arm))) continue;
+        if (target && Math.abs(x - (width - 1)) + Math.abs(y - (width - 1)) <= 1) continue;
+        m.add(left + x, top + row);
+        m.add(right - x, top + row);
+      }
+    });
+    this.bevel(m, metal);
+  }
+  private bevel(m: Mask, metal: typeof BRASS) {
+    m.each((x, y) => {
+      if (m.has(x, y)) {
+        const lit = !m.has(x - 1, y) || !m.has(x, y - 1);
+        const dark = !m.has(x + 1, y) || !m.has(x, y + 1);
+        this.mix(x, y, lit ? metal.light : dark ? metal.shade : metal.own);
+      } else if (m.rim(x, y)) this.mix(x, y, metal.edge);
+    });
+  }
+  /** Show the attacker's side on the threatened stone. The longer axis wins for a knight.
+   * On a file, flank the piece so the head or the shadow cannot hide the warning. */
   danger(sq: number, from: number) {
-    const [a, b, c, d] = this.inner(sq, 2), here = this.foot(sq), there = this.foot(from), dx = Math.sign(there[0] - here[0]) * Math.abs((from & 7) - (sq & 7)), dy = Math.sign(here[1] - there[1]) * Math.abs((from >> 3) - (sq >> 3));
-    let x = Math.sign(dx), y = Math.sign(dy); if (x && y && Math.abs(dx) !== Math.abs(dy)) { if (Math.abs(dx) > Math.abs(dy)) y = 0; else x = 0; }
-    const sides = { up: [a, b], right: [b, c], down: [c, d], left: [d, a] } as const, h = x > 0 ? sides.right : sides.left, v = y > 0 ? sides.up : sides.down, m = box(this.quad(sq));
-    const corner = x > 0 ? y > 0 ? b : c : y > 0 ? a : d, edges = !x ? [[v, 0, 1] as const] : !y ? [[h, 0, 1] as const] : [v, h].map(e => e[0] === corner ? [e, 0, .52] as const : [e, .48, 1] as const);
-    const stone = maskOf([a, b, c, d]);
-    for (const [[p, q], t0, t1] of edges) {
-      const long = Math.hypot(q[0] - p[0], q[1] - p[1]), e = [(q[0] - p[0]) / long, (q[1] - p[1]) / long], k = t1 - t0 === 1 ? 6 : 3, w = long * (t1 - t0) / k;
-      for (let i = 0; i < k; i++) { const t = long * t0 + w * (i + .5), P = (u: number, n: number): Dot => [Math.trunc(p[0] + e[0] * (t + u) - e[1] * n), Math.trunc(p[1] + e[1] * (t + u) + e[0] * n)]; fill([P(-w / 2, 0), P(w / 2, 0), P(.8, 11 * this.u), P(-.8, 11 * this.u)], (x, y) => { if (stone.has(x, y)) m.add(x, y); }); }
+    const a = this.foot(sq), b = this.foot(from);
+    const files = Math.abs((from & 7) - (sq & 7)), ranks = Math.abs((from >> 3) - (sq >> 3));
+    const dx = files && files >= ranks ? Math.sign(b[0] - a[0]) : 0;
+    const dy = ranks >= files ? Math.sign(b[1] - a[1]) || 1 : 0;
+    // On the small sheet a round token fills the middle of each side. Use the corners.
+    const small = !this.ground.stone && this.u < .85, gem = small ? SMALL_RUBY : RUBY;
+    const { top, ends } = this.rows(sq, small ? 4 : 5), last = ends.length - 1;
+    const back = small ? .12 : .18, front = small ? .88 : .74;
+    const rows = dy < 0 ? [back] : dy > 0 ? [front] : small ? [back, front] : [.5];
+    for (const side of dx ? [dx] : [-1, 1]) for (const along of rows) {
+      const row = Math.round(last * along);
+      const [left, right] = ends[row], x = side < 0 ? left : right - gem[0].length + 1;
+      const y = top + row - (gem.length >> 1);
+      gem.forEach((line, j) => {
+        for (let i = 0; i < line.length; i++) if (line[i] !== '.') this.mix(x + i, y + j, GARNET[+line[i]]);
+      });
     }
-    this.carve(m, sq);
   }
   /** Freeze can take this piece: frost comes in from the edges of the stone. */
   freeze(sq: number) {
@@ -286,17 +377,58 @@ class Hand {
       this.mix(x + w, y + v, far > r - 1.2 || far < r - wide + 1.2 || joint < .7 ? edge : far > r - wide / 2 ? light : ice);
     }
   }
-  /** Press here: a gold disc in the middle of a free square. */
-  step(sq: number) { const [x, y] = this.foot(sq), { u } = this; for (const [r, ink] of [[10, '#1d0e18'], [8, '#c9761a'], [6, '#ffd35a'], [3, '#fff8cc']] as const) this.oval(x, Math.round(y - 20 * u), Math.round(r * u), Math.round(r * .72 * u), ink); }
-  /** A piece of the other side that you tapped can come here: violet light on the stone, and three bars on its lower edge. */
-  reach(sq: number) {
-    this.poly(this.inner(sq, 3), rgb('#b4a3ff'), .23); const [, , c, d] = this.inner(sq, 2), P = (t: number, up: number): Dot => [d[0] + (c[0] - d[0]) * t, d[1] - Math.round(up * this.u)];
-    for (const [wide, more, ink] of [[5, .008, '#302950'], [2, 0, '#e1d8ff']] as const) for (const t of [.2, .43, .66]) this.ink(P(t - more, 5), P(t + .15 + more, 5), ink, Math.max(more ? 3 : 2, this.thin(wide)));
+  /** The cut follows the pitch of the stone. Light catches the back bevel. */
+  private facet(cx: number, cy: number, w: number, h: number, ink: typeof BRASS, open = false) {
+    for (let y = -h; y <= h; y++) {
+      const half = Math.round(w * (1 - Math.abs(y) / h));
+      for (let x = -half; x <= half; x++) {
+        const inset = half - Math.abs(x);
+        if (open && inset > 6) continue;
+        let face = ink.own;
+        if (inset < 2 || open && inset >= 5) face = ink.edge;
+        else if (y < 0 && (x <= 0 || inset < 4)) face = ink.light;
+        else if (y >= 0 && (x > 0 || inset < 4)) face = ink.shade;
+        this.mix(cx + x, cy + y, face);
+      }
+    }
   }
-  /** The piece of the other side that you tapped: four corners in the colour of a look. */
-  looked(sq: number) {
-    const q = this.inner(sq, 3), arm = .27; this.poly(q, rgb('#95fff4'), .1);
-    for (const [wide, ink] of [[7, '#132428'], [4, '#95fff4']] as const) q.forEach((p, i) => { for (const r of [q[(i + 1) % 4], q[(i + 3) % 4]]) this.ink(p, [p[0] + (r[0] - p[0]) * arm, p[1] + (r[1] - p[1]) * arm], ink, Math.max(2, this.thin(wide))); });
+  private centre(sq: number): Dot {
+    const [a, b, c, d] = this.quad(sq);
+    return [even((a[0] + b[0] + c[0] + d[0]) / 4), even((a[1] + d[1]) / 2)];
+  }
+  /** The landing ring has an open centre for the moving figure. */
+  private landing(sq: number) {
+    const [x, y] = this.centre(sq), w = this.thin(24), h = this.thin(21), cut = this.thin(13);
+    const ring = box(this.quad(sq));
+    for (let j = -h; j <= h; j++) for (let i = -w; i <= w; i++) {
+      const a = w - Math.abs(i), b = h - Math.abs(j), depth = Math.min(a, b, a + b - cut);
+      if (depth >= 0 && depth < 3) ring.add(x + i, y + j);
+    }
+    this.bevel(ring, BRASS);
+  }
+  /** Keep the point and the dashes clear of every legal step on this file or diagonal. */
+  aim({ from, to, landing }: NonNullable<Signs['aim']>, cues: readonly Cue[]) {
+    const [x, y] = this.centre(to), [a, b] = this.centre(from);
+    const dx = a - x, dy = b - y, length = Math.hypot(dx, dy);
+    if (!length) return;
+    if (landing) this.landing(to);
+    const gaps = cues.filter(c => c.kind === 'step' && c.square !== to).map(c => this.centre(c.square));
+    const margin = this.thin(11) + 3;
+    const at = (t: number): Dot => [even(x + t * dx / length), even(y + t * dy / length)];
+    drawRoute(at(landing ? length : length - this.thin(23)), at(landing ? this.thin(24) + 4 : margin), (u, v, wide, high, ink) => {
+      for (let j = v; j < v + high; j++) for (let i = u; i < u + wide; i++) this.mix(i, j, BRASS[ink]);
+    }, { gaps, margin });
+  }
+  step(sq: number) { this.facet(...this.centre(sq), this.thin(11), this.thin(8), BRASS); }
+  /** A rival's reach is hollow. On an occupied stone leave the middle for the piece. */
+  reach(sq: number, occupied: boolean) {
+    this.poly(this.inner(sq, 3), rgb('#b4a3ff'), .18);
+    const [x, y] = this.centre(sq);
+    if (!occupied) this.facet(x, y, this.thin(11), this.thin(8), SILVER, true);
+    else {
+      const { top, ends } = this.rows(sq, 3), row = Math.round((ends.length - 1) * .83), w = this.thin(6);
+      for (const dir of [0, 1]) this.facet(ends[row][dir] + (dir ? -w : w), top + row, w, this.thin(5), SILVER);
+    }
   }
   /** This cannot be: a red cross from corner to corner, so that it shows round a token too. */
   refuse(sq: number) { const [a, b, c, d] = this.inner(sq, this.thin(7)); for (const [wide, ink] of [[8, '#2a0610'], [5, '#e0342e'], [1, '#ffb9a0']] as const) for (const [p, q] of [[a, c], [b, d]]) this.ink(p, q, ink, wide > 1 ? Math.max(3, this.thin(wide)) : 1); }
@@ -310,20 +442,24 @@ class Hand {
   }
 }
 
-export const anySign = (s: Signs) => !!(s.last.length || s.hits?.length || s.check !== undefined || s.lines.length || s.guards?.length || s.chosen !== undefined || s.refused !== undefined || s.walls?.length || s.cues?.length);
+export const anySign = (s: Signs) => !!(s.last.length || s.hits?.length || s.check !== undefined || s.lines.length || s.guards?.length || s.chosen !== undefined || s.refused !== undefined || s.walls?.length || s.cues?.length || s.aim?.landing);
 /** Draws all signs of a board, the floors first and the red line last. */
 export function drawSigns(ground: Ground, signs: Signs, at: (square: number) => Square): void {
-  const hand = new Hand(ground, at), { last, walks = [], hits = [], check, lines, guards = [], chosen, cues = [], busy = [] } = signs;
+  const hand = new Hand(ground, at), { last, walks = [], hits = [], check, lines, guards = [], chosen, cues = [], busy = [], aim } = signs;
   for (const sq of last) if (!hits.includes(sq)) hand.moved(sq);
   for (const sq of hits) hand.shot(sq);
   if (check !== undefined) hand.check(check);
-  for (const { square, kind } of cues) { if (kind === 'reach') hand.reach(square); if (kind === 'looked') hand.looked(square); }
+  for (const { square, kind } of cues) {
+    if (kind === 'reach') hand.reach(square, busy.includes(square));
+    if (kind === 'looked' || kind === 'target') hand.corners(square, kind === 'target');
+  }
   for (const { square, kind, to } of cues) { if (kind === 'freeze') hand.freeze(square); if (kind === 'danger' && square !== chosen) hand.danger(square, to ?? square); if (kind === 'capture') hand.capture(square); }
   for (const { from, to } of walks) if (from !== to) hand.prints(from, to, busy);
+  if (aim && (aim.landing || cues.some(c => c.kind === 'step' && c.square === aim.to))) hand.aim(aim, cues);
   for (const sq of signs.walls ?? []) hand.wall(sq);
   if (chosen !== undefined) hand.picked(chosen);
   for (const { square, kind, to } of cues) if (kind === 'gold') { hand.gold(square, 1); if (to !== undefined) hand.gold(to, .5); }
-  // A piece in your hand can be in danger as well: the teeth then stand on the raised stone.
+  // A piece in your hand can be in danger as well: the warning then stands on the raised stone.
   const lifted = (sq: number): Square => { const { points, foot } = at(sq), rise = hand.rise; return sq === chosen ? { points: points.map(([x, y]) => [x, y - rise] as Dot), foot: [foot[0], foot[1] - rise] } : at(sq); };
   for (const { square, kind, to } of cues) if (kind === 'danger' && square === chosen) new Hand(ground, lifted).danger(square, to ?? square);
   for (const { square, kind, to } of cues) if (kind === 'push' || kind === 'both') { if (to === undefined) hand.capture(square); else hand.push(square, to, kind === 'both'); }

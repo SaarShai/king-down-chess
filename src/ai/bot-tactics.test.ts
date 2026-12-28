@@ -45,7 +45,7 @@ const PUZZLES: Puzzle[] = [
   { id: 'sky-flight-fork', rules: powers('Flight'), fen: '7N/8/8/8/q3k3/8/7P/7K w - - 0 20', check: { lan: 'Nh8~c3' } },
   { id: 'sky-sacrifice-queen', rules: powers('Sacrifice'), fen: '4k3/8/8/8/8/8/P7/4K3 w - - 0 20 lQ', check: { lan: '!S:a2=Q' } },
   { id: 'earth-leap-mate', rules: powers('Leap'), fen: '7k/6pp/8/8/8/8/P7/R5K1 w - - 0 20', check: { mates: true } },
-  { id: 'shadow-deathtouch', rules: powers('DeathTouch'), fen: 'k7/8/8/4K3/8/4n3/8/8 w - - 0 20', check: { re: /\*e3$/ } },
+  { id: 'shadow-deathtouch', rules: powers('DeathTouch'), fen: 'k7/7p/8/4K3/4n3/8/P7/8 w - - 0 20', check: { re: /\*e4$/ } },
   { id: 'shadow-darkness-pawn', rules: powers('Darkness'), fen: 'k7/8/8/4n3/4P3/8/8/4K3 w - - 0 20', check: { lan: 'e4xe5' } },
   { id: 'card-freeze-mate', rules: card('Freeze'), fen: '5r1k/6pp/4n3/8/6Q1/8/1B6/6K1 w - - 0 20', check: { lan: '!F:e6' } },
   { id: 'card-strike-mate', rules: card('Strike'), fen: '7k/6pp/3P4/3R4/8/8/8/6K1 w - - 0 20', check: { mates: true } },

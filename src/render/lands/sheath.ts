@@ -1,3 +1,4 @@
+import { inkBox } from './sword-grid';
 /** Offsets on the sword painting, at 60 poses per second. The mouth starts
  * outside the phone too. The tip (497) meets the lip (131) at pose 3,
  * then the strap centres (184 and 396) at poses 5 and 14. */
@@ -65,7 +66,7 @@ export function drawSheath(g: CanvasRenderingContext2D, pose: Pose, blade: HTMLI
     // The last light picks out the stitched crown after the point enters.
     g.fillStyle = '#151b2d'; // plain leather between the two gold rules
     g.globalAlpha = 1 - pose.crown;
-    g.fillRect(266 + pose.slide, 31, 35, 30);
+    inkBox(g, 266 + pose.slide, 31, 35, 30);
   } else {
     // The guard stays on its chain. Only the grip dips, once, by one dot.
     const seated = (image: HTMLImageElement) => {

@@ -1,3 +1,4 @@
+import { clearLayer, gridOf, placeLayer, type SwordGrid } from './sword-grid';
 import { LAPTOP, wideSeat } from './wide';
 import { swordAsked } from './bar-asked';
 import { live, readyEarth, stopLife } from './giant-life';
@@ -36,12 +37,19 @@ export function standBefore(art: Painting, king: string | undefined): void {
 /** All three lie there from the start, and the style sheet shows one: a change never waits for a picture. */
 const POSES = ['rest', 'awake', 'check'] as const;
 
+/** A resize of the court can settle after the King has taken his seat.
+ * Keep the same film, clock and two poses when only the dot size changes. */
+const portraits = new WeakMap<HTMLElement, (grid: SwordGrid) => void>();
+export function alignPortrait(game: HTMLElement, grid: SwordGrid): void {
+  portraits.get(game)?.(grid);
+}
+
 /** Puts him behind and before the board, or takes him away. The small King of today stays hidden while he is there. */
 export function seatGiant(game: HTMLElement, art: Painting | undefined, origin: { x: number; y: number }): void {
   const [, king, army] = /king-(\w+)-([bw])\b/.exec((game.querySelector<HTMLImageElement>('.play-opp .rival-seat img[src*="king-"]') ?? game.querySelector<HTMLImageElement>('.play-opp img[src*="king-"]'))?.getAttribute('src') ?? '') ?? [], loom = art && looms(king, art), giant = loom ?? (king ? GIANTS[king] : undefined);
   const place = loom?.at ?? (art && placeOf(king, art)), key = place && art ? `${loom ? 'loom-' : ''}${king}-${army}-${place}-${art.dot}-${origin.x}-${origin.y}` : '';
   if (key ? game.dataset.giant === key && game.querySelector(':scope > .kd-giant') : game.dataset.giant === undefined) return;
-  for (const old of game.querySelectorAll(':scope > .kd-giant')) old.remove(); stopLife(game);
+  for (const old of game.querySelectorAll(':scope > .kd-giant')) old.remove(); stopLife(game); portraits.delete(game);
   if (!place || !giant || !art) { delete game.dataset.giant; return; }
   const opposite = game.querySelector(':scope > .play-opp'), board = game.querySelector(':scope > .play-board'); if (!opposite || !board) return;
   // On short phones and near-square tablets keep his hand on the same rail and scale the
@@ -53,16 +61,59 @@ export function seatGiant(game: HTMLElement, art: Painting | undefined, origin: 
     Object.assign(picture.style, { left: `${place[0] * scale * art.dot - origin.x}px`, top: `${(place[1] + rise) * art.dot - origin.y}px`, width: `${giant.wide * scale * art.dot}px`, height: `${giant.tall * scale * art.dot}px` });
   };
   if (loom) {
-    const stills = (['rest', 'awake'] as const).map(pose => { const image = new Image(WIDE, TALL); image.alt = ''; image.draggable = false; image.src = `/ui/lands/kings/${king}/loom-${pose}.webp`; put(image, 'loom', pose); return image; });
-    const film = document.createElement('canvas'); film.width = WIDE; film.height = TALL; put(film, 'loom', 'film'); film.style.opacity = '0';
-    if (art.panorama) {
-      const mantle = art.panorama.mantle.cloneNode() as HTMLImageElement;
-      put(mantle, 'loom', 'mantle'); mantle.alt = '';
-      Object.assign(mantle.style, { left: `${(place[0] - art.panorama.mantle.naturalWidth) * art.dot - origin.x}px`,
-        top: `${(-LAPTOP.top - LAPTOP.lift) * art.dot - origin.y}px`, width: `${art.panorama.mantle.naturalWidth * art.dot}px` });
-      opposite.before(mantle);
-    }
-    opposite.before(...stills, film); game.dataset.giant = key; live(game, king!, stills, film); return;
+    readyGiant(king!);
+    const images = early.get(king!)!;
+    const layer = (pose: string) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = WIDE; canvas.height = TALL;
+      put(canvas, 'loom', pose);
+      return canvas;
+    };
+    const stills = [layer('rest'), layer('awake')], film = layer('film');
+    film.style.opacity = '0';
+    const cloth = art.panorama?.mantle;
+    const mantle = cloth && layer('mantle');
+    const ledge = art.panorama && art.name === 'sky' && king === 'stratus' ? layer('ledge') : undefined;
+    if (mantle) opposite.before(mantle);
+    const paint = (canvas: HTMLCanvasElement, i: number) => {
+      const pen = canvas.getContext('2d')!;
+      clearLayer(pen);
+      if (images[i].naturalWidth) pen.drawImage(images[i], 0, 0);
+    };
+    const align = (grid: SwordGrid) => {
+      const seat = { ...grid, dot: scale * art.dot, left: place[0] * scale * art.dot - origin.x, top: (place[1] + rise) * art.dot - origin.y };
+      for (const layer of [...stills, film]) placeLayer(layer, seat, 0, 0, WIDE, TALL);
+      stills.forEach(paint);
+      if (ledge && art.panorama) {
+        // On the Sky laptop plate the arch opens just below the thumb.
+        // Continue the stone cap under the hand and in front of the flat
+        // bottom row of the cape. The fingers and rank remain uncovered.
+        placeLayer(ledge, seat, 60, 160, 82, 19);
+        const pen = ledge.getContext('2d')!, edge = art.panorama.edge;
+        clearLayer(pen);
+        pen.drawImage(edge, 380, 127, 18, 9, 0, 9, 18, 9);
+        pen.drawImage(edge, 389, 124, 9, 3, 9, 6, 9, 3);
+        pen.drawImage(edge, 500, 125, 72, 5, 10, 2, 72, 5);
+      }
+      if (mantle && cloth) {
+        const left = (place[0] - cloth.naturalWidth) * art.dot - origin.x;
+        const top = (-LAPTOP.top - LAPTOP.lift) * art.dot - origin.y;
+        placeLayer(mantle, { ...grid, dot: art.dot, left, top }, 0, 0, cloth.naturalWidth, TALL);
+        const pen = mantle.getContext('2d')!;
+        clearLayer(pen);
+        pen.drawImage(cloth, 0, 0, cloth.naturalWidth, TALL);
+      }
+    };
+    portraits.set(game, align);
+    const sword = game.querySelector<HTMLCanvasElement>(':scope > .kd-sword');
+    const grid = sword && gridOf(sword);
+    align(grid || { dot: art.dot, pixel: art.dot, left: 0, top: 0, x: 0, y: 0 });
+    images.forEach((image, i) => {
+      if (!image.complete) image.addEventListener('load', () => paint(stills[i], i), { once: true });
+    });
+    opposite.before(...stills, film);
+    if (ledge) opposite.before(ledge);
+    game.dataset.giant = key; live(game, king!, stills, film); return;
   }
   for (const pose of POSES) for (const part of ['back', 'front'] as const) {
     const image = new Image(giant.wide, giant.tall); image.alt = ''; image.draggable = false; put(image, part, pose);

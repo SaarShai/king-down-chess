@@ -1,3 +1,4 @@
+import { submitIdea, type IdeaWriter } from '../ideas/server';
 import { inviteSchema, friendsSchema, invitationsSchema } from '../match/protocol';
 /** The website's JSON API (/api/*) and the job endpoints (/internal/*) of the one function (report part 03, sections
  * 4.3, 4.4 and 8). Thin adapters: the game, account and safety services decide; the actor is the verified `sub` of
@@ -12,6 +13,7 @@ import { z } from 'zod';
 import { readerLevel } from '../match/readers';
 import { parse, MatchServiceError, SEAT_KEY, type GameService, type GuestActor } from '../match/service';
 import { commandSchema, createSchema, draftSchema, type ClaimReply, type Friend, type GuestReply, type HistoryEntry, type Invite, type InboxEntry, type InvitationPage, type Lobby, type PlayerRecord, type Reply, type View } from '../match/protocol';
+import { archiveRoutes, ARCHIVE_UPLOAD, ARCHIVE_BODY, ARCHIVE_OPERATIONS } from './archive-routes';
 import { optionsSchema } from '../match/setup-schema';
 import { commandLimit, handleSchema, type PluginService } from '../plugin/service';
 import { settingsSchema, type PlayerSettings } from '../plugin/settings';
@@ -20,6 +22,8 @@ import type { SafetyService } from '../online/safety';
 import type { AccountNotices, Icon } from '../account/profile';
 import { cleanup, DAILY_BUDGET_MS, runDeletions, sweepDeadlines } from '../online/jobs';
 import type { Sender } from '../online/mail';
+import { createReportNotice } from '../online/report-notice';
+import { createTurnMessages, TURN_EMAILS } from '../online/turn-messages';
 import { ACTOR_UUID, AuthenticationError, AuthenticationUnavailable, isLoopback, pluginOrigin } from '../plugin/auth';
 import { diagnostic } from '../plugin/diagnostics';
 import { errorAdmission, readClientError, recordServerError, type ErrorWriter } from '../diagnostics/server';
@@ -100,14 +104,14 @@ function guard(req: IncomingMessage, res: ServerResponse, origin: string): strin
  if (req.headers.host?.toLowerCase() !== new URL(origin).host || !req.url?.startsWith('/')) { respond(res, 403, { code: 'FORBIDDEN', message: 'Untrusted host' }); return; }
  return new URL(req.url, origin).pathname;
 }
-/** The longest wait for a request body (at most 16 KB). */
+/** The longest wait for a request body. */
 const BODY_MS = 10_000;
-async function readJson(req: IncomingMessage): Promise<unknown> {
- if (Number(req.headers['content-length']) > MAX_API_BODY) throw failure('INVALID_INPUT', 413, 'Request body too large');
+async function readJson(req: IncomingMessage, limit = MAX_API_BODY): Promise<unknown> {
+ if (Number(req.headers['content-length']) > limit) throw failure('INVALID_INPUT', 413, 'Request body too large');
  const chunks: Buffer[] = []; let bytes = 0;
  // The body has a limit in time, as it has one in size.
  let slow = false; const late = setTimeout(() => { slow = true; req.destroy(); }, BODY_MS);
- try { for await (const chunk of req.iterator({ destroyOnReturn: false })) { if ((bytes += chunk.length) > MAX_API_BODY) throw failure('INVALID_INPUT', 413, 'Request body too large'); chunks.push(chunk); } }
+ try { for await (const chunk of req.iterator({ destroyOnReturn: false })) { if ((bytes += chunk.length) > limit) throw failure('INVALID_INPUT', 413, 'Request body too large'); chunks.push(chunk); } }
  catch (error) { throw slow ? failure('BAD_REQUEST', 408, 'The request took too long') : error; }
  finally { clearTimeout(late); }
  if (!bytes) return undefined;
@@ -117,6 +121,8 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
 export interface ApiOptions {
  games: GameService; accounts: AccountService; safety: SafetyService;
  recordError?: ErrorWriter; build?: string;
+ /** Absent while the inbox is closed. No account or seat is needed to write. */
+ ideas?: IdeaWriter;
  /** The invite loop counts (migration 0027): the POST /api/f beacon writes `land` through it. */
  funnel?: FunnelWriter;
  /** The website plays solo on the device; other adapters keep their existing default. */
@@ -138,7 +144,7 @@ export type InviteLink = Invite & { url: string };
 type Me = { handle: string | null; icon: Icon | null };
 export type CreateReply = { view: Omit<View, 'invite'>; invite?: InviteLink };
 /** `deletion` only while a deletion waits: every signed-in device can then say so and keep the account. */
-export type SettingsReply = { settings: PlayerSettings; me: Me & { deletion?: { run_after: string } } };
+export type SettingsReply = { /** Only while this server keeps matches. */ archiveVersion?: 1; settings: PlayerSettings; me: Me & { deletion?: { run_after: string } } };
 export type HandleReply = { me: Me; available?: true };
 export type RecordReply = Me & AccountNotices & { record: PlayerRecord; blocks: { user_id: string; handle: string | null }[]; next_blocks_after: string | null; history: HistoryEntry[]; next_before: string | null };
 export type LobbyReply = Lobby & { server_now: string };
@@ -165,7 +171,7 @@ const guestJoinSchema = z.strictObject({ token: z.string().max(100), recover_onl
 const claimSchema = z.strictObject({ seat_key: z.string().max(100) });
 const redeemSchema = z.union([z.strictObject({ invite_id: z.string().regex(/^[a-f0-9]{64}$/) }), z.strictObject({ token: z.string().max(100) }), z.strictObject({ code: z.string().max(20) })]);
 
-export function createApiHandler({ games, accounts, safety, players, publicOrigin, verify, operations, webAccountAccess, admit, currentUser, funnel, localSolo = false, muse = false }: ApiOptions): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
+export function createApiHandler({ games, accounts, safety, players, publicOrigin, verify, operations, webAccountAccess, admit, currentUser, funnel, ideas, localSolo = false, muse = false }: ApiOptions): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
  const origin = pluginOrigin(publicOrigin);
  const behindVercel = process.env.VERCEL === '1';
  const readAccess = async (fresh = false) => {
@@ -181,10 +187,11 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
   if (access?.enabled !== true || !Number.isFinite(access.expiresAt) || performance.now() >= access.expiresAt) throw failure('UNAVAILABLE', 503, 'Account play is temporarily unavailable. Try again or play on this device.');
  };
  const playerService = () => { if (!players) throw failure('UNAVAILABLE', 503, 'Account service is not configured'); return players; };
+ const recording = ARCHIVE_OPERATIONS.every(key => operations?.has(key));
  const settings = async (actor: string, input: unknown = {}): Promise<SettingsReply> => {
   const service = playerService();
   const [settings, { handle, icon, deletion }] = await Promise.all([service.settings(actor, parse(settingsSchema, input)), service.profile(actor)]);
-  return { settings, me: { handle, icon, ...(deletion && { deletion: { run_after: deletion.run_after } }) } };
+  return { ...(recording && { archiveVersion: 1 as const }), settings, me: { handle, icon, ...(deletion && { deletion: { run_after: deletion.run_after } }) } };
  };
  // Reopening an invite or retrying a start can return the full board without a separate GET.
  const unreadable = (view: View, query: URLSearchParams) => view.rules?.promotionSet?.startsWith('lineup:') && !readerLevel(query);
@@ -244,7 +251,7 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
   'POST /api/games/:id/commands': async (actor, id, body, query, app, guest): Promise<AckReply> => {
    const type = (body as { action?: { type?: unknown } } | null)?.action?.type;
    if (guest) {
-    if (type === 'rematch') throw failure('ACCOUNT_NEEDED', 403, 'Sign in to play again with this player.');
+    if (type === 'rematch' && !games.parts?.guestRematch) throw failure('ACCOUNT_NEEDED', 403, 'Sign in to play again with this player.');
     const view = await games.command({ guest: guest.guest }, id, body, 'web', readerLevel(query)); return { type: 'ack', command_id: (body as { command_id: string }).command_id, revision: view.revision, view };
    }
    if (localSolo && !app && type === 'computer') throw failure('NOT_ALLOWED', 403, 'The Bot plays on this device.');
@@ -269,9 +276,11 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
   'GET /api/friends': (actor, _, __, query) => games.friends(actor, parse(friendsSchema, queryInput(query))),
   'POST /api/invites/:id/decline': (actor, id, body) => { parse(emptySchema, body); return games.declineInvite(actor, id); },
   'GET /api/me/games': async (actor, _, __, query): Promise<InboxEntry[] | InvitationsReply> => {
-   if (!query.has('invitations')) return games.inbox(actor);
-   const input = queryInput(query); delete input.invitations;
-   return { games: await games.inbox(actor), ...await games.invitations(actor, parse(invitationsSchema, input)), friend_requests: await games.friendRequests(actor) };
+   const input = query.has('invitations') ? queryInput(query) : undefined, listed = await games.inbox(actor);
+   if (accounts.turnEmails) waitUntil(accounts.here(actor)); // after the list, so the two never hold a database connection each
+   if (!input) return listed;
+   delete input.invitations;
+   return { games: listed, ...await games.invitations(actor, parse(invitationsSchema, input)), friend_requests: await games.friendRequests(actor) };
   },
   'GET /api/me/profile': actor => accounts.profile(actor),
   'PATCH /api/me/profile': (actor, _, body) => accounts.updateSettings(actor, body),
@@ -292,18 +301,25 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
   'DELETE /api/me/deletion': actor => accounts.cancelDeletion(actor),
   'GET /api/me/notifications': actor => accounts.notificationPrefs(actor),
   'PUT /api/me/notifications': (actor, _, body) => accounts.setNotificationPrefs(actor, body),
+  'POST /api/me/progress': (actor, _, body) => accounts.joinProgress(actor, body),
   'GET /api/relations': actor => accounts.relations(actor),
   'POST /api/relations': (actor, _, body) => accounts.relate(actor, body),
   'DELETE /api/relations': (actor, _, body) => accounts.unrelate(actor, body),
   'POST /api/reports': async (actor, _, body) => { await playerService().toolTry(actor, 'kingdown_report'); return safety.report(actor, body); },
  };
+ // The archive is a separately enabled set. Its caller must allow every operation explicitly.
+ if (recording) Object.assign(routes, archiveRoutes(accounts.store, queryInput));
  const created = new Set(['POST /api/games', 'POST /api/reports']);
  const table = Object.entries(routes).map(([key, run]) => { const [method, path] = key.split(' '); return { key, method, dynamic: path.includes(':id'), pattern: new RegExp(`^${path.replace(':id', '([^/]+)')}$`), run }; });
- let active = 0;
+ let active = 0, uploading = false;
+ // Reserve engine capacity for live moves. The database limits replay work across instances.
+ const archiveReads = minuteLimit(120,10000);
  // Two doors for requests with no account. Each has its own limits, so the first cannot use up the second.
  // `open`: the status read and a join, which anybody can send. `play`: a guest seat, counted by its key, because a
  // school class or a family has one address and each active match reads about 20 times a minute.
  const doors = { open: { peer: minuteLimit(180), instance: minuteLimit(1800), active: 0 }, play: { peer: minuteLimit(1200), instance: minuteLimit(6000), active: 0 } };
+ const ideaPeer = minuteLimit(12), ideaInstance = minuteLimit(120);
+ let activeIdeas = 0;
  const seatCalls = minuteLimit(180, 10_000), badKeys = minuteLimit(180), goodSeats = new Set<string>(), accountCommand = minuteLimit(ACCOUNT_COMMANDS_PER_MINUTE, 10_000);
  const admitJoin = minuteLimit(GUEST_JOINS_PER_MINUTE), guestCommand = minuteLimit(GUEST_COMMANDS_PER_MINUTE), admitBeacon = funnelAdmission();
  // Read these options only in website builds to keep the plugin function unchanged.
@@ -319,6 +335,29 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
    res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Content-Type-Options', 'nosniff');
    req.resume(); respond(res, 404, { code: 'NOT_FOUND', message: 'Not found' });
   };
+  if (req.url === '/api/ideas') {
+   if (!ideas) { notFound(); return; }
+   if (guard(req, res, origin) === undefined) { req.resume(); return; }
+   const reject = (status: number) => { req.resume(); respond(res, status); };
+   if (app ? site && site !== 'cross-site' : req.headers.origin !== origin || site && site !== 'same-origin') return reject(403);
+   if (app && req.method === 'OPTIONS') { preflight('POST'); return; }
+   if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return reject(405); }
+   if (req.headers.authorization || req.headers[SEAT_HEADER]) return reject(400);
+   if (req.headers['content-encoding'] || !/^application\/json(?:;\s*charset=utf-8)?$/i.test(req.headers['content-type'] ?? '')) return reject(415);
+   const ip = (behindVercel ? peerIp(req.headers['x-vercel-forwarded-for']) ?? peerIp(req.headers['x-real-ip']) : undefined)
+    ?? peerIp(req.socket.remoteAddress) ?? 'local';
+   if (activeIdeas >= 2 || !ideaPeer(ip) || !ideaInstance('all')) { res.setHeader('Retry-After', '60'); return reject(429); }
+   activeIdeas++;
+   try {
+    let input: unknown;
+    try { input = await readJson(req); }
+    catch (error) { return reject(error instanceof MatchServiceError ? error.status : 400); }
+    // No body, account lookup, diagnostic or submitted text in any response or log.
+    respond(res, await submitIdea(ideas, input));
+   } catch { respond(res, 503); }
+   finally { activeIdeas--; }
+   return;
+  }
   // Fault reports need no account or account-access switch.
   const reports = import.meta.env?.KINGDOWN_ERROR_RECORDER !== false && req.url?.split(/[?#]/, 1)[0] === '/api/client-errors';
   if (reports && app && req.method === 'OPTIONS' && req.headers.host?.toLowerCase() === new URL(origin).host) { preflight('POST'); return; }
@@ -356,8 +395,8 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
   if (app ? crossSite && site !== 'cross-site' : req.headers.origin !== undefined && req.headers.origin !== origin || crossSite) { respond(res, 403, { code: 'FORBIDDEN', message: 'Cross-origin requests are refused' }); return; }
   if (app && req.method === 'OPTIONS') { preflight(allowed.map(r => r.method).join(', ')); return; }
   if (!route) { req.resume(); res.setHeader('Allow', allowed.map(r => r.method).join(', ')); respond(res, 405, { code: 'NOT_ALLOWED', message: 'Method not allowed' }); return; }
-  const engine = ['POST /api/games', 'POST /api/games/find', 'POST /api/games/:id/accept', 'POST /api/invites/redeem', 'POST /api/games/:id/commands', 'POST /api/games/:id/preview', 'POST /api/guest/join'].includes(route.key);
-  let body: unknown, read = false, held = false, release: (() => void) | undefined;
+  const engine = ['POST /api/games', 'POST /api/games/find', 'POST /api/games/:id/accept', 'POST /api/invites/redeem', 'POST /api/games/:id/commands', 'POST /api/games/:id/preview', 'POST /api/guest/join'].includes(route.key) || route.key === ARCHIVE_UPLOAD;
+  let body: unknown, read = false, held = false, holdsUpload = false, release: (() => void) | undefined;
   let door: typeof doors.open | undefined;
   // Only Vercel supplies these headers. A standalone server trusts the socket.
   const peer = () => (behindVercel ? peerIp(req.headers['x-vercel-forwarded-for']) ?? peerIp(req.headers['x-real-ip']) : undefined) ?? peerIp(req.socket?.remoteAddress) ?? 'local';
@@ -436,10 +475,22 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
      res.setHeader('WWW-Authenticate', 'Bearer'); throw failure('UNAUTHENTICATED', 401, 'Sign in again');
     }
     await accountAccess();
+    if (route.method === 'GET' && route.key.startsWith('GET /api/me/archive') && !archiveReads(actor)) {
+     throw failure('RATE_LIMITED',429,'Too many history requests. Wait one minute, then try again.');
+    }
     if (route.method !== 'GET') {
      if (!admit || !currentUser) throw failure('UNAVAILABLE', 503, 'Website writes are not configured');
      if ((route.key === 'POST /api/games/:id/commands' || route.key === 'POST /api/games/:id/accept') && !accountCommand(actor)) throw failure('RATE_LIMITED', 429, 'Too many moves. Wait one minute, then try again.');
-     body = await readJson(req); read = true; // before the write slot
+     body = await readJson(req, route.key === ARCHIVE_UPLOAD ? ARCHIVE_BODY : MAX_API_BODY); read = true; // before the write slot
+     // Take at most one shared write slot for recording, even while the identity
+     // provider is slow. A second device can retry without competing with a live move.
+     if (route.key === ARCHIVE_UPLOAD) {
+      if (uploading) {
+       res.setHeader('Retry-After','1');
+       throw new MatchServiceError('UNAVAILABLE',503,'Another replay is saving. Retry.',{busy:true});
+      }
+      uploading = holdsUpload = true;
+     }
      release = admit(actor);
      try { await currentUser(bearer!, actor); }
      catch (error) { if (error instanceof AuthenticationUnavailable || error instanceof AuthenticationError) throw error; throw new AuthenticationUnavailable(); }
@@ -470,19 +521,23 @@ export function createApiHandler({ games, accounts, safety, players, publicOrigi
     release?.(); release = undefined;
     if (!(error instanceof MatchServiceError || error instanceof AuthenticationError || error instanceof AuthenticationUnavailable)) waitUntil(recordServerError(recorder?.recordError, route.key === 'POST /api/guest/claim' ? new Error('Guest claim failed') : error, route.key.split(' ')[1], recorder?.build ?? ''));
    }
-  } finally { release?.(); if (door) door.active--; }
+  } finally { if (holdsUpload) uploading = false; release?.(); if (door) door.active--; }
  };
 }
 
-export interface InternalOptions { games: GameService; publicOrigin: string; /** at least 32 characters; else /internal answers 503 */ secret?: string; /** the deletion notice; none when mail is not configured */ send?: Sender }
+export interface InternalOptions { games: GameService; publicOrigin: string; /** at least 32 characters; else /internal answers 503 */ secret?: string; /** the emails; none when mail is not configured */ send?: Sender; /** where the notice of a player's report goes; none without it */ reportsTo?: string; /** the "your turn" emails; the owner's switch decides */ turnEmails?: boolean }
 /**
  * pg_cron calls these through pg_net with the shared secret (supabase/ops/cron.sql). Each job is idempotent.
  * `startedAt` is the request start, before any server startup work (tools/plugin-server.mjs), so the daily budget holds.
  */
-export function createInternalHandler({ games, publicOrigin, secret, send }: InternalOptions): (req: IncomingMessage, res: ServerResponse, startedAt?: number) => Promise<void> {
+export function createInternalHandler({ games, publicOrigin, secret, send, reportsTo, turnEmails = TURN_EMAILS }: InternalOptions): (req: IncomingMessage, res: ServerResponse, startedAt?: number) => Promise<void> {
  const origin = pluginOrigin(publicOrigin), expected = secret && secret.length >= 32 ? sha256(secret) : undefined;
  const jobs: Record<string, (deadline: number) => Promise<object>> = {
   '/internal/tick': async () => ({ ended: await sweepDeadlines(games) }),
+  // Its own route: it is there only with an address and the mail settings, and no email goes out before a person starts its schedule (supabase/ops/cron.sql).
+  ...(reportsTo && send && { '/internal/reports': createReportNotice({ pool: () => games.store.pool, to: reportsTo, send }) }),
+  // The same: it is there only with the owner's switch and the mail settings, and it has its own schedule.
+  ...(turnEmails && send && { '/internal/messages': createTurnMessages({ pool: () => games.store.pool, publicOrigin: origin, secret, send }) }),
   // The cleanup first, so a deletion that fails does not stop it. One budget covers the cleanup, the deletions and the emails.
   '/internal/daily': async deadline => { const cleaned = await cleanup(games, new Date(), deadline); return { deleted: await runDeletions(games, send, deadline), ...cleaned }; },
  };

@@ -64,7 +64,7 @@ class Life {
   private sheet?: { film: Film; picture: Promise<ImageBitmap> };
   private end?: { act?: Act; missed?: boolean; ready?: () => void; wait?: Promise<void> };
   private readonly watch = new MutationObserver(() => this.settle());
-  constructor(private readonly game: HTMLElement, private readonly king: string, private readonly stills: HTMLImageElement[], private readonly canvas: HTMLCanvasElement) {
+  constructor(private readonly game: HTMLElement, private readonly king: string, private readonly stills: (HTMLImageElement | HTMLCanvasElement)[], private readonly canvas: HTMLCanvasElement) {
     this.sounds = new FrameSounds(king);
     this.wanted = filmsOf(king, asked);
     this.watch.observe(game, { attributes: true, attributeFilter: ['data-tray', 'data-state', 'data-moment', 'data-live-reply', 'data-look-past'] });
@@ -186,8 +186,12 @@ class Life {
         const { film, picture } = this.breath;
         this.draw(film, picture, breathFrame(rival));
         this.show(true);
-      } else if (moving && rest.naturalWidth && awake.naturalWidth) {
-        mixPoses(this.canvas.getContext('2d')!, rest, awake, rival);
+      } else if (moving && rest.width && awake.width) {
+        // Both stills are already sampled on the film's grid.
+        const pen = this.canvas.getContext('2d')!;
+        pen.save(); pen.resetTransform();
+        mixPoses(pen, rest, awake, rival);
+        pen.restore();
         this.show(true);
       } else this.show(false, this.side === 'rival');
       if (moving) requestAnimationFrame(frame);
@@ -225,7 +229,7 @@ class Life {
   }
   private drawCell(picture: CanvasImageSource, across: number, cell: number, [x, y, w, h]: Film['cell']): void {
     const pen = this.canvas.getContext('2d')!;
-    pen.clearRect(0, 0, 200, 210);
+    pen.clearRect(0, 0, 201, 211);
     pen.drawImage(picture, cell % across * w, Math.floor(cell / across) * h, w, h, x, y, w, h);
   }
   private show(on: boolean, awake = false): void {
@@ -301,7 +305,7 @@ class Life {
 
 let now: { game: HTMLElement; life: Life } | undefined;
 /** He begins to live as soon as his films are there. */
-export function live(game: HTMLElement, king: string, stills: HTMLImageElement[], canvas: HTMLCanvasElement): void { now?.life.leave(); now = { game, life: new Life(game, king, stills, canvas) }; }
+export function live(game: HTMLElement, king: string, stills: (HTMLImageElement | HTMLCanvasElement)[], canvas: HTMLCanvasElement): void { now?.life.leave(); now = { game, life: new Life(game, king, stills, canvas) }; }
 export function stopLife(game: HTMLElement): void { if (now?.game === game) { now.life.leave(); now = undefined; } }
 /** What the banner of the end waits for, or nothing. */
 export const lastFilm = (game: HTMLElement): Promise<void> | undefined => now?.game === game ? now.life.last() : undefined;

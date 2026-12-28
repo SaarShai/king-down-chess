@@ -8,9 +8,10 @@ const change = (from: Partial<Rules>, to: Partial<Rules>) => Object.fromEntries(
 
 // If this fails, a power changed. Write out the set of before in readings.ts, then give the new set a name: old matches keep theirs.
 it('writes out each set of power rules that a match can have begun with', () => {
-  expect(Object.keys(POWER_READINGS)).toEqual(['october', 'wall']);
+  expect(Object.keys(POWER_READINGS)).toEqual(['october', 'wall', 'near']);
   expect({ ...DEFAULT_RULES, ...POWER_READINGS.october }).toMatchObject({ iceWallUses: 2, mercyCaptures: false, mercyAuraPawns: false });
   expect(change(POWER_READINGS.october, POWER_READINGS.wall)).toEqual({ iceWallUses: 1 });
+  expect(change(POWER_READINGS.wall, POWER_READINGS.near)).toEqual({ deathTouchReach: false });
 });
 
 it('puts up one wall in a turn, and only a match that began with two has another later', () => {

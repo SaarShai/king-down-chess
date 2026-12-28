@@ -19,8 +19,10 @@ import { connectGuide } from './ui/guide';
 import { gameLinkless, RULE_PRESETS } from './screen/links';
 import { connectSettings } from './screen/settings';
 import { readSave, storedSettings } from './screen/save';
+import { openLocalPlayer, watchLocalPlayer } from './account/local';
 import { connectKeys } from './screen/keys';
 
+openLocalPlayer(); // Before connectPlay reads the save, even offline and on an old bookmark.
 const params = new URLSearchParams(location.search);
 /**
  * The game link (a whole game in `?moves=`, no server) is parked (docs/PARKED.md): such a link opens as a
@@ -168,6 +170,7 @@ play.moments.restore();
 play.refresh();
 if (showHome) home.open();
 if (!fen) play.save(); // pin the random back rank so a reload keeps this game (and keep an opened link's game)
+watchLocalPlayer(() => play.fromAccount(['settings', 'lessons', 'saved_game'], true));
 void import('./account/account').then(m => { account = m; m.changed(); m.startAccount(play.fromAccount, play.savedGames); })
   .catch(() => { /* offline on a first visit: play on without an account */ });
 if (!gameLink && params.has('design')) { // an old Workshop `?design=` link: the Workshop is parked, so the page shows the game

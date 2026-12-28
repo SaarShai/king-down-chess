@@ -13,7 +13,7 @@ import { Attempt } from './turn';
 /** Nobody has tapped for this long: the next tap glows once. */
 const IDLE = 6000;
 export interface Place {
-  id: string; art: Art;
+  id: string; art: Art; deathTouchReach?: boolean;
   /** The canvas in art pixels, and what brings it to the screen. */
   sheet: HTMLCanvasElement; show(): void;
   /** The reader wants no motion. */
@@ -30,7 +30,7 @@ const soundOf = ({ power, swap, shove, captures, from, to }: Move, type: number)
   : power === 'flight' || power === 'skylift' || power === 'haste' ? 'wind' : power === 'sacrifice' || power === 'salvation' ? 'spirit' : power === 'curse' ? 'shadow' : power === 'quake' || power === 'leap' || power === 'march' ? 'mud'
   : shove ? 'shove' : swap ? 'swap' : !captures.length ? 'knock' : from === to ? 'shotHit' : type === S ? 'chain' : 'impact';
 
-export function yourTurn({ id, art, sheet, show, still, done }: Place): Board {
+export function yourTurn({ id, deathTouchReach, art, sheet, show, still, done }: Place): Board {
   let attempt: Attempt, view: ReturnType<typeof clipView>, live: Live = {}, t = 0, touched = 0, glowed = false, over = 0, back = 0, wipe = 0, heard = 0, wait: ReturnType<typeof setTimeout> | undefined, queued: string[] = [], closed = false, scale = 1, edge = 0, fresh = true;
   const old = document.createElement('canvas'), box = node('div', 'turn-board'), grid = node('div', 'turn-squares'), say = node('p', 'turn-say'), cells = new Map<string, HTMLButtonElement>();
   grid.setAttribute('role', 'grid'); say.setAttribute('role', 'status'); old.width = sheet.width; old.height = sheet.height;
@@ -55,7 +55,7 @@ export function yourTurn({ id, art, sheet, show, still, done }: Place): Board {
     }
   }
   function begin(): void {
-    attempt = new Attempt(id); live = {}; glowed = false; over = back = 0; queued = []; box.removeAttribute('data-done');
+    attempt = new Attempt(id, undefined, deathTouchReach); live = {}; glowed = false; over = back = 0; queued = []; box.removeAttribute('data-done');
     t = still() ? attempt.free : 0; if (wipe) wipe = WIPE; heard = t; touched = Math.max(t, attempt.free); renew();
   }
   const starts = () => { keep(); wipe = still() ? 0 : 1; fresh = true; begin(); redraw(); rest(); };
@@ -105,7 +105,7 @@ export function yourTurn({ id, art, sheet, show, still, done }: Place): Board {
   }
 
   // ---- the squares, and the power or the card in the tray
-  attempt = new Attempt(id); view = clipView(document.createElement('canvas'), attempt.script, art, { live });
+  attempt = new Attempt(id, undefined, deathTouchReach); view = clipView(document.createElement('canvas'), attempt.script, art, { live });
   const { origin } = attempt.script, { board, trayTop } = view, first = attempt.turn.taps[0];
   let focused = '';
   const stop = (spot: string) => { for (const [s, b] of cells) if (b.dataset.sq !== undefined) b.tabIndex = s === spot ? 0 : -1; focused = spot; };

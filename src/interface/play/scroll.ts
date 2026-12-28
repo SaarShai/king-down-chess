@@ -15,6 +15,8 @@ export interface ScrollHost {
   figure(code: number): HTMLElement;
   /** The board stands still, so it can show another moment. */
   ready(): boolean;
+  /** A choice uses the same space as the list of moves. */
+  choosing?(): boolean;
   /** A move plays on the board now: it draws its own end. */
   busy?(): boolean;
   /** Put the board of this step on the table. */
@@ -75,7 +77,7 @@ export function matchScroll(screen: HTMLElement, host: ScrollHost) {
 
   const now = () => turns[0]?.step, place = () => turns.findIndex(turn => turn.step === (at ?? now()));
   function set(next: boolean, focus = true, tell = true) {
-    if (next === open || next && (!turns.length || host.page?.())) return;
+    if (next === open || next && (!turns.length || host.choosing?.() || host.page?.())) return;
     if (!next) leave();
     open = next;
     root.toggleAttribute('data-open', open); screen.toggleAttribute('data-scroll-open', open);
@@ -110,7 +112,7 @@ export function matchScroll(screen: HTMLElement, host: ScrollHost) {
     foe.replaceChildren(node('i', 'scroll-rod'), ...theirs ? line(theirs, 'play-figure') : opening ? [fit(node('span', 'scroll-words scroll-said', `“${opening}”`))] : [], node('i', 'scroll-rod')); foe.toggleAttribute('data-empty', !theirs && !opening);
     foe.toggleAttribute('data-new', theirs ? theirs === seen[0] : !!opening && !last); root.toggleAttribute('data-new', !!last && last === seen[0]);
     mine.replaceChildren(...last ? line(last) : [node('span', 'scroll-none', 'No move yet')]); root.toggleAttribute('data-empty', !turns.length);
-    toggle.disabled = !turns.length; foe.disabled = !turns.length || host.over();
+    toggle.disabled = !turns.length || !!host.choosing?.(); foe.disabled = toggle.disabled || host.over();
     foe.setAttribute('aria-expanded', String(open)); toggle.setAttribute('aria-expanded', String(open));
     foe.setAttribute('aria-label', theirs ? `${said(theirs)}. All moves` : opening ? `Your enemy says: “${opening}”` : 'All moves');
     toggle.setAttribute('aria-label', open ? 'Close the moves' : last ? `${said(last)}. All moves` : 'All moves');
@@ -157,6 +159,7 @@ export function matchScroll(screen: HTMLElement, host: ScrollHost) {
   /** The marked move again, the paper itself, or Now: the match comes back. */
   function back(focus = true) { if (open) set(false, focus); else if (at !== null) { leave(); label(); follow(); host.changed(); } }
   function update() {
+    if (open && host.choosing?.()) set(false, false, false);
     // The match is over: the result needs the place of the list.
     if (host.over()) host.shut?.(); if (host.over()) { if (open) set(false, false, false); else leave(!host.busy?.()); }
     // The match goes on without this look back: your time ended, or your turn goes out. Its board comes back at once, never an old one that stays.

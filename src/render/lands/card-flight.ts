@@ -1,3 +1,4 @@
+import { clearLayer, gridOf, placeLayer } from './sword-grid';
 import { isReady, widthOf, write } from '../../interface/play/page/letters';
 import { CardSounds } from '../pixel/gesture-sound';
 import { present, type Offer } from '../../interface/play/rival/card-play';
@@ -108,17 +109,20 @@ export function cardFlight(game: HTMLElement, { id, name, from, feet, his }: Pla
   readyFlight([id]);
   const image = load(small(id));
   if (!image.complete || !image.naturalWidth) return;
-  const box = sword.getBoundingClientRect(), dot = box.width / sword.width, phone = sword.width < 700, local = ([x, y]: Spot): Spot => [(x - box.left) / dot, (y - box.top) / dot], start = local(from), foot = local(feet), open = openAt(foot, phone);
-  const canvas = document.createElement('canvas'), g = canvas.getContext('2d')!, w = his ? 120 : 148; canvas.className = 'kd-sword kd-card-flight'; canvas.dataset.flying = ''; canvas.ariaHidden = 'true'; canvas.width = sword.width; canvas.height = sword.height; canvas.style.cssText = sword.style.cssText; canvas.style.zIndex = '6';
+  const grid = gridOf(sword); if (!grid) return;
+  const phone = game.dataset.fit === 'phone' || !game.dataset.fit && grid.dot !== 1;
+  const bounds = phone ? { w: 585, h: 1266 } : { w: 718, h: 937 };
+  const box = sword.getBoundingClientRect(), dot = grid.dot, local = ([x, y]: Spot): Spot => [(x - box.left) / dot, (y - box.top) / dot], start = local(from), foot = local(feet), open = openAt(foot, phone);
+  const canvas = document.createElement('canvas'), g = canvas.getContext('2d')!, w = his ? 120 : 148; canvas.className = 'kd-sword kd-card-flight'; canvas.dataset.flying = ''; canvas.ariaHidden = 'true'; placeLayer(canvas, grid, 0, 0, bounds.w, bounds.h); canvas.style.zIndex = '6';
   const front = filled(`${id}/front`, image, w, his ? 74 : 90), band = label(name, w); let back: Sheet | undefined, begun = performance.now(), frame = 0;
   // Leave the ordinary card cue in charge until the front can actually be drawn.
   if (!front) return;
   const flight = cardSounds.flight(his);
   const step = (now: number): void => {
-    const tick = Math.floor((now - begun) * .06); back ??= filled(`${id}/back`, load(large(id)), open.w, open.h); const picture = back ?? front; g.clearRect(0, 0, canvas.width, canvas.height); if (!picture || !front || tick >= LANDS + 2) return;
+    const tick = Math.floor((now - begun) * .06); back ??= filled(`${id}/back`, load(large(id)), open.w, open.h); const picture = back ?? front; clearLayer(g); if (!picture || !front || tick >= LANDS + 2) return;
     // The row can close as soon as the picture comes to rest. Skipping removes the canvas.
     if (tick >= REST) delete canvas.dataset.flying;
-    if (tick < FOLDS) drawCard(g, poseAt(tick, start, open, his), front, picture, band, back ? lit(tick) : -.1, { w: canvas.width, h: canvas.height });
+    if (tick < FOLDS) drawCard(g, poseAt(tick, start, open, his), front, picture, band, back ? lit(tick) : -.1, bounds);
     else {
       flight.fold();
       drawFold(g, Math.min(1, (tick - FOLDS + 1) / (LANDS + 2 - FOLDS)), open, foot, picture, LIGHT[id] ?? GOLD);

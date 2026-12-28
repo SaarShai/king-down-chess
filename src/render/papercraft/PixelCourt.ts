@@ -5,19 +5,22 @@ import { edge } from '../lands/light';
 import { inPool } from '../lands/pool';
 import { inkWith, poolNow, stoneKey } from '../lands/stone';
 import { arrivals, wall, type Painting, type Sheet } from '../lands/painted';
+import { QuakeGround, quakeInks, quakeStones, squareTones, TONES, type Parts, type Sink } from '../pixel/cast/quake-ground';
 import type { LandName } from '../lands/pick';
 import { glowHead, PixelGlow } from './PixelGlow';
 import { BAYER } from './PixelPalette';
 import { railInk, railStuds } from './PixelRail';
 import { PixelMasonry, PixelStones } from './PixelStone';
 import { landing, type Border } from './Stonework';
-import { BOARD_HALF, squareToWorld, TILE_SIZE } from './types';
+import { BOARD_HALF, BOARD_Y, squareToWorld, TILE_SIZE } from './types';
 import { drawValley } from './PixelValley';
 
 /** One pixel of the board, in device pixels, from the zoom of the figures: the same size as theirs,
  * rounded so that every pixel of the board has one size. */
 export const blockOf = (zoom: number) => Math.max(1, Math.round(zoom));
 const S = TILE_SIZE / 4;
+/** The stone of an Earthquake on this screen: its map, where the lower left corner of it lies, and its tones. `stones`: the colours of the bits that fly. */
+export interface Broken { ground: QuakeGround; at: readonly [x: number, y: number]; inks: readonly (readonly number[])[]; stones: Readonly<Record<string, string>> }
 
 /** The shade under each figure: one flat disc. With cast shadows on, the disc casts one too and is not drawn,
  * so the two make one shape in one tone. It then stands a little toward the sun, clear of the shadow bias. */
@@ -60,13 +63,16 @@ export class PixelCourt {
     edge: { value: null as THREE.DataTexture | null }, edgeInk: { value: Array.from({ length: INKS }, () => new THREE.Vector3()) }, edgeNow: { value: new THREE.Vector4() }, edgeOn: { value: 0 },
     edgeB: { value: null as THREE.DataTexture | null }, edgeInkB: { value: Array.from({ length: INKS }, () => new THREE.Vector3()) }, edgeBox: { value: new THREE.Vector4() }, edgeTake: { value: -1 },
     paintOn: this.stones.paint.paintOn, paintAt: this.stones.paint.paintAt, paintRim: { value: null as THREE.Texture | null }, paintStones: this.stones.paint.paintStones, paintStonesB: this.stones.paint.paintStonesB, paintInk: { value: null as THREE.Texture | null },
-    paintRimB: { value: null as THREE.Texture | null }, paintInkB: { value: null as THREE.Texture | null }, paintWhen: this.stones.paint.paintWhen, paintGrow: this.stones.paint.paintGrow, paintCool: { value: 0 }, paintBare: { value: 0 } };
+    paintRimB: { value: null as THREE.Texture | null }, paintInkB: { value: null as THREE.Texture | null }, paintWhen: this.stones.paint.paintWhen, paintGrow: this.stones.paint.paintGrow, paintCool: { value: 0 }, paintBare: { value: 0 },
+    quakeOn: { value: 0 }, quakeMap: { value: null as THREE.DataTexture | null }, quakeAt: { value: new THREE.Vector2() }, quakeInk: { value: Array.from({ length: TONES }, () => new THREE.Vector3()) } };
   /** The painting that hangs now, its letters for this side of the table, and the parts of the drawn frame that it takes the place of. */
   private hung?: Painting;
   private rival?: Painting;
   private lies?: [number, number];
   private readonly unshaded = new Set<THREE.Object3D>();
   private side?: Sheet; private inked = 0; private pool?: readonly number[]; private lit?: Sheet;
+  private withLetters = true;
+  private unlettered?: Sheet;
   private dims?: Border;
   private places: [number, number, number][] = [];
   private level = 0;
@@ -108,6 +114,15 @@ export class PixelCourt {
         ${glowHead}
         ${edgeHead}
         uniform float paintOn, paintGrow, paintCool, paintBare; uniform mat3 paintAt; uniform sampler2D paintRim, paintInk, paintRimB, paintInkB, paintWhen, paintStones, paintStonesB;
+        uniform float quakeOn; uniform sampler2D quakeMap; uniform vec2 quakeAt; uniform vec3 quakeInk[${TONES}];
+        // The stone of the board. In an Earthquake a dot is a tone of the break, or the dot so many rows below it: the stone has risen.
+        vec4 stone(ivec2 cell) {
+          if (quakeOn > .5) {
+            ivec2 at = cell - ivec2(quakeAt), size = textureSize(quakeMap, 0);
+            if (all(greaterThanEqual(at, ivec2(0))) && all(lessThan(at, size))) { int n = int(texelFetch(quakeMap, at, 0).r * 255. + .5); if (n > ${TONES}) cell.y -= n - 100; else if (n > 0) return vec4(quakeInk[n - 1], 1.); }
+          }
+          return texelFetch(ground, cell, 0);
+        }
         void main() {
           ivec2 cell = ivec2(gl_FragCoord.xy / zoom);
           float up = floor(raised(vec2(cell)) + .5);
@@ -116,7 +131,7 @@ export class PixelCourt {
             vec3 spot = paintAt * vec3(vec2(cell - ivec2(0, int(up))) + .5, 1.);
             ivec2 dot2 = ivec2(floor(spot.xy / spot.z)), most = textureSize(paintRim, 0);
             bool there = all(greaterThanEqual(dot2, ivec2(0))) && all(lessThan(dot2, most));
-            vec4 ink = texelFetch(ground, cell - ivec2(0, int(up)), 0); bool said = false;
+            vec4 ink = stone(cell - ivec2(0, int(up))); bool said = false;
             if (there) { bool his = paintGrow > 0. && texelFetch(paintWhen, dot2, 0).r < paintGrow; vec4 rim = his ? texelFetch(paintRimB, dot2, 0) : texelFetch(paintRim, dot2, 0), word = his ? texelFetch(paintInkB, dot2, 0) : texelFetch(paintInk, dot2, 0); if (rim.a > .5) ink = paintBare > .5 && !his ? vec4(0.) : rim; 
               // A sign in the stone lies under the shade of the figure on it: the ring of PixelStone.ts that darkens the bare stone here.
               if (word.a > .5) { vec3 bare = (his ? texelFetch(paintStonesB, dot2, 0) : texelFetch(paintStones, dot2, 0)).rgb, now = ink.a < .5 ? bare : ink.rgb / ink.a; const vec3 blue = vec3(.07, .086, .165); float left = (dot(now, vec3(1.)) - dot(blue, vec3(1.))) / max(.02, dot(bare - blue, vec3(1.))); if (left < .9 && rim.a < .5) word.rgb = mix(blue, word.rgb, left > .42 ? .61 : left > .13 ? .235 : .025); ink = word; said = true; } }
@@ -126,7 +141,7 @@ export class PixelCourt {
             if (paintCool > 0. && !said) gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(mix(vec3(dot(gl_FragColor.rgb, vec3(.299, .587, .114))), gl_FragColor.rgb, .39) * .835, vec3(.063, .086, .149), .145), paintCool * step(.5, ink.a));
             return;
           }
-          vec4 c = texelFetch(ground, cell - ivec2(0, int(up)), 0), e = edgeHere(cell - ivec2(0, int(up)));
+          vec4 c = stone(cell - ivec2(0, int(up))), e = edgeHere(cell - ivec2(0, int(up)));
           bool cloud = hangs(e);
           // The landing breaks up into the valley at its outer edge.
           vec2 at = (vec2(cell) + .5) / vec2(textureSize(ground, 0));
@@ -142,6 +157,27 @@ export class PixelCourt {
     this.mesh.renderOrder = 2.9;
     this.mesh.frustumCulled = false;
     this.mesh.raycast = () => {};
+  }
+
+  /** The stone of a square will break: its map is cut for the dots of this screen. `seen` goes from the board to the screen; `column` and `row` count from the left and from above. */
+  quake(seen: THREE.Matrix4, parts: Parts, column: number, row: number, deep: boolean, free: boolean, sinks: readonly Sink[]): Broken {
+    const { width, height } = this.scene.canvas, block = blockOf(this.zoom()), m = seen.elements, v = new THREE.Vector3(), plane = new THREE.Matrix3().set(...[0, 1, 3].flatMap(k => [m[k], m[8 + k], m[4 + k] * BOARD_Y + m[12 + k]]) as Parameters<THREE.Matrix3['set']>), back = plane.clone().invert();
+    const around = (at: number) => [Math.max(0, at - 2), Math.min(8, at + 3)], corners = around(column).flatMap(c => around(row).map(r => { v.set((c - 4) * TILE_SIZE, (r - 4) * TILE_SIZE, 1).applyMatrix3(plane); return [(v.x / v.z + 1) * width / 2 / block, (v.y / v.z + 1) * height / 2 / block]; }));
+    // Above the last row there is room for the stone that comes up.
+    const left = Math.floor(Math.min(...corners.map(c => c[0]))) - 1, right = Math.ceil(Math.max(...corners.map(c => c[0]))) + 1, low = Math.floor(Math.min(...corners.map(c => c[1]))) - 2, high = Math.ceil(Math.max(...corners.map(c => c[1]))) + 34;
+    const ground = new QuakeGround(right - left, high - low, (x, y, at) => { v.set((left + x + .5) * block * 2 / width - 1, (high - y - .5) * block * 2 / height - 1, 1).applyMatrix3(back); at[0] = v.x / v.z / TILE_SIZE + 4; at[1] = v.y / v.z / TILE_SIZE + 4; return at[0] >= 0 && at[0] < 8 && at[1] >= 0 && at[1] < 8; }, parts, column, row, deep, free, sinks);
+    const sheet = wall.now?.squares; if (sheet && this.toned?.sheet !== sheet) this.toned = { sheet, ...squareTones(sheet) }; const { deep: dark, pale } = this.toned ?? { deep: [107, 126, 149], pale: [206, 210, 195] } as const;
+    return { ground, at: [left, low], inks: quakeInks(dark, pale, deep), stones: quakeStones(dark, pale, deep) };
+  }
+  private toned?: { sheet: Sheet } & ReturnType<typeof squareTones>; private broken?: Broken;
+  /** The stone in the next picture: broken as at this moment, or whole. */
+  breaks(broken?: Broken, ms = 0): void {
+    const { quakeOn, quakeMap, quakeAt, quakeInk } = this.uniforms; quakeOn.value = Number(!!broken); if (!broken) return; const { ground } = broken, other = this.broken !== broken;
+    if (other) {
+      this.broken = broken; quakeMap.value?.dispose(); quakeMap.value = new THREE.DataTexture(ground.codes, ground.wide, ground.tall, THREE.RedFormat); quakeMap.value.unpackAlignment = 1;
+      quakeAt.value.set(...broken.at as [number, number]); broken.inks.forEach((ink, i) => { quakeInk.value[i].set(ink[0] / 255, ink[1] / 255, ink[2] / 255); });
+    }
+    if (ground.at(ms) || other) quakeMap.value!.needsUpdate = true;
   }
 
   /** The figures take their next breath. The kept picture serves only if the board has been at rest: a breath itself does not disturb it. */
@@ -195,6 +231,17 @@ export class PixelCourt {
     this.dress(wide, tall);
   }
 
+  /** Hide the coordinates alone. The last move, clues and check also use
+   * this layer. Never erase the shared lettering when the switch changes. */
+  private labels(sheet: Sheet): Sheet {
+    if (this.withLetters) return sheet;
+    const { width, height } = sheet;
+    if (this.unlettered?.width !== width || this.unlettered.height !== height) {
+      this.unlettered = { width, height, data: new Uint8Array(width * height * 4) };
+    }
+    return this.unlettered;
+  }
+
   /** A painted board: its squares and its frame, dot for dot at rest. When the camera moves they move with the plane of the board. */
   private hang(wide: number, tall: number, block: number): void {
     const { scene, stones: { paint }, uniforms: u, eye } = this, now = this.rail ? wall.now : undefined, side = now && (scene.flipped ? now.turned : now.letters);
@@ -235,14 +282,19 @@ export class PixelCourt {
     else if (scene.cameraKickActive) { const mid = new THREE.Vector3(wide / 2, tall / 2, 1).applyMatrix3(way); way.set(1, 0, Math.round(mid.x / mid.z - wide / 2), 0, 1, Math.round(mid.y / mid.z - tall / 2), 0, 0, 1); }
     paint.paintAt.value.copy(shift).multiply(way); u.paintBare.value = Number(still && !!wall.bare);
     // The last move and a check lie in the stone, below the figures (lands/stone.ts).
-    const inked = stoneKey(), pool = poolNow(), moved = pool !== this.pool, changed = side !== this.side || inked !== this.inked || moved, { next } = now;
+    const inked = stoneKey(), pool = poolNow(), moved = pool !== this.pool, changed = side !== this.side || inked !== this.inked || moved || scene.coordinatesVisible !== this.withLetters, { next } = now;
     if (changed || next !== this.rival) {
       const place = shift.clone().multiply(home), spot = new THREE.Vector3(), dot = (x: number, z: number) => { spot.set(x, z, 1).applyMatrix3(place); return [spot.x / spot.z, spot.y / spot.z] as const; }, h = TILE_SIZE / 2;
       const where = (square: number) => { const { x, z } = squareToWorld(square, scene.flipped); return { points: [dot(x - h, z - h), dot(x + h, z - h), dot(x + h, z + h), dot(x - h, z + h)], foot: dot(x, z + h * .5) }; };
       if (moved) { this.pool = pool; this.lit = pool && inPool(now.squares, pool.map(square => where(square).foot)); paint.paintStones.value?.dispose(); paint.paintStones.value = map(this.lit ?? now.squares); }
-      if (changed) { u.paintInk.value?.dispose(); this.side = side; this.inked = inked; u.paintInk.value = map(inked ? inkWith(side!, this.lit ?? now.squares, where) : side!); }
+      if (changed) {
+        u.paintInk.value?.dispose();
+        this.side = side; this.inked = inked; this.withLetters = scene.coordinatesVisible;
+        const labels = this.labels(side!);
+        u.paintInk.value = map(inked ? inkWith(labels, this.lit ?? now.squares, where) : labels);
+      }
       // The checkmate stays marked when the board of the winner comes over it.
-      if (next) { const his = scene.flipped ? next.turned : next.letters; u.paintInkB.value?.dispose(); u.paintInkB.value = map(inked ? inkWith(his, next.squares, where) : his); }
+      if (next) { const his = this.labels(scene.flipped ? next.turned : next.letters); u.paintInkB.value?.dispose(); u.paintInkB.value = map(inked ? inkWith(his, next.squares, where) : his); }
     }
     // The board of the winner. Its corners are the same, so each dot of it has the same place on the board.
     if (next && !now.when) {
@@ -331,7 +383,7 @@ export class PixelCourt {
   dispose(): void {
     window.clearTimeout(this.valley); for (const { lay } of this.edged) window.clearTimeout(lay);
     this.uniforms.edge.value?.dispose(); this.uniforms.edgeB.value?.dispose();
-    const { paint } = this.stones, u = this.uniforms; for (const at of [paint.paintStones, u.paintRim, u.paintInk, paint.paintStonesB, u.paintRimB, u.paintInkB, paint.paintWhen]) at.value?.dispose();
+    const { paint } = this.stones, u = this.uniforms; for (const at of [paint.paintStones, u.paintRim, u.paintInk, paint.paintStonesB, u.paintRimB, u.paintInkB, paint.paintWhen, u.quakeMap]) at.value?.dispose();
     this.show(false);
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();

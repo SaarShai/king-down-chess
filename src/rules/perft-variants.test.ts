@@ -141,9 +141,9 @@ const POWERS: Row[] = ([
   // Mercy jumps a friend, steps two squares, and can take a pawn.
   { name: 'Mercy', fen: '7k/8/8/8/8/8/2pP4/3K4 w - - 0 1', counts: [7, 41, 469],
     has: [move('d1', 'd3'), take('d1', 'c2', 'c2')] },
-  // Death Touch takes next to the king or two squares forward without moving.
-  { name: 'DeathTouch', fen: '7k/8/8/3n4/8/3Kp3/8/8 w - - 0 1', counts: [7, 69, 442],
-    has: [take('d3', 'd3', 'e3'), take('d3', 'd3', 'd5')] },
+  // Death Touch takes next to the king without moving (the longer reach of older matches: 7, 69, 442).
+  { name: 'DeathTouch', fen: '7k/8/8/3n4/8/3Kp3/8/8 w - - 0 1', counts: [6, 65, 409],
+    has: [take('d3', 'd3', 'e3')] },
   // Darkness keeps straight pawn steps, adds diagonal steps and forward takes, and extends the king's step.
   { name: 'Darkness', fen: '7k/8/8/3pp3/3P4/8/5P2/3K4 w - - 0 1', counts: [16, 80, 1178],
     has: [move('f2', 'f4'), move('f2', 'e3'), take('d4', 'd5', 'd5'), move('d1', 'f1')],

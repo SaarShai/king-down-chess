@@ -50,6 +50,7 @@ it('names each migration file NNNN_<name>.sql', () => {
 // role), or an entry here with the reason that the server does not use it.
 const noRuntimeGrant: Record<string, string> = {
   user_data: 'the browser reads and writes it with the publishable key (0001: grants and Row Level Security)',
+  player_progress: 'the server calls kingdown_jobs.join_progress and has no right on the table (0031, runtime-role.sql block 23)',
   mod_actions: "the owner's moderation (tools/mod.ts) uses the admin connection (runtime-role.sql, block of 0008)",
 };
 

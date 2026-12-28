@@ -9,7 +9,7 @@ import { reducedMotion } from '../fx';
 import { resultText } from '../texts';
 
 
-export interface End { online?: OnlineWay[]; title: string; lines: readonly string[]; hangs: string; /** The time of the winner, when you lost on time. */ time?: string; links: readonly { id: string; text: string; sign?: 'end-home' | 'end-rewind' | 'end-share' }[]; next: string }
+export interface End { online?: OnlineWay[]; title: string; lines: readonly string[]; hangs: string; /** The time of the winner, when you lost on time. */ time?: string; links: readonly { id: string; text: string; long?: boolean; sign?: 'end-home' | 'end-rewind' | 'end-share' }[]; next: string }
 export type Outcome = 'win' | 'loss' | 'draw';
 export const LANDS = ['flame', 'frost', 'mud', 'shadow', 'spirit', 'stratus'] as const;
 const LATE = resultText('', true, 0, 0, true).cause;
@@ -33,8 +33,13 @@ export function wordsOf({ title, lines, online }: Pick<End, 'title' | 'lines' | 
 }
 /** The ways on the paper: [the sign, its word]. A longer word in the middle takes room from its neighbours; without a middle way the two others share the paper. */
 const WAYS = { short: { at: [[151, 190], [278, 315], [450, 489]], rules: [264, 435], ends: [258, 429, 566] }, long: { at: [[155, 183], [260, 287], [482, 508]], rules: [248, 471], ends: [244, 467, 566] }, two: { at: [[203, 242], [278, 315], [416, 455]], rules: [354], ends: [350, 350, 566] } } as const;
-/** Which of them stands here. The places of the real buttons follow it (after.css). */
-export const waysOf = (links: End['links']): keyof typeof WAYS => { const middle = links.find(({ id }) => id === 'to-past'); return !middle ? 'two' : /* A finished match that opens again asks before the letters are there; they draw the page once more. */ isReady() && widthOf(middle.text, 20, 'strong') > WAYS.short.ends[1] - WAYS.short.at[1][1] ? 'long' : 'short'; };
+/** Both the drawing and the buttons (after.css) reserve room for Show my mistake before the search finishes. */
+export function waysOf(links: End['links']): keyof typeof WAYS {
+  const middle = links.find(({ id }) => id === 'to-past');
+  if (!middle) return 'two';
+  if (middle.long) return 'long';
+  return isReady() && widthOf(middle.text, 20, 'strong') > WAYS.short.ends[1] - WAYS.short.at[1][1] ? 'long' : 'short';
+}
 /** The next match in the letters of the blade. A second crown and a draw name no side, as in the picture; a listener still hears it. */
 export const nextOf = ({ hangs, next }: Pick<End, 'hangs' | 'next'>, outcome: Outcome): string => outcome === 'draw' || hangs.includes('ghost') ? next.replace(/ as (White|Black)$/, '') : next;
 

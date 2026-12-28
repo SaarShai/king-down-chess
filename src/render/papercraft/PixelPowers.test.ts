@@ -23,7 +23,7 @@ const CASES: Record<string, [string, string, string, (m: Move, r: GameRules, p: 
   Leap: ['', 'Mud:Leap,Mud:March', '7k/8/8/p7/8/8/P7/R6K w - - 0 1', m => m.power === 'leap'],
   Mercy: ['', 'Spirit:Mercy,none', '4k3/8/8/8/8/8/8/4K3 w - - 0 1', m => m.to === 20],
   MercyHop: ['', 'Spirit:Mercy,none', '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1', m => m.to === 20],
-  DeathTouch: ['', 'Shadow:DeathTouch,Mud:March', '4k3/8/8/8/8/4q3/8/4K3 w - - 0 1', m => m.captures.length === 1 && m.from === m.to],
+  DeathTouch: ['', 'Shadow:DeathTouch,Mud:March', '4k3/8/8/8/8/8/4q3/4K3 w - - 0 1', m => m.captures.length === 1 && m.from === m.to],
   DarkSink: ['', 'Shadow:Darkness,none', '4k3/8/8/8/8/4P3/8/4K3 w - - 0 1', m => m.from === 20 && (m.to & 7) !== 4],
   Salvation: ['Salvation', plain, '4k3/8/8/8/8/8/8/2N1K1P1 w - - 3 9 lPRQG', m => m.power === 'salvation'],
   Firewall: ['Firewall', mud, '4k3/8/8/3r4/8/1n6/R1P5/N3K3 w - - 0 1', m => m.power === 'firewall'],
@@ -332,5 +332,25 @@ describe('A Queen is lost', () => {
   it('ends at once with a touch, and a slow device shows no night', () => {
     const s = fallen(true); s.tick(300); s.powers.skip(); s.tick(1); expect(s.count()).toBe(0);
     const slow = fallen(true, true), quick = fallen(true); slow.tick(300); quick.tick(300); expect(slow.count()).toBeLessThan(quick.count());
+  });
+});
+
+describe('The approved film of the Earthquake', () => {
+  const shake = (film = true) => {
+    const rules = new GameRules({ ...POWERS_BALANCED, hands: [['EarthQuake'], ['EarthQuake']] } as ConstructorParameters<typeof GameRules>[0]), before = rules.fromFen('4k3/8/8/8/2P1B3/8/8/4K3 w - - 0 9');
+    const move = rules.legalMoves(before).find(m => m.pushes?.length && m.to === 27)!, s = stage(), stone: (number | undefined)[] = []; s.stand(before.board); s.powers.position(rules);
+    const clip = { end: 700, *shows(t: number) { if (t < 650) yield { cell: 0, order: 1, on: 'centre', x: 0, y: 0, left: false }; } };
+    s.ground.breaks = (broken, ms) => { stone.push(broken && ms); };
+    s.ground.quake = vi.fn(() => film ? { film: clip, broken: {}, blocks: () => [[0, 0, 2, 2, '#ffffff']], feet: () => [{ x: 9, y: 9, at: new THREE.Vector3() }], way: (sq: number) => ({ delay: 0, hop: sq, ms: 600 }) } as unknown as ReturnType<NonNullable<Ground['quake']>> : undefined);
+    return { ...s, stone, rules, before, move, cast: s.powers.begin(before, move, 1) };
+  };
+  it('breaks the stone on the clock of its sound, throws each piece its own way, and gives the stone back', () => {
+    const { cast, tick, stone, count, ticks } = shake(); expect(cast).toMatchObject({ lead: 0, filmed: true }); expect(cast!.quake!.launch(26)).toEqual({ delay: 0, hop: 26, ms: 600 });
+    tick(100); expect(stone.at(-1)).toBeCloseTo(100); expect(count()).toBeGreaterThan(0); tick(500); expect(stone.at(-1)).toBeCloseTo(600);
+    for (let t = 0; t < 700; t += 100) tick(100); expect(stone.at(-1)).toBeUndefined(); expect([count(), ticks.size]).toEqual([0, 0]);
+  });
+  it('gives the stone back at once with a touch', () => { const { powers, tick, stone, count } = shake(); tick(300); expect(stone.at(-1)).toBeCloseTo(300); powers.skip(); tick(1); expect([stone.at(-1), count()]).toEqual([undefined, 0]); });
+  it('leaves the effect of today to the board when the film is not here, and asks for no other push', () => {
+    expect(shake(false).cast).toBeUndefined(); const o = open('Freeze'); o.ground.quake = vi.fn(); o.powers.begin(o.before, o.move, 1); expect(o.ground.quake).not.toHaveBeenCalled();
   });
 });

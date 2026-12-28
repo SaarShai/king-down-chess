@@ -1,4 +1,5 @@
-import { fit, isReady, sizeOf, widthOf, wrap, write, type Face } from '../page/letters';
+import { fit, isReady, sizeOf, widthOf, wrap, type Face } from '../page/letters';
+import { write } from '../../../render/lands/imprint';
 import { landOf } from './end';
 
 
@@ -25,6 +26,16 @@ export function sentence(text: string, most: number, face: Face): Said {
     else if (size <= 18 ||sizeOf(size - 1, face) >= size) { const shorter = text.replace(/[;.] [^;.]*[;.]?$/, '.'); made = shorter.length < text.length ? sentence(shorter, most, face) : { size, step: 21, lines: best.slice(0, rows) }; }
   }
   if (known.size > 400) known.clear(); known.set(key, made); return made;
+}
+
+/** On a short phone shorten the paper, never the glyphs. Keep up to four lines
+ * between the heading and the lower crease, with the same heading for each turn. */
+export function reviewType(scale: number, count: number) {
+  const head = Math.round(138 * scale), last = Math.round(267 * scale);
+  const title = sizeOf(Math.max(22, 32 * scale)), link = sizeOf(Math.max(18, 24 * scale));
+  const first = head + Math.round((title + link) / 2) + 5;
+  const step = Math.min(26, Math.floor((last - first) / Math.max(1, count - 1)));
+  return { head, title, link, first, step: Math.max(14, step) };
 }
 
 export interface PhoneLook {
@@ -58,10 +69,21 @@ export function drawLookPhone(pen: CanvasRenderingContext2D, look: PhoneLook): v
     if (look.sky) { pen.translate(Math.round(110 * (1 - look.sky.scale)), 0); pen.scale(look.sky.scale, 1); }
     show('ends/look-back', 47, 105); pen.restore();
     if (letters) {
-      write(pen, words.title, { size: 32, tone: 'ink', x: 273, y: 142 }); const dip = pressed === 'moves' ? 2 : 0, by = write(pen, words.moves, { size: 24, tone: 'ink', x: 434, y: 142 + dip }); pen.fillStyle = '#926847'; pen.fillRect(by.x, 158, by.w, 2);
-      const first = sentence(said, dear ? 2 : 3, 'bold'), second = dear ? sentence(dear, 2, 'regular') : undefined, y = costs ? SAID.first.cost : SAID.first.plain;
-      first.lines.forEach((line, i) => write(pen, line, { size: first.size, tone: 'ink', x: SAID.x, y: y + i * first.step }));
-      second?.lines.forEach((line, i) => write(pen, line, { face: 'regular', size: second.size, tone: '#932d14', x: SAID.x, y: y + first.lines.length * first.step + i * second.step }));
+      const first = sentence(said, dear ? 2 : 3, 'bold'), second = dear ? sentence(dear, 2, 'regular') : undefined;
+      const scale = look.sky?.scale ?? 1, count = first.lines.length + (second?.lines.length ?? 0);
+      const type = reviewType(scale, count), dip = pressed === 'moves' ? 2 : 0;
+      pen.scale(1, 1 / scale);
+      write(pen, words.title, { size: type.title, tone: 'ink', x: 273, y: type.head });
+      write(pen, words.moves, { size: type.link, tone: 'ink', x: 434, y: type.head + dip });
+      const width = widthOf(words.moves, type.link);
+      pen.fillStyle = '#926847'; pen.fillRect(434 - Math.floor(width / 2), type.head + Math.ceil(type.link / 2) + 3, width, 2);
+      const y = scale < 1 ? type.first : costs ? SAID.first.cost : SAID.first.plain;
+      const line = (part: Said, n: number, face: Face, tone: 'ink' | '#932d14') => part.lines.forEach((text, i) => {
+        const step = Math.min(part.step, type.step), size = sizeOf(Math.min(step, part.size), face);
+        write(pen, text, { face, size, tone, x: SAID.x, y: y + n + i * step });
+      });
+      line(first, 0, 'bold', 'ink');
+      if (second) line(second, first.lines.length * Math.min(type.step, first.step), 'regular', '#932d14');
     }
   }
   pen.restore();

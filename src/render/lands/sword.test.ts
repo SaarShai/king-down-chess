@@ -6,7 +6,7 @@ import { pieces } from '../../interface/play/texts';
 import { barAsked, swordAsked } from './bar-asked';
 import { LOOMING } from './giant';
 import { PHONE, PHONE_HAND, SHORT, TALL, WIDE } from './sword-phone';
-import { endOf, evenRows, halves, HAND_PLACES, moveOf, PAINTED, PARTS, PLACES, sayOn, THREE, type Box } from './sword';
+import { endOf, evenRows, halves, HAND_PLACES, moveOf, waitingMove, PAINTED, PARTS, PLACES, sayOn, THREE, type Box } from './sword';
 import { open, widthOf } from '../../interface/play/page/letters';
 import * as dots from '../../interface/play/page/dots';
 
@@ -126,4 +126,16 @@ it('a late Land close only releases its own sword and king including pending war
   const source = readFileSync(new URL('./sword.ts', import.meta.url), 'utf8');
   expect(source).toContain('!sword.belongsTo(game)) return');
   expect(source).toContain('clearTimeout(this.warm)');
+});
+
+it('shows the step waiting for End turn after a pair of completed moves', () => {
+  expect(waitingMove('Pawn b2 to b4.', 'w', true)).toEqual({ army: 'w', piece: 'pawn', text: 'b2 to b4' });
+  expect(waitingMove('Rook captures Pawn', 'b', true)).toMatchObject({ army: 'b', piece: 'rook', text: 'captures', taken: 'pawn' });
+  expect(waitingMove('Rook a2 to a8, check', 'w', true)).toEqual({ army: 'w', piece: 'rook', text: 'a2 to a8', after: 'check' });
+  expect(waitingMove('Knight captures Pawn, checkmate.', 'b', true)).toMatchObject({ piece: 'knight', taken: 'pawn', after: 'checkmate' });
+  expect(waitingMove('Pawn b2 to b4, in danger', 'w', true)).toBeUndefined();
+  expect(waitingMove('Your move is ready.', 'b', true)).toBeUndefined();
+  expect(waitingMove('Power, Pawn b2 to b4', 'w', true)).toBeUndefined();
+  expect(waitingMove('', 'w', false)).toBeUndefined();
+  expect(waitingMove('Pawn b2 to b4', 'w', false)).toEqual(waitingMove('Pawn b2 to b4', 'w', true));
 });

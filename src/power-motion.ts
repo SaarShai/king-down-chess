@@ -147,13 +147,13 @@ const SCENES: Record<PowerName, (g: string) => string> = {
     + `<g transform="${at(3, 2)}"><ellipse class="a mc-sh shield" cx="8" cy="14.6" rx="5.6" ry="2"/></g>${piece('knight', 'w', 3, 2)}`
     + hopper('king', 'w', 2, 1, 'mc-king', 'mc-lift', ground),
 
-  // Death Touch: the king does not move; its touch takes the enemy knight two squares away.
+  // Both readings allow the King to capture the Knight next to it without moving.
   DeathTouch: g => `<defs>${grad(g + 'a', '#7b4bb3', .55)}${grad(g + 's', '#2a1838', .8)}</defs>`
     + `<circle class="a c dt-aura" cx="24" cy="23" r="10" fill="url(#${g}a)"/>`
     + piece('king', 'w', 1, 1)
-    + piece('knight', 'b', 3, 1, 'dt-enemy')
-    + '<path class="a dt-tendril tendril-glow" d="M29 21c3-5 7 4 11 0s8-5 12 0" pathLength="100"/><path class="a dt-tendril tendril" d="M29 21c3-5 7 4 11 0s8-5 12 0" pathLength="100"/>'
-    + `<circle class="a c dt-s1" cx="53" cy="20" r="4" fill="url(#${g}s)"/><circle class="a c dt-s2" cx="58" cy="22" r="3.4" fill="url(#${g}s)"/><circle class="a c dt-s3" cx="56" cy="17" r="3" fill="url(#${g}s)"/>`,
+    + piece('knight', 'b', 2, 1, 'dt-enemy')
+    + '<path class="a dt-tendril tendril-glow" d="M29 21c3-5 6 4 10 0" pathLength="100"/><path class="a dt-tendril tendril" d="M29 21c3-5 6 4 10 0" pathLength="100"/>'
+    + `<circle class="a c dt-s1" cx="37" cy="20" r="4" fill="url(#${g}s)"/><circle class="a c dt-s2" cx="42" cy="22" r="3.4" fill="url(#${g}s)"/><circle class="a c dt-s3" cx="40" cy="17" r="3" fill="url(#${g}s)"/>`,
 
   // Darkness: a pawn steps diagonally; another takes only straight ahead; the king glides two squares
   // in a straight line, over an empty square (the king step, official since 2026-10-04).

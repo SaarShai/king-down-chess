@@ -1,7 +1,7 @@
 import { mulberry32 } from '../../sim/rng';
 import { expect, it } from 'vitest';
 import { armyTypes, randomKing, rollBotKing, cardLocked, selectCard, selectPiece, onlinePanelOptions, singleKinds, DOUBLE_KINDS, changeDraft, createDraft, dealArmy, kingChoices, mvpOptions, mvpPanel, poolLetters, poolLocked, levelKey, readPanel, restorePanel, shownKing, readOptions, rulesFor, startOf, DEFAULT_OPTIONS, FAIR_BAND_CARDS, gauntletEnabled, customSetupEnabled, firstArmy, quickDraft, type Choices } from './new-game';
-import { FIRST_DEAL } from '../../first-deal';
+import { FIRST_DEAL, firstDeal, isFirstDeal, noteFilm } from '../../first-deal';
 import { gameType } from './saved';
 import { DEAL_CARDS } from '../../match/setup';
 import { A, G, K, M, N, O, P, R, colorOf } from '../../rules/engine';
@@ -422,6 +422,19 @@ it('Speed Play: the New Game memory (mvpOptions, mvpPanel, readPanel) keeps the 
   expect(mvpPanel(memory)!.options.speed).toBe('standard');
 });
 
+it('who comes from the film of a piece finds it in the first full match, and only there', () => {
+  const kept = new Map<string, string>(), store = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) };
+  expect(firstDeal(store)).toBe(FIRST_DEAL);
+  const draft = createDraft({ setup: 'powers', level: 'casual', sideChoice: 'light' }, mulberry32(4));
+  for (const [piece, letter] of [['guard', 'G'], ['paladin', 'L'], ['ogre', 'O'], ['maester', 'M'], ['archer', 'A'], ['beast', 'S'], ['knight', 'N']]) {
+    noteFilm(piece, store); const back = firstDeal(store), first = firstArmy(draft, true, undefined, back);
+    expect(first.back, piece).toContain(letter); expect(isFirstDeal(first.back), piece).toBe(true); expect(startOf(first).backRank, piece).toBe(back);
+    // The next match draws, as after the usual first lineup.
+    expect(firstArmy(first, false, mulberry32(9)).back, piece).toBe(firstArmy(firstArmy(draft, true, undefined, FIRST_DEAL), false, mulberry32(9)).back);
+  }
+  noteFilm('constructor', store); expect(firstDeal(store)).toBe(FIRST_DEAL);
+  expect(firstDeal({ getItem: () => { throw Error('blocked'); }, setItem: () => {} })).toBe(FIRST_DEAL);
+});
 it('Speed Play: an online invite never carries the solo clock', () => {
   expect('speed' in onlinePanelOptions({ ...DEFAULT_OPTIONS, speed: 'fast' })).toBe(false);
 });

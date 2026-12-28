@@ -7,7 +7,8 @@ import { DraftTurn, isDirect } from './turn';
 import { heldBy, showGuides, signsOf, turnGuides } from './turn-guides';
 import { guideBounds, placePaperGrid, stillRect } from './board-cursor';
 import { armedCost, targetCue } from './texts';
-import { guideFloor, type FloorRow } from '../../render/papercraft/guide-floor';
+import { floorArrow, guideFloor, type FloorRow } from '../../render/papercraft/guide-floor';
+import { LIFT } from '../../render/lands/signs';
 
 const position = (fen: string) => {
   const game = new Game('RNBQKBNR');
@@ -194,13 +195,28 @@ it('says in the stone what each square lets you do, and keeps a danger apart fro
 it('lights the stone of a piece that you hold for your lineup, and the same one opposite', () => {
   expect(signsOf({ squares: new Map([[1, 'actor'], [18, 'move']] as const), routes: [], lineup: true }, undefined, true)).toEqual([{ square: 1, kind: 'gold', to: 57 }, { square: 18, kind: 'step' }]);
 });
+it('marks the King for Firewall and keeps the dedicated sign for choosing a piece', () => {
+  const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, hands: [['Firewall'], []] });
+  game.load(game.context.fromFen('4k3/7p/8/8/8/8/7P/4K3 w - - 0 9'));
+  const draft = new DraftTurn(game);
+  draft.arm('firewall');
+  const info = turnGuides(draft.now, null, draft.armedMoves, !draft.armedMoves.every(isDirect), [], []);
+  expect(signsOf(info, undefined, true, true)).toEqual([{ square: sq('e1'), kind: 'target' }]);
+  expect(signsOf(info, undefined, true, false)).toEqual([]);
+
+  const pick = { squares: new Map([[sq('h2'), 'pick']] as const), routes: [] };
+  expect(signsOf(pick, undefined, false, true)).toEqual([{ square: sq('h2'), kind: 'target' }]);
+  expect(signsOf(pick, undefined, true, true)).toEqual([{ square: sq('h2'), kind: 'choose' }]);
+});
 it('asks for a Freeze and an Ice Wall each in its own way', () => {
   const targets = (king: 'Freeze' | 'IceWall', power: string) => {
     const game = new Game(undefined, { ...POWERS_BALANCED, kings: [{ king: 'Frost', power: king }, null] });
     game.load(game.context.fromFen('4k3/8/8/3n4/3N4/8/8/3K4 w - - 0 9'));
     const now = game.pos, options = game.context.legalMoves(now).filter(m => m.power === power);
     expect(options.length).toBeGreaterThan(0);
-    return new Set(signsOf(turnGuides(now, null, options, false, [], []), undefined, true).map(s => s.kind));
+    const guides = turnGuides(now, null, options, false, [], []);
+    expect(signsOf(guides, undefined, true, true)).toEqual(signsOf(guides, undefined, true));
+    return new Set(signsOf(guides, undefined, true).map(s => s.kind));
   };
   expect(targets('Freeze', 'freeze')).toEqual(new Set(['freeze']));
   expect(targets('IceWall', 'ward')).toEqual(new Set(['wall']));
@@ -212,6 +228,27 @@ it('keeps a staged piece in your hand until End turn, but never the target of a 
   expect(heldBy([])).toBeUndefined();
   expect(signsOf({ squares: new Map(), routes: [[27, 37]], held: 37 }, undefined, true)).toEqual([{ square: 37, kind: 'picked' }]);
 });
+it('follows a leaning file in single board dots and stops clear of the raised destination', () => {
+  for (const dot of [.5, 1, 1.5]) {
+    const point = (x: number, y: number) => ({ x: x * dot + .25, y: y * dot + .75 });
+    const rows: FloorRow[] = [], origin = point(0, 216);
+    floorArrow(rows, point(36, 180), point(42, 36), [point(6, 0), point(78, 0), point(78, 72), point(6, 72)], true, origin, dot);
+    expect(rows.every(r => [r.x, r.y, r.w, r.h].every(n => Number.isInteger(n / dot)))).toBe(true);
+    expect(Math.min(...rows.map(r => 216 - (r.y + r.h) / dot))).toBeGreaterThan(72);
+    const shaft = (y: number) => rows.filter(r => r.y <= y * dot && y * dot < r.y + r.h).sort((a, b) => a.x - b.x);
+    const section = shaft(110);
+    expect(section.map(r => r.ink)).toEqual(['edge', 'light', 'own', 'shade', 'edge']);
+    expect(section.map(r => (r.x - section[0].x) / dot)).toEqual([0, 1, 2, 3, 4]);
+    expect(section.every(r => r.w === dot)).toBe(true);
+    const left = Array.from({ length: 60 }, (_, i) => shaft(55 + i)[0].x / dot);
+    expect(left.at(-1)!).toBeGreaterThan(left[0]);
+    expect(left.slice(1).every((x, i) => x === left[i] || x === left[i] + 1)).toBe(true);
+    const down: FloorRow[] = [];
+    floorArrow(down, point(36, 36), point(36, 180), [point(0, 144), point(72, 144), point(72, 216), point(0, 216)], true, origin, dot);
+    expect(Math.max(...down.map(r => 216 - r.y / dot))).toBe(144 - LIFT - 1);
+  }
+});
+
 it('gives the arrow of a move and the frame where it ends to a board that draws them on its floor, in the same blocks, and takes it away with the marks', () => {
   const box = () => ({ left: 0, top: 0, width: 400, height: 400, right: 400, bottom: 400 }), canvas = { getBoundingClientRect: box }, board = { dataset: { engine: 'papercraft' }, querySelector: () => canvas };
   const made: Record<string, string>[] = [], el = () => { const a: Record<string, string> = {}; made.push(a); return { setAttribute(k: string, v: unknown) { a[k] = String(v); }, dataset: {}, append() {}, replaceChildren() {}, remove() {} }; };
@@ -233,5 +270,14 @@ it('gives the arrow of a move and the frame where it ends to a board that draws 
     made.length = 0; showGuides(host(), 0, { squares: new Map([[sq('d1'), 'actor' as const]]), routes: [] }); expect(paths()).toEqual([]); expect(new Set(laid.at(-1)!.map(r => r.ink))).toEqual(new Set(['wash', 'edge', 'own']));
     made.length = 0; showGuides(host(), 0, { squares: new Map<number, 'actor' | 'capture'>([[sq('d1'), 'actor'], [sq('d4'), 'capture']]), routes: [] }); expect(paths()).toHaveLength(4); expect(laid.at(-1)).toEqual([]);
     showGuides(host(), 0, null); expect(laid.at(-1)).toEqual([]);
+    // A live match uses the character dot even if the older guide grid rounds it up.
+    const match = Object.assign(host(), { classList: { contains: (name: string) => name === 'play-board' } });
+    vi.stubGlobal('__kdPaperBoard', { block: () => .5 });
+    showGuides(match, 0, { ...route, held: sq('d1') });
+    const arrow = laid.at(-1)!;
+    expect(new Set(arrow.map(r => r.ink))).toEqual(new Set(['edge', 'light', 'own', 'shade']));
+    expect(arrow.filter(r => r.x < 100 && r.x + r.w > 100).map(r => r.h)).toEqual([.5, .5, .5, .5, .5]);
+    showGuides(match, 0, null);
+    expect(laid.at(-1)).toEqual([]);
   } finally { vi.unstubAllGlobals(); }
 });

@@ -146,6 +146,8 @@ function armedReason(draft: DraftTurn, player: Color, source: number | null, squ
       && (typeOf(pos.board[source]) === S && move.captures.length ? move.captures[0] : targetOf(move)) === square)) {
     return `Cancel the ${context.rules.hands[player].length ? 'card' : 'power'} to move here.`;
   }
+  if (id === 'Flight' && source != null && pos.board[source] === piece(P, player) && !target && rank(square) === (player ? 7 : 0))
+    return 'A pawn cannot land on your first row.';
   // A move that this card gives, but that leaves the King in check, keeps its own reason.
   const gives = (from: number | null) => context.pseudoMoves(pos).some(move => move.from === from && armKey(move) === armed);
   if (target && colorOf(target) === player && armedMoves.some(move => pos.board[move.from] && colorOf(pos.board[move.from]) === player)) {

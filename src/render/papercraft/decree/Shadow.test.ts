@@ -6,7 +6,7 @@ import { shadowOf } from './Shadow';
 import { flightPath } from './path';
 
 it('aims Death Touch at the captive without moving the king in either army',()=>{
-  const rules=new GameRules({...POWERS_BALANCED,kings:[{king:'Shadow',power:'DeathTouch'},{king:'Shadow',power:'DeathTouch'}]});
+  const rules=new GameRules({...POWERS_BALANCED,deathTouchReach:true,kings:[{king:'Shadow',power:'DeathTouch'},{king:'Shadow',power:'DeathTouch'}]}); // both reaches: a match from before the first update
   for (const [side,from,to] of [['w','e1','e3'],['b','e8','d7']]) {
     const pos=rules.fromFen('4k3/3N4/8/8/8/4n3/8/4K3 '+side+' - - 0 9');
     const shot=rules.legalMoves(pos).find(m=>m.from===sq(from) && m.captures.includes(sq(to)))!;

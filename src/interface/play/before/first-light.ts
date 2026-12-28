@@ -37,17 +37,31 @@ function largeOf(page: HTMLCanvasElement, king: HTMLImageElement): Large | undef
 }
 
 /** Adds the shaft and its pool to `glow` (three numbers for a dot). `x`, `y`: where it stands. */
-function beam(glow: Float32Array, t: number, x: number, y: number, tones: { ray: Tone; ice: Tone }, mask?: Uint8Array): void {
+export function beam(glow: Float32Array, t: number, x: number, y: number, tones: { ray: Tone; ice: Tone }, mask?: Uint8Array): void {
   const amp = ease(t, 9, 18) * ease(t, 31, 19), spread = 1 - ease(t, 11, 18), flare = ease(t, 14, 18) * ease(t, 24, 18), hot = ease(t, 8, 18) * ease(t, 32, 19); if (!amp && !hot) return;
   const reach = Math.ceil(202 + 60 * flare), long = Math.ceil(198 + 161 * flare), high = Math.ceil(21 + 47 * flare);
+  // Each shaft covers a narrow run of a row. Sum those runs in drawing order
+  // at full precision before rounding the light, instead of testing every shaft at every dot.
+  const rays = new Float64Array(W);
   for (let Y = 0; Y < Math.min(H, y + high); Y++) {
     const fall = sat((y + 4 - Y) / 8) * (.2 + .8 * sat(Y / y) ** 2), slant = 1 + (y - Y) * .0005, thin = sat(1 - Math.abs(Y - y) / (3 + 3 * flare)), low = 1 - ((Y - y) / high) ** 2, across = Math.max(reach, thin ? long : 0);
-    for (let X = Math.max(0, x - across); X < Math.min(W, x + across); X++) {
+    const left = Math.max(0, x - across), right = Math.min(W, x + across), frost = flare ? fall ** .4 : 0;
+    if (fall && amp) {
+      rays.fill(0, left, right);
+      for (let n = 0; n < SHAFTS.length; n++) {
+        const [at, wide, light] = SHAFTS[n], centre = at * (.23 + .77 * spread) * slant, r = (wide + 5 * spread) * (.18 + .82 * amp);
+        const strength = sat((Y - n * 20 + 200 * amp) / 380), end = Math.min(right, Math.ceil(x + centre + r));
+        for (let X = Math.max(left, Math.floor(x + centre - r)); X < end; X++) {
+          const q = Math.abs(X - x - centre);
+          if (q < r) rays[X] += light * Math.sqrt(1 - q / r) * strength;
+        }
+      }
+    }
+    for (let X = left; X < right; X++) {
       const dx = X - x, away = Math.abs(dx), i = Y * W + X, king = mask?.[i] ?? 0; let ray = 0, ice = 0;
       if (fall && amp) {
-        let rays = 0; for (let n = 0; n < SHAFTS.length; n++) { const [at, wide, light] = SHAFTS[n], q = Math.abs(dx - at * (.23 + .77 * spread) * slant), r = (wide + 5 * spread) * (.18 + .82 * amp); if (q < r) rays += light * Math.sqrt(1 - q / r) * sat((Y - n * 20 + 200 * amp) / 380); }
-        ray = amp * band(fall * (.32 * sat(1 - away / 157) ** 2 + rays), 28) * (1 - king * .97);
-        if (flare) ice = flare * band(sat(1 - away / (4 + 11 * flare)) * fall ** .4, 16) * (1 - king * .9);
+        ray = amp * band(fall * (.32 * sat(1 - away / 157) ** 2 + rays[X]), 28) * (1 - king * .97);
+        if (flare) ice = flare * band(sat(1 - away / (4 + 11 * flare)) * frost, 16) * (1 - king * .9);
       }
       if (hot) { const streak = thin && sat(1 - away / long) ** 1.25 * thin, pool = low > 0 ? sat(low - (dx / reach) ** 2) ** 3 * (1 - king) : 0; ray += hot * band(pool + streak, 20); ice += hot * band(streak, 12); }
       if (ray || ice) for (let c = 0; c < 3; c++) glow[3 * i + c] += ray * tones.ray[c] + ice * tones.ice[c];
@@ -84,8 +98,9 @@ class Light {
   };
   /** The page round the king goes dark, and he becomes a shape before the light. */
   private dusk(t: number): void {
-    const { glow, large } = this, { data } = this.sheet; glow.fill(0); t = Math.min(t, CUT - 1);
+    const { glow, large } = this, { data } = this.sheet; t = Math.min(t, CUT - 1);
     if (!large) { this.pen.clearRect(0, 0, W, H); this.pen.fillStyle = `rgb(${NIGHT.join(' ')} / ${band(t / 7, 5)})`; this.pen.fillRect(0, 0, W, H); return; }
+    glow.fill(0);
     const { page, mask, edge, inner, x, foot, k, far } = large, dim = ease(t, 1, 14), less = 1 - .56 * ease(t, 11, 18), weight = 1 - .97 * ease(t, 8, 17), shine = ease(t, 2, 11) * ease(t, 18, 12), rim = ease(t, 4, 14) * (1 + ease(t, 14, 17) * .43), floor = .36 * ease(t, 15, 9), mid = foot - 271 * k, grey = 772 / far;
     beam(glow, t, x, foot, this.tones, mask);
     for (let i = 0, Y = 0; Y < H; Y++) for (let X = 0; X < W; X++, i++) {

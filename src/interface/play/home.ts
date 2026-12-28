@@ -8,8 +8,9 @@ import { homeSetup, type HomeChoice } from './home-setup';
 import './crowns/crowns.css';
 import { homeCrowns } from './crowns/display';
 import { easeWords } from './crowns/ease';
-import { crownsOn, crownsWon, waitingRival } from './crowns/road';
-import { changeSeats, homeSeats, seatKing, type Seats } from './setup-rules';
+import { chooseRival, crownsOn, crownsWon, waitingRival } from './crowns/road';
+import { rematchKing } from './rivals';
+import { changeSeats, homeSeats, pickKing, seatKing, type Seats } from './setup-rules';
 import { levelName, typeName, type GameType, type Level } from './saved';
 import type { storedTrail } from '../learn/trail';
 import { SEAL_COUNT, sealsEarned } from './seals';
@@ -86,6 +87,8 @@ export interface PlayData {
   status: string;
   people: PersonGame[];
   invites?: HomeInvite[];
+  /** A new request from the same player is still a different question. */
+  requestId?: string;
   onPersonGame(id: string): void;
   onAcceptInvite?(id: string): void | Promise<void>;
   onDeclineInvite?(id: string): void | Promise<void>;
@@ -215,6 +218,48 @@ export function showFilm() {
 /** The kings, army and cards of a draft: two drafts with the same words are the same match. */
 const matchKey = ({ setup, level, player, back, options, rules }: NewGameDraft) => JSON.stringify([setup, level, player, back, options, rules.kings, rules.hands]);
 
+/** Keep the navigation mounted when only the inbox changes. Each press reads the current Home. */
+function navigation(d: PlayData) {
+  const topbar = el('nav', 'home-topbar'), end = el('div', 'home-topbar-end');
+  topbar.setAttribute('aria-label', 'Utilities');
+  const modes = el('nav', 'home-topbar-modes');
+  modes.setAttribute('aria-label', 'More ways to play');
+  const friend = button('Friend', { onPress: () => d.onFriend(friend) });
+  friend.setAttribute('aria-label', 'Play a friend');
+  friend.setAttribute('aria-haspopup', 'dialog');
+  friend.classList.add('home-friend'); friend.prepend(mark('duel'));
+  const learn = button('Learn', { onPress: () => d.onLearn() }); learn.classList.add('home-learn'); learn.prepend(mark('crown'));
+  const dailyBtn = button('Daily Puzzles', { onPress: () => d.onDaily(dailyBtn) });
+  dailyBtn.classList.add('home-top-btn', 'home-daily-btn');
+  const dailyDescription = el('span', '', 'Open the daily chess puzzles');
+  dailyDescription.id = 'home-daily-description'; dailyDescription.hidden = true;
+  dailyBtn.append(dailyDescription);
+  dailyBtn.setAttribute('aria-describedby', dailyDescription.id);
+  const gauntletBtn = button('Gauntlet', { onPress: () => d.onGauntlet(gauntletBtn) });
+  gauntletBtn.classList.add('home-top-btn', 'home-gauntlet-btn');
+  const dayName = dailyBtn.querySelector<HTMLElement>('[data-button-label]')!;
+  dayName.textContent = 'Daily';
+  dayName.append(el('span', 'kd-sr', ' Puzzles'));
+  dailyBtn.prepend(mark('calendar'));
+  modes.append(friend, dailyBtn, learn, gauntletBtn);
+  const settingsBtn = button(text.settings, { onPress: () => d.onSettings(settingsBtn) });
+  settingsBtn.classList.add('home-top-btn', 'home-settings-btn');
+  settingsBtn.setAttribute('aria-label', text.settingsLabel);
+  settingsBtn.setAttribute('aria-haspopup', 'dialog');
+  const signIn = button(text.signIn, { onPress: () => d.onSignIn?.(signIn) });
+  signIn.classList.add('home-signin'); signIn.setAttribute('aria-haspopup', 'dialog');
+  signIn.hidden = !d.account?.canSignIn;
+  end.append(signIn, settingsBtn); topbar.append(end);
+  function update(next: PlayData) {
+    if (next !== d) signIn.hidden = !next.account?.canSignIn;
+    d = next;
+    settingsBtn.replaceChildren(d.account?.signedIn ? profilePortrait(d.account.name ?? 'Player', d.account.icon ?? null) : mark('settings'));
+    if (d.account?.signedIn) settingsBtn.append(mark('settings'));
+    if (!end.contains(settingsBtn)) end.replaceChildren(signIn, settingsBtn);
+  }
+  return { topbar, end, modes, learn, dailyBtn, dailyDescription, gauntletBtn, update };
+}
+
 function createHome(d: PlayData, art: Art) {
   const learn = () => view.data.onLearn(true), quick: PlayData['onQuick'] = source => view.data.onQuick(source);
   const home = el('section', 'play-home'), horizon = el('div', 'horizon'), title = el('h1', 'table-title');
@@ -270,7 +315,9 @@ function createHome(d: PlayData, art: Art) {
   const shut = () => queueMicrotask(() => { if (!view.gone && !setup.close()) leave(); });
   /** The page of the games ends, and its layer of the history with it. */
   function drop() { if (view.lifted) { view.lifted = false; view.shelf.index = 0; view.shelf.invite = undefined; view.data.onChoice?.(null); } }
-  home.append(horizon, setup.duel, dock);
+  const nav = navigation(d);
+  home.append(nav.topbar, horizon, setup.duel, dock);
+  dock.append(setup.element, nav.modes);
   const stopValley = valley(home);
   let stopDaily: (() => void) | undefined;
   // Preserve a half-played seal when a background account refresh replaces the buttons.
@@ -282,6 +329,22 @@ function createHome(d: PlayData, art: Art) {
     if (setup.close()) { event.preventDefault(); event.stopPropagation(); } else if (behind()) { event.preventDefault(); leave(); } else if (view.fresh) { event.preventDefault(); view.back(); }
   };
   document.addEventListener('keydown', escape);
+  // A touch can generate a click on the replacement *after* its original button has gone.
+  // Suppress both the focus from that mouse down and the action. Keyboard clicks have detail 0.
+  let touched: Element | null | undefined;
+  const action = (event: Event) => (event.target as Element).closest('button, a');
+  home.addEventListener('pointerdown', event => {
+    if (event.isPrimary) touched = event.pointerType === 'touch' ? action(event) : undefined;
+  }, true);
+  home.addEventListener('pointercancel', () => { touched = undefined; }, true);
+  const checkTouch = (event: MouseEvent) => {
+    if (event.detail && touched !== undefined && touched !== action(event)) {
+      event.preventDefault(); event.stopImmediatePropagation();
+    }
+    if (event.type === 'click') touched = undefined;
+  };
+  home.addEventListener('mousedown', checkTouch, true);
+  home.addEventListener('click', checkTouch, true);
   // A door of Home leaves no open choice behind it.
   home.addEventListener('click', event => { if ((event.target as Element).closest('.home-topbar, .home-topbar-modes')) setup.close(); }, true);
   // A phone that turns, or a window that gets very small, has another Home (hall/asked.ts).
@@ -289,7 +352,10 @@ function createHome(d: PlayData, art: Art) {
     if (!home.isConnected) return;
     setup.close(); view.fresh = false; drop(); playScreen(view.data, art, view);
   }) : undefined;
-  const view = { element: home, focus: () => title.focus({ preventScroll: true }), dock, data: d, setup,
+  const view = { element: home, nav, dailyLabel: d.dailyResumeLabel,
+    line: undefined as { key: HTMLButtonElement; games: boolean } | undefined,
+    request: undefined as string | undefined,
+    focus: () => title.focus({ preventScroll: true }), dock, data: d, setup,
     /** A match waits, and the player looks at the next one. */
     fresh: false,
     /** The games and invites that wait stand in the place of the hall. */
@@ -371,6 +437,7 @@ function createHome(d: PlayData, art: Art) {
       } catch { /* Keep Home playable with no storage or a missing campaign. */ }
     },
   };
+  view.daily(nav.modes, nav.dailyBtn, nav.dailyDescription, d.dailyResumeLabel);
   return view;
 }
 /** Play opens an exercise or the short battle: there is no match to choose yet. A match against a person wins over it: a guest finds it again here. */
@@ -387,46 +454,17 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   const view = previous ?? createHome(d, art), home = view.element;
   view.data = d; view.next();
   view.shelf.clear?.(); view.shelf.clear = undefined;
-  home.querySelector(':scope > .hall-request')?.remove();
-  const topbar = el('nav', 'home-topbar'), end = el('div', 'home-topbar-end');
-  topbar.setAttribute('aria-label', 'Utilities');
-  const modes = el('nav', 'home-topbar-modes');
-  modes.setAttribute('aria-label', 'More ways to play');
-  const friend = button('Friend', { onPress: () => d.onFriend(friend) });
-  friend.setAttribute('aria-label', 'Play a friend');
-  friend.setAttribute('aria-haspopup', 'dialog');
-  friend.classList.add('home-friend'); friend.prepend(mark('duel'));
-  const learn = button('Learn', { onPress: () => d.onLearn() }); learn.classList.add('home-learn'); learn.prepend(mark('crown'));
-  const dailyBtn = button('Daily Puzzles', { onPress: () => d.onDaily(dailyBtn) });
-  dailyBtn.classList.add('home-top-btn', 'home-daily-btn');
-  const dailyDescription = el('span', '', 'Open the daily chess puzzles');
-  dailyDescription.id = 'home-daily-description'; dailyDescription.hidden = true;
-  dailyBtn.append(dailyDescription);
-  dailyBtn.setAttribute('aria-describedby', dailyDescription.id);
-  const gauntletBtn = button('Gauntlet', { onPress: () => d.onGauntlet(gauntletBtn) });
-  gauntletBtn.classList.add('home-top-btn', 'home-gauntlet-btn');
+  const oldRequest = home.querySelector<HTMLElement>(':scope > .hall-request');
+  view.nav.update(d);
+  const { topbar, end, modes, learn, dailyBtn, dailyDescription, gauntletBtn } = view.nav;
   const resumeRun = typeof d.resumeGauntlet === 'boolean'
     ? d.resumeGauntlet && (d.onResumeGauntlet ?? d.onGauntlet)
     : d.resumeGauntlet ?? d.onResumeGauntlet;
   gauntletBtn.hidden = !gauntletEnabled() || !!resumeRun;
-  const dayName = dailyBtn.querySelector<HTMLElement>('[data-button-label]')!;
-  dayName.textContent = 'Daily';
-  dayName.append(el('span', 'kd-sr', ' Puzzles'));
-  dailyBtn.prepend(mark('calendar'));
-  view.daily(modes, dailyBtn, dailyDescription, d.dailyResumeLabel); // after the name: the streak stands beside it
-  modes.append(friend, dailyBtn, learn, gauntletBtn);
-  const settingsBtn = button(text.settings, { onPress: () => d.onSettings(settingsBtn) });
-  settingsBtn.classList.add('home-top-btn', 'home-settings-btn');
-  settingsBtn.setAttribute('aria-label', text.settingsLabel);
-  settingsBtn.setAttribute('aria-haspopup', 'dialog');
-  settingsBtn.replaceChildren(d.account?.signedIn ? profilePortrait(d.account.name ?? 'Player', d.account.icon ?? null) : mark('settings'));
-  if (d.account?.signedIn) settingsBtn.append(mark('settings'));
-  const signIn = button(text.signIn, { onPress: () => d.onSignIn?.(signIn) });
-  signIn.classList.add('home-signin'); signIn.setAttribute('aria-haspopup', 'dialog');
-  signIn.hidden = !d.account?.canSignIn;
-  end.append(signIn, settingsBtn); topbar.append(end);
-  home.querySelector('.home-topbar')?.remove();
-  home.prepend(topbar);
+  if (view.dailyLabel !== d.dailyResumeLabel) {
+    view.dailyLabel = d.dailyResumeLabel;
+    view.daily(modes, dailyBtn, dailyDescription, d.dailyResumeLabel);
+  }
 
   const start = el('div', 'home-start');
   const inStrip = new Set(strip ? running.map(game => game.id) : []);
@@ -454,10 +492,13 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
       actions.append(accept, button('Decline', { onPress: () => d.onDeclineInvite?.(invite.id) }));
     }
     // A request can stand here for 30 days, so it never takes the gold from Play.
-    else if (asks) actions.append(button(friendText.accept, { onPress: () => d.onAnswerFriend?.(invite.id, true) }), button(friendText.notNow, { onPress: () => d.onAnswerFriend?.(invite.id, false) }));
+    else if (asks) {
+      const answer = (yes: boolean) => { if (row.isConnected) view.data.onAnswerFriend?.(invite.id, yes); };
+      actions.append(button(friendText.accept, { onPress: () => answer(true) }), button(friendText.notNow, { onPress: () => answer(false) }));
+    }
     else actions.append(button('Dismiss', { onPress: () => d.onDismissInvite?.(invite.id) }));
     if ((incoming || asks) && d.onInvitePlayer) {
-      const player: HTMLButtonElement = button('Report or block', { icon: 'more', iconOnly: true, onPress: () => d.onInvitePlayer!(invite.id, player) }); actions.append(player);
+      const player: HTMLButtonElement = button('Report or block', { icon: 'more', iconOnly: true, onPress: () => { if (row.isConnected) view.data.onInvitePlayer?.(invite.id, player); } }); actions.append(player);
     }
     row.append(profilePortrait(invite.name, invite.icon), copy, actions);
     if (asks && painted && !view.fresh && !request) { request = row; continue; }
@@ -618,10 +659,9 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   if (!rows.length && !home.dataset.choice) view.drop();
   const listed = rows.length > 0 && !view.fresh, cover = !waits && !listed;
   home.dataset.table = cover ? 'cover' : listed || strip && waits && !main.classList.contains('home-resume-wide') ? 'games' : 'return';
-  if (cover && dock.querySelector('.seal-table')) {
-    dock.querySelector('.home-start')?.remove(); dock.querySelector('.home-topbar-modes')?.remove();
-  } else dock.replaceChildren();
-  dock.append(view.setup.element, start, modes);
+  if (!cover) dock.querySelector('.seal-table')?.remove();
+  dock.querySelector('.home-start')?.remove();
+  dock.insertBefore(start, view.line?.key ?? modes);
   view.setup.update();
   view.setup.element.hidden ||= waits || listed;
   home.toggleAttribute('data-fresh', view.fresh); home.toggleAttribute('data-visit', firstVisit(d) && !waits && !view.fresh);
@@ -633,23 +673,55 @@ export function playScreen(d: PlayData, art: Art, previous?: ReturnType<typeof c
   const one = !waits || main.classList.contains('home-resume-wide');
   if (hall && one && !behind && !dock.querySelector('.seal-table')) {
     const next = view.data.next, invites = (d.invites ?? []).filter(invite => invite.kind === 'incoming').map(invite => invite.name);
-    const lift = () => { view.lifted = true; d.onChoice?.(view.shut); playScreen(d, art, view); home.querySelector<HTMLElement>('.home-game-list button')?.focus({ preventScroll: true }); };
+    const lift = () => { view.lifted = true; view.data.onChoice?.(view.shut); playScreen(view.data, art, view); home.querySelector<HTMLElement>('.home-game-list button')?.focus({ preventScroll: true }); };
     const word = lineOf({ invites, rows: rows.length, waits, first: firstVisit(d), rival: kingLabel(seatKing(next, false), 1) });
     const eligible = !waits && !rows.length && !invites.length && !firstVisit(d) && (next.setup === 'powers' || next.setup === 'both');
     const easier = eligible && next.setup === 'powers' ? easeWords(seatKing(next, false), next.level) : '';
     const firstCrown = eligible && crownsOn() && !crownsWon().length;
-    const challenge = easier || (firstCrown ? `Win the ${kingLabel(seatKing(next, false), 1)}’s crown` : '');
-    const line = !word ? null : waits && !rows.length ? newGame : button(challenge || word, { onPress: rows.length ? lift : fresh });
-    if (line && line !== newGame) { line.classList.add('home-line-key'); if (!rows.length && !firstVisit(d)) line.setAttribute('aria-label', `${challenge || word}, ${levelName(next.level)}. Change the match`); main.after(line); }
+    const again = !easier && !firstCrown && !waits && !rows.length && !invites.length && !firstVisit(d) ? rematchKing() : undefined;
+    const challenge = easier || (firstCrown ? `Win the ${kingLabel(seatKing(next, false), 1)}’s crown` : again ? `The ${kingLabel(again, 1)} wants a rematch.` : '');
+    /** The king who asks takes his seat first. One who cannot play with your cards stays away, and the page before the match opens as it is. */
+    const meet = () => {
+      const seats = again && seatKing(view.seats().draft, false) !== again ? pickKing(view.seats(), false, again) : null;
+      if (seats) { chooseRival(seats.draft.options.opponentKing!); view.keep(seats); }
+      fresh();
+    };
+    // Another invite changes the inscription, but the action is still Your games.
+    // Switching between setup and games must retire the old key, even at the same coordinates.
+    const games = !!rows.length, separate = !!word && (!waits || games);
+    if (!separate || view.line?.games !== games) { view.line?.key.remove(); view.line = undefined; }
+    let line = word ? newGame : null;
+    if (separate) {
+      if (!view.line) {
+        const key = button(challenge || word);
+        key.classList.add('home-line-key');
+        dock.insertBefore(key, modes);
+        view.line = { key, games };
+      }
+      line = view.line.key;
+      line.onclick = games ? lift : meet;
+      line.querySelector('[data-button-label]')!.textContent = challenge || word;
+      if (!games && !firstVisit(d)) line.setAttribute('aria-label', `${challenge || word}, ${levelName(next.level)}. Change the match`);
+      else line.removeAttribute('aria-label');
+    }
     void beforePages().catch(() => {}); // a press on the second stone must not wait for them
     const seats = waits || firstVisit(d) ? null : view.seats(), lineup = theLineup(), stands = !!lineup?.standsLineup(seats);
     hall.layHall(home, { main, mainWord: waits ? text.resume : 'Play', line, lineWord: challenge || word, level: challenge || waits || rows.length || firstVisit(d) ? '' : text[next.level], lineup: stands });
-    if (request) hall.showRequest(home, request);
+    const identity = request && JSON.stringify([request.dataset.invite, d.requestId, request.querySelector('strong')?.textContent, !!d.onInvitePlayer, home.dataset.hall]);
+    if (!request || identity !== view.request) {
+      oldRequest?.remove();
+      if (request) hall.showRequest(home, request);
+      view.request = identity;
+    }
     lineup?.layLineup(home, stands ? seats : null, view.keep);
     hall.hallMissing(() => { if (view.gone || !theHall()) return; loseHall(); playScreen(view.data, art, view); });
     // "Your picture" waits for its door on the page of the player. Until then only this address opens it, for a look.
     if (d.layers && !shown && new URLSearchParams(globalThis.location?.search ?? '').get('show') === 'picture') { shown = true; const { layers } = d; void import('./before/picture').then(({ openPicture }) => openPicture({ from: main, layers })).catch(() => {}); }
-  } else { leaveHall(home); theLineup()?.layLineup(home, null, view.keep); }
+  } else {
+    oldRequest?.remove(); view.request = undefined;
+    view.line?.key.remove(); view.line = undefined;
+    leaveHall(home); theLineup()?.layLineup(home, null, view.keep);
+  }
   homeCrowns(home);
   if (painted && behind && view.lifted) {
     // The normal list remains usable if the painting cannot load. Closing Home cancels a late import.

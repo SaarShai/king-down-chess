@@ -4,7 +4,7 @@ import { POWERS_BALANCED } from '../../../rules/rules';
 import * as dots from '../page/dots';
 import { open, widthOf } from '../page/letters';
 import { cutsOf, middleRow, seat } from './look';
-import { PLATE, SAID, sentence } from './look-phone';
+import { PLATE, SAID, reviewType, sentence } from './look-phone';
 import { lookMarks, lookTurns } from './look-turns';
 
 vi.mock('./look.css', () => ({})); vi.mock('./after.css', () => ({})); vi.mock('../../../render/lands/sword', () => ({ picture: () => undefined }));
@@ -33,6 +33,17 @@ describe('the turns of a match', () => {
 });
 
 describe('the page after a match on a phone', () => {
+  it('fits the review above the board without flattening its type on a short phone', () => {
+    open(dots);
+    for (const scale of [.53, .6, .68, .8, 1]) for (const count of [1, 2, 3, 4]) {
+      const { head, title, link, first, step } = reviewType(scale, count);
+      expect(widthOf('Look back', title)).toBeLessThan(202);
+      expect(widthOf('Moves', link)).toBeLessThan(90);
+      expect(first - head).toBeGreaterThan(title / 2 + 7);
+      expect(step).toBeGreaterThanOrEqual(14);
+      expect(first + step * (count - 1)).toBeLessThan(283 * scale);
+    }
+  });
   it('has a seat for each turn from end to end of its longer way', () => { expect([0, 17, 36].map(at => seat(at, 36, PLATE.half))).toEqual([-198, -11, 198]); expect(cutsOf([{ side: 0 }, { side: 1 }], PLATE.half).map(({ x }) => x)).toEqual([-198, 0, 198]); });
   it('breaks a sentence between its parts, as the approved page does', () => {
     open(dots); const lines = (text: string, face: 'bold' | 'regular' = 'bold') => sentence(text, 3, face).lines;

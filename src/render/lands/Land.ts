@@ -1,4 +1,5 @@
 import { drawWide, margins } from './wide';
+import { sceneGrid, scenery, type SceneGrid } from './scenery';
 import { Wind } from '../living/wind';
 import { onePixel } from '../papercraft/PixelGrid';
 import { drawValley } from '../papercraft/PixelValley';
@@ -12,8 +13,8 @@ import { livingAt } from './living/pace';
 import { setSword } from './sword';
 import { seatGiant, standBefore } from './giant';
 import { canFit, placeFit, settle, unsettle } from './table';
-import { fitting, matchFit, beforeDeadline, finishPainting, PAINT_LIMIT, type MatchFit } from './fit';
-import { tablePictures } from './early';
+import { fitting, matchFit, finishPainting, PAINT_LIMIT, type MatchFit } from './fit';
+import { firstPainting } from './early';
 import { layDown, meet } from './meeting';
 import { dressSquares, homes, landSquare, ofLand, winSquares, halves } from './squares';
 import { inTime } from '../decoration';
@@ -165,13 +166,18 @@ class Land {
   private readonly watch: MutationObserver;
   private readonly sizes: ResizeObserver;
 
-  constructor(private readonly host: HTMLElement, private readonly asked: LandName | 'rival', private readonly redraw: () => void) {
+  constructor(private readonly host: HTMLElement, private readonly board: HTMLCanvasElement, private readonly asked: LandName | 'rival', private readonly redraw: () => void) {
     const doc = host.ownerDocument;
     doc.documentElement.dataset.lands = '';
     this.canvas = doc.createElement('canvas'); this.base = doc.createElement('canvas');
     this.canvas.className = 'kd-land'; this.canvas.ariaHidden = 'true';
     this.living = new Living(this.canvas, on => { if (owner === this && !!wall.bare !== on) { wall.bare = on; this.redraw(); } });
-    this.watch = new MutationObserver(() => this.look());
+    this.watch = new MutationObserver(records => {
+      if (records.some(record => record.target !== doc.documentElement)) this.look();
+      // PixelCourt publishes the final block after the board has resized.
+      if (this.grid && this.grid.dot !== this.block) this.soon();
+    });
+    if (fitting()) this.watch.observe(doc.documentElement, { attributeFilter: ['style'] });
     this.watch.observe(doc.body, { subtree: true, attributeFilter: ['data-rival', 'data-foe', 'data-check', 'data-moment', 'data-state', 'data-court', 'data-calm', 'inert', 'data-form'] });
     this.sizes = new ResizeObserver(() => this.soon(this.canvas.hasAttribute('data-drawn') ? undefined : 0));
     this.sizes.observe(host);
@@ -185,6 +191,7 @@ class Land {
   private get still() { return this.host.dataset.calm !== 'false' || !!this.game?.closest('[inert]'); }
   /** The first move comes before the scenery. */
   private get playable() { return this.canvas.hasAttribute('data-drawn') || !!this.game?.matches('[data-moment], [data-state=result], :has(.play-grid:not([inert]))'); }
+  private get block() { return parseFloat(this.host.ownerDocument.documentElement.style.getPropertyValue('--art-pixel')) || 1; }
   private get pixel() { return this.host.dataset.court === 'pixel'; }
 
   /** Read the table again: which king sits opposite, whose turn it is, and what both players can see about the kings. */
@@ -232,7 +239,7 @@ class Land {
   /** The place moves during the match. For the winner, who takes the board, the still picture stands there again. */
   private live(): void {
     const { painted, game } = this;
-    this.living.want(painted && !painted.panorama && !homes && livingAt(painted) && !game?.dataset.moment && game?.dataset.state !== 'result' ? painted.name : undefined, this.still);
+    this.living.want(painted && !painted.panorama && !homes && livingAt(painted) && !game?.dataset.moment && game?.dataset.state !== 'result' ? painted.name : undefined, this.still, painted?.rim, this.wings);
   }
 
   private put(u: number): void {
@@ -347,6 +354,7 @@ class Land {
   /** The first drawing of a match does not wait; a change of size settles first. */
   private soon(wait = 140): void {
     clearTimeout(this.settle);
+    if (!wait && this.pixel && fitting() && !this.canvas.hasAttribute('data-drawn')) { void this.draw(); return; }
     this.settle = window.setTimeout(() => void this.draw(), wait);
   }
   private plain?: HTMLElement;
@@ -374,24 +382,19 @@ class Land {
   private async draw(): Promise<void> {
     const { game, place, host, name } = this;
     if (!game || !place || !host.isConnected || !this.playable) return;
-    // The board says how large a pixel of the figures is. On a first match that comes a moment later than the board itself.
-    if (this.pixel && !host.ownerDocument.documentElement.style.getPropertyValue('--art-pixel') && this.tries++ < 20) { this.soon(25); return; }
     const style = getComputedStyle(game), size = (key: string) => parseFloat(style.getPropertyValue(key));
     const phone = innerWidth <= 620 && innerWidth < innerHeight, art = phone ? place.strip : place.wide;
     // The table keeps clear of a notch. The scenery goes behind it, to the edge of the glass.
     seat(game); // another screen, or a page zoom
-    const block = parseFloat(host.ownerDocument.documentElement.style.getPropertyValue('--art-pixel')) || 1, box = game.getBoundingClientRect();
+    const box = game.getBoundingClientRect();
     const responsive = this.pixel && fitting(), run = ++this.draws;
     if (responsive) {
       const fit = this.fit(box);
       if (fit && this.plain !== game && canFit(game, fit)) {
-        const { cols, rows, dot } = fit, drop = cols === 718 ? 42 : 0;
+        const { cols, dot } = fit;
         const current = this.painted;
         const same = current && current.name === name && current.cols === cols && !!current.panorama === !!fit.wide;
-        const art = same && game.dataset.board ? current : await beforeDeadline(game, Promise.all([
-          same ? current : openPainting(name!, cols, rows, dot, drop, fit.wide),
-          tablePictures(game, cols === 585),
-        ]).then(([painting]) => painting));
+        const art = same && game.dataset.board ? current : await firstPainting(game, name!, fit, same ? current : undefined);
         if (this.gone || name !== this.name || run !== this.draws || !host.isConnected || game !== this.game) return;
         if (art) {
           finishPainting(game);
@@ -405,6 +408,11 @@ class Land {
       finishPainting(game);
       unsettle(game);
     }
+    // Only the unfitted board needs the figures to report their pixel size.
+    // A fitted drawing already has its dot from the camera.
+    const grainSize = host.ownerDocument.documentElement.style.getPropertyValue('--art-pixel');
+    if (this.pixel && !grainSize && this.tries++ < 20) { this.soon(25); return; }
+    const block = parseFloat(grainSize) || 1;
     const drop = this.pixel && !responsive ? settle(game, name!, Math.ceil((box.right + box.x) / block), Math.ceil((box.bottom + box.y) / block), block) : undefined;
     const own = host.getBoundingClientRect(), side = size('--board') || own.width, width = box.right + box.x, height = box.bottom + box.y;
     const at = layOut({ width, height, phone, board: { x: box.x + (size('--board-x') || own.x - box.x), y: box.y + (size('--board-y') || own.y - box.y), side } }, art);
@@ -421,7 +429,7 @@ class Land {
       unsettle(game);
     }
     if (this.pixel) game.dataset.plain = ''; if (wall.now) { wall.now = undefined; this.redraw(); edge.ask?.(); } // a phone turned on its side: else the board keeps the painted squares of the old size under its figures
-    this.margin?.remove(); this.painted = undefined; this.living.drop(); if (game.dataset.board) { delete game.dataset.board; game.style.removeProperty('--bust-wall'); seatGiant(game, undefined, box); }
+    this.margin?.remove(); this.grid = undefined; this.painted = undefined; this.living.drop(); if (game.dataset.board) { delete game.dataset.board; game.style.removeProperty('--bust-wall'); seatGiant(game, undefined, box); }
     let images: Map<string, HTMLImageElement>;
     try { images = new Map(await Promise.all(files.map(async file => { const image = await picture(laid ? `pixel/${name}-${file}` : file); await image.decode?.(); return [file, image] as const; }))); } catch { if (name === this.name && run === this.draws) { this.failed = name; this.sunset(); } return; } // the next match tries again
     if (this.gone || name !== this.name || run !== this.draws || !host.isConnected) return;
@@ -474,7 +482,7 @@ class Land {
     // With reduced motion the winner can arrive before the camera computes
     // the travel times. The complete laptop frame needs no intermediate mask.
     if (painted.panorama && next?.panorama && u >= 1) {
-      drawWide(this.base.getContext('2d')!, painted.view, next.panorama.edge);
+      drawWide(this.base.getContext('2d')!, painted.view, next.panorama.edge, undefined, this.grid);
       this.spreadTo = u; this.all(); return;
     }
     if (u && !(next && when)) return;
@@ -482,47 +490,74 @@ class Land {
     for (let i = 0; i < ink.length; i++) ink[i] = his && when![i] < u ? his[i] : own[i];
     this.film ??= document.createElement('canvas'); this.film.width = cols; this.film.height = rows; this.film.getContext('2d')!.putImageData(over, 0, 0);
     if (painted.panorama) drawWide(g, painted.view, painted.panorama.edge,
-      next?.panorama && when && u ? { frame: this.film, next: next.panorama.edge, when, progress: u } : undefined);
-    else { g.drawImage(painted.view, 0, 0); g.drawImage(this.film, 0, 0); }
+      next?.panorama && when && u ? { frame: this.film, next: next.panorama.edge, when, progress: u } : undefined, this.grid);
+    else this.compose(g, painted, this.film);
     this.spreadTo = u; this.all();
   }
   private margin?: HTMLCanvasElement;
-  /** Only the scenery carries on beyond the original drawing. Mirror its
-   * outermost strips, leaving the board, letters and controls untouched. */
+  private wings = 0;
+  private grid?: SceneGrid;
+  /** Mirror only the view, on the same grid as the moving centre. */
   private extend(art: Painting, box: DOMRect): void {
-    const { fit, dot, cols, rows, view } = art;
-    if (!fit || view.width !== cols) { this.margin?.remove(); return; }
-    const left = Math.ceil((box.left + fit.x) / dot), top = Math.ceil((box.top + fit.y) / dot);
-    const w = Math.ceil(innerWidth / dot) + 1, h = Math.ceil(innerHeight / dot) + 1;
-    if (left <= 0 && top <= 0 && left + cols >= w - 1 && top + rows >= h - 1) { this.margin?.remove(); return; }
+    const grid = this.grid;
+    this.wings = 0;
+    if (!grid || art.panorama) { this.margin?.remove(); return; }
+    const { x, y, cols, rows, dot } = grid;
+    const left = Math.ceil((box.left + x) / dot), top = Math.ceil((box.top + y) / dot);
+    const w = Math.ceil((innerWidth - box.left - x) / dot) + left, h = Math.ceil((innerHeight - box.top - y) / dot) + top;
+    if (left <= 0 && top <= 0 && left + cols >= w && top + rows >= h) { this.margin?.remove(); return; }
+    this.wings = Math.max(0, left, w - left - cols);
     const margin = this.margin ??= document.createElement('canvas');
     margin.width = w; margin.height = h; margin.className = 'kd-margin'; margin.ariaHidden = 'true';
-    Object.assign(margin.style, { left: `${fit.x - left * dot}px`, top: `${fit.y - top * dot}px`, width: `${w * dot}px`, height: `${h * dot}px` });
+    Object.assign(margin.style, { left: `${x - left * dot}px`, top: `${y - top * dot}px`, width: `${w * dot}px`, height: `${h * dot}px` });
     const g = margin.getContext('2d')!;
+    g.imageSmoothingEnabled = false;
     for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) {
       const x = left + dx * cols, y = top + dy * rows;
-      if (x >= w || y >= h || x + cols <= 0 || y + rows <= 0) continue;
+      if ((!dx && !dy) || x >= w || y >= h || x + cols <= 0 || y + rows <= 0) continue;
       g.setTransform(dx ? -1 : 1, 0, 0, dy ? -1 : 1, x + (dx ? cols : 0), y + (dy ? rows : 0));
-      g.drawImage(view, 0, 0);
+      g.drawImage(art.view, 0, 0, cols, rows);
+    }
+    // Leave the moving sky uninterrupted. On the other lands the last
+    // roof or tree recedes into shadow, beyond the ends of the painting.
+    if (this.wings && art.name !== 'sky') {
+      g.resetTransform();
+      g.fillStyle = '#100e20';
+      for (let i = 0; i < this.wings; i += 4) {
+        g.globalAlpha = .73 * (1 - Math.exp(-i / 42));
+        g.fillRect(left - i - 4, 0, 4, h);
+        g.fillRect(left + cols + i, 0, 4, h);
+      }
+      g.globalAlpha = 1;
     }
     if (this.canvas.previousSibling !== margin) this.canvas.before(margin);
+  }
+  private compose(g: CanvasRenderingContext2D, art: Painting, frame: HTMLCanvasElement): void {
+    g.imageSmoothingEnabled = false;
+    g.drawImage(art.view, 0, 0, g.canvas.width, g.canvas.height);
+    g.drawImage(frame, 0, 0, g.canvas.width, g.canvas.height);
   }
   private film?: HTMLCanvasElement;
   /** The board of a painter: the place with its frame, dot for dot. The squares and the pieces stand before it on the board's own layer. */
   private painted?: Painting;
   private show(art: Painting, box: DOMRect): void {
-    const { cols, rows, dot } = art;
+    const { dot, fit } = art;
+    const x = fit?.x ?? -box.x, y = fit?.y ?? -box.y;
+    if (this.painted && this.painted !== art) this.living.drop();
+    if (fit) art.view = scenery(art.view, !!art.panorama, art.name);
+    const grid = this.grid = fit ? sceneGrid(fit, this.board.getBoundingClientRect(), box, this.block, devicePixelRatio) : undefined;
+    const area = grid ?? { x, y, cols: art.cols, rows: art.rows, dot };
     this.extend(art, box);
     standBefore(art, this.game?.dataset.rival ?? this.game?.dataset.foe); this.painted = wall.now = art; this.cells = this.alive = undefined; this.motes = []; this.event = -1; this.shown = this.palette!.moods.get('calm')!;
-    const { across, above } = art.panorama && art.fit ? margins(art.fit, box) : { across: 0, above: 0 };
-    const width = cols + across * 2, height = rows + above * 2;
+    const step = area.dot;
+    const { across, above } = art.panorama ? margins(area, box, innerWidth, innerHeight) : { across: 0, above: 0 };
+    const width = area.cols + across * 2, height = area.rows + above * 2;
     this.view = { ...this.view, cols: width, rows: height };
     for (const c of [this.canvas, this.base]) { c.width = width; c.height = height; }
-    const x = art.fit?.x ?? -box.x, y = art.fit?.y ?? -box.y;
-    Object.assign(this.canvas.style, { left: `${x - across * dot}px`, top: `${y - above * dot}px`, width: `${width * dot}px`, height: `${height * dot}px`, imageRendering: 'pixelated', maskImage: '' });
+    Object.assign(this.canvas.style, { left: `${area.x - across * step}px`, top: `${area.y - above * step}px`, width: `${width * step}px`, height: `${height * step}px`, imageRendering: 'pixelated', maskImage: '' });
     const g = this.base.getContext('2d')!;
-    if (art.panorama) drawWide(g, art.view, art.panorama.edge);
-    else { g.drawImage(art.view, 0, 0); g.drawImage(art.frame, 0, 0); }
+    if (art.panorama) drawWide(g, art.view, art.panorama.edge, undefined, grid);
+    else this.compose(g, art, art.frame);
     this.all(); this.canvas.dataset.drawn = ''; if (this.game) { delete this.game.dataset.plain; this.game.dataset.board = 'painted'; this.game.style.setProperty('--bust-wall', `${(art.edge + 5) * dot + y}px`, 'important'); }
     this.origin = { x: -x, y: -y }; if (this.game) seatGiant(this.game, art, this.origin);
     if (this.bloom < 1 && !this.unfolding) this.unfold();
@@ -734,6 +769,6 @@ let owner: Land | undefined;
 export function openLand(canvas: HTMLCanvasElement, redraw: () => void): () => void {
   const host = canvas.parentElement, asked = landAsked();
   if (!host || !asked) return () => {};
-  const land = new Land(host, asked, redraw);
+  const land = new Land(host, canvas, asked, redraw);
   return () => land.close();
 }

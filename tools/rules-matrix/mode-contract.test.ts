@@ -239,7 +239,7 @@ describe('the contract equals the product', () => {
 
   // The command line paths with no lab flag, through the functions that the command lines call (tournamentSpecOf,
   // loadSpec) and the resolver that playGame calls. The PATHS rows hold 0 keys; this test names each mode row and holds
-  // the negative control: --ruleBase defaults still plays the 18 printed readings.
+  // the negative control: --ruleBase defaults still plays the 17 printed readings.
   it('tournament.ts with no --rule flag plays the product rules in every mode row; --ruleBase defaults does not', () => {
     const inputs: Input[] = [{ mode: 'pieces', kings: [null, null], hands: [[], []] }, ...TOURNAMENT_INPUTS];
     const keysOf = (flags: string[]) => {
@@ -248,7 +248,7 @@ describe('the contract equals the product', () => {
       return Object.fromEntries(Object.entries(out).map(([m, k]) => [m, k.size]));
     };
     expect(keysOf([]), 'tournament.ts run with no --rule flag').toEqual({ pieces: 0, powers: 0, cards: 0, both: 0 });
-    expect(keysOf(['--ruleBase', 'defaults']), 'the negative control').toEqual({ pieces: 0, powers: 18, cards: 18, both: 18 });
+    expect(keysOf(['--ruleBase', 'defaults']), 'the negative control').toEqual({ pieces: 0, powers: 17, cards: 17, both: 17 });
   });
   it('tournamentSpecOf writes ruleBase product by default and leaves it out for --ruleBase defaults (old rounds resume)', () => {
     expect(tournamentSpecOf(['run', '--powers', 'Freeze,none']).ruleBase).toBe('product');

@@ -12,7 +12,8 @@ document.documentElement.dataset.gui = 'pixel'; history.replaceState(null, '', '
 const root = document.querySelector('#app'), log = window.log = [];
 const shell = mountShell(root, () => { root.innerHTML = '<section class="play-home" data-hall><h1 tabindex="-1">King Down</h1><button data-stone="learn">Learn</button></section>'; root.querySelector('button').onclick = event => void open(event.currentTarget); });
 const layers = { open: shell.openLayer, view: shell.openLayerView, back: shell.backLayerViews, close: shell.closeLayer };
-const lesson = n => ({ scene: '/ui/lands/home/hall.webp', words: [{ text: 'Lesson ' + n, as: 'h1', word: { size: 28, x: 460, y: 340, tone: 'ink' } }],
+const life = () => { log.push('wakes'); return { drawn() {}, end() { log.push('rests'); } }; };
+const lesson = n => ({ life, scene: '/ui/lands/home/hall.webp', words: [{ text: 'Lesson ' + n, as: 'h1', word: { size: 28, x: 460, y: 340, tone: 'ink' } }],
   keys: [{ id: 'back', at: [20, 14, 56, 48], text: 'Back', press: () => page.back() }, { id: 'next', at: [260, 842, 202, 68], text: 'Continue', word: { size: 24, tone: 'gold' }, press: () => { log.push('next ' + n); page.swap(lesson(n + 1), 'leaf'); } }, { id: 'off', at: [478, 842, 206, 68], text: 'Cards', word: { size: 20, tone: 'cold' }, marks: { 'aria-disabled': 'true' }, press: () => log.push('off') }] });
 const first = { ...lesson(1), words: [{ text: 'Learn', as: 'h1', word: { size: 34, x: 42, y: 42, anchor: 0, tone: 'silver' } }], keys: [{ id: 'back', at: [20, 80, 56, 48], text: 'Back', press: () => page.back() }, { id: 'open', at: [160, 640, 400, 72], text: 'Continue', word: { size: 32, tone: 'gold' }, press: () => page.go(lesson(1), 'leaf') }] };
 let page; async function open(from) { page = window.page = await openPage(first, { name: 'Learn', from, layers, closed: () => log.push('closed') }); log.push(page ? 'open' : 'plain'); }
@@ -39,6 +40,8 @@ test('a page of the frame: every way out is one step, the buttons are real, and 
         await out(); await title('Learn'); expect((await state(tab)).page, name).toBe(true);
         await out(); await closed(); expect(await state(tab), name).toMatchObject({ page: false, focus: 'Learn', layer: false });
       }
+      // What moves in a scene begins when the page rests and ends before the next page: never two at once, and nothing goes on when the page is closed.
+      const lives = (await tab.evaluate(() => (window as unknown as { log: string[] }).log)).filter(word => word === 'wakes' || word === 'rests'); expect(lives.length).toBeGreaterThan(10); expect(lives.length % 2).toBe(0); expect(lives.every((word, i) => word === (i % 2 ? 'rests' : 'wakes'))).toBe(true);
       // A key that cannot be used does nothing, and its reason is for the reader too.
       await stone.click(); await title('Learn'); await tab.getByRole('button', { name: 'Continue' }).click(); await title('Lesson 1');
       const cards = tab.getByRole('button', { name: 'Cards' }); expect(await cards.isDisabled()).toBe(true); await cards.click({ force: true });

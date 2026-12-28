@@ -122,6 +122,7 @@ export function deferBoard(load: (lost: (error: unknown) => void) => Promise<Boa
       return !!rules && rules.markKind((by ^ 1) as Color, by as Color, kind === 'protected') !== '';
     },
     clearEffect(square) { if (square == null) effects.clear(); else effects.delete(square); inner?.clearEffect(square); },
+    foresee(move) { inner?.foresee?.(move); },
     setMotion(speed, reducedMotion) { motion = [speed, reducedMotion]; inner?.setMotion(speed, reducedMotion); },
     skip(...counts) { inner?.skip(...counts); },
     pause() { paused = true; inner?.pause(); },

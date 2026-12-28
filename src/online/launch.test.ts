@@ -205,15 +205,15 @@ it('keeps the hand-off dialog open past the 10 s request limit with no connectio
   } finally { vi.useRealTimers(); }
 });
 
-it('writes through the owner guard, opens the board that the worker keeps offline, and never replaces a game in progress', async () => {
+it('writes through the owner guard, opens the page of today, and never replaces a game in progress', async () => {
   const ui = page(), old = view(), api = { create: vi.fn(), game: vi.fn(async () => old), command: vi.fn() } as unknown as OnlineClient;
   installLocalSolo(api, 'player', undefined);
-  // A finished local game: the hand-off replaces it, then opens /index.html with the title skipped for this tab.
+  // A finished local game: the hand-off replaces it. The page of today does not send it to an account.
   records.set('kingdown.save', local(['e2-e4'], 0));
   await expect(api.game('old-solo')).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
   expect(ui.words()).toBe('Solo games now play on this device. This replaces your last game on this device. Your online game stays saved.');
   ui.press('Open local game');
-  expect(ui.assign).toHaveBeenCalledExactlyOnceWith('/index.html'); expect(ui.session.get('kingdown.title-seen')).toBe('1');
+  await vi.waitFor(() => expect(ui.assign).toHaveBeenCalledExactlyOnceWith('/next.html')); expect(ui.session.has('kingdown.title-seen')).toBe(false);
   const handed = records.get('kingdown.save')!;
   expect(JSON.parse(handed)).toMatchObject({ moves: ['e2-e4'], white: 'human', black: 'ai', gameAt: expect.any(Number) });
   ui.dialog()?.close();
@@ -222,7 +222,26 @@ it('writes through the owner guard, opens the board that the worker keeps offlin
   expect(ui.words()).toBe('A game is in progress on this device. Finish it before you open another game. Your online game stays saved.');
   expect(ui.labels()).toEqual(['Continue local game', 'Cancel']);
   ui.press('Continue local game');
-  expect(ui.assign).toHaveBeenLastCalledWith('/index.html'); expect(records.get('kingdown.save')).toBe(handed);
+  await vi.waitFor(() => expect(ui.assign).toHaveBeenCalledTimes(2)); expect(ui.assign).toHaveBeenLastCalledWith('/next.html'); expect(records.get('kingdown.save')).toBe(handed);
+});
+
+it('continues the running game of a person without an account on the page of today, and gives it no owner', async () => {
+  const ui = page(), api = { create: vi.fn(), game: vi.fn(async () => view()), command: vi.fn() } as unknown as OnlineClient;
+  const theirs = local(['e2-e4']); records.set('kingdown.save', theirs);
+  installLocalSolo(api, 'player', undefined);
+  await expect(api.game('old-solo')).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
+  ui.press('Continue local game');
+  await vi.waitFor(() => expect(ui.assign).toHaveBeenCalledExactlyOnceWith('/next.html'));
+  expect(records.get('kingdown.save')).toBe(theirs); expect(records.has('kingdown.sync-owner')).toBe(false);
+});
+
+it('opens the old board only for a game that the page of today cannot open', async () => {
+  const ui = page(), api = { create: vi.fn(), game: vi.fn(async () => view()), command: vi.fn() } as unknown as OnlineClient;
+  records.set('kingdown.save', JSON.stringify({ ...JSON.parse(local(['e2-e4'])), rules: { ...new Game('RNBQKBNR').rules, classicChess: true } }));
+  installLocalSolo(api, 'player', undefined);
+  await expect(api.game('old-solo')).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
+  ui.press('Continue local game');
+  await vi.waitFor(() => expect(ui.assign).toHaveBeenCalledExactlyOnceWith('/index.html')); expect(ui.session.get('kingdown.title-seen')).toBe('1');
 });
 
 it('keeps the local games of another account', async () => {
@@ -254,4 +273,25 @@ it('binds the generated army when a new local solo request omits its setup', asy
   const { TODAYS_PROMOTION } = await import('../rules/readings');
   const back = save.fen.split('/')[7].split(' ')[0];
   expect(save.rules!.promotionSet).toBe(TODAYS_PROMOTION === 'lineup' ? `lineup:${back}:${back}` : 'standard');
+});
+
+it.each([false, true])('a local hand-off cannot follow a changed account while the dialog waits (busy %s)', async busy => {
+  const { openLocalPlayer } = await import('../account/local');
+  const ui = page(), api = { game: vi.fn(async () => view()) } as unknown as OnlineClient;
+  const change = (id: string) => {
+    records.set('kingdown.auth', JSON.stringify({ user: { id }, access_token: 'test.' + btoa(JSON.stringify({ sub: id })) + '.test' }));
+    openLocalPlayer();
+  };
+  change('player');
+  if (busy) records.set('kingdown.save', local(['d2-d4']));
+  installLocalSolo(api, 'player');
+  await expect(api.game('old-solo')).rejects.toMatchObject({ code: 'NOT_ALLOWED' });
+  change('other');
+  const theirs = local(['a2-a3']);
+  records.set('kingdown.save', theirs);
+  ui.press(busy ? 'Continue local game' : 'Open local game');
+  await Promise.resolve();
+  expect(records.get('kingdown.save')).toBe(theirs);
+  expect(ui.assign).not.toHaveBeenCalled();
+  expect(ui.dialog()?.children.some(n => n.textContent.includes('another account'))).toBe(true);
 });

@@ -147,7 +147,7 @@ Kings' powers and card mode are shipped game modes (●, with the official readi
 | Leap | both ● / ◐ | special move: a slider passes its own pawns | 3 | is the turn's move | may, not a king | an own rook, bishop or queen | instant |
 | Holy Light | king power ● | always-on | — | — | may: the king can capture pawns | own king: no enemy pawn takes it; own pieces beside, in front of or behind it cannot be taken | always |
 | Mercy | king power ● | always-on: the king steps 1–2 and jumps own pieces | — | — | may: the king can capture only a pawn or a Guard | own pieces next to the king cannot be taken, except by pawns | always |
-| Death Touch | king power ● | always-on | — | — | must: the king takes only without moving | an enemy next to the king, or 2 straight forward or back over an empty square (T2, 2026-10-09) | always |
+| Death Touch | king power ● | always-on | — | — | must: the king takes only without moving | an enemy next to the king (NEAR, 2026-12-27) | always |
 | Darkness | king power ● | always-on: pawns step straight or diagonally; the king may step 2 straight | — | — | may: pawns capture only straight ahead; the king's extra step never captures | own pawns and king | always |
 | Mimic | card ● | special move: as another own type moves | — | is the turn's move | never | an own piece, not the king or a pawn; not as a king or pawn | instant |
 | Vault | card ● (released as **Hop**) | special move: a slider passes one piece | — | is the turn's move | may, not a king | an own rook, bishop or queen; it passes a piece of either side, a king included | instant |

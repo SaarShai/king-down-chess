@@ -6,7 +6,8 @@ import { PIECE_STILLS } from '../painted/piece-stills.mjs';
 import { enableSoftShadows, paperLights, paperMaterial, paperTextures, PAPER_LIGHT, type PaperLightRig, type PaperTextureSet } from './lib/paperkit-3d.js';
 import type { PaperPost } from './lib/paper-post.js';
 import { Spring } from './lib/paper-motion.js';
-import '../lands/pick';
+import { landscape } from '../lands/pick';
+import { paintingFailed } from '../lands/fit';
 import { detectDeviceProfile, PHONE_MAX_WIDTH } from './DeviceTier';
 import { CARD_THICKNESS, DEFAULT_FRAMELESS, DEFAULT_PIECE_SCALE, FOOT_OFFSET_Z, sharedSpriteCache, UNITS_PER_BOARD_PX, type SpriteTextureCache } from './AnimatedPaperPiece';
 import { edge } from '../lands/light';
@@ -351,7 +352,7 @@ export class PaperBoardScene implements PaperSceneHost {
     this.boardGroup.add(this.trim);
     // Reuse the stone at the foot of the painted steps. The untextured landing also works offline.
     if (o.container) {
-      void import('./Landscape').then(m => {
+      void (landscape ?? import('./Landscape')).then(m => {
         if (this.disposed) return;
         this.unpave = m.pave(this.canvas, image => {
           this.paving.image = image;
@@ -360,7 +361,7 @@ export class PaperBoardScene implements PaperSceneHost {
         }, () => this.requestRender());
       // The local game still works on a first offline visit. The build waits for the style file outside then(), so
       // only a catch at the end holds its failure.
-      }).catch(() => {});
+      }).catch(() => { if (!this.disposed) paintingFailed(this.canvas); });
     }
     this.buildPage();
     this.buildBoard();
@@ -1161,6 +1162,8 @@ export class PaperBoardScene implements PaperSceneHost {
     uv.needsUpdate = true;
     this.liftCorners();
   }
+  /** The painted court draws its own set of coordinates. */
+  get coordinatesVisible(): boolean { return this.coordsShown; }
   /** Show or hide the a-h / 1-8 labels: the frame labels, or the corner labels of the phone build. */
   setCoordinates(shown: boolean): void {
     if (shown === this.coordsShown) return;
@@ -1211,7 +1214,8 @@ export class PaperBoardScene implements PaperSceneHost {
       else p.root.scale.set(k, k, k * (this.compact ? COMPACT_DEPTH : STANDEE_DEPTH));
       const stamp = p.projectFeet?.();
       if (stand < 0.05) continue;
-      addFootLight(ao, p, stand, BOARD_Y + this.getTileLift(p.square), sin, cos, stamp);
+      // Pixel figures paint their current silhouettes above the cached court.
+      if (!this.drawn || !stamp) addFootLight(ao, p, stand, BOARD_Y + this.getTileLift(p.square), sin, cos, stamp);
       if (bases && stand >= 0.5 && p.square >= 0 && p.square < 64) {
         this.baseSquares[baseCount] = p.square;
         o.position.copy(p.root.position);

@@ -162,7 +162,7 @@ it('special actions use the exact result forms for both mover sides', async () =
   const leaves = shot.legal.find(m => m.power === 'control' && m.from === parseSq('c2') && m.to === m.from && m.captures.length)!;
   expect(sentence(shot.pos, leaves, false, true)).toBe('You play Control. Your Paladin shoots the Knight on c4; both leave the board.');
   const death = diagramFor({ kind: 'power', id: 'DeathTouch' }).frames[0];
-  expect(sentence(death.before, death.move!)).toBe('Your King stays on c2 and captures the Pawn on c4.');
+  expect(sentence(death.before, death.move!)).toBe('Your King stays on c2 and captures the Pawn on c3.');
   expect(death.before.board[death.move!.from]).toBe(K);
 });
 it('all released card effects name their real result and Mirror names the copied effect', async () => {
@@ -298,6 +298,7 @@ it('names the next side of a rematch and replies to a decline', () => {
   expect(rematchLine('theirs', 0)).toBe('Rematch offered. You play Black next.');
   expect(rematchLine('theirs', 1)).toBe('Rematch offered. You play White next.');
   expect(rematchLine('declined', 0)).toBe('Rematch declined.');
+  expect(rematchLine('refused', 0)).toBe('Rematch declined.');
   for (const state of ['none', 'closed', 'accepted'] as const) expect(rematchLine(state, 0)).toBe('');
 });
 

@@ -21,7 +21,7 @@ test('A late record comes to the page that stands, and the badge of a match agai
         await tab.addScriptTag({ type: 'module', content: `import { openPage, bring } from '/src/interface/play/page/frame.ts'; import { playerPage } from '/src/interface/play/hall/player-page.ts'; import { numbersPage } from '/src/interface/play/shelf/numbers-page.ts'; import { ready } from '/src/interface/play/page/letters.ts';
           const none = () => {}, numbers = numbersPage({ numbers: () => ({ matches: 7, wins: 4, kings: [0, 3, 1, 0, 0, 0], moved: [{ piece: 'pawn', moves: 9 }], daily: 0 }), play: none }); let give = none;
           window.stand = async () => {
-            await ready(); const made = playerPage({ name: 'brave-knight', record: () => new Promise(done => { give = done; }), kept: [], past: none, numbers: () => page.go(numbers.first()), sheet: none, account: { signOut: async () => {}, blocked: none, remove: none, picture: none } });
+            await ready(); const made = playerPage({ name: 'brave-knight', record: () => new Promise(done => { give = done; }), kept: [], past: none, numbers: () => page.go(numbers.first()), sheet: none, account: { signOut: async () => {}, blocked: none, remove: none, icon: 'pawn', picture: none } });
             const first = made.first(); await bring(first); const page = await openPage(first, { name: 'You', closed: none }); made.open(page); numbers.open(page);
           };
           window.give = () => give({ totals: { played: 5, won: 3, drawn: 1, lost: 1 }, badges: [{ badge: 'first_win', earned_at: '2026-12-01T12:00:00Z' }] });` });
@@ -29,7 +29,10 @@ test('A late record comes to the page that stands, and the badge of a match agai
         const call = (name: string) => tab.evaluate(name => (window as unknown as Record<string, () => unknown>)[name](), name), word = (name: string) => tab.locator('.look-page').getByRole('button', { name, exact: true });
         // The numbers stay when the answer comes, and "You" has the record on the way back.
         await call('stand'); await title(tab, 'brave-knight'); await word('Your numbers').click(); await title(tab, '4 wins in 7 matches'); await call('give'); await tab.waitForTimeout(600); await title(tab, '4 wins in 7 matches');
-        await tab.keyboard.press('Escape'); await title(tab, 'brave-knight'); await tab.waitForFunction(() => document.querySelector('.look-page')?.textContent?.includes('3 wins')); await tab.keyboard.press('Escape'); await expect.poll(() => tab.locator('.look-page').count()).toBe(0);
+        expect(await tab.locator('.look-page').textContent()).toContain('Bot matches on this device');
+        await tab.keyboard.press('Escape'); await title(tab, 'brave-knight'); await tab.waitForFunction(() => document.querySelector('.look-page')?.textContent?.includes('3 wins'));
+        expect(await tab.locator('.look-page').textContent()).toContain('Online matches');
+        await tab.keyboard.press('Escape'); await expect.poll(() => tab.locator('.look-page').count()).toBe(0);
         // The shelf that stands shows the badges of the account at once.
         await call('stand'); await title(tab, 'brave-knight'); await word('Badges').click(); await title(tab, 'Badges'); expect(await names(tab)).toEqual(['Back']); await call('give'); await expect.poll(() => names(tab)).toEqual(['Back', 'First Win']);
         await word('First Win').click(); await title(tab, 'First Win'); await tab.keyboard.press('Escape'); await title(tab, 'Badges'); expect(await names(tab)).toEqual(['Back', 'First Win']); expect(faults).toEqual([]); await tab.close();

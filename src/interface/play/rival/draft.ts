@@ -22,6 +22,7 @@ export const rivalNews = (news: News | undefined, rules: Pick<Rules, 'kings'>, r
   news === 'powers' && rules.kings[rival]?.power === 'Darkness' ? 'My pawns capture straight ahead.' : undefined;
 /** The first line of a match that has king powers or cards for the first time: what is new, and the first thing to do. */
 export function newsLine(news: News, rules: Rules, player: Color, hint?: string): [title: string, action: string] {
+  if (news === 'touch') return ['Death Touch now reaches only 1 square.', 'Matches from before keep the longer reach.'];
   if (news === 'cards') return ['New: you both have these cards.', 'Tap one to read it.'];
   const power = rules.kings[player]!.power;
   // Two powers work from the first move without a tap: say what they do. The signs of Mercy go after two seconds, so its words name no sign.

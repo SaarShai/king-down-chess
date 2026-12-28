@@ -1,4 +1,5 @@
 import { isLineup } from '../../../rules/rules';
+import { ideasEnabled } from '../../../ideas/feature';
 import type { Doors, Spot } from './hall-guide';
 import { paintedSheet, type Sheet } from '../hall/painted';
 import { homeStands } from '../hall/asked';
@@ -12,6 +13,13 @@ export const LAST_ROW = 'last-row';
 export const ALL_RULES = 'all-rules';
 export const isPainted = ({ section }: Spot): boolean => !section || SECTIONS.includes(section);
 
+/** With its switch off no page asks for this code, and the offline install leaves it out. The Guide opens also when it does not come. */
+const ideaPlaces = async (): Promise<Doors['ideas']> => {
+  try {
+    const [{ emptyPlace }, { ideaForm }] = await Promise.all([import('../ideas/place'), import('../ideas/scroll')]);
+    return { place: emptyPlace, form: ideaForm };
+  } catch { return undefined; }
+};
 /** The Guide as a place of the game: painted in the hall and on a phone, plain everywhere else. The painted page stays open from one subject to the next. */
 export function guidePlace(root: HTMLElement, plain: (spot: Spot) => HTMLElement, doors: Doors, home: () => void): { show(spot: Spot): void; close(): void } {
   let sheet: Sheet<Spot> | undefined;
@@ -20,7 +28,7 @@ export function guidePlace(root: HTMLElement, plain: (spot: Spot) => HTMLElement
     close, show(spot) {
       if (!homeStands() || !isPainted(spot)) { close(); simple(spot); return; }
       if (sheet) { sheet.update(spot); return; }
-      sheet = paintedSheet<Spot>(import('./hall-guide').then(({ hallGuide }) => hallGuide(spot, doors)), () => ({ element: plain(spot), update: simple, focus() {}, dispose() {} }), () => { sheet = undefined; home(); });
+      sheet = paintedSheet<Spot>(Promise.all([import('./hall-guide'), ideasEnabled ? ideaPlaces() : undefined]).then(([{ hallGuide }, ideas]) => hallGuide(spot, { ...doors, ideas })), () => ({ element: plain(spot), update: simple, focus() {}, dispose() {} }), () => { sheet = undefined; home(); });
       root.replaceChildren(sheet.element);
     },
   };

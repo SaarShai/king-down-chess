@@ -41,8 +41,8 @@ afterEach(() => { vi.unstubAllGlobals(); });
 /** `sides`: who played each turn, the oldest first. Turn n leaves the board of step n. */
 function match(sides = [true, false, true, false]) {
   const make = (side: boolean, i: number): ScrollTurn => ({ step: i + 1, own: side, who: side ? 'You' : 'Shadow King', code: 1, words: `Pawn to e${i + 1}`, check: '' });
-  const state = { turns: sides.map(make).reverse(), ready: true, busy: false, free: true, over: false, replay: undefined as (() => void) | undefined };
-  const host = { turns: () => state.turns, figure: () => new Part('img') as unknown as HTMLElement, ready: () => state.ready, busy: () => state.busy, free: () => state.free, show: vi.fn(), home: vi.fn(), replay: () => state.replay, over: () => state.over, changed: vi.fn() };
+  const state = { turns: sides.map(make).reverse(), ready: true, choosing: false, busy: false, free: true, over: false, replay: undefined as (() => void) | undefined };
+  const host = { turns: () => state.turns, figure: () => new Part('img') as unknown as HTMLElement, ready: () => state.ready, choosing: () => state.choosing, busy: () => state.busy, free: () => state.free, show: vi.fn(), home: vi.fn(), replay: () => state.replay, over: () => state.over, changed: vi.fn() };
   const screen = new Part('div'), scroll = matchScroll(screen as unknown as HTMLElement, host);
   const root = scroll.element as unknown as Part, foe = scroll.foe as unknown as Part, foot = scroll.foot as unknown as Part;
   scroll.update();
@@ -79,6 +79,25 @@ it('opens with a press on either scroll, and closes with a press on the paper', 
     log.fire('click');
     expect([scroll.open, screen.hasAttribute('data-scroll-open'), log.inert]).toEqual([false, false, true]);
   }
+});
+
+it('keeps both move lists out of a Salvation choice and restores them when the choice ends', () => {
+  const { state, host, screen, scroll, root, foe, toggle, log } = match();
+  const review = vi.fn(() => false);
+  Object.assign(host, { page: review });
+  state.choosing = true; state.ready = false; scroll.update();
+  expect([foe.disabled, toggle.disabled]).toEqual([true, true]);
+  for (const opener of [foe, toggle, root]) opener.fire('click');
+  expect(review).not.toHaveBeenCalled();
+  expect(host.changed).not.toHaveBeenCalled();
+  expect([scroll.open, screen.hasAttribute('data-scroll-open'), log.inert]).toEqual([false, false, true]);
+  state.choosing = false; state.ready = true; scroll.update();
+  expect([foe.disabled, toggle.disabled]).toEqual([false, false]);
+  foe.fire('click');
+  expect(review).toHaveBeenCalledOnce();
+  expect(scroll.open).toBe(true);
+  state.choosing = true; state.ready = false; scroll.update();
+  expect(scroll.open).toBe(false);
 });
 
 it.each([

@@ -60,7 +60,7 @@ Install the audience hook and runtime-role blocks 1–2 once, through the privat
 ## Online games: 0005 to 0014
 
 Apply only missing files in order, after 0001–0004, through the approved privileged SQL Editor path.
-`npm run plugin:db:migrate` applies 0002–0039. Use it only for a disposable test database. Do not run its
+`npm run plugin:db:migrate` applies 0002–0040. Use it only for a disposable test database. Do not run its
 `tsx` entry against a live database. For the 0014 MVP, apply the third to the eleventh blocks of
 `plugin-deploy/runtime-role.sql` to the existing runtime role. The web section below adds block 12.
 The migrations are safe to run again.
@@ -128,7 +128,7 @@ in one short window:
 
 - `0014_plugin_tool_tries.sql`: one counter for each user and tool. Role block 11 grants the server access. Browser roles have no access.
 
-`npm run plugin:db:init-test` applies 0001–0039 twice to a disposable loopback database, and
+`npm run plugin:db:init-test` applies 0001–0040 twice to a disposable loopback database, and
 `src/match/service.db.test.ts`, `src/match/setup.db.test.ts`, `src/match/matchmaking.db.test.ts`,
 `src/match/results.db.test.ts`, `src/online/jobs.db.test.ts`, `src/online/accounts.db.test.ts` and
 `src/api/http.db.test.ts` check them.
@@ -141,7 +141,7 @@ in one short window:
 
 ## Web account access: 0016
 
-For a new database after 0001–0004, apply 0005–0039, then blocks 3–18 of `plugin-deploy/runtime-role.sql`.
+For a new database after 0001–0004, apply 0005–0040, then blocks 3–23 of `plugin-deploy/runtime-role.sql`.
 An existing database needs only the missing files and blocks, under the authority below.
 
 Apply only missing migrations in order through `0016_web_account_access.sql`, then block 12 of
@@ -170,7 +170,7 @@ Not a migration: the local test database has no pg_cron or pg_net. After the dep
 the SQL Editor for this MVP. `ops/cron.sql` is the source copy. The server reads the same
 secret from `KINGDOWN_INTERNAL_SECRET` (at least 32 characters; without it, `/internal/*` answers 503). It schedules
 `/internal/tick` (each minute), `/internal/daily` (03:17 UTC) and cron history cleanup.
-The server sends one email only: the deletion notice of 0026. The file removes `kingdown-outbox` and `kingdown-reminders`
+The server sends the deletion notice of 0026, and the notice of a player's report of 0033 once a person starts it. The "your turn" emails of 0030 stay off: this file does not schedule them. The file removes `kingdown-outbox` and `kingdown-reminders`
 if an older release made them. Set `RESEND_API_KEY` and `KINGDOWN_MAIL_FROM` together, or neither (then no notice goes).
 Cleanup deletes outbox rows that were created or finished at least 30 days ago, including rows with no `done_at` (`src/online/jobs.ts`, `cleanup`).
 Confirm the two internal routes work before you paste the MVP file.
@@ -316,12 +316,62 @@ where p.guest_id is not null group by g.status;
   Apply 0029 on staging before a deploy that depends on it.
   Apply 0029 on production before the release that carries it.
 
+## Turn messages: 0030
+
+- `0030_turn_messages.sql`: the "your turn" email and the last-day reminder (`src/online/turn-messages.ts`).
+  `kingdown_jobs.claim_turn_message` holds every rule about who gets a message and when. It gives one address, for one due message, and writes the try down first.
+  `alert_state` keeps the one message of each player: its game and turn, the number of tries, and when. It keeps no address and no text.
+  `notification_prefs.email_choice` is the player's own choice. Empty means "not chosen", and `EMAIL_DEFAULT` in `src/online/turn-messages.ts` decides (off). The old column `email` cannot prove a yes, because the server also stored "on" without one; an "off" there always counts. No stored row changes, so a rollback of the server is safe.
+  The runtime role loses its rights on `alert_state`: only the functions write there. Browser roles have no access.
+  Run block 22 of `plugin-deploy/runtime-role.sql` only when setting up a new runtime role (0030 grants the existing one).
+  Apply 0030 on staging before a deploy that depends on it.
+  Apply 0030 on production before the release that turns the emails on. It can come after 0040. A server without it plays on, and its alert choices work as before.
+  The code is off until `TURN_EMAILS` in `src/online/turn-messages.ts` is true: until then the job and the stop link are not there and nobody writes a visit.
+  No email goes out before all of these are true, in this order:
+  1. 0030 is applied, and a server with `TURN_EMAILS` on is deployed with `RESEND_API_KEY`, `KINGDOWN_MAIL_FROM` and `KINGDOWN_INTERNAL_SECRET`.
+  2. The privacy page names these emails, and players have a place to say yes.
+  3. Open and click tracking are off for the sending domain in Resend.
+  4. The owner said yes, and a person ran the schedule line at the end of `ops/cron.sql`.
+  `select cron.unschedule('kingdown-turn-messages');` stops them all at once. Leave `TURN_EMAILS` on then, so that the stop links in sent emails still work. A player stops both with the link in each email.
+  A new `KINGDOWN_INTERNAL_SECRET` breaks the stop links of the emails that are out already: that page then says to write to us.
+
+## Player progress: 0031
+
+- `0031_player_progress.sql`: Daily sets, the streak, Learn and the Guide follow the account (`src/account/progress.ts`).
+  `player_progress` holds one row per player: names with whole numbers, no times and no text.
+  The game server calls `kingdown_jobs.join_progress` (`POST /api/me/progress`), which keeps the larger number of each name and answers with the whole row. It has no right on the table itself, and the browser has none at all.
+  Nothing can go down: to clear a player's progress, delete the row by hand; the player's devices then send theirs again.
+  It needs nothing of 0032 to 0040, so it can come after them.
+  Run block 23 of `plugin-deploy/runtime-role.sql` only when setting up a new runtime role (0031 grants the existing one).
+  It stays off until `PROGRESS_FOLLOWS` in `src/account/progress-switch.ts` is true: until then the page sends nothing and the server has no such address. The privacy page must name this data first.
+  Apply 0031 on staging before a deploy that depends on it.
+  Apply 0031 on production before the release that turns it on: before it, progress stays on the device.
+
 ## Opponent picture after a started game: 0032
 
 - `0032_picture_after_game.sql`: `kingdown_jobs.user_avatar(uuid, uuid)` gives a picture only when both players have a seat in one started game. An invitation does not count. It replaces the body of the function of 0025; owner and rights stay.
   The server has the same rule (`picture` in `src/match/store.ts`), so each one works without the other.
   Apply 0032 on staging before a deploy that depends on it.
   Apply 0032 on production before the release that carries it.
+
+## Notice of a player's report: 0033
+
+- `0033_report_notice.sql`: `kingdown_jobs.untold_reports()` and `kingdown_jobs.reports_told(bigint[])` for the email to the owner (`src/online/report-notice.ts`). The email holds the number of reports and no player.
+  It needs nothing of 0038 and 0039, so it can come after them.
+  Run block 19 of `plugin-deploy/runtime-role.sql` only when setting up a new runtime role (0033 grants the existing one).
+  Apply 0033 on staging before a deploy that depends on it.
+  Apply 0033 on production before the release that carries it. A server without it plays on and sends nothing.
+  Nothing goes out before the mail settings and `KINGDOWN_REPORTS_TO` (the address that the owner chose) are there and a person ran the schedule line for `kingdown-reports` at the end of `ops/cron.sql`.
+
+## Private match history: 0037
+
+- `0037_match_archive.sql`: the finished Bot matches of an account, which matches a player hides, and the limits for uploads. Online matches stay in `games`. No row changes when you apply it.
+  It needs nothing of 0038 and 0039, so it can come after them.
+  Browser roles have no access. Run block 20 of `plugin-deploy/runtime-role.sql` only when setting up a new runtime role (0037 grants the existing one).
+  Apply 0037 on staging before a deploy that depends on it.
+  Apply 0037 on production before the release that carries it. A server without it plays on and keeps nothing.
+  Recording stays off until `RECORD_MATCHES` in `src/api/archive-readiness.ts` is true and the server finds these tables with the right owner rules.
+  On rollback, turn recording off and keep the data: a hidden match stays hidden.
 
 ## Friends: 0038
 
@@ -340,3 +390,12 @@ where p.guest_id is not null group by g.status;
   Apply 0039 on staging before deploying this client there. Test invitation links and saves with both readers.
   Apply 0039 on production before deploying this client there. For the release with links only, apply 0039 directly after 0032 in each place. Omit 0038. Keep both the Friends page and named contact disabled. Invitation links require an open account service. The isolated database test in `tools/plugin-db/links.db.test.ts` exercises the two save readers, the link and the contact gate without 0038.
   If 0038 is already present on a test database, leave it in place. Keep both columns on rollback. Never copy a lineup game back to the older column.
+
+## Players' ideas: 0040
+
+- `0040_player_ideas.sql`: a private inbox in `kingdown_jobs` for ideas and feedback, at most 500 each day and 3 from one device. It holds the kind, the words and two codes, and no account, name or address.
+  It needs nothing of 0033 to 0039. Only the owner of the database can read it: `npm run ideas:list`. The server can hand in an idea and delete those older than 30 days.
+  Run block 21 of `plugin-deploy/runtime-role.sql` only when setting up a new runtime role (0040 grants the existing one).
+  Apply 0040 on staging before a deploy that depends on it.
+  Apply 0040 on production before the release that carries it. A server without it plays on.
+  The inbox stays closed until `ideasEnabled` in `src/ideas/feature.ts` is true: until then `POST /api/ideas` answers 404 and no page shows a way to it.

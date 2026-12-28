@@ -76,9 +76,9 @@ describe('amended exclusions', () => {
   }, 60_000);
 
   it('has a meet probe that fails on a meet and on an empty family', () => {
-    // The Death Touch reach pins the pawn e3 that MorphP changes (proofs/deathTouch-in-place.md).
-    expect(probeNoMeet(api, ['card:MorphP|power:DeathTouch'], 1, { extra: ['8/8/8/8/3bk3/4P3/4K3/8 w - - 0 1'] })).toMatch(/meets at .*the same piece: e3/);
-    expect(probeNoMeet(api, ['card:MorphP|power:DeathTouch'], 1)).toMatch(/vacuous probe/);
+    // The rook d5 stands beside the king with Death Touch, and Curse can take the same rook.
+    expect(probeNoMeet(api, ['card:Curse|power:DeathTouch'], 1, { extra: ['4k3/8/8/3r4/2K5/8/8/8 w - - 0 1'] })).toMatch(/meets at .*the same piece: d5/);
+    expect(probeNoMeet(api, ['card:Curse|power:DeathTouch'], 1)).toMatch(/vacuous probe/);
   }, 30_000);
 
 });

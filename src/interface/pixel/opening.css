@@ -86,7 +86,6 @@
   &[data-hall-fit][data-hall-first] body:has(> #browser-support[hidden]):not(:has(> #boot-fault)):is(*, #_)::before { box-shadow: 0 0 0 4000px #0a1022; }
   /* The pictures of a phone are written in its pixels: 585 dots are 390 px. */
   &[data-hall-fit][data-hall-first][data-hall-phone] body:has(> #browser-support[hidden]):not(:has(> #boot-fault)):is(*, #_)::before { inset: calc(var(--hall-y) * 2 / 3) auto auto calc(var(--hall-x) * 2 / 3); width: 390px; height: 844px; zoom: calc(var(--hall-k) * 1.5); }
-  &[data-hall-soft][data-hall-first] body:has(> #browser-support[hidden]):not(:has(> #boot-fault)):is(*, #_)::before, &[data-hall-soft][data-hall-first] body:has(> #browser-support[hidden]):not(:has(> #boot-fault)):is(*, #_)::after { image-rendering: auto; }
 }
 /* A message before the game (platform.css): the scroll of a match on the sky of Home. fonts.css names the same letters, but it comes with the game. */
 @font-face { font-family: 'KD Text 18'; src: url('./fonts/kd-text-18-regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }

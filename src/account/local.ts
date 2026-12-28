@@ -1,4 +1,7 @@
 import type { Save } from '../screen/save';
+import { AUTH_KEY, storedUserId } from './session';
+import { clearProgress } from './progress-device';
+import { replayReserve } from './replay-reserve';
 
 /** The local keys move together. Each tab keeps the owner of the data that it loads. */
 type LocalStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'length' | 'key'>;
@@ -10,14 +13,14 @@ export const deletedAccountKey = (userId: string) => `kingdown.deleted-account.$
 const OWNER = 'kingdown.sync-owner', COPIES = 'kingdown.local.';
 type LocalCopy = (string | null)[];
 type Owner = { userId: string; restore?: LocalCopy; accounts?: string[] };
-type Access = { userId: string | null; blocked: boolean };
+type Access = { userId: string | null; blocked: boolean; browser?: boolean; revision?: number };
 /** Read only the time stored with this game, never a separate sync record. */
 export function gameTime(save: { gameAt?: unknown } | null | undefined): number {
   const at = save?.gameAt;
   return typeof at === 'number' && Number.isFinite(at) && at >= 0 ? at : 0;
 }
 /** screen/save.ts `Save` fields of the saved game; account/sync.ts sends them as one section. */
-export const GAME = ['back', 'fen', 'moves', 'white', 'black', 'link', 'daily', 'resigned', 'rules', 'staged', 'bot', 'retry'] satisfies (keyof Save)[];
+export const GAME = ['back', 'fen', 'moves', 'white', 'black', 'link', 'daily', 'resigned', 'rules', 'staged', 'bot', 'edition', 'retry'] satisfies (keyof Save)[];
 export const pick = (o: Record<string, unknown>, keys: string[]) => Object.fromEntries(keys.filter(k => k in o).map(k => [k, o[k]]));
 /** JSON with sorted keys: the database reorders the keys of what it keeps. */
 export const canon = (v: unknown): string => JSON.stringify(v, (_k, x) =>
@@ -39,19 +42,81 @@ function upgradeGameTime(store: LocalStore): void {
   store.setItem(LOCAL_KEYS[0], JSON.stringify({ ...save, gameAt: at }));
 }
 const tabs = new WeakMap<LocalStore, Access>();
-const ownerOf = (store: Pick<LocalStore, 'getItem'>): Owner | null => JSON.parse(store.getItem(OWNER) ?? 'null');
+function checkedCopy(value: unknown): LocalCopy {
+  if (!Array.isArray(value) || value.length !== LOCAL_KEYS.length || !value.every(s => s === null || typeof s === 'string')) throw new Error('Unreadable local copy.');
+  return value;
+}
+const ownerOf = (store: Pick<LocalStore, 'getItem'>): Owner | null => {
+  const owner = JSON.parse(store.getItem(OWNER) ?? 'null');
+  if (owner !== null && (typeof owner.userId !== 'string' || !owner.userId)) throw new Error('Unknown save owner.');
+  if (owner?.restore != null) checkedCopy(owner.restore);
+  return owner;
+};
+
+/** Only the identity is needed here. An unreadable or contradictory session cannot claim the guest slot. */
+function browserPlayer(store: LocalStore): string {
+  const raw = store.getItem(AUTH_KEY);
+  if (raw === null) return 'anonymous';
+  const session = JSON.parse(raw), id = session?.user?.id, subject = storedUserId(raw);
+  if (typeof id !== 'string' || !id || id === 'anonymous' || typeof session?.access_token !== 'string' || !session.access_token || subject && subject !== id) throw new Error('Unknown player.');
+  return id;
+}
+
+/** Before either page reads a board, and again on a session change. A stale tab must never reselect its old account. */
+export function openLocalPlayer(): boolean {
+  let access: Access | undefined, wasOpen = false;
+  try {
+    const store = localStorage;
+    access = localAccess(store);
+    wasOpen = !access.blocked;
+    access.browser = true;
+    if (canWriteLocal(store)) return false;
+    return selectLocal(store, browserPlayer(store), () => {});
+  } catch {
+    if (access) {
+      access.blocked = true;
+      if (wasOpen) access.revision = (access.revision ?? 0) + 1;
+    }
+    return wasOpen; // Clear a former player's board even if this player's copy is unavailable.
+  }
+}
+
+/** A storage event can arrive before the account client loads. The back button may revive a suspended page. */
+export function watchLocalPlayer(changed: () => void): void {
+  const update = () => { if (openLocalPlayer()) changed(); };
+  window.addEventListener('storage', event => { if (event.key === AUTH_KEY || event.key === null) update(); });
+  window.addEventListener('pageshow', update);
+}
+
+/** A delayed board or Bot reply may finish even after two players switch back to the same account. */
+export function playerRevision(): number {
+  try { return tabs.get(localStorage)?.revision ?? 0; } catch { return 0; }
+}
 
 // Pending device writes belong only to the account that produced them. Let a failed read propagate.
 export const deviceOwner = (store: Pick<LocalStore, 'getItem'>) => ownerOf(store)?.userId ?? null;
 
 /** Remove only the deleted account's local copy. Anonymous play and other accounts stay. */
-export function clearDeletedAccount(store: LocalStore, userId: string): void {
+export function clearDeletedAccount(store: LocalStore, userId: string): void | Promise<void> {
   const owner = ownerOf(store);
+  // A device can record full matches with cloud progress off. Only a positive match
+  // to the deleted account's local profile lets us remove that last game.
+  const profile = store.getItem('kingdown.replay-profile.' + userId);
+  if (profile && (!owner || owner.userId === 'anonymous')) {
+    const current = store.getItem(LOCAL_KEYS[0]);
+    let linked = false;
+    try { linked = JSON.parse(current ?? 'null')?.archive?.profile === profile; }
+    catch { /* An unreadable game does not establish ownership. */ }
+    if (linked && store.getItem(LOCAL_KEYS[0]) === current) store.removeItem(LOCAL_KEYS[0]);
+  }
   if (owner?.userId === userId) {
     for (const key of [...LOCAL_KEYS, MATCHES_KEY, SCORES_KEY, CROWNS_KEY]) store.removeItem(key);
     // Keep the account-switch path, without the deleted identity or its pending restore.
-    store.setItem(OWNER, JSON.stringify({ userId: 'anonymous', accounts: owner.accounts?.filter(id => id !== userId) }));
-    tabs.delete(store);
+    const restore = JSON.parse(store.getItem(COPIES + 'anonymous') ?? 'null');
+    store.setItem(OWNER, JSON.stringify({ userId: 'anonymous', restore, accounts: owner.accounts?.filter(id => id !== userId) }));
+    const access = tabs.get(store);
+    if (access?.browser) access.blocked = true; else tabs.delete(store);
+    recover(store);
   } else if (owner?.accounts?.includes(userId)) {
     store.setItem(OWNER, JSON.stringify({ ...owner, accounts: owner.accounts.filter(id => id !== userId) }));
   }
@@ -62,11 +127,13 @@ export function clearDeletedAccount(store: LocalStore, userId: string): void {
     }
   }
   store.removeItem(COPIES + userId);
-  for (const prefix of ['kingdown.account-command.', 'kingdown.account-game.']) store.removeItem(prefix + userId);
+  clearProgress(store, userId);
+  for (const prefix of ['kingdown.account-command.', 'kingdown.account-game.', 'kingdown.replay-profile.', 'kingdown.replay-last.']) store.removeItem(prefix + userId);
   for (let i = store.length - 1; i >= 0; i--) {
     const key = store.key(i);
-    if (key && ['kingdown.people-draft.', 'kingdown.people-king.', 'kingdown.people-seen.', 'kingdown.invite-seen.'].some(prefix => key.startsWith(prefix + userId + '.'))) store.removeItem(key);
+    if (key && ['kingdown.pending-replay.', 'kingdown.people-draft.', 'kingdown.people-king.', 'kingdown.people-seen.', 'kingdown.invite-seen.'].some(prefix => key.startsWith(prefix + userId + '.'))) store.removeItem(key);
   }
+  if (profile) return replayReserve(userId)?.clear();
 }
 
 /** Only a cloud receipt for these exact bytes makes a copy safe to remove. */
@@ -112,20 +179,26 @@ export function canWriteLocal(store: LocalStore): boolean {
   const access = localAccess(store);
   try {
     const owner = ownerOf(store);
-    return !access.blocked && !owner?.restore && access.userId === (owner?.userId ?? null);
+    return !access.blocked && !owner?.restore && access.userId === (owner?.userId ?? null)
+      && (!access.browser || (access.userId ?? 'anonymous') === browserPlayer(store));
   } catch { return false; }
 }
 
 /** Select and upgrade local data before a page read or sync stamp. A failed selection keeps writers closed. */
 export function selectLocal(store: LocalStore, userId: string, beforeArchive: () => void): boolean {
   const access = localAccess(store), shown = access.userId, blocked = access.blocked;
+  if (access.browser && userId !== browserPlayer(store)) throw new Error('The player changed.');
   access.blocked = true;
   const pending = !!ownerOf(store)?.restore;
-  const owner = recover(store);
+  // The current page used to save without an owner. Keep those bytes on this device, never import them into a visitor's account.
+  const owner = recover(store) ?? (access.browser && userId !== 'anonymous' ? { userId: 'anonymous' } : null);
   if (owner && owner.userId !== userId) {
+    const restore = checkedCopy(JSON.parse(store.getItem(COPIES + userId) ?? '[null,null,null]'));
     upgradeGameTime(store); // Retry a failed startup time write before the archive stamp.
     beforeArchive();
-    store.setItem(COPIES + owner.userId, JSON.stringify(LOCAL_KEYS.map(key => store.getItem(key))));
+    const copy = JSON.stringify(LOCAL_KEYS.map(key => store.getItem(key)));
+    if (access.browser && (userId !== browserPlayer(store) || (deviceOwner(store) ?? 'anonymous') !== owner.userId)) throw new Error('The player changed.');
+    store.setItem(COPIES + owner.userId, copy);
     // Unknown or changed copies stay. Only confirmed copies count toward the limit.
     const accounts = [userId, owner.userId, ...(owner.accounts ?? [])].filter((id, i, all) => all.indexOf(id) === i);
     for (let i = store.length - 1; i >= 0; i--) {
@@ -136,18 +209,19 @@ export function selectLocal(store: LocalStore, userId: string, beforeArchive: ()
     const keep = accounts.filter(id => {
       const raw = store.getItem(COPIES + id);
       if (raw === null) return id === userId;
-      if (!confirmed(raw) || ++count <= 3) return true;
+      if (id === 'anonymous' || !confirmed(raw) || ++count <= 3) return true;
       store.removeItem(COPIES + id);
       return false;
     });
-    const restore: LocalCopy = JSON.parse(store.getItem(COPIES + userId) ?? 'null') ?? [null, null, null];
     store.setItem(OWNER, JSON.stringify({ userId, restore, accounts: keep }));
     recover(store);
   } else if (!owner) {
-    store.setItem(OWNER, JSON.stringify({ userId })); // Only the first account imports anonymous play.
+    store.setItem(OWNER, JSON.stringify({ userId }));
   }
   upgradeGameTime(store);
+  const switched = pending || blocked || !!owner && shown !== userId;
+  if (switched) access.revision = (access.revision ?? 0) + 1;
   access.userId = userId;
   access.blocked = false;
-  return pending || blocked || !!owner && shown !== userId;
+  return switched;
 }

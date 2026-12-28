@@ -6,6 +6,11 @@ import { isLineup, type PromotionSet } from './rules/rules';
 export const LINEUP_PROMOTION = words['rule/last-row'].line;
 export const FOUR_PROMOTION = 'On the last row, your pawn can become a queen, rook, bishop or knight.';
 export const newPromotionText = TODAYS_PROMOTION === 'lineup' ? LINEUP_PROMOTION : FOUR_PROMOTION;
+/** The general Guide mentions puzzles. A match has its own rule and example. */
+export function guidePromotion(set?: PromotionSet) {
+  return set ? { line: promotionText(set), standard: !isLineup(set) }
+    : { line: newPromotionText + ' In Learn and Daily, choose a queen, rook, bishop or knight.', standard: TODAYS_PROMOTION === 'standard' };
+}
 /** The plugin does not offer the lineup reading when it joins a match. */
 export const onlinePromotionText = FOUR_PROMOTION;
 export function promotionText(set: PromotionSet): string {

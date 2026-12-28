@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
 import { FIRST_DEAL } from '../../first-deal';
+import type { Rules } from '../../rules/rules';
 import { markRetry } from './saved';
 import { countGame, countOffer, loadProgress, metPowers, newArmyIsNews, NO_PROGRESS, notePlayed, noteSecondTry, noteSetup, offeredLevel, PROGRESS_KEY, readProgress, resultOffer, secondTry, showNudge, type Progress } from './progress';
 
@@ -221,6 +222,24 @@ it('does not call the powers new in the first whole army after the second battle
   play(other, 'powers', false); expect(page.powersMet(other)).toBe(false);
   page.newsTold('powers', other); expect(page.matchNews('powers', other)).toBeUndefined();
 });
+it('tells once that Death Touch is shorter, and only to a player who finished a match with the longer reach', async () => {
+  vi.resetModules();
+  const page = await import('./progress'), touch: Rules['kings'] = [{ king: 'Shadow', power: 'DeathTouch' }, null], none: Rules['kings'] = [{ king: 'Flame', power: 'Haste' }, null];
+  const past = (kings: Rules['kings'], deathTouchReach: boolean) => { const store = memory(); store.m.set('kingdown.matches', JSON.stringify({ matches: [{ save: { rules: { kings, deathTouchReach } } }] })); return store; };
+  const today = { kings: touch, deathTouchReach: false };
+  expect(page.touchNews(today, memory()), 'a new player').toBeUndefined();
+  expect(page.touchNews(today, past(none, true)), 'never met Death Touch').toBeUndefined();
+  expect(page.touchNews(today, past(touch, false)), 'knows only the short reach').toBeUndefined();
+  const store = past(touch, true);
+  expect(page.touchNews({ kings: none, deathTouchReach: false }, store), 'a match without Death Touch').toBeUndefined();
+  expect(page.touchNews({ kings: touch, deathTouchReach: true }, store), 'a match that keeps the longer reach').toBeUndefined();
+  expect(page.touchNews(today, store)).toBe('touch');
+  expect(page.touchNews(today, store), 'until the first turn').toBe('touch');
+  page.newsTold('touch', store); expect(page.touchNews(today, store)).toBeUndefined();
+  vi.resetModules(); expect((await import('./progress')).touchNews(today, store), 'after a reload').toBeUndefined();
+  const broken = memory(); broken.m.set('kingdown.matches', '{'); vi.resetModules();
+  expect((await import('./progress')).touchNews(today, broken)).toBeUndefined();
+});
 it('after a powers match that ended before the first turn, the next match says what it adds', async () => {
   vi.resetModules();
   const page = await import('./progress'), store = memory();
@@ -269,9 +288,9 @@ it('the result card puts the offer beside Rematch; each game end counts once', (
   expect(main.indexOf('matchNews(freshDraft')).toBeLessThan(main.indexOf('noteSetup(setup);'));
   expect(main).toContain('if (matchIsNew) { newsTold(matchIsNew); matchIsNew = undefined; }');
   // Solo checkmate or draw, solo resignation, a live online end. A reload of a finished card does not count, nor a puzzle or Gauntlet battle.
-  // Online has its own counter. All three solo endings share the stale-write guard.
+  // Online has its own counter. All three solo endings share the stale-write guard, and so does the win that the page of a crown keeps first.
   expect(main.match(/countGame\(gameType\(game\.rules\)\)/g)).toHaveLength(2);
-  expect(main.match(/recordFinishedMatch\(\);/g)).toHaveLength(3);
+  expect(main.match(/recordFinishedMatch\(\);/g)).toHaveLength(4);
   expect(main).toContain('if (!recorded) recordFinishedMatch();');
   expect(main).toContain('recordFinishedMatch(); recorded = true;');
   expect(main).toMatch(/if \(save\(true\)\) store\(ARRANGE_KEY, 'null'\);\s*recordFinishedMatch\(\);/);

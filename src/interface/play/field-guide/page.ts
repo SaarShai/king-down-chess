@@ -1,4 +1,6 @@
-import { newPromotionText } from '../../../promotion-text';
+import { ideasEnabled } from '../../../ideas/feature';
+import type { GuideKind } from '../ideas/place';
+import { newPromotionText, promotionText } from '../../../promotion-text';
 import { lessonText } from '../../lesson-words';
 import guide from 'virtual:field-guide';
 import { cardPicture } from '../card-picture';
@@ -364,19 +366,28 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
   }
   book.append(head);
   const spread = node('div', 'fg-spread'), rail = node('nav', 'fg-rail'), page = node('article', 'fg-folio');
-  if (index === 3) { spread.append(matchPage(guide.entries, pixelArt(), stillDemo, match?.promotion, id === LAST_ROW ? 'promotion' : undefined)); book.append(spread); return book; }
+  /** The player's own place comes last, also when its code comes a moment later. */
+  const idea = (kind: GuideKind, into: HTMLElement) => {
+    if (ideasEnabled && options.ideas && !match && !focused) void import('../ideas/plain').then(({ ideaButton }) => { into.append(ideaButton(kind, spread)); }, () => {});
+  };
+  if (index === 3) {
+    const rules = matchPage(guide.entries, pixelArt(), stillDemo, match?.promotionSet, id === LAST_ROW ? 'promotion' : undefined);
+    idea('rule', rules);
+    spread.append(rules); book.append(spread); return book;
+  }
   page.tabIndex = 0;
   rail.setAttribute('aria-label', short[index]); book.append(spread);
   const isCard = index === 2;
   const items = index === 0 ? order(pieces, match?.pieces) : isCard ? cards
     : order(kings.map(k => k.powers.find(p => match?.powers.includes(p.id)) ?? k.powers[0]), match?.powers);
-  const current = entryById.get(id ?? '');
-  const found = current?.section === items[0].section ? current : items[0], e = options.king && focused ? kingFirst(found) : found;
+  const forMatch = (item?: Entry) => item?.id === guide.otherTouch.id && match?.deathTouchReach === guide.otherTouch.deathTouchReach ? guide.otherTouch : item;
+  const current = forMatch(entryById.get(id ?? ''));
+  const found = current?.section === items[0].section ? current : forMatch(items[0])!, e = options.king && focused ? kingFirst(found) : found;
   page.setAttribute('aria-label', e.name);
   // A page about the rival's piece or power never says "your". Browsing the pieces speaks to the player again.
   const rival = focused || e.section === 'power' ? match?.rival?.(e.id) : undefined;
   const tell: Tell = line => {
-    const words = match?.promotion ? line.replace(newPromotionText, match.promotion) : line;
+    const words = match?.promotionSet ? line.replace(newPromotionText, promotionText(match.promotionSet)) : line;
     return rival ? sideWords(words, rival) : words;
   };
   const king = kings.find(k => k.id === e.king);
@@ -393,7 +404,7 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
     rail.append(b);
   }
   if (!focused) {
-    browse(rail); spread.append(rail);
+    browse(rail); idea(isCard ? 'card' : index === 0 ? 'piece' : 'king', rail); spread.append(rail);
     spread.dataset.card = isCard ? id ? 'detail' : 'list' : '';
   }
   if (isCard && !focused) {
@@ -411,7 +422,7 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
     crown.append(image(pixelArt() ? pieceArt('king-' + king.art + '-w') : '/ui/kings/' + king.art + '.webp'), copy);
     const powers = node('nav', 'fg-power-tabs');
     for (const power of king.powers) {
-      const b = button(power.name, () => turn(tabs[index], power.id, '.fg-power-tabs [aria-pressed=true]')); b.prepend(image(art(power))); b.setAttribute('aria-pressed', String(power === e)); powers.append(b);
+      const b = button(power.name, () => turn(tabs[index], power.id, '.fg-power-tabs [aria-pressed=true]')); b.prepend(image(art(power))); b.setAttribute('aria-pressed', String(power.id === e.id)); powers.append(b);
     }
     powers.setAttribute('aria-label', king.id + ' King powers');
     browse(powers); page.append(crown, powers);
@@ -419,7 +430,7 @@ export function fieldGuide(section: string | undefined, id: string | undefined, 
   const body = node('div', 'fg-detail-body'), copy = node('section', 'fg-copy');
   if (!isCard || focused) copy.append(identity(e, tell, match));
   // A power can change both the legal move and the forbidden one. Swap notes and both examples together.
-  const example = entryById.get(match?.example(e.id) ?? '') ?? e;
+  const example = forMatch(entryById.get(match?.example(e.id) ?? '')) ?? e;
   // A clip shows the figures of the Pixel board and the rules of a normal match. Otherwise the page keeps its small board alone.
   const clip = pixelArt() && example === e && !match?.rule(e.id);
   // "Next" on the board of a clip opens the page that builds on this one, or "The match" after the last one.

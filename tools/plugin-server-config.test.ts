@@ -7,10 +7,11 @@ import { createServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { STAGING_ORIGIN, STAGING_SUPABASE_URL } from './staging-config.mjs';
 import { MUSE_PATHS } from './muse-connector.mjs';
+import { STOP_PATH, stopToken, TURN_EMAILS } from '../src/online/turn-messages';
 import { CHATGPT_PLUGIN, PARKED_PATHS } from './chatgpt-plugin.mjs';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 vi.mock('pg', () => ({ Pool: vi.fn() }));
-vi.mock('@vercel/functions', () => ({ attachDatabasePool: vi.fn() }));
+vi.mock('@vercel/functions', () => ({ attachDatabasePool: vi.fn(), waitUntil: vi.fn() }));
 vi.mock('./plugin-db-check.mjs', () => ({ checkPluginDatabase: vi.fn() }));
 vi.mock('node:fs/promises', () => ({ readFile: vi.fn(async () => '__KINGDOWN_CONSENT_CONFIG__') }));
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
@@ -83,6 +84,39 @@ it('opens the production web API only when the switch row is on', async () => {
     expect(await call('GET /api/status')).toEqual({ status: 200, body: { account_access: 'open', valid_for_ms: expect.any(Number) } });
     expect(await call('GET /api/me/games')).toEqual({ status: 401, body: expect.objectContaining({ code: 'UNAUTHENTICATED' }) });
   } finally { await close(); }
+});
+it('stops the "your turn" emails from their link while the account switch is off, with no session', async () => {
+  const query = vi.fn(async (_text: string, _values?: unknown[]) => ({ rows: [{ singleton: true, enabled: false }] })), secret = 'x'.repeat(40), player = '00000000-0000-4000-8000-000000000003';
+  vi.mocked(Pool).mockImplementation(function () { return { on: vi.fn(), end: vi.fn(), query } as unknown as Pool; });
+  const app = await configurePlugin({ ...production, KINGDOWN_INTERNAL_SECRET: secret }, { serverless: true, chatgpt: false, muse: false, turnEmails: true });
+  const server = createServer(app.handler);
+  await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
+  const call = (method: string, token: string) => new Promise<number>((done, fail) => {
+    const req = request({ host: '127.0.0.1', port: (server.address() as AddressInfo).port, method, path: `${STOP_PATH}?t=${token}`, headers: { host: 'kingdown.dev' } }, res => { res.resume(); res.on('end', () => done(res.statusCode!)); });
+    req.on('error', fail); req.end();
+  });
+  try {
+    const token = stopToken(secret, player);
+    expect([await call('GET', token), await call('POST', `${token}x`)]).toEqual([200, 404]);
+    expect(query).not.toHaveBeenCalled();
+    expect(await call('POST', token)).toBe(200);
+    expect(query.mock.calls[0]).toEqual([expect.stringContaining('insert into public.notification_prefs'), [player, 'turn', false, null, true, false]]);
+  } finally { await new Promise(done => server.close(done)); }
+});
+it('has no stop link before the owner turns the "your turn" emails on', async () => {
+  const query = vi.fn(async () => ({ rows: [{ singleton: true, enabled: true }] })), secret = 'x'.repeat(40);
+  vi.mocked(Pool).mockImplementation(function () { return { on: vi.fn(), end: vi.fn(), query } as unknown as Pool; });
+  const app = await configurePlugin({ ...production, KINGDOWN_INTERNAL_SECRET: secret }, { serverless: true, chatgpt: false, muse: false, ...(TURN_EMAILS && { turnEmails: false }) });
+  const server = createServer(app.handler);
+  await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
+  try {
+    const status = await new Promise<number>((done, fail) => {
+      const req = request({ host: '127.0.0.1', port: (server.address() as AddressInfo).port, method: 'POST', path: `${STOP_PATH}?t=${stopToken(secret, '00000000-0000-4000-8000-000000000003')}`, headers: { host: 'kingdown.dev' } }, res => { res.resume(); res.on('end', () => done(res.statusCode!)); });
+      req.on('error', fail); req.end();
+    });
+    expect(status).toBeGreaterThanOrEqual(400);
+    expect(JSON.stringify(query.mock.calls)).not.toContain('notification_prefs');
+  } finally { await new Promise(done => server.close(done)); }
 });
 it('production refuses staging targets before provider or database access', async () => {
   const request = vi.fn(); vi.stubGlobal('fetch', request);

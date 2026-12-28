@@ -30,8 +30,9 @@ export class Attempt {
   private readonly good: Script;
   private readonly steps: string[] = [];
 
-  constructor(readonly id: string, turn = TURNS[id]) {
+  constructor(readonly id: string, turn = TURNS[id], deathTouchReach?: boolean) {
     this.turn = turn; this.clip = boardOf(id, turn);
+    if (deathTouchReach !== undefined) this.clip.deathTouchReach = deathTouchReach;
     this.beats = turn.foe ? [[500, 'foe', turn.foe]] : [];
     let good = this.script = this.play(this.beats); const beats = [...this.beats];
     for (const spot of turn.taps) { this.steps.push(keyOf(good)); beats.push([free(good) + 100, spot]); good = this.play(beats); }

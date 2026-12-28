@@ -1,10 +1,10 @@
 import { refusalReason } from './help/reasons';
-import { checkLines } from './texts';
+import { checkLines, targetCue } from './texts';
 import type { PowerName } from '../../rules/engine';
 
 import { expect, it } from 'vitest';
 import { Game } from '../../game';
-import { POWERS_BALANCED } from '../../rules/rules';
+import { POWERS_BALANCED, type Rules } from '../../rules/rules';
 import { parseSq } from '../../rules/engine';
 import { DraftTurn } from './turn';
 import { refusalForTap } from './refusals';
@@ -61,9 +61,11 @@ it('a wrong next bite keeps the chain and its legal continuation', () => {
  const before=structuredClone(draft.position);expect(refusalForTap(draft,parseSq('d4'),parseSq('g5'))).toBe('Tap a marked enemy next to the Beast. Up to 3 captures per turn.');expect(draft.position).toEqual(before);expect(draft.targets(parseSq('d4'))).toContain(parseSq('f6'));
 });
 
-function powered(fen: string, white: PowerName, black: PowerName) {
+/** A match from before the first update: Death Touch reaches 2 squares. */
+const before: Partial<Rules> = { deathTouchReach: true };
+function powered(fen: string, white: PowerName, black: PowerName, rules: Partial<Rules> = {}) {
   const seat = (power: PowerName) => ({ king: power === 'Mercy' || power === 'HolyLight' ? 'Spirit' as const : 'Shadow' as const, power });
-  const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, kings: [seat(white), seat(black)] });
+  const game = new Game('RNBQKBNR', { ...POWERS_BALANCED, ...rules, kings: [seat(white), seat(black)] });
   game.load(game.context.fromFen(fen + ' w - - 0 1'));
   return new DraftTurn(game);
 }
@@ -75,10 +77,12 @@ it.each([
   ['8/8/8/8/8/4k3/3P4/K7', 'Mercy', 'HolyLight', 'd2', 'e3', 'Holy Light protects the enemy King from pawns.'],
   ['7k/8/8/8/8/4n3/3P4/K7', 'Darkness', 'Mercy', 'd2', 'e3', 'With Darkness, your pawns capture only straight ahead.'],
   ['7k/8/8/8/8/4n3/8/R3K3', 'Darkness', 'Mercy', 'e1', 'e3', 'To go 2 squares, your King needs both of them empty.'],
-  ['7k/8/8/8/8/4n3/4P3/R3K3', 'DeathTouch', 'Mercy', 'e1', 'e3', 'Death Touch needs an empty square between your King and the piece.'],
-  ['7k/8/8/8/8/8/8/R3K1n1', 'DeathTouch', 'Mercy', 'e1', 'g1', 'Death Touch reaches 2 squares only straight ahead or back.'],
-] as const)('names the power on an illegal tap %s', (fen, white, black, from, to, line) => {
-  const draft = powered(fen, white, black), source = parseSq(from), square = parseSq(to);
+  ['7k/8/8/8/8/4n3/4P3/R3K3', 'DeathTouch', 'Mercy', 'e1', 'e3', 'Death Touch needs an empty square between your King and the piece.', before],
+  ['7k/8/8/8/8/8/8/R3K1n1', 'DeathTouch', 'Mercy', 'e1', 'g1', 'Death Touch reaches 2 squares only straight ahead or back.', before],
+  ['7k/8/8/8/8/4n3/8/R3K3', 'DeathTouch', 'Mercy', 'e1', 'e3', 'Death Touch reaches only the squares next to your King.'],
+  ['7k/8/8/8/8/8/8/R3K1n1', 'DeathTouch', 'Mercy', 'e1', 'g1', 'Death Touch reaches only the squares next to your King.'],
+] as const)('names the power on an illegal tap %s', (fen, white, black, from, to, line, rules: Partial<Rules> = {}) => {
+  const draft = powered(fen, white, black, rules), source = parseSq(from), square = parseSq(to);
   expect(draft.at(source, square)).toEqual([]);
   expect(refusalForTap(draft, source, square)).toBe(line);
   expect(refusalReason({ draft, player: 0 }, { kind: 'board', source, square })).toEqual({ code: 'power', line });
@@ -101,7 +105,8 @@ it.each<[string, PowerName, string, string, string?]>([
 it('explains adjacent Mercy checks and two-square Death Touch, and leaves pawn captures legal', () => {
   const lines = (d: DraftTurn) => checkLines(d.game.context, d.position).lines.join(' ');
   expect(lines(powered('8/8/8/8/8/8/4k3/R3K3', 'Mercy', 'Darkness'))).toBe('Check from the King on e2. With Mercy, your King cannot capture it.');
-  expect(lines(powered('8/8/8/8/8/4k3/8/R3K3', 'Mercy', 'DeathTouch'))).toContain('Death Touch');
+  expect(lines(powered('8/8/8/8/8/4k3/8/R3K3', 'Mercy', 'DeathTouch', before))).toContain('Death Touch');
+  expect(lines(powered('8/8/8/8/8/4k3/8/R3K3', 'Mercy', 'DeathTouch'))).toBe('');
   const pawn = powered('7k/8/8/8/8/8/4p3/R3K3', 'Mercy', 'Darkness');
   expect(lines(pawn)).toContain('Darkness');
   expect(lines(pawn)).not.toContain('Mercy');
@@ -116,4 +121,30 @@ it.each(['Mercy', 'HolyLight'] as const)('a pinned Ogre cannot push a Knight nex
     code: 'in-check', line: 'Choose a move that keeps your King safe.',
   });
   expect(refusalForTap(draft, source, square)).toContain('That leaves your King in check');
+});
+
+it.each(['card', 'power'])('Flight as a %s explains a bad landing and keeps legal destinations', kind => {
+  const game = new Game('QRNAKBBS', { ...POWERS_BALANCED, kings: [kind === 'power' ? { king: 'Stratus', power: 'Flight' } : null, null], hands: [kind === 'card' ? ['Flight'] : [], []] });
+  const draft = new DraftTurn(game), source = parseSq('h1');
+  draft.arm('flight');
+  const tap = (square: string) => refusalReason({ draft, player: 0 }, { kind: 'board', source, square: parseSq(square) });
+  expect(tap('e5')?.line).toBe('Choose an empty square in your half.');
+  expect(tap('e4')).toBeNull();
+});
+
+it.each(['card', 'power'])('keeps a pawn in Flight after a bad first-row landing with a %s', kind => {
+  for (const player of [0, 1] as const) {
+    const king = kind === 'power' ? { king: 'Stratus', power: 'Flight' } as const : null;
+    const game = new Game('QRNAKBBS', {
+      ...POWERS_BALANCED, kings: [king, king], hands: kind === 'card' ? [['Flight'], ['Flight']] : [[], []],
+    });
+    game.load(game.context.fromFen(`4k3/1p6/8/8/8/8/1P6/4K3 ${player ? 'b' : 'w'} - - 0 1`));
+    const draft = new DraftTurn(game), source = parseSq(player ? 'b7' : 'b2');
+    draft.arm('flight');
+    const tap = (square: string) => refusalReason({ draft, player }, { kind: 'board', source, square: parseSq(square) });
+    expect(targetCue('Flight', draft.armedMoves, draft.now, source, player)).toContain('past your first row');
+    expect(tap(player ? 'c8' : 'c1')?.line).toBe('A pawn cannot land on your first row.');
+    expect(tap(player ? 'c6' : 'c3')).toBeNull();
+    expect(draft.at(source, parseSq(player ? 'c6' : 'c3'))).not.toHaveLength(0);
+  }
 });

@@ -94,8 +94,8 @@ export const learningNotes: Record<string, Note> = {
     "Capture a protected piece with a pawn. Attack the squares where the King can land."
   ],
   "DeathTouch": [
-    "2 squares away, he reaches only straight ahead and back. That reach can give check. The enemy cannot use a power or a card on him.",
-    "Stay out of his reach, or put a piece between him and yours."
+    "He reaches all 8 squares around him. He must be safe after the capture. The enemy cannot use a power or a card on him.",
+    "Stay off the 8 squares around him."
   ],
   "Darkness": [
     "Both squares must be empty, and the last one must be safe. With 2 squares the King cannot capture.",

@@ -62,6 +62,7 @@ export function powerText(power: PowerName, r: Rules = DEFAULT_RULES, web = fals
     case 'HolyLight': return `enemy pawns${r.holyLightKnights ? ' and knights' : ''} cannot capture your king${r.holyLightAura ? ' or the pieces next to it' : ''}${r.holyLightTakesPawns ? '' : ', and it cannot capture pawns'}${r.holyLightShelter ? `; your pieces ${r.holyLightShelterOrtho ? 'beside, in front of or behind it' : 'next to it'} cannot be captured` : ''}`;
     case 'Mercy': return `your king steps 1\u20132 squares${r.mercyNoJump ? '' : ' and jumps your pieces'}${r.mercyCaptures ? ' (it captures only next to itself)' : r.mercyTakesPawns ? ', but captures only a pawn or guard next to it' : ', but captures only a guard next to it'}${r.mercyAura ? `; your pieces ${r.mercyAuraOrtho ? 'beside, in front of or behind it' : 'next to it'} cannot be captured${r.mercyAuraPawns ? ' by pawns' : r.mercyAuraPawnsTake ? ' except by pawns' : ''}` : ''}`;
     case 'DeathTouch': {
+      if (!r.deathTouchReach && !r.deathTouchMoves) return 'your king captures only an enemy next to it and stays on its square';
       // The balance-lab trims narrow only the two-square touch: its lines, and pawns (`Pieces`).
       const lines = r.deathTouchReachForwardBack ? (r.deathTouchReachNoBack ? 'straight forward' : 'straight forward or back')
         : r.deathTouchReachOrtho ? (r.deathTouchReachNoBack ? 'straight forward or sideways' : 'straight forward, back or sideways')

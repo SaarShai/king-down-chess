@@ -3,14 +3,15 @@ import { isLineupRank, POWERS_BALANCED, POWERS_OCTOBER, type Rules } from './rul
 /**
  * Each set of official power rules that a match can have begun with, by name, oldest first. A match, a save, a link and a
  * Gauntlet run keep their set to their end. The last set is today's. When a power changes, write out the set of before here,
- * then give the new one a name.
+ * then give the new one a name, and give the change an edition (editions.ts).
  */
 export const POWER_READINGS = {
   october: POWERS_OCTOBER, // until 25 December 2026
-  wall: POWERS_BALANCED,   // Ice Wall once a match (KD-2026-12-25-ICE-WALL)
+  wall: Object.freeze({ ...POWERS_OCTOBER, iceWallUses: 1 }), // the launch: Ice Wall once a match (KD-2026-12-25-ICE-WALL)
+  near: POWERS_BALANCED, // Death Touch only on the squares next to the king (KD-2026-12-27-NEAR)
 } satisfies Record<string, Readonly<Partial<Rules>>>;
 export type PowerReading = keyof typeof POWER_READINGS;
-export const TODAYS_READING: PowerReading = 'wall';
+export const TODAYS_READING: PowerReading = 'near';
 
 /** The name of the set that these rules play, or undefined for a match with no powers or with an older `?rules=` preset. */
 export const readingOf = (rules: Rules): PowerReading | undefined => (Object.keys(POWER_READINGS) as PowerReading[])

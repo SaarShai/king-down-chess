@@ -13,6 +13,13 @@ export function hasSignInCallback(href: string): boolean {
 }
 
 export type AccountSession = { userId: string; accessToken: string };
+/** The account of the stored session, before the account code has loaded. It gives no rights: it only says whose match starts. */
+export function storedUserId(raw: string | null): string | null {
+  try {
+    const user = JSON.parse(atob(JSON.parse(raw!).access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub;
+    return typeof user === 'string' && user ? user : null;
+  } catch { return null; }
+}
 
 // A token refresh keeps the session ID. Opaque test tokens compare by their bytes.
 export function sessionKey(value: AccountSession): string {

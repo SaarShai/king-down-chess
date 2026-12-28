@@ -57,3 +57,15 @@ it('a Knight can try a different jump and a shield never advertises a Rook move'
   const shield = wall.demos[0].frames[0];
   expect(practiceOn(wall, shield)(shield.marker!.square).destinations).toEqual([]);
 });
+
+it('shows the correct reach on both the Guide diagram and its practice board', () => {
+  const book = compileBook();
+  const current = book.entries.find(e => e.id === 'power/DeathTouch')!;
+  const [old, near] = book.otherTouch.deathTouchReach ? [book.otherTouch, current] : [current, book.otherTouch];
+  expect(practiceOn(old, old.demos[0].frames[0])('d3').play('d5')?.lastAction.lan).toBe('Kd3*d5');
+  const demo = near.demos[0].frames[0], blocked = near.demos[1].frames[0];
+  expect(practiceOn(near, demo)('d3').play('d4')?.lastAction.lan).toBe('Kd3*d4');
+  expect(practiceOn(near, blocked)('d3').play('d5')).toBeUndefined();
+  expect(blocked.legalTargets.d3).not.toContain('d5');
+  expect(near.facts.map(f => f.text).join(' ')).not.toMatch(/2 squares|two squares/i);
+});

@@ -43,6 +43,14 @@ test('there is one Home: the X, Escape and Back leave Before Play for the hall i
       await page.evaluate(save => localStorage.setItem('kingdown.save.kept', save), KEPT); await page.reload(); await stone.waitFor(); expect(await stone.textContent()).toBe('Your games');
       const games = async () => { await stone.click(); await home.locator('.home-change').waitFor(); expect(await home.getAttribute('data-page')).toBe('games'); }, back = async () => { await stone.waitFor(); expect(await home.getAttribute('data-page')).toBeNull(); expect(await stone.textContent()).toBe('Your games'); };
       for (const out of [() => home.getByRole('button', { name: 'Back to Home' }).click(), () => page.keyboard.press('Escape'), () => page.goBack()]) { await games(); await out(); await back(); await games(); await home.locator('.home-change').click(); await home.locator('[data-foot]').waitFor(); await out(); await back(); }
+      // The king whom you beat on an earlier day asks for a rematch. His stone puts him opposite, also when the next king stands there.
+      await page.evaluate(() => {
+        localStorage.removeItem('kingdown.save.kept');
+        localStorage.setItem('kingdown.crowns', JSON.stringify({ won: [{ king: 'Shadow', power: 'DeathTouch', at: 1 }] }));
+        localStorage.setItem('kingdown.rivals', JSON.stringify({ scores: { 'Shadow King': { you: 1, king: 0, draws: 0 } }, last: { at: 1, name: 'Shadow King', end: 'win' } }));
+      });
+      await page.reload(); await stone.waitFor(); expect(await stone.textContent()).toBe('The Shadow King wants a rematch.');
+      await stone.click(); await hub(); expect(await key('rival').getAttribute('aria-label')).toContain('Shadow King');
     } finally { await browser.close(); }
   } finally { await server.close(); }
 }, 180_000);

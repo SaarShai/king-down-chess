@@ -859,6 +859,7 @@ export const POWERS_OCTOBER: Readonly<Partial<Rules>> = Object.freeze({
  */
 export const POWERS_BALANCED: Readonly<Partial<Rules>> = Object.freeze({
   ...POWERS_OCTOBER,
+  deathTouchReach: false,    // Death Touch: only the eight squares next to the king (KD-2026-12-27-NEAR)
   iceWallUses: 1,            // Ice Wall once a game, not twice (KD-2026-12-25-ICE-WALL)
 });
 

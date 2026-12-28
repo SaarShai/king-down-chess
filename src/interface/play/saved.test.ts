@@ -7,6 +7,8 @@ import { gameJSON, savedGame, writeSave, SAVE_KEY, type Save } from '../../scree
 import { stagedPlies } from '../../turn';
 import { parseSq, type Rules } from '../../rules/engine';
 import { POWERS_BALANCED, POWERS_OCTOBER, RULES_2017, type CardName } from '../../rules/rules';
+import { beginEdition, editionOf, TODAYS_EDITION } from '../../rules/editions';
+import { POWER_READINGS } from '../../rules/readings';
 import { toFen } from '../../rules/setup';
 import { DraftTurn } from './turn';
 import { DEAL_CARDS } from '../../match/setup';
@@ -47,6 +49,16 @@ function handedOver(rules = PIECES) {
   const draft = draftOf('7k/7p/8/8/8/8/P7/K7 w - - 0 1', rules); step(draft, 'a2', 'a3'); draft.commit();
   return { ...snapshot(new DraftTurn(draft.game)), ...prefs, gameAt: 500 };
 }
+
+it('keeps the edition that dealt the match through a save and a reload, and gives none to a match from before', () => {
+  const draft = draftOf('7k/7p/8/8/8/8/P7/K7 w - - 0 1', HASTE); beginEdition(draft.game); step(draft, 'a2', 'a3'); draft.commit();
+  const { w } = writer(); w.replace(); expect(w.game(snapshot(new DraftTurn(draft.game)), prefs, true)).toBe(true);
+  expect(saved().edition).toBe(TODAYS_EDITION);
+  const again = readStored(); expect(again.kind).toBe('resume'); expect(editionOf(again.resume!.game)).toBe(TODAYS_EDITION);
+  const { edition: _none, ...before } = saved(); store.set(SAVE_KEY, JSON.stringify(before));
+  const old = readStored(); expect(old.kind).toBe('resume'); expect(editionOf(old.resume!.game)).toBeUndefined();
+  expect(gameJSON({ ...before, edition: 1 }), 'the number alone is not another game').toBe(gameJSON(before));
+});
 
 describe('decision 1: the old shape', () => {
   const OLD = ['back', 'fen', 'moves', 'white', 'black', 'coords', 'link', 'daily', 'resigned'];
@@ -168,6 +180,14 @@ describe('decisions 2 and 3: staged steps and resume', () => {
     };
     expect(walls(POWERS_OCTOBER)).toBe(2);
     expect(walls({})).toBe(0);
+  });
+  it.each(['october', 'wall'] as const)('a saved %s Shadow King still captures two squares away after reload', name => {
+    const kings: Rules['kings'] = [{ king: 'Shadow', power: 'DeathTouch' }, null];
+    const draft = draftOf('7k/7p/4r3/8/4K3/8/7P/8 w - - 0 1', { ...powers(kings), ...POWER_READINGS[name] });
+    started(draft);
+    const { kind, resume } = readStored();
+    expect(kind).toBe('resume');
+    expect(resume!.game.playLan(['Ke4*e6'])).toBe(1);
   });
   it('a reload while the bot thinks resumes with the bot to move', () => {
     store.set(SAVE_KEY, JSON.stringify(handedOver()));

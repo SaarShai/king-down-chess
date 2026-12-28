@@ -71,13 +71,15 @@ export class MovementScore {
 
   /** A played card starts the board at frame 56 of its 60 fps flight. Some board drawings are shorter
    * than the reference film. Fit the approach to their actual landing and keep the tail at normal pitch. */
-  cast(flat = false, distance = 0, hops = false) {
+  cast(flat = false, distance = 0, hops = false, filmed = false) {
     const name = this.power;
     if (!name) return;
     const track = this.track(name, boardCue);
     if (!track) return;
     this.effect = track;
     const origin = name.startsWith('card-') ? 56000 / 60 : 0;
+    // Its own film is on the board, and the sound was made to it: both run at one pace.
+    if (filmed) { let ms = 0; tellEffect(.26, 'elem-' + name); this.add((dt, pace) => track.frame(ms += dt, pace)); return; }
     const land = ({ hop: 800, lift: 800, 'haste-1': 745, 'haste-2': 415, darkness: 1123, mercy: 978, 'card-march': 2133.3 } as Record<string, number>)[name];
     const mark = land ?? track.hit;
     const duration: Record<string, number> = flat

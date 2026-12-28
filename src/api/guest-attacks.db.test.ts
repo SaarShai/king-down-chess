@@ -18,6 +18,7 @@ import { withRoleLock } from '../../tools/plugin-db/role-lock.mjs';
 import { createFunnelWriter, type FunnelWriter } from '../diagnostics/funnel-server';
 import type { View } from '../match/protocol';
 import { GameService } from '../match/service';
+import { MATCH_PARTS } from '../match/parts';
 import { DEFAULT_OPTIONS } from '../match/setup';
 import { PostgresMatchStore } from '../match/store';
 import { REPORT_CATEGORIES } from '../account/profile';
@@ -125,7 +126,7 @@ suite('guest seats under attack over the website API (runtime role)', () => {
   routes = [...source.matchAll(/^\s*'((?:GET|POST|PUT|PATCH|DELETE) \/api\/[^']*)':/gm)].map(match => match[1]);
   // The deployed list (tools/plugin-server.mjs ENABLED_WEB_OPERATIONS), read as text: src cannot import the untyped .mjs file.
   const serverSource = await readFile(new URL('../../tools/plugin-server.mjs', import.meta.url), 'utf8');
-  deployed = [...(/ENABLED_WEB_OPERATIONS = new Set\(\[([^\]]*)\]\)/.exec(serverSource)?.[1] ?? '').matchAll(/'([A-Z]+ \/api\/[^']*)'/g)].map(match => match[1]);
+  deployed = [...(/ENABLED_WEB_OPERATIONS = new Set\(\[([\s\S]*?)\]\);/.exec(serverSource)?.[1] ?? '').matchAll(/'([A-Z]+ \/api\/[^']*)'/g)].map(match => match[1]);
   own = await ownTestDatabase('guestattacks');
   admin = new pg.Pool({ connectionString: own.href, max: 3 });
   const password = randomUUID();
@@ -143,7 +144,7 @@ suite('guest seats under attack over the website API (runtime role)', () => {
   sign = sub => { const now = Math.floor(Date.now() / 1000); return new SignJWT({ iss: `${supabase}/auth/v1`, aud: 'authenticated', sub, role: 'authenticated', is_anonymous: false, iat: now, exp: now + 600 }).setProtectedHeader({ alg: 'ES256', kid: 'local' }).sign(pair.privateKey); };
   server = createServer(); server.listen(0, '127.0.0.1'); await once(server, 'listening');
   address = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  options = { games: record('games', new GameService(store, secret, funnel)), players: record('players', new PluginService(store, secret)), accounts: record('accounts', new AccountService(store)),
+  options = { games: record('games', new GameService(store, secret, funnel, { ...MATCH_PARTS, guestRematch: true })), players: record('players', new PluginService(store, secret)), accounts: record('accounts', new AccountService(store)),
    safety: record('safety', new SafetyService(store)), publicOrigin: address, operations: new Set(routes), funnel,
    verify: sessionVerifier(supabase, jwks), webAccountAccess: async () => ({ enabled: true, expiresAt: performance.now() + 5000 }), admit: createAdmission(), currentUser: async () => {} };
   api = createApiHandler(options);
@@ -457,16 +458,17 @@ suite('guest seats under attack over the website API (runtime role)', () => {
   expect(await rows('select seat from public.game_commands where game_id=$1 and command_id=$2 order by seat', [guest.gameId, sent.command_id])).toEqual([{ seat: 0 }, { seat: 1 }]);
  });
 
- it('refuses a rematch for the guest and for its account opponent with ACCOUNT_NEEDED, for each choice', async () => {
-  const guest = await seated();
-  const ended = await call(`POST /api/games/${guest.gameId}/commands`, { seat: guest.key, body: { command_id: randomUUID(), expected_revision: guest.view.revision, action: { type: 'resign' } } });
-  expect(ended.body.view.status).toBe('finished');
-  for (const choice of ['offer', 'accept', 'decline']) for (const who of [{ seat: guest.key }, { user: host }]) {
-   const reply = await call(`POST /api/games/${guest.gameId}/commands`, { ...who, body: { command_id: randomUUID(), expected_revision: ended.body.revision, action: { type: 'rematch', choice } } });
-   expect([choice, Object.keys(who)[0], reply.status, reply.body.code]).toEqual([choice, Object.keys(who)[0], 403, 'ACCOUNT_NEEDED']);
-  }
-  expect(await revision(guest.gameId)).toBe(ended.body.revision);
-  expect((await rows('select rematch_offer,rematch_game_id from public.games where id=$1', [guest.gameId]))[0]).toEqual({ rematch_offer: null, rematch_game_id: null });
+ it('takes a rematch from the two players of the match only, and starts it one time', async () => {
+  const guest = await seated(), stranger = await seated(await account('other')), path = `POST /api/games/${guest.gameId}/commands`;
+  const ended = await call(path, { seat: guest.key, body: { command_id: randomUUID(), expected_revision: guest.view.revision, action: { type: 'resign' } } });
+  const send = (who: { seat?: string; user?: string }, revision: number, choice: string, command_id = randomUUID()) => call(path, { ...who, body: { command_id, expected_revision: revision, action: { type: 'rematch', choice } } });
+  for (const who of [{ seat: stranger.key }, { user: await account('nosy') }]) expect((await send(who, ended.body.revision, 'offer')).status).toBe(403);
+  expect((await send({ seat: guest.key }, ended.body.revision, 'accept')).body.code).toBe('NOT_ALLOWED');
+  const offered = await send({ seat: guest.key }, ended.body.revision, 'offer'), id = randomUUID();
+  expect(offered.status).toBe(200);
+  const twice = await Promise.all([send({ user: host }, offered.body.revision, 'accept', id), send({ user: host }, offered.body.revision, 'accept', id)]);
+  expect(twice.map(reply => reply.status)).toContain(200);
+  expect((await rows("select count(*)::int as n from public.games where created_by=$1 and status in ('setup','playing')", [host]))[0].n).toBe(1);
  });
 
  it('refuses a claim with the bearer of a banned or deleted user (the current-user check), and a claim with no current check left makes no row', async () => {

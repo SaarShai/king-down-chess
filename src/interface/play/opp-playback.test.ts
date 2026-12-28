@@ -389,6 +389,23 @@ it('gives a draw against a friend its sound once', async () => {
   expect(board.heard.filter(cue => cue === 'draw')).toHaveLength(1);
 }, 15_000);
 
+it('counts a finished match with a friend once, also after a tap on Rematch', async () => {
+  const { light, dark } = await match(), board = boardFor(dark.state());
+  let counted = 0;
+  Object.assign(board.scope, { countGame: () => { counted++; } });
+  dark.subscribe(board.scope.receiveOnline);
+  await send(light, [['c1', 'd3']]);
+  await dark.refresh();
+  expect(counted).toBe(0);
+  expect(await dark.resign()).toBe(true);
+  await settle();
+  expect(dark.state().view!.status).toBe('finished');
+  expect(counted).toBe(1);
+  await dark.rematch('offer');
+  await settle();
+  expect(counted).toBe(1);
+}, 15_000);
+
 it('forgets the check of an earlier turn when your turn comes back', async () => {
   const { light, dark } = await match(), board = boardFor(light.state());
   light.subscribe(board.scope.receiveOnline);

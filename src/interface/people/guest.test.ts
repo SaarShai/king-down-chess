@@ -60,6 +60,8 @@ it('the person card keeps the plate count of main: Challenge a friend takes the 
     // No challenge (switch off, the iOS app, a Bot game): main's card, plate for plate.
     expect(personCardPlates(rematch, { challenge: false }).map(plate => names[plate]), `${rematch} off`).toEqual(mainPersonCard(rematch));
   }
+  // After one no the player who asked has no way to ask again.
+  expect(personCardPlates('refused', { challenge: true })).toEqual(['challenge', 'home']);
   // A guest game: no rematch (rematch_allowed is false).
   expect(personCardPlates('closed', { challenge: true })).toEqual(['challenge', 'home']);
 });

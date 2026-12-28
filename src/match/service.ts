@@ -9,10 +9,12 @@ import { inviteSchema, friendsSchema, invitationsSchema, type InvitationRow, typ
 import { diagnostic } from '../plugin/diagnostics';
 import { ONLINE_PROMOTION } from '../rules/readings';
 import { sharedPromotion } from './readers';
+import { MATCH_PARTS, type MatchParts } from './parts';
 import { wireFen } from '../rules/wire-fen';
 import { buildSetup, RANKED_OPTIONS, defaultChoice, draw, seatChoicesNeeded, switches, setupAdmission, validateChoice } from './setup';
 import type { HistoryPage, PlayerRecord } from './protocol';
 import { gameHistory, gameOutcome, opponentRating, playerRecord, recordResult } from './results';
+import { setArchiveOwner } from './archive-visibility';
 import { scheduleCount, type FunnelWriter } from '../diagnostics/funnel-server';
 import type { ClaimReply, GuestReply } from './protocol';
 export { MatchServiceError } from './store';
@@ -55,10 +57,11 @@ function canonicalCreate(input: CreateOptions): CreateOptions {
 }
 /** A start's input with its defaults. The start receipt keeps it; a resend with other input is COMMAND_CONFLICT.
  * Recipient fields use digests so receipts do not keep raw player data.
- * Speed and days come from the kind; they stay in the key, so the receipts of older starts still match. */
+ * Speed and days come from the kind; they stay in the key, so the receipts of older starts still match.
+ * The sender's king is in the key only when it came: a start with no king keeps the older key. */
 export function startKey(input: CreateOptions, anyRules = false) {
  const speed: View['speed'] = input.kind === 'solo' ? 'live' : 'daily';
- return { mode: input.mode ?? 'casual', kind: input.kind, speed, days_per_move: speed === 'daily' ? TURN_DAYS : null, colour: input.colour ?? 'white', level: input.level ?? 'club', options: input.options ?? null, setup: input.setup ?? null, any_rules: anyRules, ...(input.recipient_id && { recipient_id_hash: hash(input.recipient_id) }), ...(input.recipient_handle && { recipient_handle_hash: hash(input.recipient_handle.trim().toLowerCase()) }) };
+ return { mode: input.mode ?? 'casual', kind: input.kind, speed, days_per_move: speed === 'daily' ? TURN_DAYS : null, colour: input.colour ?? 'white', level: input.level ?? 'club', options: input.options ?? null, setup: input.setup ?? null, any_rules: anyRules, ...(input.recipient_id && { recipient_id_hash: hash(input.recipient_id) }), ...(input.recipient_handle && { recipient_handle_hash: hash(input.recipient_handle.trim().toLowerCase()) }), ...(input.king && { king: input.king }) };
 }
 type StartKey = ReturnType<typeof startKey>;
 export function id(value: unknown): string { return typeof value === 'string' && uuid.test(value) ? value.toLowerCase() : fail('INVALID_INPUT', 400, 'Expected a UUID'); }
@@ -99,7 +102,7 @@ function check(game: Game, seat: Seat, { expected_revision, action }: Command, a
  if (game.revision !== expected_revision) fail('STALE_REVISION', 409, 'The game changed; reload before you act');
  if (action.type === 'rematch') {
   if (game.revision >= MAX_REVISION) fail('MATCH_LIMIT', 409, 'Match history limit reached');
-  if (game.status !== 'finished' || game.rematch_game_id || game.players.some(p => !p.user_id && !p.computer) || (game.kind === 'solo' ? action.choice !== 'offer' : action.choice === 'offer' ? game.rematch_offer !== null : game.rematch_offer !== other(seat))) fail('NOT_ALLOWED', 409, 'No rematch is available now');
+  if (game.status !== 'finished' || game.rematch_game_id || game.players.some(p => !p.user_id && !p.guest_id && !p.computer) || (game.kind === 'solo' ? action.choice !== 'offer' : action.choice === 'offer' ? game.rematch_offer !== null : game.rematch_offer !== other(seat))) fail('NOT_ALLOWED', 409, 'No rematch is available now');
   return false;
  }
  if (game.status === 'finished' || game.status === 'aborted') fail('MATCH_TERMINAL', 409, 'The game has ended');
@@ -163,9 +166,9 @@ async function play(game: Game, mover: Seat, lans: string[] | 'computer', engine
 
 export class GameService {
  /** `funnel` writes the invite loop counts after each commit (migration 0027); it never fails a request. */
- constructor(readonly store: PostgresMatchStore, private readonly inviteSecret = process.env.KINGDOWN_INTERNAL_SECRET, private readonly funnel?: FunnelWriter) {}
+ constructor(readonly store: PostgresMatchStore, private readonly inviteSecret = process.env.KINGDOWN_INTERNAL_SECRET, private readonly funnel?: FunnelWriter, readonly parts: Readonly<MatchParts> = MATCH_PARTS) {}
  /** The same service over another store: the daily job gives its game commands a time bound this way (src/online/budget.ts). */
- withStore(store: PostgresMatchStore): GameService { return new GameService(store, this.inviteSecret, this.funnel); }
+ withStore(store: PostgresMatchStore): GameService { return new GameService(store, this.inviteSecret, this.funnel, this.parts); }
  private count(event: Parameters<FunnelWriter>[0]): void {
   const write = this.funnel;
   if (write) scheduleCount(write, event, 'friend');
@@ -179,6 +182,7 @@ export class GameService {
   * `surface` marks the start receipt: 'muse' marks a game played through Muse (migration 0024 deletes those on a disconnect). */
  async create(actor: string, input: unknown, commandId?: string, surface: Surface | null = null, reads = 0): Promise<View> {
   actor = id(actor); const options = canonicalCreate(parse(createSchema, input)), key = startKey(options);
+  if (options.king && !this.parts.kingWithInvite) fail('INVALID_INPUT', 400, 'Invalid input');
   if (options.kind === 'friend' && !await this.store.linksOpen()) this.unavailable();
   if ((options.recipient_id || options.recipient_handle) && !await this.store.contactOpen()) this.unavailable();
   if (options.level && !options.options) fail('INVALID_INPUT', 400, 'A Bot level needs game options');
@@ -250,6 +254,12 @@ export class GameService {
    players: [player(0), player(1)],
   };
   if (options) {
+   if (input.king) {
+    // The sender chose the king with the invite: that seat is ready, so the friend's Ready starts the game. A sender who lines up the pieces still has that to do.
+    const choice = { king: input.king, order: drawn!.army }, error = validateChoice(options, drawn!, choice, game.setup_admission!);
+    if (error) fail('INVALID_INPUT', 400, error);
+    Object.assign(game.players[seat], { choice, ready: !seatChoicesNeeded(options).order });
+   }
    let probe;
    try {
     probe = await createMatch(buildSetup(options, drawn!, [game.players[0].choice!, game.players[1].choice!], game.setup_admission!));
@@ -452,7 +462,11 @@ export class GameService {
   actor = id(actor);
   const page = parse(z.strictObject({ before: z.string().max(100).optional(), limit: z.number().int().min(1).max(20) }), { before, limit });
   const cursor = page.before === undefined ? undefined : parse(z.tuple([z.iso.datetime(), z.string().uuid()]), page.before.split('|'));
-  return gameHistory(this.store.pool, actor, cursor, page.limit);
+  // A restart or upload shutdown must never restore previously hidden matches.
+  return this.store.transaction(async client => {
+   const installed = await setArchiveOwner(client, actor);
+   return gameHistory(client, actor, cursor, page.limit, installed);
+  });
  }
  /** One transaction per command: lock, dedupe, seat, turn, revision, status, lazy Daily deadline and write. */
  async command(who: Actor, gameId: string, input: unknown, surface: Surface = 'web', reads = 0): Promise<View> {
@@ -462,9 +476,11 @@ export class GameService {
   const payload = { expected_revision: command.expected_revision, action };
   // Engine work runs before the lock; the commit re-checks the revision, so a race costs the loser STALE_REVISION, never a wrong write.
   const before = await this.store.load(gameId, { state: true }), seat = seatOf(before, who);
-  // A guest cannot offer, accept or decline a rematch, and an account cannot rematch a guest (spec, decision 3).
-  if (before.kind !== 'solo' && (action.type === 'say' || action.type === 'rematch' && action.choice !== 'decline') && !await this.store.contactOpen()) this.unavailable();
-  if (action.type === 'rematch' && (!account || before.players.some(p => p.guest_id))) fail('ACCOUNT_NEEDED', 403, ACCOUNT_NEEDED);
+  // A guest plays again only with the account that invited them, and only when both say yes. With this part off, an account needs an account (spec, decision 3).
+  const guest = this.parts.guestRematch && action.type === 'rematch' && before.players.some(p => p.user_id) ? before.players.find(p => p.guest_id)?.guest_id : undefined;
+  if (before.kind !== 'solo' && (action.type === 'say' || action.type === 'rematch' && action.choice !== 'decline' && !guest) && !await this.store.contactOpen()) this.unavailable();
+  if (action.type === 'rematch' && !guest && (!account || before.players.some(p => p.guest_id))) fail('ACCOUNT_NEEDED', 403, ACCOUNT_NEEDED);
+  if (guest && !await this.store.linksOpen()) this.unavailable();
   if (before.kind === 'friend' && action.type === 'abort' && account) await this.store.friendTry(account);
   let played: Played | undefined;
   if ((action.type === 'turn' || action.type === 'computer') && !await this.store.receipt(this.store.pool, gameId, seat, command.command_id, payload) && !check(before, seat, command, at))
@@ -476,7 +492,10 @@ export class GameService {
    const initiator = before.created_by ?? actor, previousSeat = seatOf(before, initiator);
    rematch = await this.newGame(initiator, { kind: before.kind, colour: colour(other(previousSeat)), level: before.level, ...(before.options ? { options: before.options } : { setup: before.setup }) }, sharedPromotion(before.setup.offer, reads) ? reads : 0, undefined, before.draw);
    if (before.kind !== 'solo') {
-    for (const p of rematch.players) { p.user_id = before.players[other(p.seat)].user_id; p.computer = before.players[other(p.seat)].computer; }
+    for (const p of rematch.players) { const old = before.players[other(p.seat)]; Object.assign(p, { user_id: old.user_id, computer: old.computer }, old.guest_id && { guest_id: old.guest_id }); }
+    // The player who offered can be away: the king of the last match stands, so the one who accepts can start. Who lines up the pieces still does.
+    const offered = rematch.players[seat], king = this.parts.kingWithInvite ? before.players[other(seat)].choice?.king : undefined;
+    if (rematch.options?.kingPowers && king) Object.assign(offered, { choice: { king, order: rematch.draw! }, ready: !seatChoicesNeeded(rematch.options).order });
     await this.enterSetup(rematch, at);
    }
   }
@@ -484,6 +503,8 @@ export class GameService {
   const inviteRecipient = action.type === 'abort' ? (await this.store.pool.query('select recipient_id from public.game_invites where game_id=$1', [gameId])).rows[0]?.recipient_id : null;
   const outcome = await this.store.transaction(async client => {
    if (action.type === 'abort' || action.type === 'rematch') await this.store.lockAccounts(client, [...before.players.map(p => p.user_id), inviteRecipient]);
+   // Two hosts can say yes at the same moment: the count of a guest's matches needs the seat to itself. The same order as a join and a claim: accounts, seat, game.
+   if (guest && action.type === 'rematch' && action.choice !== 'decline') await client.query('select from public.guest_seats where id=$1 for update', [guest]);
    const game = await this.store.load(gameId, { client, lock: true });
    if (!account && !(await client.query('select public.guest_write_open(false) as allowed')).rows[0].allowed)
     fail('GUEST_OFF', 403, 'Guest seats are not available. Sign in to play.');
@@ -494,9 +515,21 @@ export class GameService {
     const privacy = await this.store.privacy(client, actor, game.players[other(seat)].user_id!, true);
     if (!privacy.rematch_pair || action.choice === 'offer' && !privacy.can_offer) fail('NOT_ALLOWED', 409, 'No rematch is available with this player');
    }
+   if (guest && action.type === 'rematch' && action.choice !== 'decline') {
+    // A claim waits for the same account lock, so the seat is still the guest's here, or the game shows it.
+    if (!game.players.some(p => p.guest_id === guest)) fail('STALE_REVISION', 409, 'The game changed; reload before you act');
+    if (!(await client.query('select public.guest_write_open(true) as allowed')).rows[0].allowed) fail('GUEST_OFF', 403, 'Guest seats are not available. Sign in to play.');
+    if (!await this.store.guestLive(client, guest)) fail('NOT_ALLOWED', 409, 'This guest cannot play any more');
+    if (await this.store.guestActiveCount(client, guest) >= GUEST_GAMES) fail('GUEST_GAME_LIMIT', 409, `A guest plays at most ${GUEST_GAMES} games at a time. Finish a game, or sign in.`);
+    if (action.choice === 'offer') {
+     // The host's own setting counts as for a new link. One no ends the question for the player who asked.
+     const takes = account ? 'everyone' : await this.store.guestPermission(client, before.players.find(p => p.user_id)!.user_id!);
+     if (takes !== 'everyone' && takes !== 'signed-in' || await this.store.rematchDeclined(client, game.id, seat)) fail('NOT_ALLOWED', 409, 'The other player does not want a rematch now');
+    }
+   }
    if (action.type === 'abort' && game.kind === 'friend' && game.created_by === actor && game.status === 'aborted') return this.render(game, seat, { client });
    if (action.type === 'abort' && before.status === 'waiting' && game.status !== 'waiting') fail('NOT_ALLOWED', 409, INVITE_NOTICES.closed);
-   if (action.type === 'rematch' && action.choice !== 'decline' && game.kind !== 'solo') await this.checkPair(client, actor, game.players[other(seat)].user_id!);
+   if (action.type === 'rematch' && action.choice !== 'decline' && game.kind !== 'solo' && !guest) await this.checkPair(client, actor, game.players[other(seat)].user_id!);
    const switchOpen = action.type === 'abort' && game.kind === 'solo' && !!account && await this.store.canSwitch(account, game.created_at, client);
    // Only unseen commands check time again after engine work, permission reads and the row-lock wait.
    const at = new Date(), next = step(game);
@@ -951,7 +984,10 @@ export class GameService {
   const presets = privacy?.presets ?? (!deleted && (!opponent.guest_id || !me.user_id || !await this.store.quiet(db, me.user_id)));
   const handle = deleted || privacy?.hide_name ? null : privacy?.contact === false ? opponent.handle_at_start : opponent.handle;
   // Both accounts must take new offers. Changing a setting never prevents an answer already owed.
-  const rematchAllowed = !deleted && !guests && (game.kind === 'solo' || contact && !!privacy?.rematch_pair && (game.rematch_offer != null || privacy.can_offer));
+  // With a guest: while guests can play, and after one no the same player cannot ask again.
+  const again = this.parts.guestRematch && guests && game.players.some(p => p.user_id) && (game.status !== 'finished' || (await this.store.guestAccess(db)).join
+   && (game.rematch_offer !== null || !!game.rematch_game_id || !await this.store.rematchDeclined(db, game.id, seat)));
+  const rematchAllowed = !deleted && (again || !guests && (game.kind === 'solo' || contact && !!privacy?.rematch_pair && (game.rematch_offer != null || privacy.can_offer)));
   const commands = await this.store.commands(game.id, since, client);
   // Read the identity and metadata together. A concurrent rotation must not split this read.
   const inviteMeta = game.kind === 'friend' && me.user_id && contact ? await this.invitationRow(db, me.user_id, game.id, true) : null;

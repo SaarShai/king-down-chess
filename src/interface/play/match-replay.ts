@@ -50,6 +50,8 @@ type ReplayOptions = {
   /** The stop that the board shows; the last one when the review closes. */
   step?(index: number): void;
   copyMoves(): HTMLButtonElement;
+  /** Below it, for a match from the shelf of an account that keeps matches. */
+  hide?: HTMLButtonElement;
 };
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, css: string, words = '') => {
   const result = document.createElement(tag);
@@ -106,7 +108,7 @@ export function openRecording(o: ReplayOptions) {
     moves.querySelector('[data-button-label]')!.textContent = open ? 'Back to review' : 'Moves';
     title.textContent = open ? 'Move history' : 'Look back';
     if (!open) return;
-    list.replaceChildren(node('p', 'match-verdict', o.verdict), ...Array.from({ length: length + 1 }, (_, i) => jump(length - i)), o.copyMoves());
+    list.replaceChildren(node('p', 'match-verdict', o.verdict), ...Array.from({ length: length + 1 }, (_, i) => jump(length - i)), o.copyMoves(), ...o.hide ? [o.hide] : []);
     const current = list.querySelector<HTMLElement>('[aria-current=step]');
     list.scrollTop = current && current.offsetTop + current.offsetHeight > list.clientHeight
       ? current.offsetTop - (list.clientHeight - current.offsetHeight) / 2 : 0;

@@ -6,11 +6,11 @@ import { KINGS, PLAIN_KINGS, typeOf, type Color, type KingName } from '../../../
 import type { Save } from '../../../screen/save';
 
 /** THE MATCHES THAT ARE OVER, on this device only: the shelf of past matches opens them again, and the numbers and the badges are counted from them.
- * A match is the same record as the saved match (screen/save.ts). Nothing here goes to an account. The oldest matches go first; the counts and the badges stay. */
+ * A match is the same record as the saved match (screen/save.ts). Nothing here goes to an account; the matches that an account keeps are in account-shelf.ts. The oldest matches go first; the counts and the badges stay. */
 export { MATCHES_KEY };
 export const ROOM = 120;
 export type End = 'won' | 'lost' | 'drawn';
-export interface PastMatch { at: number; end: End; /** The King opposite. */ king: KingName; save: Save }
+export interface PastMatch { at: number; end: End; /** The King opposite. */ king: KingName; save: Save; /** The player took it from the shelf. Its counts and badges stay. */ hidden?: true }
 export interface Kept {
   /** The newest one first. */
   matches: PastMatch[];
@@ -72,6 +72,7 @@ export function keepMatch(game: Pick<Game, 'rules' | 'history'>, save: Save, pla
   kept.matches.unshift({ at, end, king: game.rules.kings[player ^ 1]?.king ?? PLAIN_KINGS[player ^ 1], save }); kept.matches.sort((a, b) => b.at - a.at);
   return write(kept, store) ? fresh : [];
 }
+export function hideMatch(at: number, store = local()): void { const kept = keptMatches(store), match = kept.matches.find(match => match.at === at); if (match) { match.hidden = true; write(kept, store); } }
 /** The new badges that nobody has seen yet, the first one first. */
 export const newBadges = ({ badges, met }: Kept): Badge[] => (Object.keys(badges) as Badge[]).filter(badge => !met.includes(badge)).sort((a, b) => badges[a]! - badges[b]!);
 /** The statues that land at Home. `won`: the badges that the server gave for the match against a person that the player comes from. After a day a badge only stands on the shelf: nobody meets a row of old ones on the first day of this page. */

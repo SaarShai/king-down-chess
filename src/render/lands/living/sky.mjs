@@ -12,7 +12,17 @@ export async function skyPlace(pen, j, read) {
   await Promise.all([...new Set([j.base, j.clouds.file, ...j.parts.filter(p => p.file).map(p => p.file)])].map(async file => { img[file] = await words(file); }));
   const base = img[j.base].d, mask = Uint8Array.from((await words(j.masks.file)).d, c => c & 255), sheet = img[j.clouds.file], tone = j.clouds.tone.map(t => Int32Array.from(t));
   const parts = j.parts.map(p => {
-    if (p.kind === 'still') { const { d, width } = img[p.file], at = [], ink = []; for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) { const c = d[y * width + x]; if (c >>> 24) { at.push((p.y + y) * W + p.x + x); ink.push(c); } } return { at: Int32Array.from(at), ink: Uint32Array.from(ink) }; }
+    if (p.kind === 'still') {
+      const { d, width } = img[p.file], at = [], ink = [];
+      for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) {
+        const c = d[y * width + x]; if (!(c >>> 24)) continue;
+        const i = (p.y + y) * W + p.x + x;
+        // Outside the frame, let the still view show through the black backing of the marble.
+        base[i] = 0;
+        at.push(i); ink.push(c);
+      }
+      return { at: Int32Array.from(at), ink: Uint32Array.from(ink) };
+    }
     if (p.kind === 'strip') return { ...p, from: img[p.file] };
     const [sx, sy, w, h] = rects[p.cloud], foot = Int16Array.from({ length: W }, (_, c) => p.foot - 2 - wave[(c + p.shift) % W]);
     return { ...p, sx, sy, w, h, foot, x: long(p.x, j.pictures), y: long(p.y, j.pictures) };
@@ -31,7 +41,7 @@ export async function skyPlace(pen, j, read) {
   };
   return { draw(ms) {
     const f = Math.floor(ms / j.ms) % j.pictures; out.set(base);
-    for (const p of parts) if (p.at) { const { at, ink } = p; for (let k = 0; k < at.length; k++) out[at[k]] = ink[k]; } else if (p.from) strip(p, f); else cloud(p, f);
+    for (const p of parts) if (p.at) { pen.extend?.(picture); const { at, ink } = p; for (let k = 0; k < at.length; k++) out[at[k]] = ink[k]; } else if (p.from) strip(p, f); else cloud(p, f);
     pen.putImageData(picture, 0, 0);
   } };
 }

@@ -45,6 +45,7 @@ const operations = new Set([
  'DELETE /api/me/deletion',
  'GET /api/me/notifications',
  'PUT /api/me/notifications',
+ 'POST /api/me/progress',
  'GET /api/relations',
  'POST /api/relations',
  'DELETE /api/relations',
@@ -178,6 +179,11 @@ suite('website API and jobs on PostgreSQL (runtime role, website sessions)', () 
   expect(retry.invite).toBeUndefined(); expect(retry.view.invite_id).toBe(made.invite.invite_id);
   await guest.api.redeem({ token: made.invite.token });
   const joined = await start(); expect(joined.status).toBe(201); expect(await joined.json()).toMatchObject({ view: { game_id: made.view.game_id, status: 'playing' } });
+ }, 60_000);
+
+ it('takes no king with an invitation while that part waits (match/parts.ts)', async () => {
+  const host = await player('king-host'), options = { ...DEFAULT_OPTIONS, arrangement: false, kingPowers: true };
+  await expect(host.api.create({ kind: 'friend', colour: 'black', options, king: { king: 'Flame', power: 'Haste' } })).rejects.toMatchObject({ code: 'INVALID_INPUT', status: 400 });
  }, 60_000);
 
  it('previews an invitation without a seat or hidden game data', async () => {

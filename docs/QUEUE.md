@@ -22,6 +22,8 @@ The [six crowns](gameplay/DECISIONS.md#kd-2026-12-25-six-crowns) leave easier pl
 
 | ID | Question | Why / next proof | PR or branch |
 | --- | --- | --- | --- |
+| FLIGHT-WAIT | Is Fierce better when he keeps Flight for later? | Check [his new timing](gameplay/DECISIONS.md#kd-2026-12-27-flight-wait) against people with his usual clock. | [Combined update](https://github.com/SaarShai/king-down-chess/tree/thousand/combined-28) |
+| EARTH-CALM | Is the Earth King with Leap a fair match when he holds his pawns back? | Check [his new opening](gameplay/DECISIONS.md#kd-2026-12-27-earth-calm) against people. | [Combined update](https://github.com/SaarShai/king-down-chess/tree/thousand/combined-28) |
 | DEAD-DRAW | Does the joined engine preserve old matches? | Rebuild the engine archive on the joined branch and check the [material draw](gameplay/DECISIONS.md#kd-2026-12-27-dead-draw) with an older reader. | [thousand/tonight-a](https://github.com/SaarShai/king-down-chess/tree/thousand/tonight-a) |
 | SAVED-ENDING | Does leaving during the last move keep the right score? | Check Back, reload and a late resignation on a phone. Confirm [a single result](gameplay/DECISIONS.md#kd-2026-12-26-saved-ending) and one lost heart in Gauntlet. | [thousand/tonight-a](https://github.com/SaarShai/king-down-chess/tree/thousand/tonight-a) |
 | LAST-KING | Does Focused finish when only a king is left? | Check the joined Bot on a phone and against people before adopting [the trial](gameplay/DECISIONS.md#kd-2026-12-26-last-king). Test Fierce on his real clock. | [thousand/tonight-a](https://github.com/SaarShai/king-down-chess/tree/thousand/tonight-a) |

@@ -1,3 +1,5 @@
+import { playerArt, type Icon } from '../../../account/profile';
+import { figureText } from '../../people/screens/copy';
 import type { Badge } from '../../../match/badges';
 import { BADGES } from '../../../match/badges';
 import type { PlayerRecord } from '../../../match/protocol';
@@ -15,7 +17,7 @@ import { phoneHall } from './asked';
 export interface Player {
   name: string; record(): Promise<Pick<PlayerRecord, 'totals' | 'badges'>>; /** The badges of this device: they stand on the shelf until the record comes, and when it does not. */ kept?: PlayerRecord['badges']; past(): void; numbers(): void; /** All of the account, in the sheet of today. */ sheet(): void;
   /** Missing without an account: then `signIn` stands there. */
-  account?: { signOut(): Promise<void>; blocked(): void; remove(): void; /** The figure that stands for the player. */ picture(): void; /** The account goes away soon: only the sheet of today can keep it. */ leaving?: boolean }; signIn?(): void;
+  account?: { signOut(): Promise<void>; blocked(): void; remove(): void; /** The figure that stands for the player. */ icon: Icon; picture(): void; /** The account goes away soon: only the sheet of today can keep it. */ leaving?: boolean }; signIn?(): void;
 }
 const FOLDER = '/ui/lands/player/', EDGE = '#060911' as const, SNOW = ['#f4f8ff', '#d0def0'] as const, DIM = ['#a6b6d0', '#889ab6'] as const, GOLD = ['#fff8d6', '#ffd572'] as const;
 /** Where each statue stands: the middle of its foot, the board below it, and its size. */
@@ -60,19 +62,33 @@ export function playerPage(own: Player): { first(): View; open(page: Page): void
     .map(([id, text, press], i) => ({ id, at: [places[i][0] - (places[i][1] >> 1), y - (tall >> 1), places[i][1], tall], text, word: { ...word, x: places[i][0], y }, press }));
   const won = crownsWon(), pictures = won.length ? [CROWN_SHEET] : [];
   const crowns: Line[] = won.length ? [{ text: collection(won), word: { size: 16, x: -1000, y: -1000 } }] : [];
-  const placeCrowns = (pen: CanvasRenderingContext2D, picture: (src: string) => HTMLImageElement) => {
+  const portrait = own.account && playerArt(own.account.icon), arch = `${FOLDER}near.webp`;
+  if (portrait) pictures.push(arch, portrait);
+  const paint: NonNullable<View['paint']> = (pen, _, picture) => {
+    // The guest Knight is part of the painting. Set the account portrait in the badge arch between shelf and steps.
+    if (portrait) {
+      const x = phone ? 292 : 359, y = phone ? 193 : 154;
+      pen.drawImage(picture(arch), 0, 0, 718, 600, x - 180, y, 360, 384);
+      pen.drawImage(picture(portrait), x - 128, y + (phone ? 64 : 52), 256, 256);
+    }
+    if (!phone) { diamond(pen, '#ffd572', 259, 891, 4); diamond(pen, '#ffd572', 459, 891, 4); }
     const stands = phone ? [69, 157, 247, 340, 429, 518] : [135, 224, 313, 405, 494, 583];
     for (const { king } of won) paintCrown(pen, picture(CROWN_SHEET), king, stands[ROAD.findIndex(w => w.king === king)], phone ? 160 : 121, true);
   };
+  const scope: Line = { text: own.account ? 'Online matches' : 'Bot matches on this device', word: phone
+    ? { x: 292, y: 722, size: 24, tone: 'mist' }
+    : { x: 359, y: 654, size: 18, tone: DIM, edge: EDGE } };
   const onPhone = (): View => {
-    const { account } = own, totals = record?.totals, row = (id: string, text: string, x: number, y: number, wide: number, press: () => void, quiet = false): Key => ({ id, at: [x - (wide >> 1), y - 36, wide, 72], text, word: { size: quiet ? 24 : 28, x, y, tone: quiet ? 'mist' : 'cream' }, press });
+    // 84 dots still give each action 45 CSS pixels at the smallest phone scale.
+    const step = 84;
+    const { account } = own, totals = record?.totals, row = (id: string, text: string, x: number, y: number, wide: number, press: () => void, quiet = false): Key => ({ id, at: [x - (wide >> 1), y - step / 2, wide, step], text, word: { size: quiet ? 24 : 28, x, y, tone: quiet ? 'mist' : 'cream' }, press });
     const results: Line[] = totals ? [[count(totals.won, 'win', 'wins'), 109], [count(totals.drawn, 'draw', 'draws'), 292], [count(totals.lost, 'loss', 'losses'), 475]].map(([text, x]) => ({ text, word: { size: 26, room: 180, x, y: 770, tone: 'mist' } } as Line)) : failed ? [{ text: 'Your record cannot load.', word: { size: 24, x: 292, y: 770, tone: 'mist' } }] : [];
     return {
-      phone: true, scene: '/ui/lands/rooms/phone/player.webp', pictures, paint: (pen, _, picture) => placeCrowns(pen, picture), words: [{ text: own.name, as: 'h1', word: { size: 32, room: 420, x: 292, y: 658, tone: 'cream' } }, ...crowns, ...results],
+      phone: true, scene: '/ui/lands/rooms/phone/player.webp', pictures, paint, words: [{ text: own.name, as: 'h1', word: { size: 32, room: 420, x: 292, y: 658, tone: 'cream' } }, ...crowns, ...totals ? [scope] : [], ...results],
       keys: [
-        ...doors(852, 72, { size: 26, tone: 'cream' }, [116, 196], [292, 140], [471, 206]),
-        ...account ? [row('picture', 'Change your picture', 292, 930, 408, account.picture, true), row('account', 'Your account', 292, 1002, 408, own.sheet, true), row('sign-out', 'Sign out', 292, 1074, 408, () => away(account), true)] : own.signIn ? [row('sign-in', 'Sign in', 292, 960, 408, own.signIn)] : [],
-        { id: 'done', at: [137, 1118, 310, 88], text: 'Done', word: { size: 36, x: 292, y: 1162, tone: 'sun' }, press: () => page?.back() },
+        ...doors(834, step, { size: 26, tone: 'cream' }, [116, 196], [292, 140], [471, 206]),
+        ...account ? [row('picture', figureText.change, 292, 918, 408, account.picture, true), row('account', 'Your account', 292, 1002, 408, own.sheet, true), row('sign-out', 'Sign out', 292, 1086, 408, () => away(account), true)] : own.signIn ? [row('sign-in', 'Sign in', 292, 960, 408, own.signIn)] : [],
+        { id: 'done', at: [137, 1128, 310, 88], text: 'Done', word: { size: 36, x: 292, y: 1162, tone: 'sun' }, press: () => page?.back() },
       ],
     };
   };
@@ -80,8 +96,9 @@ export function playerPage(own: Player): { first(): View; open(page: Page): void
     if (phone) return onPhone(); const { account } = own, totals = record?.totals, results: Line[] = totals ? [[count(totals.won, 'win', 'wins'), 190, SNOW], [count(totals.drawn, 'draw', 'draws'), 359, DIM], [count(totals.lost, 'loss', 'losses'), 528, DIM]].map(([text, x, tone]) => ({ text, word: { size: 22, x, y: 698, tone, edge: EDGE } } as Line))
       : failed ? [{ text: 'Your record cannot load.', word: { size: 18, x: 359, y: 698, tone: DIM, edge: EDGE } }] : [];
     return {
-      scene: `${FOLDER}profile.webp`, pictures, words: [{ text: own.name, as: 'h1', word: { size: 28, room: 440, x: 359, y: 601, tone: SNOW, edge: EDGE } }, ...crowns, ...results],
+      scene: `${FOLDER}profile.webp`, pictures, words: [{ text: own.name, as: 'h1', word: { size: 28, room: 440, x: 359, y: 601, tone: SNOW, edge: EDGE } }, ...crowns, ...totals ? [scope] : [], ...results],
       keys: [
+        ...account ? [{ id: 'picture', at: [231, 206, 256, 328], text: figureText.change, word: { size: 20, x: 359, y: 499, tone: GOLD, edge: EDGE }, press: account.picture } satisfies Key] : [],
         ...doors(769, 48, { size: 24, tone: SNOW, edge: EDGE }, [180, 180], [358, 120], [540, 184]),
         ...account ? [
           { id: 'blocked', at: [92, 800, 176, 48], text: 'Blocked players', word: { size: 18, x: 180, y: 824, tone: DIM, edge: EDGE }, press: account.blocked },
@@ -91,7 +108,7 @@ export function playerPage(own: Player): { first(): View; open(page: Page): void
         ] satisfies Key[] : own.signIn ? [{ id: 'sign-in', at: [289, 800, 140, 48], text: 'Sign in', word: { size: 18, x: 359, y: 824, tone: DIM, edge: EDGE }, press: own.signIn } satisfies Key] : [],
         { id: 'done', at: [150, 856, 418, 76], text: 'DONE', name: 'Done', word: { size: 36, x: 359, y: 891, tone: GOLD, edge: EDGE }, press: () => page?.back() },
       ],
-      paint(pen, _, picture) { placeCrowns(pen, picture); diamond(pen, '#ffd572', 259, 891, 4); diamond(pen, '#ffd572', 459, 891, 4); },
+      paint,
     };
   };
   const first = view();

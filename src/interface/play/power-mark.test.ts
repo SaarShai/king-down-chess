@@ -29,7 +29,7 @@ it.each([0, 1])('the hand coin of side %i shows the mark of its power', side => 
   const el = () => ({ children: [] as unknown[], append(...nodes: unknown[]) { this.children.push(...nodes); }, setAttribute() {}, classList: { add() {} }, querySelector: () => el() });
   const decorativeImage = vi.fn((image: unknown, _src: string) => image), control = el();
   const scope: Record<string, unknown> = { game: { context: { rules: { kings: [{ king: 'Frost', power: 'IceWall' }, { king: 'Shadow', power: 'Darkness' }] } } },
-    usesAllowed: () => 2, POWER_TAG: {}, POWER_NAME, powerLines: {}, powerMark, resources: [], button: () => control, el, decorativeImage };
+    usesAllowed: () => 2, POWER_TAG: {}, POWER_NAME, powerLine: () => '', powerMark, resources: [], button: () => control, el, decorativeImage };
   runInNewContext(page, scope);
   (scope.addPower as (side: number, parent: unknown) => void)(side, el());
   expect(decorativeImage.mock.calls.map(call => call[1])).toEqual([['/ui/marks/ice-wall.webp', '/ui/marks/darkness.webp'][side]]);

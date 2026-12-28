@@ -24,6 +24,7 @@ describe('deletion notice email', () => {
   expect(url).toBe('https://api.resend.com/emails');
   expect(init.headers).toEqual({ authorization: 'Bearer re_test', 'content-type': 'application/json', 'idempotency-key': 'kingdown-deletion-7' });
   expect(JSON.parse(init.body)).toEqual({ from: 'King Down <hello@kingdown.dev>', to: ['p@example.com'], subject: mail.subject, text: mail.text });
+  expect(JSON.parse(init.body)).not.toHaveProperty('headers');
   // The error names the status only, never the address that the body echoes.
   await expect(send(mail)).rejects.toThrow(/^Resend refused the email \(422\)$/);
   // The job's stop signal reaches the request.
@@ -32,6 +33,10 @@ describe('deletion notice email', () => {
   await send(mail, stop.signal);
   expect(fetch.mock.calls[2][1].signal.aborted).toBe(true);
   expect(fetch.mock.calls[0][1].signal.aborted).toBe(false);
+  // The mail headers go in the body, as Resend expects them.
+  fetch.mockResolvedValueOnce(new Response('{"id":"z"}', { status: 200 }));
+  await send({ ...mail, headers: { 'List-Unsubscribe': '<https://kingdown.dev/x>' } });
+  expect(JSON.parse(fetch.mock.calls[3][1].body).headers).toEqual({ 'List-Unsubscribe': '<https://kingdown.dev/x>' });
  });
 
  // From PR 363 review 3: the provider's 10 s timeout and the job's stop signal, in both orders and at the same time.

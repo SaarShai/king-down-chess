@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
+import { completedMatch, visibleMatch } from './archive-visibility';
 import { GLICKO2, growRd, provisional, rateGame, type Rating } from '../online/glicko2';
 import type { GameFeatures, GameOutcome, HistoryEntry, HistoryPage, PlayerRecord, Seat } from './protocol';
 import { nameOf, type Game } from './store';
@@ -52,21 +53,23 @@ export async function playerRecord(pool: Pool, actor: string): Promise<PlayerRec
   coalesce((select jsonb_agg(jsonb_build_object('badge',badge,'earned_at',earned_at) order by earned_at,badge) from public.player_badges where user_id=$1),'[]'::jsonb) as badges
   from (select count(*)::int as played,count(*) filter (where g.result=case p.seat when 0 then 'white' else 'black' end)::int as won,
    count(*) filter (where g.result='draw')::int as drawn,count(*) filter (where g.result<>case p.seat when 0 then 'white' else 'black' end and g.result<>'draw')::int as lost
-   from public.game_players p join public.games g on g.id=p.game_id where p.user_id=$1 and g.status='finished') t
+   from public.game_players p join public.games g on g.id=p.game_id where p.user_id=$1 and ${completedMatch}) t
   left join public.player_ratings r on r.user_id=$1`, [actor])).rows[0];
  const rating = growRd(row.last_game_at ? row : { rating: GLICKO2.rating, rd: GLICKO2.rd, volatility: GLICKO2.volatility }, idleDays(new Date(), row.last_game_at));
  return { totals: { played: row.played, won: row.won, drawn: row.drawn, lost: row.lost }, rating: { ...rating, provisional: provisional(rating.rd) },
   badges: row.badges.map((b: { badge: Badge; earned_at: string }) => ({ ...b, earned_at: new Date(b.earned_at).toISOString() })) };
 }
 
-export async function gameHistory(pool: Pool, actor: string, before: [string, string] | undefined, limit: number): Promise<HistoryPage> {
+/** A hidden match comes back here while the other player waits for an answer to a rematch: the page finds that request through this list. The shelf reads its own (archive.ts), where it stays hidden. */
+export async function gameHistory(pool: Pool | PoolClient, actor: string, before: [string, string] | undefined, limit: number, archive = false): Promise<HistoryPage> {
  const rows = (await pool.query(`select g.id as game_id,g.finished_at,to_char(g.finished_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_at,
   g.rating_policy,g.kind,g.result,g.end_reason as reason,g.level,g.options,g.setup,
   jsonb_build_object('kings',g.rules->'kings','hands',g.rules->'hands','classicChess',g.rules->'classicChess') as rules,
   me.seat,op.user_id as op_user,to_jsonb(op)->>'guest_id' is not null as op_guest,op.computer as op_computer,${nameOf('$1')} as handle,pr.icon
   from public.game_players me join public.games g on g.id=me.game_id
   join public.game_players op on op.game_id=me.game_id and op.seat<>me.seat left join public.profiles pr on pr.id=op.user_id
-  where me.user_id=$1 and g.status='finished' and ($2::timestamptz is null or (g.finished_at,g.id)<($2::timestamptz,$3::uuid))
+  where me.user_id=$1 and ${completedMatch} and g.finished_at is not null and ($2::timestamptz is null or (g.finished_at,g.id)<($2::timestamptz,$3::uuid))
+  ${archive ? `and (${visibleMatch('me.game_id')} or g.rematch_offer<>me.seat and g.rematch_game_id is null)` : ''}
   order by g.finished_at desc,g.id desc limit $4`, [actor, before?.[0] ?? null, before?.[1] ?? null, limit + 1])).rows;
  const games = rows.slice(0, limit).map((r): HistoryEntry => ({ rating_policy: r.rating_policy, game_id: r.game_id, finished_at: r.finished_at.toISOString(), kind: r.kind,
   colour: r.seat === 0 ? 'white' : 'black', result: r.result === 'draw' ? 'drawn' : r.result === (r.seat === 0 ? 'white' : 'black') ? 'won' : 'lost', reason: r.reason,

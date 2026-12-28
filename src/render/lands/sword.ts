@@ -1,3 +1,7 @@
+import { pieceSign, controlSign } from './sword-signs';
+import { alignPortrait } from './giant';
+import { clearLayer, inkBox, placeLayer, watchCourt, type SwordGrid } from './sword-grid';
+import { turnMarks } from '../../interface/play/turn-marks';
 import { CARD_PICTURES } from './card-pictures';
 import type { MatchFit } from './fit';
 import { onlineEnd } from '../../interface/play/after/online-end';
@@ -16,7 +20,7 @@ import { pair, shorten } from './moves';
 import { drawEnd, readyEnd, waysOf, type End } from '../../interface/play/after/end';
 import { readyEndPhone } from '../../interface/play/after/end-phone';
 import { beside, hangLineup, lineupOf, SHORT } from './lineup';
-import { answersOf, hangAnswers, isLong, SHEETS, type Answers, type Sheet } from './answers';
+import { answersOf, hangAnswers, isLong, SHEETS, stripIn, type Answers, type Sheet } from './answers';
 import * as small from './sword-phone';
 import { cardFlight, cardSounds, readyFlight } from './card-flight';
 import { setCardWay } from './card-way';
@@ -26,7 +30,7 @@ import { askOf, drawAsk, type Ask } from './ask';
 import { DAILY_PICTURES, dailyPlaces, drawDaily, LESSON_PICTURES, lightDaily, pageOf, type DailyView } from './daily';
 import { drawTask, TASK_PLACES, taskOf, taskPictures } from './task-phone';
 import { isPiece, isStep, named, nameOnBoard, partsOf, writeNamed } from './named';
-import { even, goldEdge, HIS, HIS_PHONE, HIS_WINDOW, HisHand, LEFT, shortScroll, type HisCard } from './his-hand';
+import { cardSign, even, goldEdge, HIS, HIS_PHONE, HIS_WINDOW, HisHand, LEFT, shortScroll, type HisCard } from './his-hand';
 
 
 const WIDE = 718, TALL = 937, FOLDER = '/ui/lands/sword/';
@@ -107,7 +111,7 @@ export async function loadSword(game: HTMLElement | Seats, phone: boolean): Prom
 
 const ENDS = [['lose', 'ends/lose-spirit']] as const;
 const words = (part: Element | null | undefined) => part?.textContent?.trim() ?? '';
-interface Move { army: 'w' | 'b'; piece?: string; text: string; taken?: string; after?: string }
+interface Move { army: 'w' | 'b'; card?: string; piece?: string; text: string; taken?: string; after?: string }
 /** One row of the list of all moves, for the narrow scroll: the symbol of the piece, and for a captured one its symbol too. */
 export function moveOf(text: string, piece: string | undefined, army: 'w' | 'b'): Move {
   const said = shorten(text, !!piece), hit = /^(captures|shoots) ([A-Z][a-z]+)(.*)$/.exec(said);
@@ -116,11 +120,18 @@ export function moveOf(text: string, piece: string | undefined, army: 'w' | 'b')
 }
 interface Slot { text: string; at: Box; sign?: keyof typeof PARTS; main?: boolean; /** One of two answers of the same weight. */ pair?: boolean; id: string }
 interface Card extends FrontCard { id: string }
-interface Speech { title: string; body: string; figure?: string; film: boolean; red: boolean; /** Beside a clock: one row, also in smaller letters. */ line?: boolean }
+interface Speech { title: string; body: string; instruction?: boolean; figure?: string; film: boolean; red: boolean; /** Beside a clock: one row, also in smaller letters. */ line?: boolean }
 interface View { daily?: DailyView; /** "Capture or push?" */ ask?: Ask; /** Another question: the scroll holds its answers (answers.ts). */ more?: Answers; strip: string; /** A clock stands over the last moves (clocks.ts). */ clock: boolean; end?: End; speech?: Speech; tag: string; menu: boolean; gone: boolean; hand: readonly Card[]; theirs: readonly HisCard[]; /** What his open card does, for a phone: there it stands below the card, and the scroll keeps the moves. */ rule?: string; foeKing: string; foePose: string; king: string; army: string; pose: string; name: string; metal: Metal; power: string; live: boolean; uses: number; left: number; rests: boolean; list: boolean; words: boolean; back: '' | 'on' | 'off'; open: boolean; moves: readonly Move[]; slots: readonly Slot[]; foe: string; his: string; hisLive: boolean; pressed: string }
 
 const cardOf = (src: string | null | undefined) => /card-([a-z]+)\./.exec(src ?? '')?.[1] ?? '';
 const PIECES = 'pawn|knight|bishop|rook|queen|king|archer|paladin|guard|maester|beast|ogre';
+export function waitingMove(title: string, army: 'w' | 'b', history: boolean): Move | undefined {
+  const text = title.replace(/\.$/, '');
+  // Check is a second row of the new move. It must not bring back the previous pair.
+  if (!text || history && !isStep(text.replace(/, check(?:mate)?$/, ''))) return;
+  const piece = new RegExp(`^(${PIECES})\\b`, 'i').exec(text)?.[1].toLowerCase();
+  if (piece || !history) return moveOf(text, piece, army);
+}
 const pieceIn = (row: HTMLElement) => new RegExp(`/(?:[\\w-]+-)?(${PIECES})-`).exec(row.querySelector('img')?.getAttribute('src') ?? '')?.[1];
 /** What the match has to say, for the letters of the scroll. Nothing, when it says it with buttons or with a clock of its own. */
 function speechOf(game: HTMLElement, known: readonly string[], timed: boolean): Speech | undefined {
@@ -130,7 +141,7 @@ function speechOf(game: HTMLElement, known: readonly string[], timed: boolean): 
   const [, piece, army] = new RegExp(`/(?:[\\w-]+-)?(${PIECES})(?:-\\w+)?-([wb])\\b`).exec(copy.parentElement?.querySelector('.play-art')?.getAttribute('src') ?? '') ?? [], red = game.hasAttribute('data-loss') || /\bcheck\b/i.test(title);
   const film = !!reader!.querySelector('.play-clip'), theirs = nameOnBoard(title), one = !!piece && (theirs ?? title).toLowerCase() === piece;
   // The card in use stands up in the hand: what to choose now is the heading of its rule.
-  if (todo && body && !body.includes(todo)) return { title: todo, body, film, red };
+  if (todo && body && !body.includes(todo)) return { title: todo, instruction: true, body, film, red };
   // A piece shows as its symbol, and its rule begins with its name. The name of a power or a card stands already where you pressed it.
   return body && (one || known.includes(title) || timed && isStep(title)) ? { title: '', body: one && isPiece(theirs ?? title) ? named(theirs ?? title, body) : body, film, red, ...timed && isStep(title) && { line: true }, ...one && { figure: `${piece}-${army}` } } : { title, body, film, red };
 }
@@ -144,7 +155,7 @@ export function endOf(game: HTMLElement, foe: string, king: string): End | undef
   const ways = [['to-home', one('.play-result-home'), 'end-home'], ['to-past', past, 'end-rewind'], ['to-share', full ?? one('.crown-print'), full ? undefined : 'end-share']] as const;
   return { title: words(one('h3')), lines: [prize || (lost && foe ? `The ${foe} wins.` : ''), cause, easier].filter(Boolean),
     hangs: crown && NAMES[crown] ? `ends/${card.hasAttribute('data-ghost-crown') ? 'ghost' : 'prize'}-${crown}` : lost && king === 'spirit' ? ENDS[0][1] : '',
-    time: card.dataset.time, links: ways.flatMap(([id, button, sign]) => button && !button.hidden ? [{ id, text: label(button), sign }] : []), next: label(next) };
+    time: card.dataset.time, links: ways.flatMap(([id, button, sign]) => button && !button.hidden ? [{ id, text: label(button), sign, long: button === past && card.dataset.longReview !== undefined }] : []), next: label(next) };
 }
 /** What the match says now, read from its own marks and buttons. */
 function look(game: HTMLElement, pressed: string, phone = false, lowSky = false, scale = phone ? 2 / 3 : 1, offset = 0): View {
@@ -174,8 +185,15 @@ function look(game: HTMLElement, pressed: string, phone = false, lowSky = false,
       if (tray !== 'hand' && tray !== 'wait') put('end', one('.play-turn .play-turn-buttons > .kd-button[data-kind=main]:not(.play-next-game)'), P.end, { main: true });
     }
   }
-  // While your move waits, the board shows it: the scroll keeps the last two moves, unless the match has more to say than the move itself.
-  const copy = one('.play-reader .play-narr-copy'), calm = tray === 'seal' && !game.dataset.armed && !game.hasAttribute('data-loss') && (game.dataset.notice ?? '0') === '0' && !!copy && [...copy.children].every(part => part.matches('.play-headline') || !words(part));
+  // Only an open card turn replaces history. The original words still win
+  // for a warning, selection, question or result.
+  const copy = one('.play-reader .play-narr-copy'), step = copy?.querySelector('.play-step');
+  const pending = step && !list && !over && !more && !ask && tray === 'seal' ? turnMarks.get(step) : undefined;
+  const calm = tray === 'seal' && !game.dataset.armed && !game.hasAttribute('data-loss') && (game.dataset.notice ?? '0') === '0' && !!copy
+    && [...copy.children].every(part => part.matches('.play-headline') || !words(part) || pending && part === step);
+  if (calm && pending) moves.splice(0, moves.length, ...pending.map(mark => ({
+    ...mark, army: army as 'w' | 'b', card: mark.card && artOf(mark.card),
+  })));
   const place = (card: HTMLElement) => ({
     seat: Number(card.dataset.seat ?? 0),
     spent: card.dataset.spent === 'true' || card.hasAttribute('data-returning'),
@@ -186,8 +204,13 @@ function look(game: HTMLElement, pressed: string, phone = false, lowSky = false,
   const clock = one(':scope > .play-clock'), above = game.dataset.sword === 'hand' && !one('.play-his-card'); // in an exercise with cards the time still stands on the anvil
   const marks = [...game.querySelectorAll<HTMLElement>('.play-opp .play-rival-mark')], theirs = [...game.querySelectorAll<HTMLElement>('.play-opp .play-his-card')].map((card, i) => ({ id: cardOf(marks[i]?.style.backgroundImage), name: words(card.querySelector('[data-button-label]')) || words(card), ...place(card) })), hisCard = theirs.find(card => card.up);
   const strip = over ? '' : lineupOf(game), asked = !over && !strip && !more && (!!ask || says === 'theirs' || says === 'words' && !list && !calm), speaks = asked && !(phone && hisCard && !lowSky);
-  // The first move of a match waits: it stands already where it will stand after End turn.
-  if (!speaks && !moves.length && calm) { const text = words(copy?.querySelector('.play-headline')).replace(/\.$/, ''), piece = new RegExp(`^(${PIECES})\\b`, 'i').exec(text)?.[1].toLowerCase(); if (text) moves.push(moveOf(text, piece, army as 'w' | 'b')); }
+  // Right before End turn, show the same move as the arrow. Leave the
+  // history itself alone. Undo and Look back read the original rows.
+  if (calm && !speaks && !list && !over && !more && !ask && back !== 'past') {
+    const title = words(copy?.querySelector('.play-headline'));
+    const waiting = waitingMove(title, army as 'w' | 'b', moves.length > 0);
+    if (waiting) moves.splice(0, moves.length, waiting);
+  }
   const foe = words(one('.play-opp .play-opponent-name')), end = online ? onlineEnd(online, phone, scale, offset) : endOf(game, foe, king), clip = words(his?.querySelector('[data-button-label]')), mark = rows.length && back === 'past' ? `Move ${(now < 0 ? rows.length : now + 1)} of ${rows.length}` : '';
   return {
     daily: game.dataset.sword === 'hand' ? undefined : (phone ? taskOf : pageOf)(game, slots.map(({ id, text, pair }) => ({ id, text, pair }))), ask, strip, clock: !!clock && !above && !over && !list, end, speech: speaks && !ask ? speechOf(game, [clip, words(power?.querySelector('[data-button-label]')), ...cards.map(card => card.name)].filter(name => name !== hisCard?.name), !!clock && !above && !over && !list) : undefined, rule: hisCard && phone && !ask && (asked || strip) ? speechOf(game, [], false)?.body : undefined, tag: mark, menu: !!one('.play-menu-button:not([hidden])'),
@@ -201,12 +224,12 @@ function look(game: HTMLElement, pressed: string, phone = false, lowSky = false,
 }
 
 /** The sign of the list that opens. */
-const caret = (g: CanvasRenderingContext2D, x: number, y: number) => { g.fillStyle = '#52252c'; for (let k = 0; k < 7; k++) for (const side of [-1, 1]) g.fillRect(x - 1 + side * k, y - 4 + k, 3, 3); };
-const diamond = (g: CanvasRenderingContext2D, x: number, y: number, r: number, ink: string, shine?: string) => { g.fillStyle = ink; for (let k = -r; k <= r; k++) g.fillRect(x + Math.abs(k) - r + 1, y + k, 2 * (r - Math.abs(k)) - 1, 1); if (shine) { g.fillStyle = shine; g.fillRect(x, y - 2, 1, 1); } };
+const caret = (g: CanvasRenderingContext2D, x: number, y: number) => { g.fillStyle = '#52252c'; for (let k = 0; k < 7; k++) for (const side of [-1, 1]) inkBox(g, x - 1 + side * k, y - 4 + k, 3, 3); };
+const diamond = (g: CanvasRenderingContext2D, x: number, y: number, r: number, ink: string, shine?: string) => { g.fillStyle = ink; for (let k = 1 - r; k < r; k++) inkBox(g, x + Math.abs(k) - r + 1, y + k, 2 * (r - Math.abs(k)) - 1, 1); if (shine) { g.fillStyle = shine; inkBox(g, x, y - 2, 1, 1); } };
 /** The bolt of Strike beside his name, as in the still. Every other power has a small gold stone there. */
 const BOLT = [[5, 1], [10, -12], [17, -12], [11, -3], [18, -3], [6, 10], [10, 1]] as const;
 function bolt(g: CanvasRenderingContext2D, x: number, y: number, dull: boolean): void {
-  const fill = (dx: number, dy: number, ink: string) => { g.fillStyle = ink; for (let v = -13; v < 12; v++) for (let u = 0; u < 22; u++) { let inside = false; BOLT.forEach(([ax, ay], i) => { const [bx, by] = BOLT[(i + BOLT.length - 1) % BOLT.length]; if ((ay > v + .5) !== (by > v + .5) && u + .5 < (bx - ax) * (v + .5 - ay) / (by - ay) + ax) inside = !inside; }); if (inside) g.fillRect(x + u + dx, y + v + dy, 1, 1); } };
+  const fill = (dx: number, dy: number, ink: string) => { g.fillStyle = ink; for (let v = -13; v < 12; v++) for (let u = 0; u < 22; u++) { let inside = false; BOLT.forEach(([ax, ay], i) => { const [bx, by] = BOLT[(i + BOLT.length - 1) % BOLT.length]; if ((ay > v + .5) !== (by > v + .5) && u + .5 < (bx - ax) * (v + .5 - ay) / (by - ay) + ax) inside = !inside; }); if (inside) inkBox(g, x + u + dx, y + v + dy, 1, 1); } };
   for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 2], [-1, 2], [0, 3]]) fill(dx, dy, '#2e1624'); fill(0, 0, dull ? '#aca6ad' : '#ffc354');
 }
 
@@ -224,14 +247,18 @@ class Sword {
   private readonly canvas = document.createElement('canvas');
   /** On a phone the King opposite lies below the board: the pieces of his first row stand before him. */
   private readonly seat = document.createElement('canvas');
+  private readonly corner = document.createElement('canvas');
   private readonly watch: MutationObserver;
+  private grid!: SwordGrid;
+  private release?: () => void;
+  private answerStrip?: HTMLElement | null;
   private readonly clocks: Clocks; private readonly his: HisHand; private low = 0;
   private key = ''; private pressed = ''; private row = ''; private drop = 0; private falling = 0; private menus = false; private lit = false; private readonly front = new CardFront(this.canvas, HAND_PLACES.hand[0] + HAND_PLACES.hand[2] / 2, CARD.step, () => this.again());
   private readonly page = new MutationObserver(() => { const now = !!document.querySelector('dialog[open]'); if (this.menus && !now) requestAnimationFrame(this.wake); this.menus = now; });
   constructor(private readonly game: HTMLElement, private readonly origin: { x: number; y: number }, private readonly hand: boolean, private readonly dot = 1, /** His cards lie open. */ private readonly open = false, private readonly daily = false, private readonly layout?: MatchFit) {
-    const [wide, tall] = this.phone ? [small.WIDE, small.TALL] : [WIDE, TALL];
-    this.canvas.className = 'kd-sword'; this.canvas.ariaHidden = 'true'; this.canvas.width = wide; this.canvas.height = tall; Object.assign(this.canvas.style, { left: `${-origin.x}px`, top: `${-origin.y}px`, width: `${wide * dot}px`, height: `${tall * dot}px` });
-    this.seat.className = 'kd-opposite'; this.seat.ariaHidden = 'true'; this.seat.width = 240; this.seat.height = 340; Object.assign(this.seat.style, { left: `${-origin.x}px`, top: `${-origin.y}px`, width: `${240 * dot}px`, height: `${340 * dot}px` });
+    this.canvas.className = 'kd-sword'; this.canvas.ariaHidden = 'true';
+    this.seat.className = 'kd-opposite'; this.seat.ariaHidden = 'true';
+    this.corner.className = 'kd-menu-face'; this.corner.ariaHidden = 'true';
     this.clocks = new Clocks(game, picture); this.his = new HisHand(this.phone && !this.lowSky, () => this.again()); this.watch = new MutationObserver(this.draw);
     this.watch.observe(game, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['data-keep', 'data-look-past', 'data-live-reply', 'data-tray', 'data-armed', 'data-says', 'data-back', 'data-scroll-open', 'data-looking', 'data-state', 'data-moment', 'data-notice', 'data-loss', 'aria-current', 'aria-expanded', 'aria-disabled', 'disabled', 'hidden', 'data-spent', 'data-seat', 'data-returning', 'data-used', 'data-check', 'src', 'aria-pressed', 'data-carried', 'data-giant', 'data-low', 'data-running', 'data-reading', 'data-outcome', 'data-lineup', 'data-finale', 'data-answer'] });
     this.page.observe(document.body, { childList: true });
@@ -240,7 +267,7 @@ class Sword {
   /** The drawing for a phone (sword-phone.ts). */
   private get phone(): boolean { return this.layout ? this.layout.cols === 585 : this.dot !== 1; }
   private get lowSky(): boolean { return !!this.layout && this.phone && this.layout.horizon < 300; }
-  stands(origin: { x: number; y: number }, hand: boolean, dot = 1, open = false, daily = false, layout?: MatchFit): boolean { return layout?.horizon === this.layout?.horizon && this.canvas.isConnected && open === this.open && daily === this.daily && hand === this.hand && dot === this.dot && origin.x === this.origin.x && origin.y === this.origin.y; }
+  stands(origin: { x: number; y: number }, hand: boolean, dot = 1, open = false, daily = false, layout?: MatchFit): boolean { return layout?.cols === this.layout?.cols && layout?.wide === this.layout?.wide && layout?.cardTrim === this.layout?.cardTrim && layout?.horizon === this.layout?.horizon && this.canvas.isConnected && open === this.open && daily === this.daily && hand === this.hand && dot === this.dot && origin.x === this.origin.x && origin.y === this.origin.y; }
   private warm?: number;
   belongsTo(game: HTMLElement): boolean { return this.game === game; }
   private cue?: typeof import('./sheath-sound');
@@ -251,7 +278,18 @@ class Sword {
     if (!isReady()) void ready().then(this.again, () => {});
     this.game.querySelector(':scope > .play-board')?.after(this.canvas);
     if (this.phone) this.game.querySelector(':scope > .play-opp')?.before(this.seat);
-    this.draw();
+    this.release = watchCourt(this.game, (pixel, x, y) => {
+      this.grid = { pixel, x, y, dot: this.dot, left: -this.origin.x, top: -this.origin.y };
+      placeLayer(this.canvas, this.grid, 0, 0, this.phone ? small.WIDE : WIDE, this.phone ? small.TALL : TALL);
+      if (this.phone) placeLayer(this.seat, this.grid, 0, 0, 240, 340);
+      alignPortrait(this.game, this.grid);
+      if (this.layout?.wide) {
+        const width = Math.max(44, PLACES.menu[2] * this.dot), dot = 72 * this.dot / 67;
+        const button = this.game.clientWidth - 12 * this.dot - width;
+        placeLayer(this.corner, { pixel, x: x - button, y, left: (width - 54 * dot) / 2, top: 0, dot }, 0, 0, 54, 67);
+      }
+      this.again();
+    });
     if (this.hand) {
       cardSounds.warm();
       setCardWay(cardFlight, () => cardSounds.lift());
@@ -265,7 +303,7 @@ class Sword {
     }, 1200);
     void document.fonts?.ready.then(this.again);
   }
-  end(): void { this.cue?.stop(); clearTimeout(this.warm); if (this.hand) { cardSounds.stop(); setCardWay(undefined); } cancelAnimationFrame(this.crossing); clearTimeout(this.falling); this.falling = 1; lightDaily(this.game); this.clocks.take(); this.his.end(); this.watch.disconnect(); this.page.disconnect(); this.front.end(); turnLight(this.canvas, undefined, () => undefined); delete this.game.dataset.lettered; delete this.game.dataset.asked; delete this.game.dataset.ends; this.canvas.remove(); this.seat.remove(); this.game.removeEventListener('pointerdown', this.down); for (const end of ['pointerup', 'pointercancel', 'pointerleave'] as const) this.game.removeEventListener(end, this.up); delete this.game.dataset.quiet; }
+  end(): void { this.release?.(); this.cue?.stop(); clearTimeout(this.warm); if (this.hand) { cardSounds.stop(); setCardWay(undefined); } cancelAnimationFrame(this.crossing); clearTimeout(this.falling); this.falling = 1; lightDaily(this.game); this.clocks.take(); this.his.end(); this.watch.disconnect(); this.page.disconnect(); this.front.end(); turnLight(this.canvas, undefined, () => undefined); delete this.game.dataset.lettered; delete this.game.dataset.asked; delete this.game.dataset.ends; this.canvas.remove(); this.seat.remove(); this.corner.remove(); this.game.removeEventListener('pointerdown', this.down); for (const end of ['pointerup', 'pointercancel', 'pointerleave'] as const) this.game.removeEventListener(end, this.up); delete this.game.dataset.quiet; }
   private readonly down = (event: PointerEvent): void => {
     const button = (event.target as Element).closest<HTMLElement>('button'); if (!button || button.matches('[aria-disabled=true], :disabled')) return;
     this.pressed = button.matches('.play-menu-button') ? 'menu' : button.matches('.ask-answer') ? `ask-${[...button.parentElement!.children].indexOf(button)}` : button.matches('.ask-cancel') ? 'undo' : button.matches('.kd-daily-next-puzzle, .daily-answer-again, .first-actions > .table-primary, .kd-learn-cheer .kd-gauntlet-primary') ? 'next' : button.matches('.daily-answer-less') ? 'less' : button.matches('.daily-answer-more') ? 'more' : button.matches('.task-replay') ? 'again' : button.closest('.play-result') ? button.matches('.play-result-home') ? 'to-home' : button.matches('.play-result-review, .play-result-turn') ? 'to-past' : button.matches('.crown-print, .play-result-full') ? 'to-share' : 'to-next' : button.matches('.play-card') ? `card-${[...button.parentElement!.children].indexOf(button)}` : button.matches('.play-rival-cards') ? 'cards' : button.matches('.play-his-card') ? `his-${[...button.parentElement!.children].indexOf(button)}` : button.matches('.play-own > .play-power') ? 'power' : button.matches('.play-opp .play-power') ? 'foe' : button.matches('.foot-later') ? 'later' : button.matches('.foot-now') ? 'now' : button.matches('.foot-first') ? { rest: 'back', past: 'earlier' }[this.game.dataset.back ?? ''] ?? 'undo'
@@ -284,17 +322,32 @@ class Sword {
     // A card in the finger shows the picture that it has in the hand.
     const held = this.game.querySelector<HTMLImageElement>(':scope > .card-carried > img'), art = cardOf(held?.getAttribute('src')); if (held && art && held.getAttribute('src') !== artOf(art)) held.src = artOf(art);
     const view = look(this.game, this.pressed, this.phone, this.lowSky, this.dot, this.origin.x);
-    if (this.layout?.wide) view.menu = false; // The button itself hangs from the outer corner.
-    const key = JSON.stringify(view); if (view.clock) this.clocks.wake(); if (key === this.key) return; this.key = key; lightDaily(this.game, view.daily);
-    this.lower(view.clock || view.list && !!this.low); if (view.clock) { const [x, y] = this.open ? this.phone ? [320, 870] : [489, 14] : this.phone ? [292, 1035] : [448, 765]; this.clocks.hang(this.canvas, x, y, this.dot, this.origin, this.open); } else this.clocks.take();
+    // Retargeting a card can replace every hit area without changing any painted words.
+    const key = JSON.stringify(view), strip = view.more && stripIn(this.game);
+    if (view.clock) this.clocks.wake();
+    if (key === this.key && strip === this.answerStrip) return;
+    this.key = key; this.answerStrip = strip; lightDaily(this.game, view.daily);
+    if (this.layout?.wide) {
+      // On a laptop the button hangs outside the board drawing.
+      const button = this.game.querySelector('.play-menu-button');
+      const face = picture(view.pressed === 'menu' ? 'menu-down' : 'menu', this.again);
+      if (button && face) {
+        if (this.corner.parentElement !== button) button.append(this.corner);
+        const pen = this.corner.getContext('2d')!;
+        clearLayer(pen);
+        pen.drawImage(face, 0, 0);
+      }
+      view.menu = false;
+    }
+    this.lower(view.clock || view.list && !!this.low); if (view.clock) { const [x, y] = this.open ? this.phone ? [320, 870] : [489, 14] : this.phone ? [292, 1035] : [448, 765]; this.clocks.hang(this.canvas, x, y, this.grid, this.open); } else this.clocks.take();
     // The words of the match lie on the paper, or the last moves do: never both.
     if (view.words) delete this.game.dataset.quiet; else if (this.game.dataset.quiet === undefined) this.game.dataset.quiet = '';
     this.game.toggleAttribute('data-asked', !!view.ask); this.game.toggleAttribute('data-lettered', !!view.speech); if (view.end) { this.game.dataset.ends = this.phone ? 'phone' : ''; this.game.dataset.ways = waysOf(view.end.links); } else { delete this.game.dataset.ends; delete this.game.dataset.ways; }
-    const g = this.canvas.getContext('2d')!; g.clearRect(0, 0, this.canvas.width, this.canvas.height); if (this.phone) this.seat.getContext('2d')!.clearRect(0, 0, 240, 340); this.lit = turnLight(this.canvas, this.phone || view.gone || view.end || view.daily ? undefined : view, name => picture(name, this.again)); const hand = this.hand && !this.phone && !view.list && !view.gone && !view.end ? view.hand : undefined; if (!hand) this.front.show(undefined, () => undefined);
+    const g = this.canvas.getContext('2d')!; clearLayer(g); if (this.phone) clearLayer(this.seat.getContext('2d')!); this.lit = turnLight(this.canvas, this.phone || view.gone || view.end || view.daily ? undefined : view, name => picture(name, this.again)); const hand = this.hand && !this.phone && !view.list && !view.gone && !view.end ? view.hand : undefined; if (!hand) this.front.show(undefined, () => undefined);
     if (view.daily || view.gone || view.end) this.cue?.stop();
     if (view.daily) { delete this.game.dataset.quiet; this.game.toggleAttribute('data-lettered', !view.daily.asks); const pens = { get: this.get, again: this.again, pressed: view.pressed, menu: view.menu }; if (this.phone) { drawTask(g, view.daily, pens, this.lowSky ? Math.round(this.origin.y / this.dot) - 56 : 0); if (view.more) this.answers(g, view, SHEETS.task); return; } drawDaily(g, view.daily, pens); if (view.more) this.answers(g, view, SHEETS.daily); const sign = view.pressed === 'menu' ? 'menu-down' : 'menu', image = view.menu && picture(sign, this.again); if (image) g.drawImage(image, ...PARTS[sign]); return; }
     if (view.gone) return; if (view.end) { this.over(g, view.end, view.pressed); return; } this.drop = 0; clearTimeout(this.falling); this.falling = 0;
-    const show = (name: keyof typeof PARTS, dx = 0, dy = 0) => { const image = picture(name, this.again); if (image) g.drawImage(image, PARTS[name][0] + dx, PARTS[name][1] + dy); };
+    const show = (name: keyof typeof PARTS, dx = 0, dy = 0) => { const image = picture(name, this.again); if (image) controlSign(g, name, image, PARTS[name][0] + dx, PARTS[name][1] + dy); };
     if (this.phone) { this.onPhone(g, view, show); return; }
     if (this.open) { this.rival(g, view); this.theirs(g, view); shortScroll(g, view, this.get); hangLineup(g, [LEFT, view.clock ? 41 : 25], this.game, this.again, beside(view.clock)); if (view.more) this.answers(g, view, { ...SHEETS.low, x: LEFT + SHEETS.low.x, y: view.clock ? 41 : 25 }); if (view.list) this.list(g); else this.fan(g, view); this.blade(g, view, show); this.king(g, view, show); if (view.menu) show(view.pressed === 'menu' ? 'menu-down' : 'menu'); if (hand) this.front.show(hand, n => picture(artOf(hand[n].id), this.again)); return; }
     if (this.hand) { show('chains-hand'); show('rail'); } else show('chains');
@@ -334,7 +387,7 @@ class Sword {
     g.drawImage(long, from, 0, half, tall, x, y, half, tall); g.drawImage(long, from + 490 - half, 0, half, tall, x + half, y, half, tall);
     if (hangLineup(g, [x, y + grown], this.game, this.again, SHORT)) return; if (view.more) { this.answers(g, view, view.clock ? { ...SHEETS.short, y: 918, tall: 70 } : SHEETS.short); return; }
     const { back, tag, moves, open, pressed, speech } = view, middle = x + half; if (view.ask) { drawAsk(g, view.ask, small.PHONE_HAND.words, pressed); return; } if (speech) { this.speak(g, speech, show, { x: x + 31, y: view.clock ? 918 : 917, room: wide - 60, tall: view.clock ? 62 : 73 }); return; }
-    const dip = pressed === 'back' ? 2 : 0, line = (ink: string, at: number) => { g.fillStyle = ink; g.fillRect(middle - 126, at, 252, 1); };
+    const dip = pressed === 'back' ? 2 : 0, line = (ink: string, at: number) => { g.fillStyle = ink; inkBox(g, middle - 126, at, 252, 1); };
     if (tag) imprint(g, tag, middle, 896, 17, 'umber', .5);
     else if (back) { const wide = widthOf('Look back', 18), start = Math.round(middle - wide / 2); show(back === 'on' ? 'look-back' : 'look-back-off', start - 26 - PARTS['look-back'][0], 896 - 785 + dip); imprint(g, 'Look back', start, 896 + dip, 18, back === 'on' ? 'ink' : 'umber'); if (open && moves.length) caret(g, start + wide + 18, 896); }
     if (tag || back) { line('#bd8e6e', 912); line('#fff1cb', 913); }
@@ -347,12 +400,12 @@ class Sword {
   }
   private scroll(g: CanvasRenderingContext2D, view: View, show: (name: keyof typeof PARTS, dx?: number, dy?: number) => void, paper = true): void {
     const { back, tag, moves, open, pressed, speech, list, clock } = view; if (!clock) { if (view.more && paper && isReady() && isLong(view.more)) { this.paper(g, 719, 126); this.answers(g, view, SHEETS.long); return; } const more = speech && isReady() ? 2 * sayOn(speech).shift : 0; if (paper) this.paper(g, PARTS.scroll[1] - more, more && 88 + more); }
-    else { const three = !!speech && isReady() && sayOn(speech, true).rows.length > 2; this.paper(g, 719, three ? THREE : 126); g.fillStyle = '#c99d69'; g.fillRect(244, 784, 409, 1); g.fillStyle = '#ffefba'; g.fillRect(244, 785, 409, 1); g.save(); g.translate(0, ROW + (three ? 8 : speech && isReady() ? 1 : 0)); this.scroll(g, { ...view, clock: false }, show, false); g.restore(); return; }
+    else { const three = !!speech && isReady() && sayOn(speech, true).rows.length > 2; this.paper(g, 719, three ? THREE : 126); g.fillStyle = '#c99d69'; inkBox(g, 244, 784, 409, 1); g.fillStyle = '#ffefba'; inkBox(g, 244, 785, 409, 1); g.save(); g.translate(0, ROW + (three ? 8 : speech && isReady() ? 1 : 0)); this.scroll(g, { ...view, clock: false }, show, false); g.restore(); return; }
     if (hangLineup(g, PARTS.scroll, this.game, this.again)) return;
     if (view.more) { this.answers(g, view, SHEETS.match); return; }
     if (view.ask) { drawAsk(g, view.ask, PLACES.words, pressed); return; }
     if (speech) { this.speak(g, speech, show, undefined, !paper); return; }
-    const dip = pressed === 'back' ? 2 : 0, line = () => { g.fillStyle = '#bd8e6e'; g.fillRect(368, 769, 1, 32); g.fillStyle = '#fff1cb'; g.fillRect(369, 770, 1, 31); };
+    const dip = pressed === 'back' ? 2 : 0, line = () => { g.fillStyle = '#bd8e6e'; inkBox(g, 368, 769, 1, 32); g.fillStyle = '#fff1cb'; inkBox(g, 369, 770, 1, 31); };
     if (tag) { imprint(g, tag, 303, 785, sizeFor(tag, 16, 116, 14), 'umber', .5); line(); }
     else if (back) { show(back === 'on' ? 'look-back' : 'look-back-off', 0, dip); imprint(g, 'Look back', 268, 785 + dip, 16, back === 'on' ? 'ink' : 'umber'); line(); }
     if (!moves.length) return; const y = 785 + (pressed === 'moves' ? 2 : 0);
@@ -363,7 +416,7 @@ class Sword {
   private speak(g: CanvasRenderingContext2D, { title, body, figure, film, red, line }: Speech, show: (name: keyof typeof PARTS, dx?: number, dy?: number) => void, narrow?: { x: number; y: number; room: number; tall: number }, clock = false): void {
     if (narrow) { const { x, y, room, tall } = narrow, main: Metal = red ? 'red' : !title && partsOf(body) ? 'umber' : 'ink', wide = room - (film ? 28 : 0), size = line ? Math.max(14, sizeFor(body, 16, wide, 14)) : broken(body, 16, wide).length + (title ? 1 : 0) > (widthOf(body, 14) <= wide ? 1 : 3) ? 14 : 16, rows: [string, number, Metal][] = [...title ? broken(title, 17, wide).map(row => [row, 17, main] as [string, number, Metal]) : [], ...body ? evenRows(body, size, wide).map(row => [row, size, title ? 'umber' : main] as [string, number, Metal]) : []], step = Math.min(20, Math.floor(tall / rows.length)); rows.forEach(([row, high, metal], i) => rule(g, row, x, Math.round(y - (rows.length - 1) * step / 2 + i * step), sizeFor(row, high, wide, 12), metal)); if (film) show('film', x + room - 21 - PARTS.film[0], y - 785); return; }
     if (!isReady()) return; const head = figure && picture(`pieces/symbol-${figure}`, this.again), { rows, middle, shift } = sayOn({ title, body, figure, film, red, line }, clock), y = 785 - shift;
-    if (head) g.drawImage(head, 243, 770); if (film) show('film');
+    if (head) pieceSign(g, head, 243, 770); if (film) show('film');
     for (const { text, at, size, tone } of rows) if (covers(text)) writeNamed(g, text, { face: 'strong', size, tone, x: middle, y: y + at }); else imprint(g, text, middle, y + at, size, tone, .5);
   }
   /** The open list: every move is a button of the match with its picture drawn here, White and Black side by side. */
@@ -372,10 +425,12 @@ class Sword {
     const [, , army = 'w'] = /king-(\w+)-([bw])\b/.exec(this.game.querySelector('.play-own > .own-bust')?.getAttribute('src') ?? '') ?? []; let current: HTMLElement | undefined;
     for (const row of log.querySelectorAll<HTMLElement>('.scroll-move')) {
       const now = row.getAttribute('aria-current') === 'step', side = row.dataset.side === 'mine' ? army as 'w' | 'b' : army === 'w' ? 'b' : 'w', move = moveOf(words(row.querySelector('.scroll-words')), pieceIn(row), side); if (now) current = row;
-      const ready = (!move.piece || picture(`pieces/symbol-${move.piece}-${side}`, this.again)) && (!move.taken || picture(`pieces/small-${move.taken}-${side === 'w' ? 'b' : 'w'}`, this.again)), key = `${now}|${!!ready}|${row.textContent}`; if (row.dataset.drawn === key) continue; row.dataset.drawn = key;
-      const sheet = document.createElement('canvas'); sheet.width = 212; sheet.height = high; const pen = sheet.getContext('2d')!;
-      if (now) { block(pen, 1, high / 2 - 20, 208, 40, 3, '#c99c66'); block(pen, 2, high / 2 - 19, 206, 38, 2, '#f0d49c'); }
-      this.move(pen, move, 14, high / 2, 186); row.style.backgroundImage = `url(${sheet.toDataURL()})`;
+      const ready = (!move.piece || picture(`pieces/symbol-${move.piece}-${side}`, this.again)) && (!move.taken || picture(`pieces/small-${move.taken}-${side === 'w' ? 'b' : 'w'}`, this.again)), key = `${this.dot}|${this.grid.pixel}|${now}|${!!ready}|${row.textContent}`; if (row.dataset.drawn === key) continue; row.dataset.drawn = key;
+      const sheet = document.createElement('canvas'); placeLayer(sheet, this.grid, 0, 0, 212, high);
+      row.style.backgroundSize = `${sheet.style.width} ${sheet.style.height}`;
+      const pen = sheet.getContext('2d')!;
+      if (now) { block(pen, 1, Math.round(high / 2) - 20, 208, 40, 3, '#c99c66'); block(pen, 2, Math.round(high / 2) - 19, 206, 38, 2, '#f0d49c'); }
+      this.move(pen, move, 14, Math.round(high / 2), 186); row.style.backgroundImage = `url(${sheet.toDataURL()})`;
     }
     const step = current?.dataset.step ?? ''; if (current && step !== this.row) { this.row = step; const row = current; requestAnimationFrame(() => { const a = row.getBoundingClientRect(), b = log.getBoundingClientRect(); if (a.top < b.top - 1 || a.bottom > b.bottom + 1) log.scrollTop += a.top - b.top; }); }
   }
@@ -397,12 +452,21 @@ class Sword {
     const sky = this.lowSky && this.layout ? { top: this.origin.y / this.dot, height: (this.layout.horizon - 32) * this.layout.dot / this.dot } : undefined;
     drawEnd(g, end, this.game, { pressed, down: falls[this.drop], get: name => picture(name, this.again), again: this.again, phone: this.phone, sky });
   }
-  private move(g: CanvasRenderingContext2D, { army, piece, text, taken, after }: Move, x: number, y: number, room: number): void {
-    const head = piece && picture(`pieces/symbol-${piece}-${army}`, this.again), small = taken && picture(`pieces/small-${taken}-${army === 'w' ? 'b' : 'w'}`, this.again), left = x + (piece ? 34 : 0), wide = room - (piece ? 34 : 0) - (taken ? 32 : 0);
-    if (head) g.drawImage(head, x - 2, y - 15);
+  private move(g: CanvasRenderingContext2D, { army, card, piece, text, taken, after }: Move, x: number, y: number, room: number): void {
+    if (card) {
+      cardSign(g, this.get, card, x, y);
+      imprint(g, text, x + 53, y, 21, 'ink');
+      return;
+    }
+    const head = piece && picture(`pieces/symbol-${piece}-${army}`, this.again), small = taken && picture(`pieces/small-${taken}-${army === 'w' ? 'b' : 'w'}`, this.again), wide = room - (piece ? 34 : 0) - (taken ? 32 : 0);
     const two = widthOf(text, 16) > wide && text.includes(' ') ? halves(text) : [text], lines = after ? [text, after] : two.some(line => widthOf(line, 14) > wide) && text.includes(':') ? [text.slice(0, text.indexOf(':'))] : two, high = Math.min(...lines.map(line => sizeFor(line, lines.length > 1 ? 15 : 21, wide, 12)));
+    // Centre a single move on the open part of the paper. A pair keeps
+    // its two stable columns, including while the second seal arrives.
+    if (room > 200) x += Math.max(0, Math.floor((wide - Math.max(...lines.map(line => widthOf(line, high)))) / 2));
+    const left = x + (piece ? 34 : 0);
+    if (head) pieceSign(g, head, x - 2, y - 15);
     lines.forEach((line, i) => imprint(g, line, left, lines.length > 1 ? y - 9 + i * 18 : y, high, /^check/.test(line) ? 'red' : 'ink'));
-    if (small) g.drawImage(small, left + widthOf(text, high) + 3, (lines.length > 1 ? y - 9 : y) - 11);
+    if (small) pieceSign(g, small, left + widthOf(text, high) + 3, (lines.length > 1 ? y - 9 : y) - 11);
   }
   readonly sheath = new Sheath();
   private blade(g: CanvasRenderingContext2D, { slots, rests, pressed }: View, show: (name: keyof typeof PARTS, dx?: number, dy?: number) => void): void {
@@ -434,7 +498,7 @@ class Sword {
     }
     // The small gold stone parts the two words. Alone, a word needs no line.
     if (slots.some(slot => slot.id === 'undo') && slots.some(slot => slot.id === 'end')) {
-      const cy = 876 + (down ? 3 : 0), cx = slots.some(slot => slot.pair) ? 489 : 481; g.fillStyle = '#71708d'; for (let k = 0; k <= 17; k++) for (const s of [-1, 1]) g.fillRect(cx - 1 + Math.round(k * 4 / 17), cy + s * k, 1, 1); diamond(g, cx, cy, 5, '#f2ae48');
+      const cy = 876 + (down ? 3 : 0), cx = slots.some(slot => slot.pair) ? 489 : 481; g.fillStyle = '#71708d'; for (let k = 0; k <= 17; k++) for (const s of [-1, 1]) inkBox(g, cx - 1 + Math.round(k * 4 / 17), cy + s * k, 1, 1); diamond(g, cx, cy, 5, '#f2ae48');
     }
   }
   private crossing = 0;
@@ -477,7 +541,12 @@ class Sword {
       return;
     }
     if (image && !this.lit) g.drawImage(image, 20, 730);
-    show('anvil'); if (name) imprint(g, name, 98, 881, sizeFor(name, 22, 157), metal, .5);
+    if (power) show('anvil');
+    else {
+      const anvil = picture('anvil', this.again);
+      if (anvil) shortAnvil(g, anvil, ...PARTS.anvil);
+    }
+    if (name) imprint(g, name, 98, 881, sizeFor(name, 22, 157), metal, .5);
     if (!power) return; const y = 910 + (pressed === 'power' ? 2 : 0), high = sizeFor(power, 18, 131), wide = imprint(g, power, 98, y, high, live ? 'gold' : 'cold', .5);
     for (const side of [-1, 1]) if (live) diamond(g, Math.round(98 + side * (wide / 2 + 12)), y, 5, '#ffbc4b', '#fff7b7');
     if (uses > 1) for (let i = 0; i < uses; i++) diamond(g, 98 - (uses - 1) * 5 + i * 10, 924, 3, i < left ? '#ffbc4b' : '#5a4657');
@@ -518,7 +587,7 @@ class Sword {
       const lean = phone && card.up ? 0 : d * CARD.lean, half = CARD.wide / 2, top = y - CARD.tall / 2;
       for (const shade of [true, false]) for (let from = 0; from < CARD.wide;) {
         const drop = Math.round((from - half) * lean); let to = from + 1; while (to < CARD.wide && Math.round((to - half) * lean) === drop) to++;
-        if (shade) { g.fillStyle = '#110c17'; g.fillRect(x - half + from + 3, top + drop + 6, to - from, CARD.tall - 3); } else g.drawImage(face, from, 0, to - from, CARD.tall, x - half + from, top + drop, to - from, CARD.tall); from = to;
+        if (shade) { g.fillStyle = '#110c17'; inkBox(g, x - half + from + 3, top + drop + 6, to - from, CARD.tall - 3); } else g.drawImage(face, from, 0, to - from, CARD.tall, x - half + from, top + drop, to - from, CARD.tall); from = to;
       }
       if (phone && card.up) goldEdge(g, x - half, top, CARD.wide, CARD.tall);
       imprint(g, card.name, x, y + 42, sizeFor(card.name, 18, 110, 12), phone && card.up ? 'gold' : 'silver', .5);
@@ -531,7 +600,7 @@ class Sword {
 const artOf = (id: string) => handPicture(id) ?? (PAINTED as readonly string[]).includes(id) ? `/ui/lands/hand/${handPicture(id) ?? id}.webp` : `/ui/pixel-art/card-${id || 'back'}.webp`;
 /** The part of a card picture that the hand shows: the middle 120 dots. */
 const cropOf = (art: HTMLImageElement, id: string): Box => { const w = Math.min(120, art.naturalWidth), h = Math.min(84, art.naturalHeight); return [CROP[id] ?? Math.floor((art.naturalWidth - w) / 2), 0, w, h]; };
-const block = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, cut: number, ink: string) => { g.fillStyle = ink; for (let k = 0; k < cut; k++) g.fillRect(x + cut - k, y + k, w - 2 * (cut - k), 1); g.fillRect(x, y + cut, w, h - 2 * cut); for (let k = 0; k < cut; k++) g.fillRect(x + k + 1, y + h - cut + k, w - 2 * (k + 1), 1); };
+const block = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, cut: number, ink: string) => { g.fillStyle = ink; for (let k = 0; k < cut; k++) inkBox(g, x + cut - k, y + k, w - 2 * (cut - k), 1); inkBox(g, x, y + cut, w, h - 2 * cut); for (let k = 0; k < cut; k++) inkBox(g, x + k + 1, y + h - cut + k, w - 2 * (k + 1), 1); };
 const faces = new Map<string, HTMLCanvasElement>();
 /** One card of the hand: its picture, and its name set below it. It keeps its colour at every step of the turn. */
 function cardFace({ id }: Card, again: () => void): HTMLCanvasElement {
@@ -539,15 +608,15 @@ function cardFace({ id }: Card, again: () => void): HTMLCanvasElement {
   const canvas = document.createElement('canvas'); canvas.width = CARD.wide; canvas.height = CARD.tall; const g = canvas.getContext('2d')!, pale = '#fff2c0', dark = '#0c0b1b';
   block(g, 0, 0, 126, 112, 6, '#0c0815'); block(g, 1, 1, 124, 110, 5, '#c6854d'); block(g, 2, 2, 122, 108, 4, dark);
   if (art) { const [x, y, w, h] = cropOf(art, id); g.drawImage(art, x, y, w, h, 3 + (120 - w) / 2, 3 + (84 - h) / 2, w, h); }
-  g.fillStyle = dark; g.fillRect(3, 87, 120, 22);
-  g.fillStyle = pale; g.fillRect(7, 1, 112, 1); g.fillRect(1, 5, 1, 26); g.fillRect(124, 5, 1, 14); g.fillStyle = '#b38456'; g.fillRect(4, 86, 118, 1);
+  g.fillStyle = dark; inkBox(g, 3, 87, 120, 22);
+  g.fillStyle = pale; inkBox(g, 7, 1, 112, 1); inkBox(g, 1, 5, 1, 26); inkBox(g, 124, 5, 1, 14); g.fillStyle = '#b38456'; inkBox(g, 4, 86, 118, 1);
   for (const x of [4, 121]) diamond(g, x, 4, 4, '#ffbb4c', pale);
   faces.set(key, canvas); return canvas;
 }
 /** The moon of Darkness beside his name. */
 function moon(g: CanvasRenderingContext2D, x: number, y: number): void {
-  const disc = (cx: number, cy: number, r: number, ink: string) => { g.fillStyle = ink; for (let k = -r; k <= r; k++) { const w = Math.round(Math.sqrt(r * r + r * .7 - k * k)); g.fillRect(cx - w, cy + k, 2 * w + 1, 1); } };
-  disc(x, y, 13, '#160f21'); disc(x, y - 1, 11, '#ffdc84'); disc(x + 4, y - 4, 10, '#211927'); g.fillStyle = '#e8defe'; g.fillRect(x + 4, y - 7, 1, 8); g.fillRect(x + 1, y - 4, 7, 1);
+  const disc = (cx: number, cy: number, r: number, ink: string) => { g.fillStyle = ink; for (let k = -r; k <= r; k++) { const w = Math.round(Math.sqrt(r * r + r * .7 - k * k)); inkBox(g, cx - w, cy + k, 2 * w + 1, 1); } };
+  disc(x, y, 13, '#160f21'); disc(x, y - 1, 11, '#ffdc84'); disc(x + 4, y - 4, 10, '#211927'); g.fillStyle = '#e8defe'; inkBox(g, x + 4, y - 7, 1, 8); inkBox(g, x + 1, y - 4, 7, 1);
 }
 /** Lines of at most `room` dots. */
 /** The lines of a speech on the wide scroll: each with its place from the middle of the paper. `shift`: how far the middle of the paper rises when it grows upwards for a third line. Below a clock it cannot grow, so there three lines are smaller. */
@@ -625,4 +694,25 @@ export function setSword(game: HTMLElement, origin?: { x: number; y: number }, h
     for (const [side, value] of Object.entries(box)) game.style.setProperty(`--s-${part}-${side}`, `${value}px`);
   }
   if (daily) game.dataset.tasked = !phone && trays ? '' : 'full'; else delete game.dataset.tasked; game.dataset.sword = hand ? 'hand' : ''; document.documentElement.dataset.cards = 'new'; game.style.setProperty('--s-dot', String(dot)); game.style.setProperty('--s-step', `${(phone ? small.FAN.step : CARD.step) * dot}px`); sword = new Sword(game, origin, hand, dot, open, daily, layout); sword.begin(); (phone ? readyEndPhone : readyEnd)(game.dataset.land ?? '', name => picture(name, () => {}));
+}
+
+
+/** When there is no power to name, finish the ledge just below the King's
+ * name. The lip above it is the original anvil. */
+function shortAnvil(g: CanvasRenderingContext2D, anvil: CanvasImageSource, x: number, y: number): void {
+  g.drawImage(anvil, 0, 0, 172, 9, x, y, 172, 9);
+  const band = (at: number, inset: number, length: number, ink: string) => {
+    g.fillStyle = ink;
+    g.fillRect(x + inset, y + at, 172 - 2 * inset, length);
+  };
+  band(9, 2, 17, '#1b1324');
+  for (let i = 0; i < 7; i++) band(26 + i, 3 + i * 2, 1, '#1b1324');
+  band(31, 17, 1, '#644045');
+  band(32, 20, 1, '#311e31');
+  band(33, 23, 2, '#110e20');
+  band(30, 27, 1, '#aa7245');
+  band(30, 53, 1, '#edbd76');
+  band(31, 74, 1, '#fadd99');
+  for (let i = 0; i < 5; i++) band(32 + i, 79 + i, 1, '#130f1d');
+  diamond(g, x + 85, y + 32, 3, '#c38342', '#ffda87');
 }

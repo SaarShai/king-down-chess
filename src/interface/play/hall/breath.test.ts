@@ -12,6 +12,42 @@ function land(rows: number): Uint8ClampedArray {
 const draw = (name: Breathing, f: number, move = breath(name, still, land(AIR[name].rows.length))) => { const out = new Uint32Array(SIZE); move(out, f); return out; };
 
 describe('the Homes that move', () => {
+  it('lets Flood ripples end in steps before they meet the still sides and foot', () => {
+    const air = new Uint8ClampedArray(SIZE * 4), out = new Uint32Array(SIZE);
+    // Three strips of water in the second colour row. Count the dots that ever move at each depth.
+    const strips = [
+      (i: number, depth: number) => (i + 500) * W + depth,
+      (i: number, depth: number) => (i + 500) * W + W - 1 - depth,
+      (i: number, depth: number) => (H - 1 - depth) * W + 200 + i,
+    ];
+    const samples = strips.map(at => [0, 1, 6, 12].map(depth => Array.from({ length: 96 }, (_, i) => at(i, depth))));
+    const dots = samples.flat(2), moving = new Set<number>();
+    for (const at of dots) air[at * 4 + 2] = 0x22;
+    const move = breath('d', still, air), frames = Array.from({ length: 100 }, (_, f) => f);
+    for (const f of frames) {
+      move(out, f);
+      for (const at of dots) if (out[at]) moving.add(at);
+    }
+    const moves = (at: number) => moving.has(at);
+    for (const [edge, overlap, middle, inside] of samples) {
+      expect([...edge, ...overlap].some(moves)).toBe(false);
+      expect(middle.some(moves)).toBe(true);
+      expect(middle.filter(moves).length).toBeLessThan(inside.filter(moves).length);
+      const wave = AIR.d.rows[1].by;
+      expect(inside.filter(moves)).toEqual(inside.filter(at => frames.some(f => wave(at % W, Math.floor(at / W), f))));
+    }
+  });
+  it('keeps both title shadows and the rectangular ice patches out of the moving sky and water', () => {
+    const air = land(3);
+    for (let x = 0; x < 65; x++) air[(470 * W + x) * 4 + 2] = 19;
+    const move = breath('b', still, air);
+    for (const f of [0, 50]) {
+      const frame = draw('b', f, move);
+      for (const y of [183, 184, 185, 294, 295, 296]) expect(frame[y * W + 210]).toBe(0);
+      expect(frame.slice(470 * W, 470 * W + 65).some(Boolean)).toBe(false);
+      expect(frame[210 * W + 120]).not.toBe(0);
+    }
+  });
   it.each(Object.keys(AIR) as Breathing[])('%s: moves, keeps the stone clear, and begins again without a seam', name => {
     const move = breath(name, still, land(AIR[name].rows.length)), first = draw(name, 0, move), half = draw(name, 50, move);
     const differ = (a: Uint32Array, b: Uint32Array) => a.reduce((n, dot, at) => n + Number(dot !== b[at]), 0);

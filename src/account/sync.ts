@@ -77,7 +77,7 @@ function writeLocal(store: Store, s: Section, v: unknown, at = 0, keepClock = fa
   if (s === 'lessons') return store.setItem(LESSONS, JSON.stringify(v));
   const save = parse(store.getItem(SAVE)) ?? {}, keys = s === 'settings' ? SETTINGS : GAME;
   for (const k of keys) delete save[k];
-  if (s === 'saved_game') { delete save.recovery; if (!keepClock) { delete save.clock; delete save.crown; delete save.chain; } save.gameAt = at; }
+  if (s === 'saved_game') { delete save.recovery; if (!keepClock) { delete save.clock; delete save.crown; delete save.chain; delete save.archive; } save.gameAt = at; }
   store.setItem(SAVE, JSON.stringify({ ...save, ...pick(v as Record<string, unknown>, keys) }));
 }
 
@@ -135,11 +135,13 @@ export class Sync {
   private retryMs = 0;
   private queue: Promise<void> = Promise.resolve();
   private selected = false;
+  private revision?: number;
 
   constructor(private store: AccountStore, private remote: Remote, private onApply: (down: Section[], switched?: boolean) => void, private savedGame: SavedGameAccess, private delayMs = 2000) {}
 
   private ownsLocal(): boolean {
-    return canWriteLocal(this.store) && localAccess(this.store).userId === this.remote.userId;
+    const access = localAccess(this.store);
+    return canWriteLocal(this.store) && access.userId === this.remote.userId && access.revision === this.revision;
   }
 
   /** Takes newer cloud sections, unites lesson names, then sends local changes. */
@@ -148,6 +150,7 @@ export class Sync {
       if (this.stopped || this.selected && !this.ownsLocal()) return;
       if (!this.selected) {
         const switched = selectLocal(this.store, this.remote.userId, () => { stamp(this.store); });
+        this.revision = localAccess(this.store).revision;
         try { if (switched) this.onApply([...SECTIONS], true); }
         catch (error) { localAccess(this.store).blocked = true; throw error; }
         this.selected = true;
@@ -199,7 +202,7 @@ export class Sync {
         row[uploadSection(s, value)] = { at: l.at, v: value };
       }
     }
-    if (this.stopped || !Object.keys(row).length) return;
+    if (this.stopped || !this.ownsLocal() || !Object.keys(row).length) return;
     const kept = await this.remote.push(row);
     if (this.stopped || !this.ownsLocal()) return;
     if (kept) this.take(kept); // another device sent a newer copy meanwhile: it comes down now
@@ -252,8 +255,9 @@ export class Sync {
       stamps[s] = { at: s === 'lessons' ? Math.max(at, stamps[s]?.at ?? at) : at, json: canon(s === 'lessons' ? v : readLocal(this.store)[s]) };
       applied.push(s);
     }
-    if (applied.length) { this.onApply(applied); this.store.setItem(STAMPS, JSON.stringify(stamps)); }
+    if (applied.length) this.onApply(applied);
     if (!this.ownsLocal()) return;
+    if (applied.length) this.store.setItem(STAMPS, JSON.stringify(stamps));
     const rawSave = this.store.getItem(SAVE), rawLessons = this.store.getItem(LESSONS);
     const local = readSections(rawSave, rawLessons);
     // A successful request alone is not a receipt. Each stored section must match the cloud.

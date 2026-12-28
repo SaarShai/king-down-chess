@@ -87,7 +87,7 @@ export async function checkDaylightSetup(browser, origin) {
     for (const king of ['Frost', 'Flame', 'Stratus']) assert.match(await choice(page).locator(`[data-king="${king}"]`).first().innerText(), /not with cards/i, `${king} cannot play with cards`);
     for (const king of ['Mud', 'Spirit', 'Shadow']) assert.doesNotMatch(await choice(page).locator(`[data-king="${king}"]`).first().innerText(), /not with cards/i, `${king} can play with cards`);
     // A line names these three before a choice. None is refused: a press chooses him, the line stays, and Cards goes off.
-    const alone = /Frost, Flame and Sky play without cards\./;
+    const alone = /Choosing Frost, Flame or Sky turns Cards off\./;
     assert.match(await choice(page).innerText(), alone, 'the page names the kings without cards before a choice');
     await choice(page).locator('[data-king="Frost"]').first().click();
     assert.match(await choice(page).innerText(), alone, 'the line stays when such a king is chosen');

@@ -28,6 +28,7 @@ function page({ open = false, offer = true, powers = false } = {}) {
     save: () => { saves.push(JSON.parse(JSON.stringify([scope.crown ?? null, scope.resigned]))); }, showResult: vi.fn(), pacedReplies: () => false, performance, calm: () => true, pieceView: 'figures', boardStyle: 'pixel', boardHost: {},
     screen: {}, clothFits: () => false, findKing: () => 60, rivalName: () => 'Shadow King', arena: {}, sound: true, motion: 'normal', board: undefined, stopGameTime: noop, holdCoach: noop, update: noop, announce: noop, passTurn: noop, lastReplySteps: () => [], replyText: () => '', openingWords: () => '',
     drama: { thinking: noop, replied: noop }, coach: null, turnText: () => '', turnActions: () => [], animate: async () => {}, cards: () => false, effectEndLines: () => [], sentence: () => '', inspected: null, DraftTurn: class {}, endReply: null, colorOf: () => 0,
+    afterPages: undefined, recordFinishedMatch: vi.fn(), crownWaits: () => true, PLAIN_KINGS: ['Spirit', 'Shadow'], forcedColours: () => false, hallLayers: {}, document: { hidden: false },
     sideText: {}, text: { resigned: 'You resigned.', win: 'You win' }, focusFault: noop, crownLine: (rival: string) => `The ${rival} gave up.`, mercyMate: () => '', timedOutGame: false,
   };
   game.context = {}; (game as any).rules = { kings: [null, null] };
@@ -46,6 +47,29 @@ it('ends the match on the player’s move and records the Bot resignation once',
   expect(p.scope.showResult).toHaveBeenCalledOnce();
   expect(p.scope.game.history).toHaveLength(1);
   expect(p.scope.resultLine()).toBe('The Shadow King gave up.');
+});
+
+it('counts the win before the King holds out his crown, and shows the result once after it', async () => {
+  let leave = () => {};
+  const p = page(), crownGiven = vi.fn(() => new Promise<void>(done => { leave = done; }));
+  p.scope.afterPages = { crownGiven };
+  await p.done;
+  expect(p.saves).toEqual([[{ at: 14 }, 1]]);
+  expect(p.scope.recordFinishedMatch).toHaveBeenCalledOnce();
+  expect(crownGiven).toHaveBeenCalledWith(expect.objectContaining({ king: 'Shadow', name: 'Shadow King', winsCrown: true }));
+  expect(p.scope.showResult).not.toHaveBeenCalled();
+  leave(); await new Promise(done => setTimeout(done));
+  expect(p.scope.showResult).toHaveBeenCalledExactlyOnceWith(undefined, true);
+});
+
+it('leaves the next match alone when the player goes on while the crown is shown', async () => {
+  let leave = () => {};
+  const p = page();
+  p.scope.afterPages = { crownGiven: () => new Promise<void>(done => { leave = done; }) };
+  await p.done;
+  p.scope.generation = 2;
+  leave(); await new Promise(done => setTimeout(done));
+  expect(p.scope.showResult).not.toHaveBeenCalled();
 });
 
 it('plays the Bot move when the position does not warrant resignation', async () => {

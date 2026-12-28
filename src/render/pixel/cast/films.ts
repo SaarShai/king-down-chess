@@ -17,7 +17,7 @@ export interface FilmMarks {
   /** Left out when the captured one has no crown to throw. */ skip?: readonly [number, number];
   /** The Pawn is gone, and another figure stands there. */ swap?: number;
   /** [ms, share of the way to the side, share up the board], for a way that is not one square to the side; `courseDown`: down the board; `courseLast`: the last square. */
-  course?: Line; courseDown?: Line; courseLast?: Line;
+  course?: Line; courseDown?: Line; courseLast?: Line; /** So many dots to the side are in the drawings; without it one square of 76. */ reach?: number; /** He is in the air from here, and on the ground again. */ leaves?: number; lands?: number;
   /** His place changes only with the drawing. */ held?: boolean;
   backUp?: Line; hold?: number; /** a jump: from, to, how high */ rise?: readonly [number, number, number]; low?: Line; glide?: Line;
   /** He breaks into his dots in the last so many ms. */ vanish?: number; /** he is bitten from behind */ back?: boolean;
@@ -41,17 +41,18 @@ export interface Spot { i: number; cell: number; x: number; y: number; floorX: n
 /** One figure of a film. The places are the painters' own rule (their rule.py), which was compared with every picture of the films. */
 export class Track {
   private readonly at: number[] = []; readonly end: number = 0; readonly marks: FilmMarks;
-  constructor(readonly sheet: CastSheet, readonly clip: string) { this.marks = marksOf(sheet, clip); for (const f of sheet.clips[clip].frames) { this.at.push(this.end); this.end += f[3]; } }
+  /** `smooth`: he goes on between two drawings on every way, also when it is not as long as the way that was drawn. Without it the drawings go forward by steps and the rest of the way by the clock. */
+  constructor(readonly sheet: CastSheet, readonly clip: string, private readonly smooth = false) { this.marks = marksOf(sheet, clip); for (const f of sheet.clips[clip].frames) { this.at.push(this.end); this.end += f[3]; } }
   index(t: number): number { let i = 0; while (i + 1 < this.at.length && this.at[i + 1] <= t + 1e-6) i++; return i; }
   startOf(i: number): number { return this.at[i]; }
   /** `D` dots to the side and `U` up the board lie before him; `last` is how wide the last square is. */
   place(t: number, D: number, U: number, last: number): Spot {
     const { marks: m, sheet } = this, i = this.index(t), frame = sheet.clips[this.clip].frames[i], x = frame[1]; let y = frame[2], dx = 0, dy = 0;
-    const floor = m.floor?.find(p => p[0] === this.at[i]), sx = floor ? floor[1] : x, up = floor ? floor[2] : 0;
+    const floor = m.floor?.find(p => Math.abs(p[0] - this.at[i]) < .02 /* the sheet rounds both numbers, each in its own way */), sx = floor ? floor[1] : x, up = floor ? floor[2] : 0;
     if (m.glide) dx = round(line(m.glide, t)) - x;
     else if (m.course) {
       const read = m.held ? held : line, way = m.course;
-      dx = m.courseLast ? (D - last) * read(way, t) + (last - 76) * line(m.courseLast, t) : (D - 76) * read(way, t);
+      dx = m.courseLast ? (D - last) * read(way, t) + (last - 76) * line(m.courseLast, t) : this.smooth ? D * read(way, t) - (m.reach ?? 76) * read(way, this.at[i]) : (D - (m.reach ?? 76)) * read(way, t);
       if (U && way[0].length > 2) { const hold = m.hold ?? 0; dy = (U - hold) * read(way, t, 2) + (hold ? hold * line(way, this.at[i], 2) : 0); if (U < 0 && m.courseDown) dy = U * held(m.courseDown, t); }
       if (U > 0 && m.backUp) dx -= line(m.backUp, t);
     }
@@ -63,7 +64,7 @@ export class Track {
 }
 
 /** What a figure of a film shows at a moment. Counted from the first foot of the one who captures, or from the foot of the captured one. */
-export interface FilmAct { cell?: number; x: number; y: number; floorX: number; floorY: number; wide: number; /** 1 looks to the right */ face: number; gone: number;
+export interface FilmAct { cell?: number; x: number; y: number; floorX: number; floorY: number; wide: number; /** 1 looks to the right */ face: number; gone: number; /** Where he is in the order of drawing, when his part in a capture does not say it. */ rank?: number;
   /** The Rook's long arm: its moment, how far it reaches, and the foot it counts from. */ arm?: { t: number; d: number; x: number; y: number };
   /** The shade of an arm on the floor: its first column along his look, and for each column how many dots above and below the line of his foot. */ shade?: { x: number; y: number; half: readonly number[] };
   /** The drawing of the light on the stone, from the foot where the film began. `alone`: it has his shade too. */ light?: { cell?: number; alone: boolean } }

@@ -1,3 +1,4 @@
+import { gridOf, placeLayer } from './sword-grid';
 import { turnOf, type KingTurn } from './king-turn';
 import { reducedMotion } from '../../interface/play/fx';
 
@@ -79,7 +80,8 @@ export class TurnLight {
   private t = DOWN; private light = 0; private asked = 0; private drawn = '';
   constructor(readonly name: string, private readonly king: string, private readonly parts: HTMLImageElement, private readonly turn: KingTurn) { this.canvas.className = 'kd-turn-light'; this.canvas.ariaHidden = 'true'; this.canvas.width = W; this.canvas.height = H; }
   /** Redraws of the sword do not restart the lift or the slow wheel. */
-  show(): void {
+  show(changed = false): void {
+    if (changed) this.drawn = '';
     this.rest();
     this.step(performance.now());
   }
@@ -123,7 +125,7 @@ export class TurnLight {
       }
       this.under.pen.putImageData(under, 0, 0); this.over.pen.putImageData(over, 0, 0);
     }
-    this.drawn = key; fan(this.rays.pen, king, turned, wake); this.pen.clearRect(0, 0, W, H); this.pen.drawImage(this.under.canvas, 0, 0); this.pen.globalAlpha = level; this.pen.drawImage(this.rays.canvas, 0, 0); this.pen.globalAlpha = 1; this.pen.drawImage(this.over.canvas, 0, 0);
+    this.drawn = key; fan(this.rays.pen, king, turned, wake); this.pen.clearRect(0, 0, W + 1, H + 1); this.pen.drawImage(this.under.canvas, 0, 0); this.pen.globalAlpha = level; this.pen.drawImage(this.rays.canvas, 0, 0); this.pen.globalAlpha = 1; this.pen.drawImage(this.over.canvas, 0, 0);
   }
 }
 /** The colour of a figure while it is not his turn, as a painter gave it to the two Kings with a light of their own. */
@@ -142,6 +144,6 @@ export function turnLight(sword: HTMLCanvasElement, view: { king: string; army: 
   const name = view && LIGHTS[view.king] ? `${view.king}-${view.army}` : '', parts = name && get(`kings/${name}-parts`), hides = !parts || view!.pose === 'check' || sword.parentElement?.matches('[data-look-past], [data-state=result], [data-moment]');
   if (!parts || shown && (shown.name !== name || shown.canvas.parentElement !== sword.parentElement)) { shown?.canvas.remove(); shown = undefined; } if (hides) { if (shown) { shown.canvas.style.visibility = 'hidden'; shown.rest(); } return false; }
   const turn = turnOf(sword.parentElement!); shown ??= new TurnLight(name, view!.king, parts, turn); const { canvas } = shown; if (!canvas.isConnected) sword.before(canvas);
-  const dot = parseFloat(sword.style.width) / sword.width;
-  Object.assign(canvas.style, { position: 'absolute', zIndex: '2', left: sword.style.left, top: `${parseFloat(sword.style.top) + TOP * dot}px`, width: `${W * dot}px`, height: `${H * dot}px`, pointerEvents: 'none', imageRendering: 'pixelated', visibility: '' }); shown.show(); return true;
+  const changed = placeLayer(canvas, gridOf(sword)!, 0, TOP, W, H);
+  Object.assign(canvas.style, { position: 'absolute', zIndex: '2', pointerEvents: 'none', imageRendering: 'pixelated', visibility: '' }); shown.show(changed); return true;
 }

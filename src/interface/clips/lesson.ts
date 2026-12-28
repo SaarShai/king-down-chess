@@ -4,8 +4,10 @@ import { lessonText } from '../lesson-words';
  * It plays three times and rests: a tap stops it or plays it again. Reduced motion has three stills, one for each tap.
  * Pixel only: its figures are the figures of that board. A page without a clip, or without its pictures, keeps the small board.
  */
-import { LINEUP_PROMOTION, newPromotionText } from '../../promotion-text';
+import { guidePromotion } from '../../promotion-text';
+import type { PromotionSet } from '../../rules/rules';
 import { CLIPS } from './clips';
+import { deathTouchClip } from './powers';
 import { WIPE, compile, type Clip } from './script';
 import { WIDTH, clipView, heightOf, picturesOf, stillsOf, type Art } from './draw';
 import { TURNS } from './turns';
@@ -16,7 +18,7 @@ import './lesson.css';
 
 type Part = readonly [id: string, name?: string, /** the sentence below this clip, if the page's own sentence says something else */ line?: string, standardPromotion?: boolean];
 /** An entry of the Guide: `piece/A` Archer, `power/IceWall` Ice Wall, `card/Vault` Hop. */
-export interface Entry { id: string; name: string }
+export interface Entry { id: string; name: string; deathTouchReach?: boolean }
 /** Pages with two or three clips, each with a short name on its button. Any other page takes the clip with its own name, so a new clip needs no line here. */
 const OWN: Record<string, readonly Part[]> = {
   'power/Mercy': [['shelter', 'Your pieces', lessonText('power/Mercy')!.second], ['mercy', 'Your King']],
@@ -47,7 +49,7 @@ const LINES: readonly (readonly [icon: string, clip: string, line: string])[] = 
   ['', 'cards', matchRule('cards')],
   ['', 'free', matchRule('turn')],
   ['', 'rest', matchRule('rest')],
-  ['', 'promotion', newPromotionText],
+  ['', 'promotion', guidePromotion().line],
   ['', 'crown', matchRule('crown')],
   ['', 'clock', matchRule('clock')],
   ['', '', matchRule('time')],
@@ -57,7 +59,7 @@ const LINES: readonly (readonly [icon: string, clip: string, line: string])[] = 
   ['', '', matchRule('card')],
 ];
 /** Every rule of a match, one line each. */
-export const matchLines = (promotion = newPromotionText): string[] => LINES.map(([, clip, line]) => clip === 'promotion' ? promotion : line);
+export const matchLines = (promotion = guidePromotion().line): string[] => LINES.map(([, clip, line]) => clip === 'promotion' ? promotion : line);
 /** The clips of rules: they belong to no piece, power or card. */
 export function ruleClips(entries: readonly Entry[]): readonly Clip[] {
   const taken = new Set(entries.flatMap(e => clipsOf(e).map(([id]) => id)));
@@ -93,14 +95,14 @@ type Phase = 'clip' | 'turn' | 'done';
 /** The clip of an entry alone, for the small window of a match (play/clip-window.ts). `said`: the sentence that belongs to the chosen clip. */
 export function clipBox(entry: Entry, still: () => boolean, fail: () => void, said: (line?: string) => void): HTMLElement | null {
   const clips = clipsOf(entry);
-  return clips.length ? player(clips, still, fail, ([, , line]) => said(line)).box : null;
+  return clips.length ? player(clips, still, fail, ([, , line]) => said(line), undefined, entry.deathTouchReach).box : null;
 }
 interface Player { box: HTMLElement; choose(i: number): void; /** The clip has a turn for the player */ turns(): boolean; /** The player acts now */ act(): void; /** The same turn once more */ again(): void; focus(): void }
 
 /** The player of one page: its box, and a way to choose a clip. `still` says if the reader wants no motion; `fail` runs when a picture does not load. With `phase`, the player acts on the board of each clip that has a turn. */
-function player(list: readonly Part[], still: () => boolean, fail: () => void, chosen = (_: Part) => {}, phase?: (now: Phase, clip: string) => void): Player {
+function player(list: readonly Part[], still: () => boolean, fail: () => void, chosen = (_: Part) => {}, phase?: (now: Phase, clip: string) => void, deathTouchReach?: boolean): Player {
   const open = ([id, , , standardPromotion]: Part) => {
-    const source = CLIPS.find(c => c.id === id)!;
+    const source = id === 'deathtouch' ? deathTouchClip(deathTouchReach) : CLIPS.find(c => c.id === id)!;
     const clip = standardPromotion ? { ...source, promotionSet: 'standard' as const } : source;
     const script = compile(clip);
     return { clip, script, high: heightOf(script) };
@@ -119,7 +121,7 @@ function player(list: readonly Part[], still: () => boolean, fail: () => void, c
   /** The board of the clip is the player's now: the gold bar takes the last picture of the clip away. */
   function act(): void {
     if (live || !turns()) return; if (!view || !art) { asked = true; return; } const { id } = part.clip; // the pictures are still on their way: the turn starts with them
-    live = yourTurn({ id, art, sheet, show: () => paint(), still, done: () => { markTried(id); phase!('done', id); } });
+    live = yourTurn({ id, deathTouchReach: part.clip.deathTouchReach, art, sheet, show: () => paint(), still, done: () => { markTried(id); phase!('done', id); } });
     stage.inert = true; place.append(live.box); live.fit(zoomed); rest = false; say(); phase!('turn', id); run(); for (const part of [box, place]) part.scrollIntoView({ block: 'nearest' }); // on a small phone "Try it" can stand below the picture
   }
 
@@ -211,7 +213,7 @@ export function lesson(entry: Entry, page: HTMLElement, still: () => boolean, ri
     // On a small page the two buttons come into view below the words, and cover none of them.
     if (now === 'done') slot.scrollIntoView({ block: 'nearest', behavior: still() ? 'auto' : 'smooth' });
   }
-  const view = player(clips, still, () => { ready = false; watch(false); }, ([part, , line]) => { index = clips.findIndex(([c]) => c === part); words.data = said = line ?? own; }, acts ? phase : undefined);
+  const view = player(clips, still, () => { ready = false; watch(false); }, ([part, , line]) => { index = clips.findIndex(([c]) => c === part); words.data = said = line ?? own; }, acts ? phase : undefined, entry.deathTouchReach);
   body.before(view.box); watch(true);
 }
 
@@ -219,12 +221,12 @@ export function lesson(entry: Entry, page: HTMLElement, still: () => boolean, ri
 const reveal = (rules: HTMLDetailsElement, first: () => Element | null | undefined) => rules.addEventListener('toggle', () => { if (rules.open) first()?.scrollIntoView({ block: 'nearest' }); });
 
 /** What a player asks about a match: lines, and one clip that shows the line that the player taps. Paper has the lines alone. */
-export function matchPage(entries: readonly Entry[], pixel: boolean, still: () => boolean, promotion = newPromotionText, first?: string): HTMLElement {
+export function matchPage(entries: readonly Entry[], pixel: boolean, still: () => boolean, set?: PromotionSet, first?: string): HTMLElement {
   const page = node('article', 'fg-folio clip-match'), list = node('ul', 'clip-lines'), others = ruleClips(entries).filter(c => !LINES.some(([, id]) => id === c.id));
   page.tabIndex = 0; page.setAttribute('aria-label', 'The match'); page.append(list);
   const more = node('details', 'clip-rules'), rest = node('ul', 'clip-lines'); more.append(node('summary', '', 'More rules'), rest); reveal(more, () => rest.children[2] ?? rest.lastElementChild);
   const row = (icon: string, inside: Node | string) => { const li = node('li'); li.dataset.icon = icon; li.append(inside); (icon ? list : rest).append(li); };
-  const lines = matchLines(promotion);
+  const promotion = guidePromotion(set), lines = matchLines(promotion.line);
   const plain = () => {
     list.replaceChildren(); rest.replaceChildren();
     LINES.forEach(([icon], i) => row(icon, lines[i]));
@@ -233,7 +235,7 @@ export function matchPage(entries: readonly Entry[], pixel: boolean, still: () =
   };
   if (!pixel) { plain(); return page; }
   const rows = [...LINES.map(([icon, id], i) => [icon, id, lines[i]] as const), ...others.map(c => ['', c.id, c.name] as const)], shown = rows.filter(([, id]) => CLIPS.some(c => c.id === id));
-  const { box, choose } = player(shown.map(([, id]) => [id, undefined, undefined, id === 'promotion' && promotion !== LINEUP_PROMOTION]), still, () => { box.remove(); plain(); }), buttons: HTMLElement[] = [];
+  const { box, choose } = player(shown.map(([, id]) => [id, undefined, undefined, id === 'promotion' && promotion.standard]), still, () => { box.remove(); plain(); }), buttons: HTMLElement[] = [];
   const mark = (i: number) => buttons.forEach((b, n) => b.setAttribute('aria-pressed', String(n === i)));
   for (const line of rows) {
     const i = shown.indexOf(line); if (i < 0) { row(line[0], line[2]); continue; }

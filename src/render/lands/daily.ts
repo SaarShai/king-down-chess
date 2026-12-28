@@ -1,5 +1,7 @@
+import { inkBox } from './sword-grid';
+import { write } from './imprint';
 import { lessonWords } from '../../interface/lesson-words';
-import { fit, isReady, ready, widthOf, wrap, write, type Tone } from '../../interface/play/page/letters';
+import { fit, isReady, ready, widthOf, wrap, type Tone } from '../../interface/play/page/letters';
 import { isPiece, named, writeNamed } from './named';
 import { askOf, drawAsk, type Ask } from './ask';
 import { lightInStone } from './stone';
@@ -123,20 +125,20 @@ export function drawSteps(pen: CanvasRenderingContext2D, steps: readonly Step[],
     else { const dip = pressed === id ? 3 : down; show(text === 'Cancel' ? 'close' : 'undo', 268, 869 + dip); if (cut) write(pen, text, { face: 'bold', size: 22, tone: 'silver', x: 298, y: 878 + dip, anchor: 0 }); }
   }
   // The small gold stone parts the two words, as in a match.
-  if (steps.length > 1) { const y = 876 + down, x = steps[0].pair ? 396 : 388; pen.fillStyle = '#71708d'; for (let k = 0; k <= 17; k++) for (const s of [-1, 1]) pen.fillRect(x - 1 + Math.round(k * 4 / 17), y + s * k, 1, 1); stone(pen, x, y, 5); }
+  if (steps.length > 1) { const y = 876 + down, x = steps[0].pair ? 396 : 388; pen.fillStyle = '#71708d'; for (let k = 0; k <= 17; k++) for (const s of [-1, 1]) inkBox(pen, x - 1 + Math.round(k * 4 / 17), y + s * k, 1, 1); stone(pen, x, y, 5); }
 }
 /** The slider of the answer: a stop for each turn, the way behind the gem in gold, and the two arrows at its ends. */
 const HALF = 180;
 function plate(pen: CanvasRenderingContext2D, { at, all }: { at: number; all: number }, get: Hand['get'], pressed: string): void {
   const show = (name: string, x: number, y: number) => { const image = get(name); if (image) pen.drawImage(image, x, y); }, seat = (stop: number) => MIDDLE - HALF + Math.round(2 * HALF * stop / all); show(`${FOLDER}replay.webp`, 108, 725);
-  pen.fillStyle = '#080b19'; pen.fillRect(seat(at), 792, MIDDLE + HALF + 1 - seat(at), 7);
-  pen.fillStyle = '#ffdd97'; for (let stop = 0; stop <= all; stop++) pen.fillRect(seat(stop), 805, 2, 8);
+  pen.fillStyle = '#080b19'; inkBox(pen, seat(at), 792, MIDDLE + HALF + 1 - seat(at), 7);
+  pen.fillStyle = '#ffdd97'; for (let stop = 0; stop <= all; stop++) inkBox(pen, seat(stop), 805, 2, 8);
   for (const [on, side, name] of [[at > 0, -1, 'less'], [at < all, 1, 'more']] as const) { const image = on && get('ends/slider-on'); if (image) { pen.save(); pen.translate(MIDDLE, 785 + (pressed === name ? 1 : 0)); if (side < 0) pen.scale(-1, 1); pen.drawImage(image, 212, -14); pen.restore(); } }
   show('ends/slider-gem', seat(at) - 18, 777);
 }
 /** A small gold stone, grey when the power rests. */
 export function stone(pen: CanvasRenderingContext2D, x: number, y: number, r: number, live = true): void {
-  for (const [n, ink] of [[r + 1, '#170e1c'], [r - 1, live ? '#ffbc4b' : '#aca6ad']] as const) { pen.fillStyle = ink; for (let k = -n; k <= n; k++) pen.fillRect(x - n + Math.abs(k), y + k, 2 * (n - Math.abs(k)) + 1, 1); }
+  for (const [n, ink] of [[r + 1, '#170e1c'], [r - 1, live ? '#ffbc4b' : '#aca6ad']] as const) { pen.fillStyle = ink; for (let k = -n; k <= n; k++) inkBox(pen, x - n + Math.abs(k), y + k, 2 * (n - Math.abs(k)) + 1, 1); }
 }
 /** The pictures of the page, asked for early. */
 export const DAILY_PICTURES = ['trays', 'paper', 'covered', 'sword', 'replay'].map(name => `${FOLDER}${name}.webp`);

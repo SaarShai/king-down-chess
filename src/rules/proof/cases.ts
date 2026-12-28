@@ -17,6 +17,8 @@ export interface Setup {
   hand?: string;
   /** Castling and en passant. */
   classic?: boolean;
+  /** A match that began before the first update: Death Touch reaches 2 squares (rules/readings.ts, `wall`). */
+  earlier?: boolean;
 }
 export interface Case extends Setup {
   /** The sentence of the page, or the combination, in plain words. */
@@ -56,11 +58,11 @@ function cardsOf(text: string): CardName[] {
   });
 }
 
-export function rulesOf({ kings, hand, classic }: Setup): Partial<Rules> {
+export function rulesOf({ kings, hand, classic, earlier }: Setup): Partial<Rules> {
   const config = gameConfig('play'), pair = kings ? kingsOf(kings) : [null, null] as const;
   const [white, black = white] = (hand ?? '').split('/').map(cardsOf);
   const mode = config.modeOf(pair.some(Boolean), white.length + black.length > 0);
-  return { ...config.rules(mode, pair, [white, black]), ...(classic ? { classicChess: true } : {}) };
+  return { ...config.rules(mode, pair, [white, black]), ...(classic ? { classicChess: true } : {}), ...(earlier ? { deathTouchReach: true } : {}) };
 }
 
 export function open(c: Setup & { fen: string }): Game {

@@ -1,5 +1,7 @@
 /** The choice of lineup before the first move of a Bot match. The sword draws the name on its
- * parchment. The plain scroll uses the same controls and the same editor. */
+ * parchment. The plain scroll uses the same controls and the same editor. It needs their
+ * styles even before the sword scenery has loaded, such as on a first offline match. */
+import '../../render/lands/lineup.css';
 import { swordAsked } from '../../render/lands/bar-asked';
 import { FIRST_DEAL } from '../../first-deal';
 import { openLineups, type LineupEditor } from './lineup-editor';

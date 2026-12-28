@@ -7,7 +7,8 @@ import { DEFAULT_OPTIONS } from '../match/setup';
 import { createArguments, readSetup } from '../plugin/screens/setup-model';
 import { MatchServiceError } from '../match/service';
 import { AuthenticationError, AuthenticationUnavailable } from '../plugin/auth';
-import { APP_ORIGIN, createApiHandler, createInternalHandler, MAX_ACTIVE_ENGINE, MAX_API_BODY, sessionVerifier, type ApiOptions } from './http';
+import { APP_ORIGIN, createApiHandler, createInternalHandler, MAX_ACTIVE_ENGINE, MAX_API_BODY, sessionVerifier, type ApiOptions, type InternalOptions } from './http';
+import { TURN_EMAILS } from '../online/turn-messages';
 import type { Pool } from 'pg';
 import { createWebAccountAccess } from './account-access';
 import { readWebAccountAccess } from '../online/account-access';
@@ -35,6 +36,7 @@ const operations = new Set([
  'DELETE /api/me/deletion',
  'GET /api/me/notifications',
  'PUT /api/me/notifications',
+ 'POST /api/me/progress',
  'GET /api/relations',
  'POST /api/relations',
  'DELETE /api/relations',
@@ -62,7 +64,7 @@ function useApi(options: Partial<ApiOptions>) {
  const api = createApiHandler({ ...defaults, ...options });
  server.removeAllListeners('request'); server.on('request', (req, res) => { void api(req, res); });
 }
-async function serve(options: Partial<ApiOptions> = {}, internal: { secret?: string } = {}) {
+async function serve(options: Partial<ApiOptions> = {}, internal: Partial<InternalOptions> = {}) {
  server = createServer(); server.listen(0, '127.0.0.1'); await once(server, 'listening');
  address = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
  const pair = await generateKeyPair('ES256'); other = (await generateKeyPair('ES256')).privateKey;
@@ -71,7 +73,7 @@ async function serve(options: Partial<ApiOptions> = {}, internal: { secret?: str
  sign = (claims = {}, key = pair.privateKey) => { const now = Math.floor(Date.now() / 1000);
   return new SignJWT({ iss: issuer, aud: 'authenticated', sub: alice, role: 'authenticated', is_anonymous: false, session_id: 's', iat: now, exp: now + 300, ...claims }).setProtectedHeader({ alg: 'ES256', kid: 'test' }).sign(key); };
  games = { friends: vi.fn(async () => ({ friends: [], next_after: null })), invitations: vi.fn(async () => ({ invitations: [], next_before: null })), friendRequests: vi.fn(async () => []), declineInvite: vi.fn(async () => ({ state: 'declined' })), create: vi.fn(async () => view), view: vi.fn(async () => view), command: vi.fn(async () => view), inbox: vi.fn(async () => []), invite: vi.fn(), join: vi.fn(async () => view), preview: vi.fn(async () => ({ code: 'ABC234', options: DEFAULT_OPTIONS, kind: 'friend', colour: 'black', creator: { handle: 'host', icon: null }, expires_at: 'soon' })), find: vi.fn(async () => view), accept: vi.fn(async () => view), cancel: vi.fn(async () => view), lobby: vi.fn(async () => ({ games: [] })), record: vi.fn(async () => ({ total: 3 })), history: vi.fn(async () => ({ games: [], next_before: null })), seen: vi.fn(), sweep: vi.fn(async () => 0) };
- accounts = { notices: vi.fn(async () => ({ notices: [], next_notices_before: null })), profile: vi.fn(async () => ({ user_id: alice })), relate: vi.fn(async () => undefined), ...Object.fromEntries(['updateSettings', 'setHandle', 'requestDeletion', 'cancelDeletion', 'notificationPrefs', 'setNotificationPrefs', 'relations', 'unrelate'].map(name => [name, vi.fn()])) };
+ accounts = { notices: vi.fn(async () => ({ notices: [], next_notices_before: null })), profile: vi.fn(async () => ({ user_id: alice })), relate: vi.fn(async () => undefined), here: vi.fn(async () => undefined), ...Object.fromEntries(['updateSettings', 'setHandle', 'requestDeletion', 'cancelDeletion', 'notificationPrefs', 'setNotificationPrefs', 'relations', 'unrelate'].map(name => [name, vi.fn()])) };
  safety = { report: vi.fn() };
  players = { profile: vi.fn(async () => ({ user_id: alice, handle: 'alice', icon: null })), settings: vi.fn(async () => ({ symbols_only: false, show_threats: true, online_visible_to: 'mutual', last_setup: null })), handle: vi.fn(async () => ({ user_id: alice, handle: 'alice', icon: null })), block: vi.fn(async () => true), blocks: vi.fn(async () => []), toolTry: vi.fn() };
  defaults = { games: games as never, accounts: accounts as never, safety: safety as never, players: players as never, publicOrigin: address, operations, webAccountAccess, admit: () => () => {}, currentUser: async () => {}, verify: sessionVerifier(supabase, keys), ...options };
@@ -685,9 +687,29 @@ describe('internal job endpoints', () => {
   expect([tick.status, tick.headers.get('Cache-Control'), await tick.json()]).toEqual([200, 'no-store', { ended: 0 }]);
   expect((await fetch(`${address}/internal/tick`, { headers: { 'X-Kingdown-Internal': secret } })).status).toBe(405);
   expect((await fetch(`${address}/internal/other`, { method: 'POST', headers: { 'X-Kingdown-Internal': secret } })).status).toBe(404);
-  for (const path of ['outbox', 'reminders']) {
+  for (const path of ['outbox', 'reminders', 'reports', 'messages']) { // 'reports' needs an address for the notices, 'messages' the owner's switch
    const response = await fetch(`${address}/internal/${path}`, { method: 'POST', headers: { 'X-Kingdown-Internal': secret } });
    expect([response.status, (await response.json()).code]).toEqual([404, 'NOT_FOUND']);
+  }
+ });
+ it('have the "your turn" job only with the owner\'s switch and the mail settings, and only for the secret', async () => {
+  const run = (headers: Record<string, string> = { 'X-Kingdown-Internal': secret }) => fetch(`${address}/internal/messages`, { method: 'POST', headers });
+  const send = vi.fn(async () => {}), query = vi.fn(async () => ({ rows: [] }));
+  for (const [given, status] of [[{ turnEmails: false, send }, 404], [{ send }, TURN_EMAILS ? 200 : 404], [{ turnEmails: true }, 404], [{ turnEmails: true, send }, 200]] as const) {
+   server.closeAllConnections(); await new Promise(done => server.close(done));
+   await serve({}, given);
+   games.store = { pool: { query, connect: async () => ({ query, release() {} }) } } as never;
+   expect((await run({})).status).toBe(403);
+   expect((await run()).status, JSON.stringify(given)).toBe(status);
+  }
+  expect(send).not.toHaveBeenCalled();
+ });
+ it('notes a visit to the list of matches only while the "your turn" emails are on', async () => {
+  const token = await sign();
+  for (const turnEmails of [false, true]) {
+   useApi({ accounts: { ...accounts, turnEmails } as never });
+   expect((await call('/api/me/games?invitations=1', { token })).status).toBe(200);
+   expect(accounts.here).toHaveBeenCalledTimes(turnEmails ? 1 : 0);
   }
  });
  it('stay closed without a secret of at least 32 characters', async () => {

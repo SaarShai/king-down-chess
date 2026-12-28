@@ -1,5 +1,6 @@
+import { write } from './imprint';
 import { drawSteps, even, pageOf, stone, words, type DailyView, type Hand, type Step } from './daily';
-import { isReady, ready, widthOf, write, type Tone } from '../../interface/play/page/letters';
+import { isReady, ready, widthOf, type Tone } from '../../interface/play/page/letters';
 import { writeNamed } from './named';
 import { drawAsk } from './ask';
 import { chain, menu, PHONE, shade } from './sword-phone';

@@ -34,7 +34,7 @@ const CASES: readonly Case[] = [
   { name: 'Queen, Paladin, Beast, Archer, Ogre and pawn all stand beside a Guard or on its lines: none captures it', fen: 'k6K/8/3Q4/8/1L1gSA2/2P1O3/1M6/8 w - - 0 1', legal: 'Oe3>d4-c5', illegal: 'Qd6xd4 Lb4xd4 Se4xd4 Af4*d4 Oe3xd4 c3xd4' },
   { name: 'Rook, Bishop, Knight, Ogre, Beast and Queen of Black do not capture a white Guard', fen: '7k/3q4/8/1n6/2sG1r2/3ob3/3m4/K7 b - - 0 1', legal: 'Od3>d4-d5', illegal: 'Qd7xd4 Nb5xd4 Sc4xd4 Rf4xd4 Od3xd4 Be3xd4' },
   { name: 'A pawn and a Maester beside a Guard do not capture it', fen: '7k/8/8/2pm4/3G4/8/8/K7 b - - 0 1', legal: 'c5-c4', illegal: 'c5xd4 Md5xd4 Md5<>d4' },
-  { name: 'Death Touch captures a Guard two squares ahead without moving', fen: '8/8/8/3g4/8/3K4/8/7k w - - 0 1', kings: 'Shadow:DeathTouch,none', play: 'Kd3*d5', board: '8/8/8/8/8/3K4/8/7k' },
+  { name: 'Death Touch captures a Guard two squares ahead without moving', fen: '8/8/8/3g4/8/3K4/8/7k w - - 0 1', kings: 'Shadow:DeathTouch,none', play: 'Kd3*d5', board: '8/8/8/8/8/3K4/8/7k', earlier: true },
   { name: 'A Darkness king steps two squares but does not capture a Guard there', fen: '8/p7/8/3g4/8/3K4/P7/7k w - - 0 1', kings: 'Shadow:Darkness,none', legal: 'Kd3-d4 Kd3-d1', illegal: 'Kd3xd5 Kd3*d5' },
   { name: 'A king may not capture a Guard that a rook defends', fen: '3r4/8/8/8/8/3g4/3K4/7k w - - 0 1', only: { d2: 'Kd2-e2 Kd2-c2 Kd2-d1 Kd2-e3 Kd2-e1 Kd2-c3 Kd2-c1' } },
   { name: 'A Maester swaps with a friendly Guard beside it', fen: '7k/8/8/8/8/8/2MG4/K7 w - - 0 1', play: 'Mc2<>d2', board: '7k/8/8/8/8/8/2GM4/K7' },

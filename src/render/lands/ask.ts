@@ -1,4 +1,6 @@
-import { fit, isReady, write } from '../../interface/play/page/letters';
+import { inkBox } from './sword-grid';
+import { write } from './imprint';
+import { fit, isReady } from '../../interface/play/page/letters';
 
 /** "Capture or push?" as the choice of the new piece asks (after/new-piece.ts): the question on the scroll with Cancel behind a line, and here the two answers on the blade.
  * The buttons are those of the match. sword.css lays them above the drawing, in every form of the scroll. */
@@ -18,6 +20,6 @@ export function askOf(game: HTMLElement): Ask | undefined {
 export function drawAsk(pen: CanvasRenderingContext2D, { title, cancel }: Ask, [x, y, w, h]: Box, pressed: string): void {
   if (!isReady()) return; const line = Math.round(x + w * QUESTION), middle = Math.round(y + h / 2), large = w > 400 ? 26 : 20, tall = w > 400 ? 16 : 12;
   write(pen, title, { face: 'strong', size: fit(title, large, line - x - 12, 1, 'strong', 14).size, tone: 'ink', x: Math.round((x + line) / 2), y: middle });
-  pen.fillStyle = '#bd8e6e'; pen.fillRect(line, middle - tall, 1, 2 * tall); pen.fillStyle = '#fff1cb'; pen.fillRect(line + 1, middle - tall + 1, 1, 2 * tall);
+  pen.fillStyle = '#bd8e6e'; inkBox(pen, line, middle - tall, 1, 2 * tall); pen.fillStyle = '#fff1cb'; inkBox(pen, line + 1, middle - tall + 1, 1, 2 * tall);
   write(pen, cancel, { face: 'strong', size: fit(cancel, w > 400 ? 20 : 17, x + w - line - 10, 1, 'strong', 14).size, tone: 'umber', x: Math.round((line + x + w) / 2) + 1, y: middle + (pressed === 'cancel' ? 2 : 0) });
 }

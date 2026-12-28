@@ -1,5 +1,6 @@
 import { placePaperGrid } from '../../interface/play/board-cursor';
 import { mini } from './mini';
+import { iconCoverage, SAMPLES } from './icon-coverage';
 import './letters.css';
 import { bar, beam, brokenCrown, chevron, crown, disc, dots, ENAMEL, frame, glint, grow, medal, oak, plate, tinyCrown, type Cells } from './paint';
 import { lower, raise } from './standard';
@@ -76,12 +77,10 @@ async function iconOf(svg: SVGElement, n: number, look: Pick<CSSStyleDeclaration
 const icons = new Map<string, Promise<string>>(), medals = new Map<string, string>();
 async function drawIcon(text: string, n: number): Promise<string> {
   const image = await loaded('data:image/svg+xml,' + encodeURIComponent(text));
-  let best: Float32Array | undefined, sharp = -1;
-  for (const dx of [0, .25, .5, -.25]) for (const dy of [0, .25, .5, -.25]) {
-    const c = cover(image, n, n, [dx, dy, n, n], (_, __, ___, a) => a > 128); let sum = 0, of = 0;
-    for (const v of c) if (v > .04) { sum += Math.abs(v - .5); of++; }
-    if (of && sum / of > sharp + .004) { sharp = sum / of; best = c; }
-  }
+  const source = document.createElement('canvas'); source.width = source.height = n * SAMPLES;
+  const raster = source.getContext('2d', { willReadFrequently: true })!;
+  raster.drawImage(image, 0, 0, source.width, source.height);
+  const best = iconCoverage(raster.getImageData(0, 0, source.width, source.height).data, n);
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = n; const pen = canvas.getContext('2d', { willReadFrequently: true })!, out = pen.createImageData(n, n);
   best?.forEach((v, i) => { out.data[i * 4 + 3] = v >= .5 ? 255 : 0; }); pen.putImageData(out, 0, 0); return `url(${canvas.toDataURL()})`;
 }

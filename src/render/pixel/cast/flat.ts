@@ -1,5 +1,6 @@
 // The living figures for the flat Pixel board (PixelBoard.ts), which draws whole pictures on a 2D canvas. It comes only when they are on.
 import { CastPlayer } from './clips';
+export { IdleCast, idleMatch, slowDevice } from './idle';
 import { loadCast, type CastArt } from './load';
 
 /** One drawing in one army: a canvas with one pixel for each art pixel, and its cell as in atlas.json. */
@@ -9,7 +10,17 @@ export class FlatCast {
   private readonly arts = new Map<string, CastArt>();
   private readonly asked = new Set<string>();
   /** The sheets of the characters in this position, each one time: a lost one is asked for again by the next match. */
-  ask(names: Iterable<string>): void { for (const name of names) if (!this.asked.has(name)) { this.asked.add(name); void loadCast(name).then(art => { if (art) this.arts.set(name, art); }); } }
+  ask(names: Iterable<string>): void {
+    for (const name of names) if (!this.asked.has(name)) {
+      this.asked.add(name);
+      void loadCast(name).then(art => {
+        if (art) this.arts.set(name, art);
+        void art?.quiet?.then(extra => { if (extra) this.arts.set(`idle/${name}`, extra); });
+      });
+    }
+  }
+  /** A late sheet can supply a quiet act without replacing the pieces in a move. */
+  idleName(name: string): string { return this.arts.has(`idle/${name}`) ? `idle/${name}` : name; }
   /** A figure for one movement. Undefined: his sheet is not here, and he moves as before. */
   player(name: string): CastPlayer | undefined { const art = this.arts.get(name); return art && new CastPlayer(art.sheet, false); }
   /** This player moves this character. A figure can become another one in the middle of a movement (a promotion, a card). */

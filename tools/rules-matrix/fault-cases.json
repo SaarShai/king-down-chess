@@ -1,7 +1,7 @@
 {
  "schemaVersion": 1,
  "engine": {
-  "sourceDigest": "d8d96b28a570861b37a140a818dbaa725f681d338ba61df5d4159dd98a2dff76"
+  "sourceDigest": "d305391230177224903c6e107ae2a65dd11fa8c16d1ece0e46565ab499521ab4"
  },
  "rate": {
   "caught": 16,
@@ -72,7 +72,7 @@
    "lan": "!Q:d4",
    "first": {
     "oracle": "invariant state.marks",
-    "where": "status witness status:markLeft|card:EarthQuake (corpus entry 1252, ply 1)"
+    "where": "status witness status:markLeft|card:EarthQuake (corpus entry 1253, ply 1)"
    }
   },
   {
@@ -179,7 +179,7 @@
    "lan": "Md1<>a1",
    "first": {
     "oracle": "status witness digest (the legal set before the witness ply differs)",
-    "where": "status witness status:rallying|hook:swap (corpus entry 1529, ply witness)"
+    "where": "status witness status:rallying|hook:swap (corpus entry 1528, ply witness)"
    }
   },
   {
@@ -349,32 +349,37 @@
   },
   {
    "fault": "deathtouch-mirror",
-   "oracle": "invariant",
-   "check": "check.attack-oracle",
+   "oracle": "pair-digest",
+   "clean": {
+    "legalBefore": "54c66e45da0a89fedbc7bd007b3d1de09504be2869114f15385437550e0181a9",
+    "after": "7ce2c644f7dfa00f2d767fc6996848ba49c43d77b5ddeb1b735f356dd9a46a2c",
+    "legalAfter": "a1417def95f86d58f1ba9ef929c7ddcaa1d1f2a873387a5f22f206e28dac8246"
+   },
+   "digest": {
+    "witness": "card:Strike|power:DeathTouch",
+    "what": "move 0 (Nh2-f1) is not legal"
+   },
    "rules": {
     "deathTouchReach": true,
     "deathTouchReachForwardBack": true,
     "kings": [
+     null,
      {
       "king": "Shadow",
       "power": "DeathTouch"
-     },
-     {
-      "king": "Spirit",
-      "power": "HolyLight"
      }
     ]
    },
-   "fen": "5K2/3k4/8/8/8/8/8/8 w - - 0 1",
+   "fen": "8/8/8/8/8/2K1k3/7N/8 w - - 0 1",
    "move": {
     "captures": [],
-    "from": 61,
-    "to": 53
+    "from": 18,
+    "to": 17
    },
-   "lan": "Kf8-f7",
+   "lan": "Kc3-b3",
    "first": {
-    "oracle": "invariant check.attack-oracle",
-    "where": "product walk ply 262"
+    "oracle": "pair witness digest (move 0 (Nh2-f1) is not legal)",
+    "where": "pair witness card:Strike|power:DeathTouch (corpus entry 682, ply witness)"
    }
   },
   {
@@ -406,31 +411,22 @@
   {
    "fault": "search-swap-legality",
    "oracle": "invariant",
-   "check": "key.search-legal",
+   "check": "key.probe-after",
    "rules": {
-    "kings": [
-     {
-      "king": "Frost",
-      "power": "IceWall"
-     },
-     {
-      "king": "Flame",
-      "power": "Haste"
-     }
-    ],
     "maesterSwapEnemy": true
    },
-   "fen": "1k6/8/8/8/8/8/3r4/2M2K2 w - - 0 1",
+   "fen": "8/5k2/5m2/6p1/6M1/8/8/5K2 w - - 0 1",
    "move": {
-    "captures": [],
-    "from": 2,
-    "swap": true,
-    "to": 5
+    "captures": [
+     38
+    ],
+    "from": 30,
+    "to": 38
    },
-   "lan": "Mc1<>f1",
+   "lan": "Mg4xg5",
    "first": {
-    "oracle": "invariant key.search-legal",
-    "where": "lab walk ply 619"
+    "oracle": "invariant key.probe-after",
+    "where": "lab walk ply 917"
    }
   },
   {
@@ -491,7 +487,7 @@
    "lan": "d7-d5",
    "first": {
     "oracle": "status witness digest (the legal set after the witness ply differs)",
-    "where": "status witness status:enPassant|power:Darkness (corpus entry 1743, ply witness)"
+    "where": "status witness status:enPassant|power:Darkness (corpus entry 1740, ply witness)"
    }
   }
  ],

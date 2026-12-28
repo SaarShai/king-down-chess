@@ -130,8 +130,8 @@ describe('classic chess: castling has its own move text', () => {
 
   it('a Death Touch shot from the king square and an Earth Quake on it keep the rights', () => {
     classic({ ...POWERS_BALANCED, kings: [{ king: 'Shadow', power: 'DeathTouch' }, null] });
-    const shot = fromFen('4k3/8/8/8/8/4n3/8/R3K2R w KQ - 0 1');
-    const m = legalMoves(shot).find(x => x.from === parseSq('e1') && x.to === parseSq('e1') && x.captures[0] === parseSq('e3'))!;
+    const shot = fromFen('4k3/8/8/8/8/8/4n3/R3K2R w KQ - 0 1');
+    const m = legalMoves(shot).find(x => x.from === parseSq('e1') && x.to === parseSq('e1') && x.captures[0] === parseSq('e2'))!;
     expect(m).toBeDefined();
     expect(makeMove(shot, m).castle).toBe(3);
     classic({ ...POWERS_BALANCED, kings: [{ king: 'Shadow', power: 'Darkness' }, null], hands: [['EarthQuake'], []] });

@@ -7,14 +7,18 @@ import type { GameRules } from '../../game-rules';
 import { K, L, colorOf, typeOf, type Move, type Position } from '../../rules/engine';
 import { cardLender } from '../effects/card-action';
 import type { BoardState, StateKind } from '../effects/states';
+import type { CardFilm } from '../pixel/cast/card-films';
+import type { Blocks } from '../pixel/cast/load';
 import { powerName } from '../pixel/power-name';
 import { FOOT_OFFSET_Z } from './AnimatedPaperPiece';
 import type { PaperBoardScene } from './PaperBoardScene';
+import type { Broken } from './PixelCourt';
+import { filmed, shaken } from './PixelFilms';
 import { PixelInk, type Look } from './PixelInk';
 import type { BoardCast, Glide, PixelMagic } from './PixelStage';
 import { BOARD_Y, squareToWorld, TILE_SIZE, type PaperPieceHandle } from './types';
 import { SCENES, coverOn, type CoverKind, type Scene } from './PixelScenes';
-import { FIRE_MS, FLAME_MS, falling, fireAsked, lightBodies, lightStones } from './PixelFire';
+import { FIRE_LEAD, FIRE_MS, FLAME_MS, falling, fireAsked, lightBodies, lightStones, stampOn } from './PixelFire';
 import { asksNow, drawAsks, signArt, signCells, signOn, stoneOf, wantSigns } from './PixelSigns';
 import { figuresHere, onCues } from '../lands/stone';
 
@@ -28,6 +32,8 @@ export interface Body extends PaperPieceHandle {
   readonly taken?: boolean;
   /** Milliseconds to the King's stamp or power gesture, before the fire spreads. */
   readonly firewallContact?: number;
+  /** Stamping heel relative to the standing pivot, in dots along his look. */
+  readonly stampFoot?: number;
   /** Where it looks on the screen: 1 right, -1 left. */
   readonly way?: number;
   /** A Paladin turns his face from the heat before his hammer. */
@@ -46,7 +52,17 @@ export interface Ground {
   project(): void;
   shift(z: number): number;
   swing(p: PaperPieceHandle, target: PaperPieceHandle, lead: number, follow: number, stationary: boolean, push: boolean): void;
+  /** The approved film of this card or power begins now. Undefined: none for these figures or this way, or it is not here. */
+  films?(cast: Cast, pace: number): Filmed | undefined;
+  /** The approved film of the Earthquake begins now, when it is here. */
+  quake?(before: Position, move: Move, pace: number): Quake | undefined;
+  /** The stone in this picture: broken as at this moment, or whole. */
+  breaks?(broken?: Broken, ms?: number): void;
 }
+/** A film of a card or a power that plays (pixel/cast/card-films.ts). `foot`: where a figure of it, or a square, is on the screen now. */
+export interface Filmed { film: CardFilm; blocks(cell: number): Blocks; foot(on: string, t: number): Spot | undefined }
+/** An Earthquake that plays. `feet`: where its dust and stones lie. `way`: how the piece from this square goes, on the clock of the film. */
+export interface Quake { film: CardFilm; broken: Broken; blocks(cell: number): Blocks; feet(on: string): readonly Spot[]; way(square: number): { delay: number; hop: number; ms: number } }
 /** A place on the screen in device pixels, with its place on the board for the order of drawing. */
 export interface Spot { x: number; y: number; at: { x: number; y: number; z: number } }
 /** Where the moving figure was, for what it leaves behind. */
@@ -71,7 +87,7 @@ export interface Cast {
 }
 
 /** `pawn`: this shelter does not hold a pawn off. */
-interface Cover { kind: CoverKind; owner: number; sq: number; body: Body; born: number; free?: number; sure: boolean; pawn?: boolean; /** Who stands with his hammer at this new fire (approved/films/bc-firewall.mp4). */ foe?: Body }
+interface Cover { kind: CoverKind; owner: number; sq: number; body: Body; born: number; footX?: number; free?: number; sure: boolean; pawn?: boolean; /** Who stands with his hammer at this new fire (approved/films/bc-firewall.mp4). */ foe?: Body }
 
 const drawn = (piece: PaperPieceHandle | undefined): Body | undefined => piece && 'foot' in piece && 'frame' in piece ? piece as Body : undefined;
 const COVERS: Partial<Record<StateKind, CoverKind>> = { freeze: 'freeze', ward: 'ward', firewall: 'firewall', 'holy-light': 'holy', mercy: 'light' };
@@ -100,8 +116,15 @@ export class PixelLayers {
     this.stage.scene.boardGroup.add(ink.mesh);
     return ink;
   }
+  /** A layer at one place in the order of drawing, before or behind all figures of that place. */
+  order(at: Spot, order: number): PixelInk {
+    let ink = this.orders.get(order); if (!ink) this.orders.set(order, ink = this.add(order));
+    if (!this.ordered.has(order)) { this.ordered.add(order); ink.start(this.stage.zoom); }
+    return ink.at(at.x, at.y);
+  }
+  private readonly orders = new Map<number, PixelInk>(); private readonly ordered = new Set<number>();
   start(): void {
-    this.used = [];
+    this.used = []; this.ordered.clear();
     this.rises.length = 0;
     this.ground.start(this.stage.zoom);
     this.sky.start(this.stage.zoom);
@@ -129,11 +152,12 @@ export class PixelLayers {
     this.ground.finish();
     this.sky.finish();
     this.depths.forEach((ink, i) => { if (i >= this.used.length) ink.start(1); ink.finish(); });
+    for (const [order, ink] of this.orders) { if (!this.ordered.has(order)) ink.start(1); ink.finish(); }
   }
   /** Take everything off the picture, as when symbols replace the figures. */
-  hide(): void { for (const ink of [this.ground, this.sky, ...this.depths]) ink.mesh.visible = false; }
-  get visible(): boolean { return this.ground.mesh.visible || this.sky.mesh.visible || this.depths.some(d => d.mesh.visible); }
-  dispose(): void { for (const ink of [this.ground, this.sky, ...this.depths]) ink.dispose(); }
+  hide(): void { for (const ink of [this.ground, this.sky, ...this.depths, ...this.orders.values()]) ink.mesh.visible = false; }
+  get visible(): boolean { return this.ground.mesh.visible || this.sky.mesh.visible || this.depths.some(d => d.mesh.visible) || [...this.orders.values()].some(d => d.mesh.visible); }
+  dispose(): void { for (const ink of [this.ground, this.sky, ...this.depths, ...this.orders.values()]) ink.dispose(); }
 }
 
 /** The powers of one board. It has a clock only while a power plays or a cover grows. */
@@ -162,6 +186,8 @@ export class PixelPowers implements PixelMagic {
     const { kings, hands } = context.rules;
     if (kings.some(k => k?.power) || hands.some(h => h.length)) (globalThis.requestIdleCallback ?? setTimeout)(() => this.want());
   }
+  /** The powers of both kings and the cards in both hands. */
+  names(): Set<string> { const { kings = [], hands = [] } = this.context?.rules ?? {}; return new Set<string>([...kings.map(k => k?.power ?? ''), ...hands.flat()]); }
   /** Take everything off the picture, as when symbols replace the figures. */
   hide(): void { figuresHere(false); this.layers.hide(); this.signs?.hide(); }
 
@@ -171,7 +197,8 @@ export class PixelPowers implements PixelMagic {
     // The light of a king lies on the stone: who walks leaves it there. The next position lights the new square.
     if (move.to !== move.from) for (const c of this.covers) if (c.sq === move.from && c.free === undefined && (c.kind === 'light' || c.kind === 'holy')) { c.free = 0; this.run(pace); }
     const cast = this.read(before, move);
-    if (!cast) return;
+    if (!cast) return this.shakes(before, move, pace);
+    const film = this.stage.films?.(cast, pace); if (film) cast.scene = filmed(film);
     const { scene } = cast, struck = new Set<number>();
     this.casts.add(cast);
     this.promise(before, cast);
@@ -180,7 +207,7 @@ export class PixelPowers implements PixelMagic {
     this.run(pace);
     const drive = (curve: (u: number) => number) => (u: number) => { cast.u = u; return curve(u); };
     return {
-      lead: 0, pace, fixed: !!scene.throws, contact: scene.throws && scene.throws * pace,
+      lead: 0, pace, filmed: !!film, fixed: !!scene.throws, contact: scene.throws && scene.throws * pace,
       hit: square => {
         // Each capture of a chain has its own contact, on its own square.
         const next = move.captures.length > 1 && move.captures.includes(square) && !struck.has(square);
@@ -197,6 +224,13 @@ export class PixelPowers implements PixelMagic {
           glide(piece, move.from, move.to, ms, (scene.high ?? .4) * TILE_SIZE, short * TILE_SIZE, STRAIGHT, drive(u => u * u * (3 - 2 * u))),
       },
     };
+  }
+
+  /** The ground breaks, and throws the pieces round it. Without the film the board shows its own effect. */
+  private shakes(before: Position, move: Move, pace: number): BoardCast | undefined {
+    const name = this.context && move.pushes?.length ? powerName(this.context, before, move) : null, quake = name?.id === 'EarthQuake' ? this.stage.quake?.(before, move, pace) : undefined; if (!quake) return;
+    const cast: Cast = { id: 'EarthQuake', move, index: 0, scene: shaken(quake), t: 0, h: 0, u: 0, from: move.from, to: move.to, target: move.to, trail: [], gap: 9, few: this.few };
+    this.casts.add(cast); this.run(pace); return { lead: 0, pace, filmed: true, fixed: false, hit() {}, quake: { launch: quake.way } };
   }
 
   /** The one clear picture of a power for a player who wants no movement. It stays for a moment and goes in one step. */
@@ -265,14 +299,15 @@ export class PixelPowers implements PixelMagic {
     if (!kind) return;
     const { scene } = this.stage, owner = before.turn, centre = king?.root.position ?? cast.me?.root.position;
     const squares = kind === 'firewall' ? [...before.board.keys()].filter(sq => before.board[sq] && colorOf(before.board[sq]) === owner) : [kind === 'freeze' ? move.to : move.from];
+    const plant = kind === 'firewall' && king && fireAsked() ? drawn(king)?.firewallContact : undefined;
     for (const sq of squares) {
       const body = drawn(scene.getPiece(sq));
       if (!body) continue;
       const p = body.root.position, far = centre ? Math.max(Math.abs(p.x - centre.x), Math.abs(p.z - centre.z)) / TILE_SIZE : 0;
-      const wait = kind === 'firewall' ? 90 + 45 * far + (king && fireAsked() ? drawn(king)?.firewallContact ?? 0 : 0) : kind === 'ward' ? 200 : 250;
+      const wait = kind === 'firewall' ? FIRE_LEAD + 45 * far + (plant ?? 0) : kind === 'ward' ? 200 : 250;
       this.covers = this.covers.filter(c => c.body !== body || c.kind !== kind);
       const foe = kind === 'firewall' && fireAsked() ? [sq - 1, sq + 1].filter(at => at >> 3 === sq >> 3 && before.board[at] && colorOf(before.board[at]) !== owner && typeOf(before.board[at]) === L).map(at => drawn(scene.getPiece(at))).find(b => b && b.way === Math.sign(p.x - b.root.position.x)) : undefined;
-      this.covers.push({ kind, owner, sq, body, born: kind === 'firewall' && scene.reducedMotion ? 1e6 : -wait, sure: false, foe });
+      this.covers.push({ kind, owner, sq, body, born: kind === 'firewall' && scene.reducedMotion ? 1e6 : -wait, sure: false, foe, footX: plant !== undefined && body === king ? body.stampFoot : undefined });
     }
   }
   /** A slow device draws fewer grains. */
@@ -379,7 +414,7 @@ export class PixelPowers implements PixelMagic {
 
   paint(): void {
     for (const body of this.masked) body.cardMesh.visible = body.root.visible = true;
-    this.masked.clear();
+    this.masked.clear(); this.stage.breaks?.();
     figuresHere(signArt.ready);
     const asks = signArt.ready && asksNow();
     if (!this.casts.size && !this.covers.length && !this.layers.visible && !asks && !this.signs?.visible) return;
@@ -388,6 +423,11 @@ export class PixelPowers implements PixelMagic {
     const signs = signArt.ready && (asks || this.covers.length || this.signs?.visible) ? this.signs ??= new PixelLayers(this.stage, true) : undefined;
     signs?.start();
     const fires = signs && fireAsked() ? this.covers.filter(c => c.kind === 'firewall' && c.born >= 0 && c.body.square >= 0 && c.body.root.parent).map(c => ({ body: c.body, ms: c.born, free: c.free ?? -1 })) : [];
+    if (signs && fireAsked() && !this.stage.scene.reducedMotion) {
+      for (const c of this.covers) if (c.footX !== undefined && c.born >= -FIRE_LEAD && c.born < 0 && c.free === undefined && c.body.root.parent && c.body.square === c.sq) {
+        stampOn(signs, stoneOf(this, c.body), c.body.foot.w < 0, c.footX, c.born + FIRE_LEAD);
+      }
+    }
     if (this.flameTimer === undefined && !this.stage.scene.reducedMotion && this.covers.some(c => c.kind === 'firewall' && c.free === undefined)) {
       this.flameTimer = setTimeout(() => {
         this.flameTimer = undefined;

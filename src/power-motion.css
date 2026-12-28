@@ -279,7 +279,7 @@
 @keyframes pm-mc-sh { 0%, 17% { opacity: 1; } 21%, 50% { opacity: 0; } 57%, 100% { opacity: 1; } }
 @keyframes pm-mc-arc { 0%, 14% { opacity: .55; } 20%, 34% { opacity: 0; } 50%, 100% { opacity: .55; } }
 
-/* ---- Death Touch: the king stays; its touch takes the knight two squares away ---- */
+/* ---- Death Touch: the king stays; the Knight next to him disappears ---- */
 .pm .tendril { stroke: #c9a2ff; stroke-width: 1.1; stroke-dasharray: 100; }
 .pm .tendril-glow { stroke: rgba(110, 50, 170, .55); stroke-width: 3.2; stroke-dasharray: 100; }
 .pm .dt-enemy { opacity: .45; transform: translateY(-1px); }

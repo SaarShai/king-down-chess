@@ -14,7 +14,7 @@ const HINTS: Readonly<Record<string, readonly (PuzzleHint | null)[]>> = {
   'tc-a5-guard-the-shield-that-stays': [{ squares: ['e7', 'f6'] }],
   'tc-a6-maester-trade-places': [{ squares: ['a1', 'b1'] }],
   'tc-k1-spirit-safe-by-the-king': [{ squares: ['a4', 'e8'] }],
-  'tc-k2-shadow-the-king-hunts': [{ squares: ['e5', 'e6'] }],
+  'tc-k2-shadow-the-king-hunts': [{ squares: ['f7', 'e8'] }],
   'tc-k3-flame-two-jumps': [{ squares: ['e4', 'g5'], power: true }, { squares: ['g5', 'f7'] }],
   'tc-k4-frost-wall-of-ice': [{ squares: ['h5'], power: true }, { squares: ['h5', 'f7'] }],
   'tc-k5-earth-the-long-march': [{ squares: ['e6', 'e8'] }],

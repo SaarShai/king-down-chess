@@ -15,5 +15,25 @@ test('every entry of the Guide has a small board from its own data: all that hap
 test('a capture is red, a push is not, and a chain has its numbers', () => {
   const of = (id: string) => diagramOf(guide.entries.find(entry => entry.id === id)!);
   expect(of('piece/N').take).toEqual(['e5']); expect(of('piece/O')).toMatchObject({ take: [], from: 'd4' }); expect(of('piece/O').arrows.map(({ from, to }) => from + to)).toEqual(['d4e4', 'e4f4']);
-  expect(of('piece/S').numbers).toEqual(['e2', 'd3', 'c4']); expect(of('power/DeathTouch')).toMatchObject({ take: ['d5'], steps: [{ shot: true }] }); expect(of('piece/M').arrows).toHaveLength(2);
+  expect(of('piece/S').numbers).toEqual(['e2', 'd3', 'c4']); expect(of('power/DeathTouch')).toMatchObject({ take: ['d4'], steps: [{ shot: true }] }); expect(of('piece/M').arrows).toHaveLength(2);
+});
+
+test('the Archer can shoot sideways or diagonally forward, only once', () => {
+  const board = diagramOf(guide.entries.find(entry => entry.id === 'piece/A')!);
+  expect(board.people.get('e2')).toBe('-queen');
+  expect(board.take).toContain('e2');
+  expect(board.arrows).toContainEqual(expect.objectContaining({ from: 'c2', to: 'e2' }));
+  expect(board.steps).toHaveLength(1);
+  expect(board.steps[0].after.get('e2')).toBe('-queen');
+  expect(board.steps[0].after.has('e4')).toBe(false);
+});
+
+test('the Archer can shoot sideways or diagonally forward, only once', () => {
+  const board = diagramOf(guide.entries.find(entry => entry.id === 'piece/A')!);
+  expect(board.people.get('e2')).toBe('-queen');
+  expect(board.take).toContain('e2');
+  expect(board.arrows).toContainEqual(expect.objectContaining({ from: 'c2', to: 'e2' }));
+  expect(board.steps).toHaveLength(1);
+  expect(board.steps[0].after.get('e2')).toBe('-queen');
+  expect(board.steps[0].after.has('e4')).toBe(false);
 });

@@ -30,6 +30,13 @@ export function open({ CHARS, SIDES, CUTS }: typeof import('./dots')): void {
 export const ready = (): Promise<void> => coming ??= import('./dots').then(open).catch(error => { coming = undefined; throw error; });
 export const isReady = () => cuts.size > 0;
 
+/** The root follows the browser's default type and mobile text adjustment. Canvas dots do not.
+ * Read it when laying out a page, before the hall's zoom. Each space still needs a cut that fits. */
+export function textScale(): number {
+  const root = globalThis.document?.documentElement;
+  return root ? Math.max(1, parseFloat(getComputedStyle(root).fontSize) / 16 || 1) : 1;
+}
+
 const sizesOf = (face: Face) => [...cuts.keys()].filter(name => name.startsWith(face)).map(name => Number(name.slice(face.length))).sort((a, b) => b - a);
 /** The nearest size that is cut and not larger: letters are never stretched. */
 export function sizeOf(size: number, face: Face = 'bold'): number { const all = sizesOf(face); return all.find(n => n <= size) ?? all.at(-1)!; }

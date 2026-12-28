@@ -34,7 +34,7 @@ test('Past matches: a scroll opens its match with the slider, every way out goes
       await key(empty.tab, 'Your numbers').press('Enter'); await title(empty.tab, 'No matches yet'); expect(await names(empty.tab)).toEqual(['Play', 'Close']); expect(await UNEVEN(empty.tab)).toBe(0); await empty.tab.goBack(); await title(empty.tab, 'You');
       await empty.tab.evaluate(() => { localStorage.setItem('kingdown.rivals', JSON.stringify({ scores: { 'Flame King': { you: 5, king: 2, draws: 0 }, 'Earth King': { you: 1, king: 0, draws: 1 } } })); localStorage.setItem('kingdown.matches', JSON.stringify({ matches: [], moves: { 2: 118, 5: 83, 1: 67, 4: 3 } })); });
       await key(empty.tab, 'Your numbers').click(); await title(empty.tab, '6 wins in 9 matches'); expect(await UNEVEN(empty.tab)).toBe(0);
-      expect(await empty.tab.evaluate(() => [...document.querySelectorAll('.look-page p')].map(one => one.textContent))).toEqual(['Earth King: 1 win', 'Frost King: 0 wins', 'Flame King: 5 wins', 'Spirit King: 0 wins', 'Sky King: 0 wins', 'Shadow King: 0 wins', 'Knight: 118 moves', 'Queen: 83 moves', 'Pawn: 67 moves']);
+      expect(await empty.tab.evaluate(() => [...document.querySelectorAll('.look-page p')].map(one => one.textContent))).toEqual(['Bot matches on this device', 'Earth King: 1 win', 'Frost King: 0 wins', 'Flame King: 5 wins', 'Spirit King: 0 wins', 'Sky King: 0 wins', 'Shadow King: 0 wins', 'Knight: 118 moves', 'Queen: 83 moves', 'Pawn: 67 moves']);
       await key(empty.tab, 'Done').click(); await title(empty.tab, 'You'); await empty.tab.close();
 
       const { tab, faults } = await open(matches); await shelf(tab); expect(await UNEVEN(tab)).toBe(0);
@@ -68,6 +68,13 @@ test('Past matches: a scroll opens its match with the slider, every way out goes
       await small.tab.locator('[data-key=match-1]').click(); const slider = small.tab.locator('.after-look-past .after-look-slide'); await slider.waitFor(); expect(await slider.inputValue()).toBe('4');
       expect(await small.tab.evaluate(() => [...document.querySelectorAll('.after-look > :is(button, input):not([hidden])')].every(one => { const { left, right, top, bottom } = one.getBoundingClientRect(); return left >= 0 && top >= 0 && right <= 390 && bottom <= 844 && right - left >= 44 && bottom - top >= 44; }))).toBe(true);
       await small.tab.locator('.after-look-shut').click(); await title(small.tab, 'Past matches'); expect(small.faults).toEqual([]); await small.tab.close();
+
+      // On every phone the paper has the name and the page has the bar, so nothing of the match's own sword stands behind them.
+      for (const [wide, tall] of [[360, 640], [412, 915]] as const) {
+        const phone = await open(matches, wide, tall, 2); await shelf(phone.tab); await phone.tab.locator('[data-key=match-1]').click(); await phone.tab.locator('.after-look-past .after-look-slide').waitFor();
+        expect(await phone.tab.locator('.play-game > .kd-sword').first().isVisible(), `${wide}x${tall}`).toBe(false); expect(phone.faults).toEqual([]);
+        await phone.tab.locator('.after-look-shut').click(); await title(phone.tab, 'Past matches'); await phone.tab.close();
+      }
 
       // The laptop uses the same slider as the phone. Both ways out lead back to the shelf.
       const laptop = await open(matches, 1280, 800), sheet = laptop.tab.locator('.after-look-past[open]');

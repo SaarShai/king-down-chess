@@ -47,6 +47,7 @@ const operations = new Set([
  'DELETE /api/me/deletion',
  'GET /api/me/notifications',
  'PUT /api/me/notifications',
+ 'POST /api/me/progress',
  'GET /api/relations',
  'POST /api/relations',
  'DELETE /api/relations',

@@ -7,7 +7,7 @@ import type { SkillName } from '../../ai/skill';
 import type { Game } from '../../game';
 import { GameRules } from '../../game-rules';
 import { stamp } from '../../account/sync';
-import { canon, canWriteLocal, gameTime, localAccess, KEPT_KEY, OFFERED_KEY } from '../../account/local';
+import { canon, canWriteLocal, gameTime, localAccess, playerRevision, KEPT_KEY, OFFERED_KEY } from '../../account/local';
 import { gameJSON, isRetry, readSave, savedGame, storedSettings, writeSave, SAVE_KEY, type Save as SharedSave } from '../../screen/save';
 import { finishLinkedTurn, stagedPlies, turnEnded } from '../../turn';
 import type { Rules } from '../../rules/rules';
@@ -23,6 +23,7 @@ import { savedArrangement, type Arrangement, type ArrangementRecord } from './ar
 import { panelText, pieces, text } from './texts';
 import { readClock, type SoloClockState } from './solo-clock';
 import { botOf, keepBot } from './bot-switch';
+import { editionOf, keepEdition } from '../../rules/editions';
 
 type Save = SharedSave & { arrangement?: ArrangementRecord };
 
@@ -148,7 +149,7 @@ function sortSave(save: Save, raw: string | undefined, partial: boolean): Stored
   const kept: Stored = { kind: 'kept', save, raw, settings: save };
   if (partial) return kept;
   const player = playerOf(save), empty: Stored = { kind: 'empty', save, settings: save };
-  const game = savedGame(save); keepBot(game, save.bot);
+  const game = savedGame(save); keepBot(game, save.bot); keepEdition(game, save.edition);
   const order = player === null ? undefined : savedArrangement(localStorage, game, player, save.arrangement);
   if (!save.moves.length && save.back !== '' && player !== 1 && !order) return empty;
   const staged = stagedPlies(game, save.staged);
@@ -238,6 +239,7 @@ export function snapshot(draft: DraftTurn, resigned: Color | null = null, player
     ...(crown && { crown }),
     ...(isRetry(game.history) && { retry: true as const }),
     ...(botOf(game).length > 0 && { bot: botOf(game) }),
+    ...(editionOf(game) !== undefined && { edition: editionOf(game) }),
   };
 }
 
@@ -265,6 +267,7 @@ const localRevision = (save: Save | null) => JSON.stringify([save?.clock, save?.
 export class SaveWriter {
   /** The game JSON that this page last read or wrote; another value in storage means another tab changed it. */
   private seen = gameJSON(null);
+  private owner = playerRevision();
   private seenRevision = localRevision(null);
   private live = gameJSON(null);
   private gameAt = 0;
@@ -282,19 +285,21 @@ export class SaveWriter {
 
   /** The page now plays this stored game (Continue). */
   load(save: Save | null): void {
+    this.owner = playerRevision();
     this.seen = this.live = gameJSON(save); this.seenRevision = localRevision(save); this.gameAt = gameTime(save); this.playerTime = false; this.fresh = false; this.blocked = false; this.lost = false; this.warning = '';
   }
   /** The next game write starts a new game: it replaces the stored data with no check for another tab. */
-  replace(): void { this.fresh = true; this.blocked = false; this.warning = ''; }
+  replace(): void { this.owner = playerRevision(); this.fresh = true; this.blocked = false; this.warning = ''; }
   /** Another tab changed the stored game or its clock since this page last read or wrote them. */
   get changed(): boolean {
     const { save, failed, unreadable } = readSave();
-    return !failed && !unreadable && (gameJSON(save) !== this.seen || localRevision(save) !== this.seenRevision);
+    return this.owner !== playerRevision() || !failed && !unreadable && (gameJSON(save) !== this.seen || localRevision(save) !== this.seenRevision);
   }
   block(line: string): void { this.warning = line; this.blocked = true; this.fresh = false; if (line === text.cannotSave) this.fail(); else { this.lost = true; this.warn(line); } }
 
   /** Write the live game. `player`: a player step made this change. */
   game(save: Save, prefs: Prefs, player = false): boolean {
+    if (this.owner !== playerRevision()) return false;
     if (this.blocked) { this.lost = true; return false; }
     const fresh = this.fresh, stored = readSave();
     if (stored.failed || (stored.unreadable && stored.raw === undefined)) return this.fail();
@@ -312,7 +317,7 @@ export class SaveWriter {
 
   /** A setting change: the stored game and its time stay. With no stored data it writes the live game, as the old page does. */
   settings(prefs: Prefs, current: () => Save): boolean {
-    if (this.blocked) return false;
+    if (this.blocked || this.owner !== playerRevision()) return false;
     const stored = readSave();
     if (stored.failed || stored.unreadable) return false; // the setting lasts for this page load
     if (!stored.save) return this.game(current(), prefs);

@@ -2,7 +2,10 @@
 // offline install: a match asks for its own characters after the board can be played, one after the other, and keeps them.
 // A sheet that does not come, or comes wrong, is no fault: that figure stays the still one of today.
 import { slowLink } from '../../slow-link';
-import type { CastSheet } from './clips';
+import { swordAsked } from '../../lands/bar-asked';
+import type { CastCell, CastFrame, CastSheet } from './clips';
+import { cardNames } from './card-films';
+import { endingNames } from './endings';
 import { FILMS_OF, RISES } from './films';
 import { PAINTED_MS, paintedAsked } from './painted';
 
@@ -12,13 +15,29 @@ const own = Object.fromEntries(named(import.meta.glob<string>('./sheets/*.png', 
  * The small ones stay files too: a match without them must not carry them. */
 const urls: Record<string, string> = { ...own, ...Object.fromEntries(named(import.meta.glob<string>('./sheets/meet/*.png', { query: '?url&no-inline', import: 'default', eager: true }))),
   // `film/<name>`: an approved film (films.ts). Nobody asks for one without the switch of painted.ts.
-  ...Object.fromEntries(named(import.meta.glob<string>('./sheets/film/*.png', { query: '?url&no-inline', import: 'default', eager: true }))) };
+  ...Object.fromEntries(named(import.meta.glob<string>('./sheets/film/*.png', { query: '?url&no-inline', import: 'default', eager: true }))),
+  // `end/<king>-win`, `end/<king>-lose`: how he ends a match (endings.ts).
+  ...Object.fromEntries(named(import.meta.glob<string>('./sheets/end/*.png', { query: '?url&no-inline', import: 'default', eager: true }))),
+  // `card/<name>`: a card or a power on the board (card-films.ts).
+  ...Object.fromEntries(named(import.meta.glob<string>('./sheets/card/*.png', { query: '?url&no-inline', import: 'default', eager: true }))) };
 /** The sheet of today with painted movements in it, for the figures that have some. */
 const painted = Object.fromEntries(named(import.meta.glob<string>('./sheets/painted/*.png', { query: '?url&no-inline', import: 'default', eager: true })).map(([name, url]) => [name.slice(8), url]));
-export interface CastArt { sheet: CastSheet; width: number; height: number; numbers: Uint8Array<ArrayBuffer> }
+// Stamp strips are small additions to the large king sheets, loaded only on the board that plays them.
+const stamps = Object.fromEntries(named(import.meta.glob<string>('./sheets/stamp/*.png', { query: '?url&no-inline', import: 'default', eager: true })).map(([name, url]) => [name.slice(6), url]));
+export interface CastArt {
+  sheet: CastSheet; width: number; height: number; numbers: Uint8Array<ArrayBuffer>;
+  /** If the group missed its deadline, only the quiet acts can still join this match. */
+  quiet?: Promise<CastArt | undefined>;
+}
 export const castNames = () => Object.keys(own);
 /** The films that this figure can need in a match. */
 export const filmNames = (name: string): string[] => paintedAsked() ? (FILMS_OF[name] ?? []).map(film => `film/${film}`).filter(film => urls[film]) : [];
+
+/** The endings of this king that are drawn. */
+export const endingsOf = (king: string): string[] => paintedAsked() ? endingNames(king).filter(name => urls[name]) : [];
+
+/** The films of the cards and the powers that this match can have. */
+export const cardsOf = (powers: ReadonlySet<string>, figures: ReadonlySet<string>): string[] => paintedAsked() ? cardNames(powers, figures).filter(name => urls[name]) : [];
 
 /** The films in which a Pawn becomes another figure, of the figures that this match has. */
 export const riseNames = (has: (name: string) => boolean = () => true): string[] => paintedAsked() ? Object.entries(RISES).filter(([name]) => has(name)).map(([, film]) => `film/${film}`).filter(film => urls[film]) : [];
@@ -84,14 +103,48 @@ export function paintEarly(name: string): void {
   }
   for (const film of filmNames(name)) void loadCast(film);
 }
+/** Say no after PAINTED_MS. A page that stood still meanwhile, because it drew its first board, gets one second more: the files are there, but it has not read them yet. */
+export function overdue(say: () => void): () => void {
+  const began = performance.now(); let timer = setTimeout(() => { if (performance.now() - began > PAINTED_MS + 200) timer = setTimeout(say, 1000); else say(); }, PAINTED_MS);
+  return () => clearTimeout(timer);
+}
 /** The painted sheet of a figure when it comes in time and whole; else the one of today, so that he never stands without his acts. */
 async function best(name: string): Promise<CastArt> {
   const url = paintedAsked() ? painted[name] : undefined; if (!url) return read(urls[name]);
   const own: Group = group.arts.has(name) ? group : { arts: new Map([[name, read(url).catch(() => undefined)]]) }, art = own.arts.get(name)!;
-  own.all ??= new Promise(done => { const timer = setTimeout(done, PAINTED_MS, false); void Promise.all(own.arts.values()).then(come => { clearTimeout(timer); done(come.every(Boolean)); }); });
+  own.all ??= new Promise(done => { const stop = overdue(() => done(false)); void Promise.all(own.arts.values()).then(come => { stop(); done(come.every(Boolean)); }); });
   if (await own.all) return (await art)!;
   void art.then(come => { if (come) kept.set(name, Promise.resolve(come)); else kept.delete(name); });
-  return read(urls[name]);
+  const fallback = await read(urls[name]);
+  fallback.quiet = art.then(come => come?.sheet.clips.idle ? come : undefined);
+  return fallback;
+}
+// Stack two indexed pictures without altering any existing cell. Use the king's own standing cell at both ends.
+function withStamp(king: CastArt, strip: CastArt): CastArt {
+  const { sheet } = king, { sheet: extra } = strip, stamp = extra.clips.stamp, mark = extra.marks.stamp;
+  const width = Math.max(king.width, strip.width), height = king.height + strip.height;
+  if (!stamp || !mark?.plant?.length || sheet.clips.stamp || height > 2048 || width > 2048 ||
+      sheet.mirror !== extra.mirror || JSON.stringify(sheet.colours) !== JSON.stringify(extra.colours)) return king;
+  const numbers = new Uint8Array(width * height);
+  for (const art of [king, strip]) {
+    const top = art === king ? 0 : king.height;
+    for (let j = 0; j < art.height; j++) numbers.set(art.numbers.subarray(j * art.width, (j + 1) * art.width), (top + j) * width);
+  }
+  const cells = sheet.cells.concat(extra.cells.map(([x, y, ...rest]): CastCell => [x, y + king.height, ...rest]));
+  const frames = stamp.frames.map(([i, ...rest]): CastFrame => [i === extra.rest ? sheet.rest : sheet.cells.length + i, ...rest]);
+  return { numbers, width, height, quiet: king.quiet, sheet: { ...sheet, cells, clips: { ...sheet.clips, stamp: { ...stamp, frames } }, marks: { ...sheet.marks, stamp: mark } } };
+}
+
+async function figure(name: string): Promise<CastArt> {
+  const king = best(name), url = stamps[name];
+  if (!url || !paintedAsked() || !swordAsked()) return king;
+  // A missing or slow stamp leaves the ordinary power available.
+  const extra = new Promise<CastArt | undefined>(resolve => {
+    const stop = overdue(() => resolve(undefined));
+    void read(url).catch(() => undefined).then(art => { stop(); resolve(art); });
+  });
+  const [art, strip] = await Promise.all([king, extra]);
+  return strip ? withStamp(art, strip) : art;
 }
 const kept = new Map<string, Promise<CastArt | undefined>>();
 let turn: Promise<unknown> = Promise.resolve();
@@ -101,7 +154,7 @@ export function loadCast(name: string): Promise<CastArt | undefined> {
   if (!urls[name] || slowLink()) return Promise.resolve(undefined);
   // The painted figures, and what they need to meet somebody, do not wait for the others.
   const first = paintedAsked() && (name.startsWith('film/') || name === 'meet/props' || !!painted[name.replace('meet/', '')]);
-  const art = (first ? best(name) : turn.then(() => best(name))).catch(() => { kept.delete(name); return undefined; });
+  const art = (first ? figure(name) : turn.then(() => figure(name))).catch(() => { kept.delete(name); return undefined; });
   kept.set(name, art); if (!first) turn = art;
   return art;
 }

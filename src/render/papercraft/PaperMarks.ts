@@ -420,15 +420,23 @@ export class PaperMarks {
   setMarks(marks: PlainMarks | null): void {
     if (this.disposed) return;
     let m = marks ?? { rings: [], paths: [], steps: [] };
+    // A quiet move has a legal step during focus and a plain target ring in motion.
+    // Keep lobs, captures, swaps and multi-step paths on their own sheet.
+    const path = this.signs && m.paths.length === 1 && !m.steps.length ? m.paths[0] : undefined;
+    const slide = path && !path.arc && path.color === C.move && path.squares.length === 2 ? path.squares : undefined;
+    const landing = slide && this.host.pixels && m.rings.find(r => r.square === slide[1] && r.role === 'focus' && r.color === C.move && !r.dash && !r.shape);
+    const aim = slide && (landing || cuesNow().some(c => c.kind === 'step' && c.square === slide[1]))
+      ? { from: slide[0], to: slide[1], landing: !!landing } : undefined;
     // checkProgress changes nothing in 3D (the check is embossed cards), so an onset never rebuilds anything
     const { checkProgress: _progress, ...shown } = m;
-    const key = JSON.stringify([shown, this.signs, !!this.host.pixels, this.host.flipped, this.host.isPhone, [...this.host.allPieces()].map(p => p.square)]);
+    const key = JSON.stringify([shown, aim, this.signs, !!this.host.pixels, this.host.flipped, this.host.isPhone, [...this.host.allPieces()].map(p => p.square)]);
     if (key === this.lastKey) return;
     this.lastKey = key;
     if (this.signs) {
       const walks = m.walks ?? [], hits = m.hits ?? [], last = m.walks ? [...new Set(walks.flatMap(w => [w.from, w.to]))] : (m.shadows ?? []).map(s => s.square);
-      this.shown = { last: last.filter(s => !hits.includes(s)), walks, hits, check: m.check ?? undefined, lines: (m.threats ?? []).map(t => ({ from: t.sq, to: t.king, arc: t.path === 'arc' })), guards: m.guards, watch: m.watch, busy: [...this.host.allPieces()].map(p => p.square) };
-      m = { ...m, shadows: undefined, hits: undefined, check: undefined, threats: undefined };
+      this.shown = { last: last.filter(s => !hits.includes(s)), walks, hits, aim, check: m.check ?? undefined, lines: (m.threats ?? []).map(t => ({ from: t.sq, to: t.king, arc: t.path === 'arc' })), guards: m.guards, watch: m.watch, busy: [...this.host.allPieces()].map(p => p.square) };
+      m = { ...m, paths: aim ? [] : m.paths, rings: landing ? m.rings.filter(r => r !== landing) : m.rings,
+        shadows: undefined, hits: undefined, check: undefined, threats: undefined };
     } else this.shown = { last: [], lines: [] };
     layInStone(this.signs ? this.shown : undefined);
     const plan = planMarks(m, {

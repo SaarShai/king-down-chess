@@ -40,6 +40,7 @@ import { pieceArt } from '../ui/guide';
 import { connectLinks } from './links';
 import { gameJSON, isRetry, readSave, savedGame, writeSave, type Save } from './save';
 import { botOf, keepBot } from '../interface/play/bot-switch';
+import { editionOf, keepEdition } from '../rules/editions';
 import { requireNewPress } from '../interface/play/help/press';
 import { gameBotOptions as matchOptions } from '../interface/play/tempers-on';
 import { canWriteLocal, gameTime } from '../account/local';
@@ -826,6 +827,7 @@ export function connectPlay(view: BoardView, c: {
       // This page plays the Bot of before these switches, but it keeps them for the current page.
       ...(isRetry(live.game.history) && { retry: true as const }),
       ...(botOf(live.game).length > 0 && { bot: botOf(live.game) }),
+      ...(editionOf(live.game) !== undefined && { edition: editionOf(live.game) }),
     };
   }
 
@@ -948,7 +950,7 @@ export function connectPlay(view: BoardView, c: {
   function replay(s: Save): { game: Game; staged: number; played: number } | undefined {
     try {
       const candidate = savedGame(s), played = candidate.history.length;
-      keepBot(candidate, s.bot);
+      keepBot(candidate, s.bot); keepEdition(candidate, s.edition);
       const staged = played < s.moves.length ? 0 : stagedPlies(candidate, s.staged);
       // A staged turn stays open for End turn; only a handed-over turn that stops mid-way (an old link) is finished.
       if (!staged) finishLinkedTurn(candidate);

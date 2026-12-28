@@ -87,14 +87,21 @@ export function handleProblem(handle: string): string | null {
  * Only for a name that a player picks now: a name from before stays, and a search still finds it. */
 const CONTACT = /whatsapp|snapchat|telegram|onlyfans|nudes|penis|vagina|dildo|blowjob|killyourself|sexchat|sendnude/;
 const PRIVATE_PARTS = new Set(['sex', 'sexy', 'sext', 'nude', 'dick', 'cock', 'tits', 'boobs', 'horny', 'kys', 'snap', 'insta', 'discord', 'tiktok']);
+/** Rude words, also only for a new name: a player who has one keeps it, and others can still find it. A word stands here only when no
+ * plain word holds it; the ones that a plain word holds ("torpedo", "reputation", "push-it") count only as a whole part of the name. */
+const RUDE = /bitch|wanker|bastard|shithead|bullshit|fvck|phuck|asshole|arsehole|dickhead|cocksuck|motherfuck|pedophil|paedophil|molester|bollock|cumshot|childporn|scheiss|arschloch|hurensohn|wichser|schlampe|fotze|mierda|cabron|pendejo|hijueputa|hijodeputa|stronzo|vaffanculo|cazzo|salope|putain|connard|kurwa|blyat/;
+const RUDE_PARTS = new Set(['shit', 'shits', 'shitty', 'pedo', 'pedos', 'paedo', 'puta', 'puto', 'putas', 'wank', 'twat', 'twats', 'pussy', 'prick', 'fuk', 'fck', 'arse', 'incest', 'merde', 'scheise']);
 export function newHandleProblem(handle: string): string | null {
   const problem = handleProblem(handle);
   if (problem) return problem;
   if (handle.replace(/\D/g, '').length > 4) return 'Use at most 4 digits.';
   if (/(?<!\d)20(0[5-9]|1\d|2[0-4])(?!\d)/.test(handle)) return 'Do not use a year of birth.'; // a name does not tell an age
   const plain = handle.replace(/[-_]/g, '').replace(/[013457]/g, c => LEET[c]);
-  return CONTACT.test(plain) || handle.split(/[-_]/).some(part => PRIVATE_PARTS.has(part.replace(/[013457]/g, c => LEET[c]))) ? 'This handle is not available.' : null;
+  const parts = handle.split(/[-_]/).map(part => part.replace(/[013457]/g, c => LEET[c]));
+  return CONTACT.test(plain) || RUDE.test(plain) || RUDE_PARTS.has(plain) || parts.some(part => PRIVATE_PARTS.has(part) || RUDE_PARTS.has(part)) ? 'This handle is not available.' : null;
 }
+/** Two names that look the same have the same form here: no marks, 1 and l as i, 0 as o. The server compares it when a player picks a name. */
+export const lookAlike = (handle: string): string => handle.replace(/[-_]/g, '').replace(/[1l]/g, 'i').replaceAll('0', 'o');
 
 /** A player's own dated moderation or appeal notice; no report evidence or other account IDs. */
 export type AccountNotice = { id: string; created_at: string; action_id: number } & (

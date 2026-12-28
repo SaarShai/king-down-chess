@@ -127,13 +127,13 @@ describe('try scenes', () => {
 });
 
 describe('a try link and the saved game (main.ts boot)', () => {
-  // The real code of main.ts: the `if (tried)` statement of the boot block and the function that it calls.
+  // The real code of main.ts: the `if (tried)` statements of the boot block and the function that it calls.
   const filename = new URL('./main.ts', import.meta.url), source = readFileSync(filename, 'utf8');
   const body = parseSync(filename.pathname, source).program.body;
   const cut = (node?: { start: number; end: number }) => node ? source.slice(node.start, node.end) : '';
   const page = transformSync(filename.pathname, [
     cut(body.find(n => n.type === 'FunctionDeclaration' && n.id?.name === 'openTry')),
-    cut(body.find(n => n.type === 'IfStatement' && n.test.type === 'Identifier' && n.test.name === 'tried')),
+    ...body.filter(n => n.type === 'IfStatement' && n.test.type === 'Identifier' && n.test.name === 'tried').map(cut),
   ].join('\n')).code;
   afterEach(() => vi.unstubAllGlobals());
 
@@ -220,18 +220,19 @@ describe('a try link and the saved game (main.ts boot)', () => {
     if (bytes) store.set(SAVE_KEY, bytes);
     const setItem = vi.fn(), removeItem = vi.fn();
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem, removeItem });
-    const playPuzzle = vi.fn(), start = vi.fn(), confirmDialog = vi.fn(), replaceState = vi.fn();
+    const playPuzzle = vi.fn(), start = vi.fn(), confirmDialog = vi.fn(), replaceState = vi.fn(), noteFilm = vi.fn();
     const tried = createTryPieceDraft('ogre'), shell = { route: { place: 'play' } };
     const mountFinish = vi.fn((draft: typeof tried, host: { play: typeof playPuzzle }) => ({
       open: () => host.play(draft.game),
     }));
     const opening = runInNewContext(page, {
-      tried, sceneReload: false, start, confirmDialog, shell, loadFinish: async () => ({ mountFinish }), playPuzzle,
+      tried, noteFilm, sceneReload: false, start, confirmDialog, shell, loadFinish: async () => ({ mountFinish }), playPuzzle,
       starting: 0, gauntletRun: null, openingPractice: undefined, onlineActive: false, endGauntletAtHome: vi.fn(), announce: vi.fn(), practiceBot: vi.fn(),
       URL, location: { href: 'https://kingdown.test/?try=ogre&board=classic#here' }, history: { state: null, replaceState },
     });
     if (navigate) shell.route = { place: 'game' };
     await opening;
+    expect(noteFilm).toHaveBeenCalledExactlyOnceWith('ogre'); // his first full match has this piece
     expect(replaceState).not.toHaveBeenCalled(); // The address keeps ?try, so a reload opens the scene again.
     expect(confirmDialog).not.toHaveBeenCalled();
     expect(start).not.toHaveBeenCalled();

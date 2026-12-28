@@ -135,7 +135,7 @@ it('keeps the Daily progress reader in the install even if Home loads it separat
   expect(precache).toContain(reader.fileName);
 });
 
-it.each(['interface/crown/replay.ts', 'interface/play/field-guide/page.ts', 'interface/clips/lesson.ts', 'render/papercraft/small-figures.ts', 'interface/people/screens/landing.ts', 'interface/daily-puzzles/controller.ts', 'interface/play/title/sky.ts', 'interface/play/title/wind.ts', 'render/painted/title-kings.mjs'])('caches %s on first use and keeps it out of the Home install', path => {
+it.each(['interface/play/turning-point/index.ts', 'interface/crown/replay.ts', 'interface/play/field-guide/page.ts', 'interface/clips/lesson.ts', 'render/papercraft/small-figures.ts', 'interface/people/screens/landing.ts', 'interface/daily-puzzles/controller.ts', 'interface/play/title/sky.ts', 'interface/play/title/wind.ts', 'render/painted/title-kings.mjs'])('caches %s on first use and keeps it out of the Home install', path => {
   const { bundle, files } = fixture();
   const page = chunk('assets/page.js', join(root, `src/${path}`), [], [], ['assets/page.css']);
   bundle[page.fileName] = page;
@@ -207,7 +207,9 @@ it('keeps the table preloader and painted match out of the first offline downloa
   bundle[early] = chunk(early, join(root, 'src/render/lands/early.ts'), [sword], [land]);
   bundle[land] = chunk(land, join(root, 'src/render/lands/Land.ts'), [sword]);
   bundle[sword] = chunk(sword, join(root, 'src/render/lands/sword.ts'));
-  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, early, land, sword]);
+  const scroll = 'ui/lands/sword/scroll.webp';
+  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, early, land, sword, scroll]);
+  expect(precache).toContain(scroll); // The plain board uses it to choose a lineup, too.
   for (const file of [early, land, sword]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
 });
 
@@ -254,6 +256,16 @@ it('keeps the painted pages of the hall and of the sword out of the install, wit
   });
   const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, guide, ...pages]);
   for (const file of [guide, ...pages]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
+});
+
+it('keeps the account parts, and the Daily puzzles that only they bring, out of the install', () => {
+  const { bundle, files } = fixture(), main = bundle['assets/main.js'] as OutputChunk, puzzles = 'assets/daily-Abcd1234.js';
+  bundle[puzzles] = chunk(puzzles, null);
+  const parts = ['account/progress', 'account/recording', 'interface/play/ideas/place', 'interface/play/ideas/plain', 'interface/play/ideas/scroll'].map(name => {
+    const file = `assets/${name.split('/').at(-1)}-Abcd1234.js`; bundle[file] = chunk(file, join(root, `src/${name}.ts`), name === 'account/progress' ? [puzzles] : []); main.dynamicImports.push(file); return file;
+  });
+  const { allowlist, precache } = offlineCacheFiles(bundle, root, [...files, puzzles, ...parts]);
+  for (const file of [puzzles, ...parts]) { expect(allowlist).toContain(file); expect(precache).not.toContain(file); }
 });
 
 it('defers the score, voices and spectators until their first use', () => {

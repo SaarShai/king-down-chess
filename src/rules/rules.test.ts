@@ -329,7 +329,8 @@ describe('draws', () => {
     ['shadow:deathtouch,none', 'k7/8/1A6/K7/8/8/8/8 w', 'Ka5-a6'],
     ['stratus:flight,none', '8/8/8/8/2B5/8/2K5/kB6 w', 'Bb1~b2'],
   ])('lets %s play a mate that needs a king power', (kings, fen, mate) => {
-    const game = new Game(CLASSIC_CHESS, { ...POWERS_BALANCED, kings: parseKings(kings) });
+    // Death Touch mates here with the longer reach of a match from before the first update.
+    const game = new Game(CLASSIC_CHESS, { ...POWERS_BALANCED, deathTouchReach: true, kings: parseKings(kings) });
     game.load(game.context.fromFen(fen));
     expect(game.status).toBe('playing');
     expect(game.playLan([mate])).toBe(1);
@@ -359,11 +360,11 @@ describe('draws', () => {
   });
   it('checks bare kings and a lone archer against every pair of public powers', () => {
     const choices = [null, ...(Object.keys(KINGS) as (keyof typeof KINGS)[]).flatMap(king => KINGS[king].map(power => ({ king, power })))];
-    for (const white of choices) for (const black of choices) {
-      const game = new Game(CLASSIC_CHESS, { ...POWERS_BALANCED, kings: [white, black] });
+    for (const deathTouchReach of [false, true]) for (const white of choices) for (const black of choices) {
+      const game = new Game(CLASSIC_CHESS, { ...POWERS_BALANCED, deathTouchReach, kings: [white, black] });
       game.load(game.context.fromFen('7k/8/8/8/8/8/8/KA6 w - - 0 1'));
       const mercyMate = (white?.power === 'Mercy') !== (black?.power === 'Mercy');
-      const open = mercyMate || white?.power === 'DeathTouch';
+      const open = mercyMate || deathTouchReach && white?.power === 'DeathTouch';
       expect([white?.power, black?.power, game.status]).toEqual([white?.power, black?.power, open ? 'playing' : 'drawMaterial']);
       game.load(game.context.fromFen('7k/8/8/8/8/8/8/K7 w - - 0 1'));
       expect([white?.power, black?.power, game.status]).toEqual([white?.power, black?.power, mercyMate ? 'playing' : 'drawMaterial']);
@@ -407,7 +408,7 @@ describe('draws', () => {
     expect(game.status).toBe('playing');
   });
   it('keeps a Death Touch mate available through Freeze, including the held move', () => {
-    const game = new Game(CLASSIC_CHESS, { ...POWERS_BALANCED, kings: parseKings('none,shadow:deathtouch'), hands: [[], ['Freeze']] });
+    const game = new Game(CLASSIC_CHESS, { ...POWERS_BALANCED, deathTouchReach: true, kings: parseKings('none,shadow:deathtouch'), hands: [[], ['Freeze']] });
     game.load(game.context.fromFen('8/8/8/8/k7/8/8/KA6 b - - 0 1'));
     expect(game.status).toBe('playing');
     expect(game.playLan(['!F:b1', 'Ka4-a3'])).toBe(2);

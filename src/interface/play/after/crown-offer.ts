@@ -1,33 +1,48 @@
-import { PLAIN_KINGS } from '../../../rules/engine';
-import type { CrownOffer, CrownOfferOptions } from '../../crown/offer';
+import type { KingName } from '../../../rules/engine';
 import { offerWords } from '../../crown/words';
-import { drawClose, GOLD, MATCH, PARTS } from '../before/kings';
-import { inHall } from '../hall/asked';
-import { openPage, type Page } from '../page/frame';
-import { clothQuestion } from './cloth';
+import { fileOf, GOLD, MATCH } from '../before/kings';
+import { inHall, phoneHall } from '../hall/asked';
+import { bring, openPage, type Layers, type View } from '../page/frame';
 
-
-const SHADOW = `${MATCH}offer-shadow.webp`;
 /** A press meant for End turn can still be on its way when the page comes: the sword lies at the same place. */
 const HOLD = 700;
+/** The result never waits longer than this for a picture. */
+const PATIENCE = 2500;
 
-export function crownOffer(match: HTMLElement, { king, side, name, winsCrown, onAccept, onDecline }: Pick<CrownOfferOptions, 'king' | 'side' | 'name' | 'winsCrown' | 'onAccept' | 'onDecline'>): CrownOffer {
-  let done = false, taken = false, page: Page | undefined, shut = () => {};
-  const words = winsCrown ? offerWords.crown : offerWords.win, end = () => { if (done) return; done = true; if (taken) onAccept(`The ${name} gave up.`); else onDecline(); };
-  const hang = () => {
-    if (done) return; const ask = clothQuestion({ title: words, say: `The ${name} offers to give up.`, stay: offerWords.no, go: offerWords.yes, onGo: () => { taken = true; } });
-    shut = () => { ask.element.close('cancel'); }; document.body.append(ask.element); ask.open(match);
-    ask.element.addEventListener('close', () => { ask.element.remove(); end(); }, { once: true });
+/** The phone sees the middle of the same picture, larger. Its wall goes on above and below the words, without the cut wheels. */
+function phoneScene(pen: CanvasRenderingContext2D, scene: HTMLImageElement): void {
+  pen.drawImage(scene, 120, 0, 478, 642, 0, 0, 585, 786);
+  pen.drawImage(scene, 66, 642, 585, 60, 0, 786, 585, 60);
+  const course = (y: number, turned: boolean, high = 53) => {
+    pen.save();
+    if (turned) { pen.translate(585, 0); pen.scale(-1, 1); }
+    pen.drawImage(scene, 146, 698, 426, 53, 0, y, 585, high);
+    pen.restore();
   };
-  const stand = async () => {
-    const came = performance.now(), ready = () => performance.now() - came > HOLD;
-    page = await openPage({
-      scene: SHADOW, pictures: [PARTS], words: [{ text: words, as: 'h1', word: { size: 28, room: 400, x: 359, y: 785, tone: 'ink' } }],
-      keys: [{ id: 'yes', at: [214, 838, 390, 76], text: offerWords.yes, word: { size: 30, x: 402, y: 876, tone: GOLD }, press: () => { if (ready()) { taken = true; page?.close(); } } }, { id: 'no', at: [644, 17, 58, 58], text: offerWords.no, press: () => { if (ready()) page?.close(); } }],
-      paint: (pen, pressed, picture) => drawClose(pen, picture, pressed === 'no' ? 'close' : ''),
-    }, { name: `The ${name} offers to give up.`, under: match, closed: end });
-    if (!page) hang(); else if (done) page.close(); else shut = () => page?.close();
+  course(846, false, 50); course(896, true, 50); course(946, false, 51);
+  pen.drawImage(scene, 66, 721, 585, 216, 0, 997, 585, 216);
+  pen.drawImage(scene, 164, 700, 24, 51, 0, 1042, 34, 171);
+  pen.drawImage(scene, 522, 700, 24, 51, 551, 1042, 34, 171);
+  course(1213, true);
+}
+
+/** A beaten King holds out his crown, between his last turn and the result. The match is saved and won already, so there is one answer:
+ * the sword, Escape and Back all lead to the result. Resolves when the page is gone, or at once where it cannot stand or its picture does not come. */
+export async function crownGiven({ king, name, winsCrown, under, layers }: { king: KingName; name: string; winsCrown: boolean; under: HTMLElement; layers?: Layers }): Promise<void> {
+  const phone = phoneHall();
+  if (!phone && !inHall()) return;
+  const dx = phone ? -66 : 0, dy = phone ? 276 : 0, scene = `${MATCH}offer-${fileOf(king)}.webp`;
+  let came = Infinity, close = () => {};
+  const view: View = {
+    scene, phone, words: [{ text: winsCrown ? offerWords.crown : offerWords.win, as: 'h1', word: { size: 28, room: 400, x: 359 + dx, y: 785 + dy, tone: 'ink' } }],
+    keys: [{ id: 'yes', at: [214 + dx, 838 + dy, 390, 76], text: offerWords.yes, word: { size: 30, x: 402 + dx, y: 876 + dy, tone: GOLD }, press: () => { if (performance.now() - came > HOLD) close(); } }],
+    ...phone && { paint: (pen: CanvasRenderingContext2D, _: string, picture: (src: string) => HTMLImageElement) => phoneScene(pen, picture(scene)) },
   };
-  if ((king ?? PLAIN_KINGS[side]) === 'Shadow' && inHall()) void stand(); else hang();
-  return { close() { done = true; shut(); }, restore() {} };
+  let late: ReturnType<typeof setTimeout> | undefined;
+  const there = await Promise.race([bring(view).then(() => true, () => false), new Promise<boolean>(done => { late = setTimeout(done, PATIENCE, false); })]);
+  clearTimeout(late);
+  if (!there || !under.isConnected) return;
+  await new Promise<void>(done => {
+    void openPage(view, { name: `The ${name} gives up.`, under, layers, closed: done }).then(page => { if (!page) done(); else { came = performance.now(); close = page.close; } }, () => done());
+  });
 }

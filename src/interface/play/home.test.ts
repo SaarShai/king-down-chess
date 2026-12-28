@@ -85,7 +85,7 @@ it('says each power in the short words of the match, and the powers of the Bot f
   }
   for (const own of [true, false]) expect(setupLine('Mercy', own)).toContain('captures only pawns and Guards');
   // His scroll has one line for these two; the set-up has room for the whole rule.
-  expect(setupLine('DeathTouch', false)).toBe('Bot’s King captures without moving: next to him, or 2 ahead or back if clear.');
+  expect(setupLine('DeathTouch', false)).toBe('Bot’s King captures pieces next to him without moving.');
   expect(setupLine('Darkness', false)).toBe('Bot’s King moves 1 or 2 squares. His pawns also move diagonally, capture only ahead.');
 });
 
@@ -302,7 +302,7 @@ it('Home offers Sign in beside Settings only to a signed-out player of a build w
   expect(source).toMatch(/signIn\.hidden = !d\.account\?\.canSignIn;\s*end\.append\(signIn, settingsBtn\)/);
   const main = readFileSync(new URL('./main.ts', import.meta.url), 'utf8');
   expect(main).toContain('onSignIn: accountSignIn');
-  const rule = main.match(/^const storedSession = .+$/m)![0] + main.match(/^const canSignIn = [\s\S]+?;$/m)![0].replaceAll('import.meta.env', 'env');
+  const rule = main.match(/^const authStored = .+$/m)![0] + main.match(/^const storedSession = .+$/m)![0] + main.match(/^const canSignIn = [\s\S]+?;$/m)![0].replaceAll('import.meta.env', 'env');
   const offered = (peopleStatus: string, people?: object, stored: string | null = null, env: object = { VITE_SUPABASE_URL: 'https://example.supabase.co' }) =>
     runInNewContext(rule + 'canSignIn()', { peopleStatus, people, env, AUTH_KEY: 'kingdown.auth', localStorage: { getItem: (key: string) => key === 'kingdown.auth' ? stored : null } });
   expect(offered('ready', { canSignIn: true, signedIn: false })).toBe(true);

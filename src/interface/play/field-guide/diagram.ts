@@ -21,12 +21,12 @@ const after = (before: Position, moves: readonly (readonly [string, string])[], 
 const drawn = (first: string, last: string, spec: string, rest: Partial<Omit<Diagram, 'people'>>): Diagram => ({ first, last, people: people(spec), take: [], ice: [], wall: [], dots: [], numbers: [], arrows: [], steps: [], ...rest });
 
 /** The examples as Saar approved them on 26 December (guide-all). Every other entry gets its board from the examples of the Guide itself (`diagramOf`). */
-const ARCHER = people('c2:archer d3:pawn e4:-knight'), BEAST = people('d1:beast e2:-pawn d3:-pawn c4:-knight b2:-bishop'), PALADIN = people('b1:paladin c2:pawn d3:-pawn'), FREEZE = people('d4:-queen f4:-pawn b2:pawn d2:rook');
+const ARCHER = 'c2:archer d3:pawn e4:-knight e2:-queen', BEAST = people('d1:beast e2:-pawn d3:-pawn c4:-knight b2:-bishop'), PALADIN = people('b1:paladin c2:pawn d3:-pawn'), FREEZE = people('d4:-queen f4:-pawn b2:pawn d2:rook');
 const HASTE = 'g8:-king-flame d7:-pawn f7:-pawn g7:-pawn h7:-pawn d5:pawn h5:rook', RUN = after(people(HASTE), [['h5', 'e5']]);
 /** A Rook runs at the dome and goes back: nothing is captured. */
 const CLOSED = 'c4:-rook e4:knight', SHUT = 'c5:-rook e5:knight d3:pawn', LAST = 'e7:pawn';
 const APPROVED: Readonly<Record<string, Diagram>> = {
-  'piece/A': drawn('b1', 'e4', 'c2:archer d3:pawn e4:-knight', { from: 'c2', take: ['e4'], dots: ['b1', 'b2', 'b3', 'c1', 'c3', 'd1', 'd2'], arrows: [{ from: 'c2', to: 'e4', curve: 40, start: 39, end: 31, dash: true }], steps: [{ ways: [['c2', 'e4']], shot: true, after: after(ARCHER, [], ['e4']) }] }),
+  'piece/A': drawn('b1', 'e4', ARCHER, { from: 'c2', take: ['e4', 'e2'], dots: ['b1', 'b2', 'b3', 'c1', 'c3', 'd1', 'd2'], arrows: [{ from: 'c2', to: 'e4', curve: 40, start: 39, end: 31, dash: true }, { from: 'c2', to: 'e2', curve: 16, dash: true }], steps: [{ ways: [['c2', 'e4']], shot: true, after: after(people(ARCHER), [], ['e4']) }] }),
   'piece/S': drawn('b1', 'e4', 'd1:beast e2:-pawn d3:-pawn c4:-knight b2:-bishop', { from: 'd1', take: ['e2', 'd3', 'c4'], numbers: ['e2', 'd3', 'c4'], arrows: [['d1', 'e2'], ['e2', 'd3'], ['d3', 'c4']].map(([from, to]) => ({ from, to, start: 34, end: 34 })), steps: [{ ways: [['d1', 'e2', 'd3', 'c4']], after: after(BEAST, [['d1', 'c4']], ['e2', 'd3']) }] }),
   'piece/L': drawn('b1', 'e4', 'b1:paladin c2:pawn d3:-pawn', { from: 'b1', take: ['d3'], arrows: [{ from: 'b1', to: 'd3', curve: 40, start: 33, end: 30 }], steps: [{ ways: [['b1', 'd3']], after: after(PALADIN, [['b1', 'd3']]) }] }),
   'power/Freeze': drawn('b2', 'f4', 'd4:-queen f4:-pawn b2:pawn d2:rook', { ice: ['d4'], arrows: [{ from: 'b2', to: 'b3', end: 5 }], steps: [{ ways: [['b2', 'b3']], after: after(FREEZE, [['b2', 'b3']]) }] }),

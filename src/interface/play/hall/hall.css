@@ -31,21 +31,35 @@
     &:active, &[aria-busy=true] { background: var(--place-low) calc(-1 * var(--x)) calc(-1 * var(--y)) / var(--wide, 718px) var(--tall, 937px) no-repeat; & > .hall-word { translate: 0 2px; filter: brightness(.68); &[data-down] { translate: none; filter: none; background-position: var(--down); } } }
     &:focus-visible { outline: 2px solid #fdf5dc; outline-offset: 2px; box-shadow: none !important; }
   }
+  /* Keep the same origin and pixel sampling as the first paint. Smoothing the two
+     layers separately shows the outline of Play, whose tail extends below the button. */
+  &:not([data-phone], [data-hall=hall]):has([data-stone=play] > .hall-word) {
+    background: var(--place-words) 0 0 / 718px var(--sheet) no-repeat, var(--place) 0 0 / 718px 937px no-repeat #0a1022;
+    /* Continue has its own pressed picture. The pressed Play would show through it. */
+    & [data-stone=play] { background-image: none; }
+    & [data-stone=play]:not(:active, [aria-busy=true]) > .hall-word { background: none; }
+    /* On the ice the shadow runs past the end of the sheet. Continue the water beside it. */
+    &[data-hall=b]::before { content: ''; position: absolute; left: 394px; top: 742px; width: 28px; height: 24px; pointer-events: none; background: var(--place) -355px -742px / 718px 937px no-repeat; }
+  }
   /* On a phone two pixels are one dot, so 585 dots are 390 px. The second stone is no part of the painting: a first visit has none. */
   &[data-phone] {
     zoom: calc(2 / 3);
     /* The words and pressed stone keep their painted coordinates inside the larger target. */
-    & [data-stone]:is([data-stone=sign], [data-stone=line]) {
+    & [data-stone] {
       --extra: max(0px, 44.1px / var(--hall-k, .6666667) - var(--h));
       --above: calc(var(--extra) / 2);
       top: calc(var(--y) - var(--above)); height: calc(var(--h) + var(--extra));
-      background-position-y: calc(var(--above) - var(--y)) !important;
+      background-position-y: calc(var(--above) - var(--y));
       & > .hall-word { top: var(--above); }
-      /* Only three dots separate the lineup stone from Play. */
-      &[data-stone=line] { --above: min(3px, var(--extra) / 2); }
+      /* Leave two of the three dots between the lineup stone and Play clear. */
+      &[data-stone=line] { --above: min(1px, var(--extra) / 2); }
+      &[data-stone=gear] {
+        left: calc(var(--x) - var(--above)); width: calc(var(--w) + var(--extra));
+        background-position-x: calc(var(--above) - var(--x));
+      }
     }
     & > .horizon { left: 100px; top: 90px; width: 385px; height: 310px; }
-    & [data-stone=line]:not(:active, [aria-busy=true]) { background: var(--place-words) calc(-1 * var(--x)) calc(-1 * var(--y)) / var(--wide) var(--sheet) no-repeat; }
+    & [data-stone=line]:not(:active, [aria-busy=true]) { background: var(--place-words) calc(-1 * var(--x)) calc(var(--above) - var(--y)) / var(--wide) var(--sheet) no-repeat; }
     & .home-start > :is(.home-note, .home-status):not(:empty) { left: 40px; bottom: 410px; width: 505px; }
   }
   & [data-stone=gear] { border-radius: 50% !important; } /* skin.css takes every round corner away; the ring of the keyboard follows the gear */
@@ -59,6 +73,21 @@
   position: fixed; inset: var(--hall-y) auto auto var(--hall-x); zoom: var(--hall-k); overflow: visible; isolation: isolate;
   box-shadow: 0 0 0 4000px #0a1022; /* until the picture around it is made, as in the first paint */
   &[data-soft] > .hall-around { opacity: 1; }
+  /* Each laptop painting is a crop of its monitor painting. Keep the moving 718 × 937 centre in the cutout. */
+  &[data-hall=a] { --sides: url('/ui/lands/home/a/monitor.webp'); }
+  &[data-hall=b] { --sides: url('/ui/lands/home/b/monitor.webp'); }
+  &[data-hall=c] { --sides: url('/ui/lands/home/c/monitor.webp'); }
+  &[data-hall=d] { --sides: url('/ui/lands/home/d/monitor.webp'); }
+  &[data-hall=e] { --sides: url('/ui/lands/home/e/monitor.webp'); }
+  &[data-hall=f] { --sides: url('/ui/lands/home/f/monitor.webp'); }
+  &:not([data-phone], [data-hall=hall]) > .hall-around {
+    background: var(--sides) calc(var(--l) - 601px) calc(var(--t) - 72px) / 1920px 1080px no-repeat, var(--around, none) 50% / cover no-repeat;
+    image-rendering: inherit;
+    /* Overlap the identical edges by two dots so fractional zoom cannot leave a dark seam. */
+    clip-path: none;
+    mask: linear-gradient(to right, black calc(var(--l) + 2px), transparent 0 calc(var(--r) - 2px), black 0),
+          linear-gradient(to bottom, black calc(var(--t) + 2px), transparent 0 calc(var(--b) - 2px), black 0);
+  }
   /* The wide paintings have the same central nave. Only the aisles extend to the sides. */
   &[data-hall=hall] > .hall-around {
     opacity: var(--aisle-light, 1); background: #231623 url('/ui/lands/home/monitor.webp') center calc(var(--t) - 72px) / 1920px 1080px no-repeat;
@@ -80,7 +109,16 @@
     clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, var(--l) var(--t), var(--l) var(--b), var(--r) var(--b), var(--r) var(--t), var(--l) var(--t));
   }
 }
-:root[data-hall-soft]:not(#_#_#_#_#_#_) .play-home[data-hall], :root[data-hall-soft]:not(#_#_#_#_#_#_) .play-home[data-hall] canvas { image-rendering: auto; }
+/* In a wide window with fractional dots the centre fills the height.
+   A cut through the two separate paintings can expose one dark column.
+   Let the two aisles paint over it. Keep their outer edges fixed. */
+@media (min-aspect-ratio: 1/1) {
+  :root[data-hall-fit][data-hall-soft]:not(#_#_#_#_#_#_) .play-home[data-hall=hall] > .hall-around {
+    clip-path: none; background: none;
+    &::before, &::after { width: calc(var(--hall-x) + 1.25px); }
+    &::after { left: calc(var(--r) - 1.25px); }
+  }
+}
 :root:not([data-hall-fit]) .hall-around { display: none; }
 
 /* Behind the hall: one page for the next match, and one for the games that wait. No second Home: no title, no second Play, no second Friend, Daily and Learn. Done, the X, Escape and Back go to the hall (home.ts). */

@@ -164,7 +164,7 @@
         "holyLightShelterOrtho": true,
         "darknessMoves": true,
         "darknessKingStep2": true,
-        "deathTouchReach": true,
+        "deathTouchReach": false,
         "deathTouchReachOrtho": true,
         "deathTouchReachForwardBack": true,
         "iceWallUses": 1
@@ -256,7 +256,7 @@
         "darknessKingStep2": true,
         "darknessKingStepSafe": false,
         "darknessKingStepTakes": false,
-        "deathTouchReach": true,
+        "deathTouchReach": false,
         "deathTouchReachOrtho": true,
         "deathTouchReachNoBack": false,
         "deathTouchReachForwardBack": true,
@@ -313,7 +313,7 @@
         "holyLightShelterOrtho": true,
         "darknessMoves": true,
         "darknessKingStep2": true,
-        "deathTouchReach": true,
+        "deathTouchReach": false,
         "deathTouchReachOrtho": true,
         "deathTouchReachForwardBack": true,
         "iceWallUses": 1
@@ -405,7 +405,7 @@
         "darknessKingStep2": true,
         "darknessKingStepSafe": false,
         "darknessKingStepTakes": false,
-        "deathTouchReach": true,
+        "deathTouchReach": false,
         "deathTouchReachOrtho": true,
         "deathTouchReachNoBack": false,
         "deathTouchReachForwardBack": true,
@@ -466,7 +466,7 @@
         "holyLightShelterOrtho": true,
         "darknessMoves": true,
         "darknessKingStep2": true,
-        "deathTouchReach": true,
+        "deathTouchReach": false,
         "deathTouchReachOrtho": true,
         "deathTouchReachForwardBack": true,
         "iceWallUses": 1
@@ -554,7 +554,7 @@
         "darknessKingStep2": true,
         "darknessKingStepSafe": false,
         "darknessKingStepTakes": false,
-        "deathTouchReach": true,
+        "deathTouchReach": false,
         "deathTouchReachOrtho": true,
         "deathTouchReachNoBack": false,
         "deathTouchReachForwardBack": true,
@@ -608,7 +608,7 @@
   },
   "digests": {
     "defaultRules": "0c2fad1580dae1d510b00ebb142ba7cc00b32a8773a0cc2b04a055eccbf0fc53",
-    "powersBalanced": "b72781c4e6ee43f37f3b335896edf9d52508a6701b3a5671ca0829a7405e189d"
+    "powersBalanced": "82d22997fb968b6d22ef9ff4d134160e79cb12da986ed1bea56976f2fbae6e55"
   },
   "lab": {
     "declared": {
@@ -616,5 +616,5 @@
       "guardNextToKing": true
     }
   },
-  "digest": "30ff072082ddc9b07eae0e1d4299ca0b3273a5869d6166a062dd212c4974d40f"
+  "digest": "0d172473aed51011df311a088d19d031c3dab377044fd5596b224c981dc0c3ae"
 }

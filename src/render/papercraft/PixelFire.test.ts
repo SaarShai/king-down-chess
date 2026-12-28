@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import type { BoardState } from '../effects/states';
+import { GameRules } from '../../game-rules';
+import { parseKings, POWERS_BALANCED } from '../../rules/rules';
+import { K, typeOf } from '../../rules/engine';
+import { PixelInk } from './PixelInk';
 import { chooseInStone, layInStone } from '../lands/stone';
 import { FIRE_MS, FLAME_MS } from './PixelFire';
 import { PixelPowers, type Body, type Ground } from './PixelPowers';
@@ -84,6 +88,32 @@ it('shares the lasting flames without adding the wave to a board without the swo
   vi.stubGlobal('location', { search: '?bar=c' });
   expect(some(start(27), /^fire/)).toEqual(['fire-corners', expect.stringMatching(/^fire-keep-[234]$/)]);
   expect(pieces.get(27)!.light[2]).toBe(0);
+});
+
+it.each([1, -1])('lights the striking heel at contact before the arches spread (look %i)', look => {
+  const rules = new GameRules({ ...POWERS_BALANCED, kings: parseKings('Mud:March,Mud:March'), hands: [['Firewall'], ['Firewall']] });
+  const before = rules.fromFen('4k3/8/8/3r4/8/1n6/R1P5/N3K3 w - - 0 1'), move = rules.legalMoves(before).find(m => m.power === 'firewall')!;
+  before.board.forEach((v, sq) => {
+    if (v) { stand(sq, 'pawn-white-0'); if (typeOf(v) === K) {
+      const body = pieces.get(sq)!;
+      Object.assign(body, { firewallContact: 552, stampFoot: 12 }); body.foot.w = look;
+    } }
+  });
+  const draw = vi.spyOn(PixelInk.prototype, 'stamp');
+  try {
+    powers.position(rules);
+    expect(powers.begin(before, move, 1)).toBeDefined();
+    expect(some(run(551), /^fire-/)).toEqual([]);
+    expect(run(1)).toContain('fire-sole-0');
+    expect(draw).toHaveBeenCalledWith('fire-sole-0', 12 * look, 0, look < 0);
+    expect(run(17)).toContain('fire-sole-1');
+    expect(run(17)).toContain('fire-sole-2');
+    expect(run(18)).toContain('fire-sole-3');
+    expect(some(run(37), /^fire-(sole|up)/)).toEqual([]);
+    expect(some(run(1), /^fire-up/)).toEqual(['fire-up-0']);
+    powers.skip();
+    expect(some(run(16), /^fire-sole/)).toEqual([]);
+  } finally { draw.mockRestore(); }
 });
 
 it('uses the three trailer cells on their original foot line, then stops when the wall ends', () => {

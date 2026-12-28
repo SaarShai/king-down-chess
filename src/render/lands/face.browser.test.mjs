@@ -57,6 +57,23 @@ for (const failure of ['failed', 'pending']) test(`a ${failure} board layer rele
   }, true);
 });
 
+test('the linked puzzle leaves the checkmate explanation and Play clear for the next piece', async () => {
+  await visit(390, 844, async (page, url) => {
+    await page.goto(url + '&bar=sword&try=guard');
+    await page.locator('.play-game[data-tasked=full]').waitFor();
+    await page.locator('.play-square[data-square="58"]').click(); // c8
+    await page.locator('.play-square[data-square="49"]').click(); // b7
+    await page.getByRole('button', { name: 'End turn' }).click();
+    const gallery = page.locator('.play-game[data-tasked=full] .finish-gallery');
+    await gallery.waitFor();
+    const strip = await gallery.boundingBox();
+    assert.ok(strip.y >= 0 && strip.y + strip.height <= (await page.locator('.play-board').boundingBox()).y + 1);
+    assert.equal(await gallery.getByRole('button').count(), 7);
+    await gallery.getByRole('button', { name: 'Try Ogre' }).click();
+    await page.locator('.play-game[data-piece-link=ogre]:not([data-finished])').waitFor();
+  });
+});
+
 test('both Ogre answers on the sword stage a move in compact and tall layouts', async () => {
   await visit(360, 640, async (page, url) => {
     await page.goto(url + '&daily=1&id=the-back-pew');

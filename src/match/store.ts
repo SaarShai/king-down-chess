@@ -265,9 +265,14 @@ export class PostgresMatchStore {
  }
  async transaction<T>(action: (client: PoolClient) => Promise<T>): Promise<T> {
   const client = await this.pool.connect();
+  let discard = false;
   try { await client.query('begin'); const value = await action(client); await client.query('commit'); return value; }
-  catch (error) { await client.query('rollback'); throw error; }
-  finally { client.release(); }
+  catch (error) {
+   // A failed rollback leaves the transaction and its account settings in an unknown state.
+   try { await client.query('rollback'); } catch { discard = true; }
+   throw error;
+  }
+  finally { client.release(discard); }
  }
  /** `lock` takes the game row for the rest of the transaction; every write takes it first. */
  async load(id: string, { client = this.pool as Client, lock = false, state = false } = {}): Promise<Game> {
@@ -285,6 +290,8 @@ export class PostgresMatchStore {
   if (!added.rowCount) return false;
   for (const p of game.players) await client.query(`insert into public.game_players(game_id,seat,user_id,computer,handle_at_start,power,action,last_seen_at,choice,ready)
    values($1,$2,$3,$4,(select handle from public.profiles where id=$3),$5,$6,$7,$8,$9)`, [game.id, p.seat, p.user_id, p.computer, p.power, p.action, p.last_seen_at, p.choice, p.ready]);
+  // A guest seat of a rematch. A server without the guest tables (0028) never comes here.
+  for (const p of game.players) if (p.guest_id) await client.query('update public.game_players set guest_id=$3,handle_at_start=(select name from public.guest_seats where id=$3) where game_id=$1 and seat=$2', [game.id, p.seat, p.guest_id]);
   return true;
  }
  /** The user's seat activity, at most once each 30 seconds; a user with no seat changes nothing. */
@@ -313,6 +320,14 @@ export class PostgresMatchStore {
  async guestGames(guest: string): Promise<string[]> {
   return (await this.pool.query(`select p.game_id from public.game_players p join public.games g on g.id=p.game_id where p.guest_id=$1
    order by g.status in ('waiting','setup','playing') desc,g.updated_at desc,g.id limit 20`, [guest])).rows.map(r => r.game_id);
+ }
+ /** This guest can still play: an unclaimed seat whose key works. */
+ async guestLive(client: Client, guest: string): Promise<boolean> {
+  return !!(await client.query('select from public.guest_seats where id=$1 and claimed_at is null and expires_at>statement_timestamp()', [guest])).rowCount;
+ }
+ /** The other side said no to a rematch of this seat. One no is enough: the same player cannot ask again in this match. */
+ async rematchDeclined(client: Client, game: string, seat: Seat): Promise<boolean> {
+  return !!(await client.query("select from public.game_commands where game_id=$1 and kind='rematch' and seat<>$2 and payload->'action'->>'choice'='decline' limit 1", [game, seat])).rowCount;
  }
  async guestActiveCount(client: Client, guest: string): Promise<number> {
   return (await client.query(`select count(*)::int as n from public.game_players p join public.games g on g.id=p.game_id
