@@ -124,13 +124,25 @@ export function startBox(first: PuzzleStartModel, actions: StartActions): Painte
   return { name: 'Daily', stone: 'daily', first: view, open(opened) { page = opened; }, update(next) { model = next; void page?.swap(view()); } };
 }
 
-export interface DoneActions { onShare(): Promise<ShareReport | void>; onEarlier?(): void; earlier?: boolean; next?: { label: string; open(): void }; unsaved?: boolean }
+export interface DoneActions { openClip?(source: HTMLElement): boolean; onShare(): Promise<ShareReport | void>; onEarlier?(): void; earlier?: boolean; next?: { label: string; open(): void }; unsaved?: boolean }
 export function solvedBox(first: DailyPuzzleState, actions: DoneActions, cheer?: string): Painted<DailyPuzzleState> {
   let state = first, page: Page | undefined, said = '', sharing = false;
   // What a share did is told in the place of the line below the box, so nothing moves.
   const status = document.createElement('p'); status.setAttribute('role', 'status');
   const tell = async (line: string) => { said = line; await page?.swap(view()); status.textContent = line; };
-  const share = async () => { if (sharing) return; sharing = true; try { await tell(shareStatus(await actions.onShare() ?? null)); } catch { await tell(SHARE_FAILED); } finally { sharing = false; page?.element.querySelector<HTMLElement>('[data-key=share]')?.focus({ preventScroll: true }); } };
+  const button = () => page?.element.querySelector<HTMLElement>('[data-key=share]');
+  const share = async () => {
+    if (sharing) return;
+    const source = button();
+    // The clip dialog gives focus back to this button. A swap would replace it.
+    let opened = false;
+    sharing = true;
+    try {
+      opened = !!(source && actions.openClip?.(source));
+      if (!opened) await tell(shareStatus(await actions.onShare() ?? null));
+    } catch { await tell(SHARE_FAILED); }
+    finally { sharing = false; if (!opened) button()?.focus({ preventScroll: true }); }
+  };
   const phone = phoneHall(), phoneDone = (): View => {
     const done = puzzleChronicleView(state, actions.unsaved), below = !actions.next || actions.unsaved ? done.next : '', middle = !actions.earlier && done.streak || cheer || '', line = (told: string) => ({ size: fit(told, 24, 520, 1, 'regular', 16).size, face: 'regular', x: 292, y: 945, tone: 'cream' } as const), prize = fit(middle, 26, 320, 2, 'bold', 18);
     return {

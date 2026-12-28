@@ -29,8 +29,20 @@ const solve = async (query: string, video = true, wide = 718, tall = 937, dots =
     if (!video) Reflect.deleteProperty(window, 'VideoEncoder'); Object.defineProperty(navigator, 'share', { value: undefined });
     const files: Blob[] = [], own = URL.createObjectURL; Object.assign(window, { files }); URL.createObjectURL = (blob: Blob) => { files.push(blob); return own.call(URL, blob); };
   }, video);
-  await tab.goto(`${at}?${query}&daily=1&set=${SET}&puzzle=3`); await tab.waitForFunction(() => document.querySelector<HTMLElement>('.play-game')?.dataset.puzzle === 'daily'); if (query === TRIAL && (wide === 718 || dots === 3)) await tab.waitForFunction(() => document.querySelector<HTMLElement>('.play-game')?.dataset.land); await tab.waitForTimeout(1000);
-  for (const { solver, lans } of TURNS) { if (!solver) { await tab.waitForTimeout(2000); continue; } for (const square of lans.flatMap(squares)) { await tab.locator(`.play-grid [data-square="${square}"]`).click({ force: true }); await tab.waitForTimeout(550); } if (await tab.evaluate(() => document.querySelector<HTMLElement>('.play-game')?.dataset.state === 'draft')) await tab.getByRole('button', { name: /^(End turn|Checkmate)/ }).click(); }
+  await tab.goto(`${at}?${query}&daily=1&set=${SET}&puzzle=3`);
+  const needsLand = query === TRIAL && (wide === 718 || dots === 3);
+  for (const { solver, lans } of TURNS) {
+    if (!solver) continue;
+    // Daily rebuilds the grid after the reply. It ignores taps while the board is dark.
+    await tab.waitForFunction(needsLand => {
+      const game = document.querySelector<HTMLElement>('.play-game');
+      return game?.dataset.puzzle === 'daily' && game.dataset.state === 'ready' && (!needsLand || game.dataset.land)
+        && game.querySelector('.play-grid:not([inert])')?.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    }, needsLand);
+    for (const square of lans.flatMap(squares)) await tab.locator(`.play-grid [data-square="${square}"]`).click({ force: true });
+    await tab.locator('.play-game[data-state=draft]').waitFor();
+    await tab.getByRole('button', { name: /^(End turn|Checkmate)/ }).click();
+  }
   return { tab, faults };
 };
 const clips = (tab: Tab) => tab.locator('.shelf-clip').count(), focus = (tab: Tab) => tab.evaluate(() => (document.activeElement as HTMLElement).dataset.key);

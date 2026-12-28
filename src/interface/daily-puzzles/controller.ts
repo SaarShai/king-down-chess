@@ -280,10 +280,10 @@ export function mountDailyPuzzles(host: PuzzleHost, now: () => Date = () => new 
     let filmed = cheer !== undefined;
     const actions = {
       ...navigation(), next, unsaved: progress?.unsaved(result.activeSetNumber),
-      onShare: async () => {
-        const source = filmed && host.clip && document.querySelector<HTMLElement>('.look-page [data-key=share]');
-        const record = source && dailyOpening(setPuzzles(result)[2]);
-        return source && record && host.clip?.(source, record, () => { filmed = false; void picture().catch(() => {}); }) ? undefined : picture();
+      onShare: picture,
+      openClip(source: HTMLElement) {
+        const record = filmed && host.clip && dailyOpening(setPuzzles(result)[2]);
+        return !!(record && host.clip?.(source, record, () => { filmed = false; void picture().catch(() => {}); }));
       },
       onHome: exit,
     }, plain = () => renderPuzzleChronicle(result, actions, cheer);
