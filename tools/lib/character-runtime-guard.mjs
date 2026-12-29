@@ -19,14 +19,20 @@ export function validateManifest(m) {
  });
  return m;
 }
+const privateMarker=/\/Users\/|\/home\/|\/private\/|\/var\/folders\/|file:\/\/|\.codex|generated_images/;
+const privateKey=/"(?:prompt|provider|sourcePath|originalPath|localPath|sourceImagePath|sourceFramePath|reviewNotes|reviewer)"/;
+const privateField=new RegExp(privateKey.source+'\\s*:');
 export function privateRuntimeData(data, json = false) {
+ // Compressed data only needs UTF-8 decoding for Unicode whitespace after a key.
+ if(!json && Buffer.isBuffer(data)) {
+  const bytes=data.toString('latin1');
+  if(!privateKey.test(bytes)) return privateMarker.test(bytes);
+ }
  let text=data.toString('utf8'), value;
  if(json) { try { value=JSON.parse(text); text=JSON.stringify(value); } catch {} }
  const drivePath=v=>typeof v==='string' ? /(?:^|[^A-Za-z0-9])[A-Za-z]:[\\/]/.test(v)
   : Array.isArray(v) ? v.some(drivePath) : v && typeof v==='object' ? Object.values(v).some(drivePath) : false;
- return /\/Users\/|\/home\/|\/private\/|\/var\/folders\/|file:\/\//.test(text)
-  || (json && drivePath(value))
-  || /\.codex|generated_images|"(?:prompt|provider|sourcePath|originalPath|localPath|sourceImagePath|sourceFramePath|reviewNotes|reviewer)"\s*:/.test(text);
+ return privateMarker.test(text) || (json && drivePath(value)) || privateField.test(text);
 }
 /** Only image chunks needed to render are public. */
 export function validateRuntimeImage(data, file) {

@@ -466,6 +466,25 @@ it.each(['/home/private', '/private/tmp/a', '/var/folders/a', 'file:///tmp/a', '
   finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+it('checks binary data exactly as decoded text, including Unicode spaces after a private field', () => {
+  const bytes = (s: string) => Buffer.concat([Buffer.from([0xff]), Buffer.from(s), Buffer.from([0x80])]);
+  for (const marker of ['/Users/', '/home/', '/private/', '/var/folders/', 'file://', '.codex', 'generated_images']) {
+    expect(privateRuntimeData(bytes(marker))).toBe(true);
+  }
+  for (const key of ['prompt', 'provider', 'sourcePath', 'originalPath', 'localPath', 'sourceImagePath', 'sourceFramePath', 'reviewNotes', 'reviewer']) {
+    for (const space of ['', ' ', '\n', '\u2009', '\u00a0', '\ufeff']) {
+      expect(privateRuntimeData(bytes(`"${key}"${space}:`))).toBe(true);
+    }
+  }
+  // All single bytes must agree with UTF-8 decoding, including a lone invalid 0xa0.
+  for (let b = 0; b < 256; b++) {
+    const data = Buffer.from(`"prompt"${String.fromCharCode(b)}:`, 'latin1');
+    expect(privateRuntimeData(data), String(b)).toBe(privateRuntimeData(data.toString('utf8')));
+  }
+  expect(privateRuntimeData(bytes('/homebrew/ "prompt" missing colon'))).toBe(false);
+  expect(privateRuntimeData(Buffer.from('{"path":"\\u002fhome\\u002ftest"}'), true)).toBe(true);
+});
+
 it('rejects unknown manifest fields, metadata chunks and invalid beam field types', async () => {
   const manifest = JSON.parse(readFileSync(resolve('public/character-runtime/manifest.json'), 'utf8'));
   validateManifest(manifest);
