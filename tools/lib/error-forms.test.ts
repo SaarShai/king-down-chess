@@ -1,8 +1,32 @@
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, it } from 'vitest';
-import { sourceErrorForms } from './error-forms.mjs';
+import { expect, it, vi } from 'vitest';
+import { resolveConfig } from 'vite';
+import viteConfig from '../../vite.config';
+import * as forms from './error-forms.mjs';
+const { sourceErrorForms } = forms;
+
+it('scans only on demand and preserves scan failures in both active modes', async () => {
+  const scan = vi.spyOn(forms, 'sourceErrorForms');
+  try {
+    for (const command of ['build', 'serve'] as const) {
+      const config = () => viteConfig({ command, mode: command === 'build' ? 'production' : 'development' });
+      const active = (value: ReturnType<typeof config>) =>
+        resolveConfig({ ...value, configFile: false, envDir: false, logLevel: 'silent' }, command);
+      scan.mockClear().mockReturnValue([['First']]);
+      const first = config();
+      expect(first.build?.rollupOptions?.input).toBeDefined();
+      expect(scan).not.toHaveBeenCalled();
+      expect((await active(first)).define?.__KINGDOWN_ERROR_FORMS__).toBe('[["First"]]');
+      expect(first.define?.__KINGDOWN_ERROR_FORMS__).toBe('[["First"]]');
+      expect(scan).toHaveBeenCalledOnce();
+      const failure = new Error('Cannot read source error forms');
+      scan.mockImplementation(() => { throw failure; });
+      await expect(active(config())).rejects.toBe(failure);
+    }
+  } finally { scan.mockRestore(); }
+});
 
 it('reads source error literals and replaces template holes without reading tests', () => {
  const dir = mkdtempSync(join(tmpdir(), 'error-forms-'));

@@ -281,10 +281,15 @@ export default defineConfig(({ command }) => {
   const all = process.env.KINGDOWN_TEST_ALL === '1';
   const browser = process.env.KINGDOWN_TEST_BROWSER === '1';
   const unit = !selected && !browser && !all;
+  // Only a consumer of the build definitions needs to parse the source tree. Keep one result per config.
+  let errorForms: string | undefined;
   return {
   // Account routes share the site root; their assets must not resolve below /play/ or /g/.
   base: '/',
-  define: { __KINGDOWN_CHARACTER_RUNTIME__: JSON.stringify(existsSync(new URL('./public/character-runtime/manifest.json', import.meta.url))), __KINGDOWN_ERROR_FORMS__: JSON.stringify(sourceErrorForms()), __KINGDOWN_BUILD__: JSON.stringify(execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()),
+  define: {
+    __KINGDOWN_CHARACTER_RUNTIME__: JSON.stringify(existsSync(new URL('./public/character-runtime/manifest.json', import.meta.url))),
+    get __KINGDOWN_ERROR_FORMS__() { return errorForms ??= JSON.stringify(sourceErrorForms()); },
+    __KINGDOWN_BUILD__: JSON.stringify(execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()),
     __KINGDOWN_LOCAL_ONLINE__: JSON.stringify(localOnline),
     // The QA hooks of the test pages (the Gauntlet's ?gauntletTest=1): in the dev server and a KINGDOWN_TEST_PAGES=1 build only.
     __KINGDOWN_TEST_HOOKS__: JSON.stringify(command === 'serve' || process.env.KINGDOWN_TEST_PAGES === '1') },
