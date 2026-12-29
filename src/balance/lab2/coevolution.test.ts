@@ -28,8 +28,7 @@ interface Landscape {
   /** Hold strength as the duel sees it (default: `strength`). A flat value plants a duel miss. */
   duelStrength?: Record<string, Record<string, number>>;
 }
-function coevSampler(seed: number, L: Landscape) {
-  const log: PairRequest[] = [];
+function coevSampler(seed: number, L: Landscape, log?: PairRequest[]): PairSampler {
   const s = (d: string, h: string): number => L.strength?.[d]?.[h] ?? 0;
   const t = (d: string, h: string): number => (L.duelStrength ? L.duelStrength[d]?.[h] ?? 0 : s(d, h));
   const meanOf = (arm: string): number => {
@@ -39,14 +38,19 @@ function coevSampler(seed: number, L: Landscape) {
     if (b === undefined) throw new Error(`no planted mean for ${arm}`);
     return b + s(p[0], p[2]) - s(p[0], L.live);
   };
-  const sampler: PairSampler = batch => batch.map(r => {
-    log.push(r);
-    const rng = mulberry32((hashString(`${seed}#${r.arm}#${r.fidelity}`) ^ Math.imul(r.pair + 1, 0x9e3779b1)) >>> 0);
+  // The landscape and seed stay fixed. Each pair still starts its own stream.
+  const byArm = new Map<string, { fidelity: string; hash: number; mean: number }>();
+  return batch => batch.map(r => {
+    log?.push(r);
+    let arm = byArm.get(r.arm);
+    if (!arm || arm.fidelity !== r.fidelity) {
+      arm = { fidelity: r.fidelity, hash: hashString(`${seed}#${r.arm}#${r.fidelity}`), mean: meanOf(r.arm) };
+      byArm.set(r.arm, arm);
+    }
+    const rng = mulberry32((arm.hash ^ Math.imul(r.pair + 1, 0x9e3779b1)) >>> 0);
     rng();
-    const m = meanOf(r.arm);
-    return (game(rng(), m) + game(rng(), m)) / 2;
+    return (game(rng(), arm.mean) + game(rng(), arm.mean)) / 2;
   });
-  return { sampler, log, meanOf };
 }
 
 const se = (p: number, n: number): number => Math.sqrt((p * (1 - p)) / n);
@@ -69,6 +73,29 @@ const COUNTER: Landscape = {
     D4: row(0.50, 0.50, 0.50, 0.62), D5: row(0.53, 0.47, 0.53, 0.47),
   },
 };
+
+it('keeps the original draws at race and holdout offsets', async () => {
+  const rows = [0, 17, 100_000].flatMap(pair => ['quick', 'full'].map(fidelity => ({
+    arm: 'D0|tempo|h0', stage: pair === 100_000 ? 'holdout' : 'race', pair, fidelity,
+  })));
+  expect(await coevSampler(1, COUNTER)(rows)).toEqual([0.5, 0.75, 0.25, 0.5, 0.75, 0]);
+});
+
+it('scores a pair the same alone, repeated and after a change of arm or fidelity', async () => {
+  const requests = Array.from({ length: 48 }, (_, i) => ({
+    arm: ['D0|tempo|h0', 'D0|tempo|h0', 'D3|baseline|h1', 'duel|D1|h1|h2'][i % 4],
+    pair: i >>> 1, fidelity: i % 3 ? 'full' : 'quick', stage: i % 4 === 3 ? 'duel' : 'race',
+  }));
+  for (const seed of [0, 1, 0xffffffff]) {
+    const log: PairRequest[] = [], sample = coevSampler(seed, COUNTER, log);
+    const stream = [...requests, ...requests.slice().reverse().map(r => ({ ...r, stage: 'holdout' }))];
+    const single = await Promise.all(stream.map(r => coevSampler(seed, COUNTER)([r])));
+    expect([...await sample(stream.slice(0, 17)), ...await sample(stream.slice(17))]).toEqual(single.flat());
+    expect(single.slice(requests.length)).toEqual(single.slice(0, requests.length).reverse());
+    expect(log).toEqual(stream);
+  }
+});
+
 const NON_ROBUST = new Set(['D0', 'D3', 'D4']);
 const POOL = ['D4', 'D5'];
 
@@ -83,13 +110,13 @@ describe('coevolve: counter-play and static overfit', () => {
     const SEEDS = Array.from({ length: 30 }, (_, i) => i + 1);
     let robustFirst = 0, staticPicksNonRobust = 0, nonRobustFinalists = 0;
     for (const seed of SEEDS) {
-      const { sampler } = coevSampler(seed, COUNTER);
+      const sampler = coevSampler(seed, COUNTER);
       const r = await coevolve(counterOptions(seed), sampler);
       expect(r.designs.map(d => d.key).sort()).toEqual(['D0', 'D1', 'D2', 'D3', 'D4', 'D5']);
       for (const k of r.finalists) if (NON_ROBUST.has(k)) nonRobustFinalists++;
       if (r.finalists[0] === 'D1') robustFirst++;
       const ids = Object.keys(COUNTER.base).map(d => raceArmId(d, 'baseline', 'h1'));
-      const fixed = await fixedSampleOptimizer(ids, { fidelity: 'full', pairsPerArm: RACE.capPairs, top: 1, holdoutPairs: 400, band: DEFAULT_BAND, pairOffset: 0, holdoutOffset: 100_000 }, coevSampler(seed, COUNTER).sampler);
+      const fixed = await fixedSampleOptimizer(ids, { fidelity: 'full', pairsPerArm: RACE.capPairs, top: 1, holdoutPairs: 400, band: DEFAULT_BAND, pairOffset: 0, holdoutOffset: 100_000 }, coevSampler(seed, COUNTER));
       const pick = fixed.stages[0].survivors[0].split('|')[0];
       if (NON_ROBUST.has(pick)) staticPicksNonRobust++;
     }
@@ -104,7 +131,8 @@ describe('coevolve: counter-play and static overfit', () => {
     let confirmedD1 = 0, confirmedD2 = 0;
     const HOLDS = ['h0', 'h1', 'h2'];
     for (const seed of [101, 102, 103]) {
-      const { sampler, log } = coevSampler(seed, COUNTER);
+      const log: PairRequest[] = [];
+      const sampler = coevSampler(seed, COUNTER, log);
       const r = await coevolve(counterOptions(seed), sampler);
       expect(r.holds).toEqual(HOLDS);
       await expect(confirmFinalists(r, { capPairs: 100, pairOffset: 10 }, sampler)).rejects.toThrow(/below the race cap/);
@@ -159,7 +187,7 @@ describe('coevolve: counter-play and static overfit', () => {
     const SEEDS = Array.from({ length: 30 }, (_, i) => 200 + i);
     let nFinalist = 0, nConfirmed = 0, rConfirmed = 0;
     for (const seed of SEEDS) {
-      const { sampler } = coevSampler(seed, L);
+      const sampler = coevSampler(seed, L);
       const r = await coevolve({
         designs: ['N', 'R'], designKey: d => d, personas: ['baseline', 'tempo', 'fortress'], holds: ['h0', 'h1', 'h2'], liveHold: 1,
         generations: 1, population: 2, band: DEFAULT_BAND, alpha: 0.05, race: RACE, duel: DUEL, seed,
@@ -181,7 +209,7 @@ describe('coevolve: counter-play and static overfit', () => {
 describe('confirmFinalists: the claim at the climbed hold', () => {
   const HOLDS = ['h0', 'h1', 'h2'], SEEDS = Array.from({ length: 300 }, (_, i) => 7000 + i);
   const run = async (L: Landscape, seed: number, capPairs: number) => {
-    const { sampler } = coevSampler(seed, L);
+    const sampler = coevSampler(seed, L);
     const r = await coevolve({
       designs: ['R'], designKey: d => d, personas: ['baseline', 'tempo'], holds: HOLDS, liveHold: 1,
       generations: 1, population: 1, band: DEFAULT_BAND, alpha: 0.05, race: RACE, duel: DUEL, seed,
@@ -237,7 +265,7 @@ describe('confirmFinalists: the claim at the climbed hold', () => {
     } as unknown as CoevResult<string>;
     let bad = 0, goodArmMisses = 0;
     for (let s = 1; s <= RUNS; s++) {
-      const c = await confirmFinalists(result, { capPairs: 3000, pairOffset: 0, level: LEVEL }, coevSampler(9000 + s, L).sampler);
+      const c = await confirmFinalists(result, { capPairs: 3000, pairOffset: 0, level: LEVEL }, coevSampler(9000 + s, L));
       expect(c.stage.rows!.length).toBe(12);
       expect(c.armLevel).toBeCloseTo(1 - (1 - LEVEL) / 3, 12);
       if (c.confirmed.length) bad++;
@@ -261,7 +289,7 @@ describe('coevolve: hold honesty and the duel', () => {
     const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1);
     let strongFound = 0;
     for (const seed of SEEDS) {
-      const { sampler } = coevSampler(seed, L);
+      const sampler = coevSampler(seed, L);
       const r = await coevolve({
         designs: ['H', 'E'], designKey: d => d, personas: ['baseline', 'tempo'], holds: ['h0', 'h1', 'h2'], liveHold: 1,
         generations: 1, population: 2, band: DEFAULT_BAND, alpha: 0.05, race: RACE, duel: DUEL, seed,
@@ -284,7 +312,8 @@ describe('coevolve: hold honesty and the duel', () => {
 
   it('runs the duel as a batched pentanomial SPRT on the score of hold B', async () => {
     const L: Landscape = { live: 'a', base: {}, strength: { X: { a: 0, b: 0.1, c: -0.1 } } };
-    const { sampler, log } = coevSampler(4, L);
+    const log: PairRequest[] = [];
+    const sampler = coevSampler(4, L, log);
     const win = await holdDuel({ design: 'X', holdA: 'a', holdB: 'b', fidelity: 'full', duel: DUEL }, sampler);
     expect(win.verdict).toBe('H1_PASS');
     expect(win.bWins).toBe(true);
@@ -311,7 +340,8 @@ describe('coevolve: loop mechanics', () => {
 
   it('keeps every persona, races a new persona against the survivors only, and ends when nothing is new', async () => {
     const L: Landscape = { live: 'h', base: { A: { p: 0.5, q: 0.5, n: 0.52 }, B: { p: 0.5, q: 0.3, n: 0.5 }, C: { p: 0.49, q: 0.51, n: 0.5 } } };
-    const { sampler, log } = coevSampler(9, L);
+    const log: PairRequest[] = [];
+    const sampler = coevSampler(9, L, log);
     const opts: CoevOptions<string> = {
       designs: ['A', 'B', 'C'], designKey: d => d, personas: ['p', 'q'], holds: ['h'], liveHold: 0,
       mutatePersona: parent => (parent === 'n' ? null : 'n'),
@@ -335,7 +365,7 @@ describe('coevolve: loop mechanics', () => {
     for (const q of log) { const key = `${q.arm}|${q.pair}`; expect(keys.has(key)).toBe(false); keys.add(key); }
     expect(r.pairs).toBe(log.length);
     expect(r.games).toBe(2 * log.length);
-    const again = await coevolve(opts, coevSampler(9, L).sampler);
+    const again = await coevolve(opts, coevSampler(9, L));
     expect(again).toEqual(r);
   }, 30_000);
 
@@ -355,7 +385,7 @@ describe('coevolve: loop mechanics', () => {
       designs: ['A', 'B'], designKey: d => d, personas: ['p', 'q'], holds: ['h'], liveHold: 0,
       mutatePersona: () => `n${++k}`,
       generations: G, population: 2, band: DEFAULT_BAND, alpha: ALPHA, race: { ...RACE, alpha: ALPHA, capPairs: 60 }, duel: DUEL, seed: 3,
-    }, coevSampler(3, L).sampler);
+    }, coevSampler(3, L));
     expect(r.generations.length).toBe(G);
     for (const g of r.generations) {
       const race = g.race!;
@@ -373,7 +403,7 @@ describe('coevolve: loop mechanics', () => {
     designs.forEach((d, i) => { base[d] = {}; personas.forEach((p, j) => { base[d][p] = edge(i + j); }); });
     let bad = 0;
     for (let seed = 1; seed <= RUNS; seed++) {
-      const { sampler } = coevSampler(5000 + seed, { live: 'h', base });
+      const sampler = coevSampler(5000 + seed, { live: 'h', base });
       const r = await coevolve({
         designs, designKey: d => d, personas: personas.slice(0, 3), holds: ['h'], liveHold: 0,
         mutatePersona: parent => (parent === 'p3' ? null : 'p3'),
