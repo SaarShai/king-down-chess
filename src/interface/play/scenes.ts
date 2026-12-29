@@ -172,11 +172,15 @@ Object.defineProperty(navigator, 'serviceWorker', { value: undefined, configurab
 // The sign-in client tells the other tabs of this origin about a session; a scene tells them nothing.
 Object.defineProperty(window, 'BroadcastChannel', { value: undefined, configurable: true });
 const json = (body: unknown, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-const answer = (path: string, method: string) => {
+const answer = (url: URL, method: string) => {
+  const path = url.pathname;
   if (method === 'GET' && path.startsWith('/api/games/') && scene?.games?.[path.slice(11)]) return json(view(scene.games[path.slice(11)]));
   if (method === 'GET' && path === `/api/games/${GAME}`) return json(view(scene?.online ?? {}));
   if (path === '/api/me/settings') return json({ settings: {}, me: { handle: 'alex', icon: 'flame' } });
-  if (path === '/api/me/games') return json({ games: Object.values(scene?.games ?? {}).map(view), invitations: scene?.invitations ?? [], next_before: null });
+  if (path === '/api/me/games') {
+    const games = Object.values(scene?.games ?? {}).map(view);
+    return json(url.searchParams.has('invitations') ? { games, invitations: scene?.invitations ?? [], next_before: null } : games);
+  }
   if (path === '/api/me/record') return json({ handle: 'alex', icon: 'flame', record: {}, notices: [], blocks: [], history: [], next_before: null });
   if (method === 'POST' && path.endsWith('/seen')) return json(null, 204);
   return json({ code: 'NOT_FOUND', message: 'Not in the scene' }, 404);
@@ -191,7 +195,7 @@ window.fetch = async (input, init) => {
   // The sheet of the Pixel figures is a file of the site. Without it a scene shows stand-ins: no kneeling king and no blows.
   if (method === 'GET' && url.origin === location.origin && /\/atlas[^/]*\.(?:bin|wasm)$/.test(url.pathname)) return load(input, init);
   if (url.origin !== location.origin || !url.pathname.startsWith('/api/')) throw new TypeError('Failed to fetch');
-  return answer(url.pathname, method);
+  return answer(url, method);
 };
 
 const shown = (node: Element) => node.checkVisibility({ visibilityProperty: true }) && !node.closest('[inert]');

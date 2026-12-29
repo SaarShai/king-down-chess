@@ -263,9 +263,9 @@ it('refreshes Next match on each read without fetching invitations or a board', 
   const ready = (game_id: string, handle: string) => ({ game_id, seat: 0, turn: 0, action: 'ready', status: 'playing', kind: 'friend', deadline_at: null, opponent: { handle } });
   let games = [ready('two', 'bo')];
   const send = vi.fn(async (input: RequestInfo | URL) => {
-    const { pathname, search } = new URL(String(input), 'https://kingdown.test');
+    const { pathname, search, searchParams } = new URL(String(input), 'https://kingdown.test');
     reads.push(pathname + search);
-    if (pathname === '/api/me/games') return Response.json(search ? { games, invitations: [] } : games);
+    if (pathname === '/api/me/games') return Response.json(searchParams.has('invitations') ? { games, invitations: [] } : games);
     return Response.json({ me: { handle: 'alice', icon: null } });
   });
   vi.stubGlobal('location', new URL('https://kingdown.test/next.html')); vi.stubGlobal('history', { state: {}, replaceState: vi.fn() }); vi.stubGlobal('navigator', {}); vi.stubGlobal('matchMedia', () => ({ matches: false }));
