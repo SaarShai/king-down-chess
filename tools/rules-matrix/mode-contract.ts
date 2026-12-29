@@ -139,7 +139,11 @@ export function contractRules(mode: ContractMode, kings: Rules['kings'], hands: 
 
 /** The keys whose resolved values differ between two full rule sets. */
 export function differingKeys(a: Readonly<Record<string, unknown>>, b: Readonly<Record<string, unknown>>): string[] {
-  return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(k => canonicalJson(a[k]) !== canonicalJson(b[k])).sort();
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(k => {
+    const left = a[k], right = b[k];
+    if (left === right && (typeof left === 'boolean' || typeof left === 'number' || typeof left === 'string')) return false;
+    return canonicalJson(left) !== canonicalJson(right);
+  }).sort();
 }
 
 /** The file text of the contract. */
