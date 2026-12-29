@@ -19,8 +19,11 @@ const DEADLINE_MS = 8000;
 const INSTALL_MS = 60000;
 const INSTALL_POLICY = 'public-install-v1';
 
-export function withPrivateCachePolicy<T>(send: () => T | PromiseLike<T>): Promise<T> {
-  if (typeof window === 'undefined') return Promise.resolve().then(send);
+export function withPrivateCachePolicy<T>(send: () => T | PromiseLike<T>, owners: readonly AbortSignal[] = []): Promise<T> {
+  if (typeof window === 'undefined') return Promise.resolve().then(() => {
+    for (const owner of owners) owner.throwIfAborted();
+    return send();
+  });
   return new Promise((resolve, reject) => {
     const workers = navigator.serviceWorker;
     const began = performance.now();
@@ -34,8 +37,16 @@ export function withPrivateCachePolicy<T>(send: () => T | PromiseLike<T>): Promi
       && snapshot.every(worker => !worker || worker.state !== 'redundant');
     let ended = false;
     let close = () => {};
-    const fail = (error?: unknown) => { if (!ended) {
+    const finish = () => {
       ended = true; close(); clearTimeout(timer);
+      for (const owner of owners) owner.removeEventListener('abort', cancel);
+    };
+    const cancel = () => {
+      const owner = owners.find(signal => signal.aborted);
+      if (owner && !ended) { finish(); reject(owner.reason); }
+    };
+    const fail = (error?: unknown) => { if (!ended) {
+      finish();
       const state = (worker: ServiceWorker | null | undefined): CacheWorkerState => !worker ? 'none' : ['parsed', 'installing', 'installed', 'activating', 'activated', 'redundant'].includes(worker.state) ? worker.state : 'unknown';
       let states: Pick<CacheFailure, 'controller' | 'active' | 'installing' | 'waiting'> = { controller: 'unavailable', active: 'unavailable', installing: 'unavailable', waiting: 'unavailable' };
       try { states = { controller: state(workers?.controller), active: registration ? state(registration.active) : 'unknown', installing: registration ? state(registration.installing) : 'unknown', waiting: registration ? state(registration.waiting) : 'unknown' }; } catch { /* A state read cannot prevent the refusal. */ }
@@ -44,12 +55,16 @@ export function withPrivateCachePolicy<T>(send: () => T | PromiseLike<T>): Promi
       reject(new CachePolicyUnavailable(failure));
     } };
     let timer = setTimeout(fail, DEADLINE_MS);
+    for (const owner of owners) {
+      if (owner.aborted) { cancel(); return; }
+      owner.addEventListener('abort', cancel);
+    }
     const start = (controller: ServiceWorker | null, snapshot?: (ServiceWorker | null)[]) => {
       if (ended) return;
       if ((workers?.controller ?? null) !== controller) return false;
       if (controller && controller.state !== 'activated') return false;
       if (snapshot ? !unchanged(snapshot) : pendingInstall()) return false;
-      ended = true; close(); clearTimeout(timer);
+      finish();
       // No await can separate the last controller check from the send.
       try { resolve(send()); } catch (error) { reject(error); }
       return true;
@@ -165,7 +180,9 @@ export function withPrivateCachePolicy<T>(send: () => T | PromiseLike<T>): Promi
           });
         } else {
           phase = 'empty-cache';
-          for (const key of await caches.keys()) if (key.startsWith('kingdown-')) {
+          const names = await caches.keys();
+          if (ended) return;
+          for (const key of names) if (key.startsWith('kingdown-')) {
             // A registration exists before its worker opens an install cache in another tab.
             if (workers) {
               try { registration = await workers.getRegistration('/'); } catch { /* The controller and final checks still apply. */ }
@@ -176,7 +193,9 @@ export function withPrivateCachePolicy<T>(send: () => T | PromiseLike<T>): Promi
             if (ended) return;
           }
           if (registration || workers?.controller) continue;
-          if ((await caches.keys()).some(key => key.startsWith('kingdown-'))) { rejection = 'cache-remains'; throw new CachePolicyUnavailable(); }
+          const remaining = await caches.keys();
+          if (ended) return;
+          if (remaining.some(key => key.startsWith('kingdown-'))) { rejection = 'cache-remains'; throw new CachePolicyUnavailable(); }
           // Another tab can register while this page clears old caches.
           if (workers) {
             try { registration = await workers.getRegistration('/'); } catch { /* The controller check still applies. */ }

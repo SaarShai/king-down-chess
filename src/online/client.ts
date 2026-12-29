@@ -85,7 +85,7 @@ function transport({ token, seat, session, origin = '', fetch: send = (input, in
         const bound = requestSignal(owners);
         cleanup = bound.cleanup;
         return send(origin + path, { method, signal: bound.signal, cache: 'no-store', headers: { ...credential, ...(body !== undefined && { 'Content-Type': 'application/json' }) }, ...(body !== undefined && { body: JSON.stringify(body) }) });
-      }).catch(error => {
+      }, owners).catch(error => {
         live();
         if (error instanceof CachePolicyUnavailable) throw new OnlineError('UNAVAILABLE', 503, error.message);
         throw error;
