@@ -69,6 +69,7 @@ function worker(caches = storage(), build = version, buildFiles = files, registr
   const fetch = vi.fn(async (request: Request) => response(request.url));
   const claim = vi.fn(async () => {}), skipWaiting = vi.fn(async () => {});
   const timerStarted = deferred();
+  let timerId = 0;
   const timers = new Map<number, () => void>();
   // The oldest supported browsers (vite.config.ts buildTarget) have a URL with no canParse. The live worker still needs it.
   class FloorURL extends URL {}
@@ -81,7 +82,7 @@ function worker(caches = storage(), build = version, buildFiles = files, registr
     localStorage: { ...saved, clear: storageAccess, removeItem: storageAccess, setItem: storageAccess },
     sessionStorage: { clear: storageAccess }, indexedDB: { deleteDatabase: storageAccess, open: storageAccess },
     setTimeout: (callback: (value: null) => void, _ms: number, value: null) => {
-      const id = timers.size + 1; timers.set(id, () => callback(value)); timerStarted.resolve(); return id;
+      const id = ++timerId; timers.set(id, () => callback(value)); timerStarted.resolve(); return id;
     },
     clearTimeout: (id: number) => timers.delete(id),
   });
@@ -786,12 +787,114 @@ it('opens the game offline at each public address, and preserves the private-cac
   expect(w.storageAccess).not.toHaveBeenCalled();
 });
 
+function overlappingDownloads() {
+  const path = 'ui/pawn.webp', w = worker();
+  return {
+    path, w, old: deferred<Response>(), fresh: deferred<Response>(),
+    request: () => w.request(path).response!,
+    flush: () => new Promise<void>(done => setImmediate(done)),
+  };
+}
+
+it('uses the first cached copy even when a replacement never finishes', async () => {
+  const { path, w, old, fresh, request, flush } = overlappingDownloads();
+  w.fetch.mockImplementationOnce(() => old.promise).mockImplementationOnce(() => fresh.promise);
+  const first = request();
+  await flush();
+  const second = request(), early = request();
+  const [retry] = w.timers.values();
+  retry();
+  await flush();
+  const late = request();
+  expect(w.fetch).toHaveBeenCalledTimes(2);
+  expect(w.timers.size).toBe(2);
+  old.resolve(response(path, {}, 'first'));
+  expect(await (await first).text()).toBe('first');
+  await flush();
+  expect(w.timers.size).toBe(0);
+  for (const promise of [early, late, request()]) expect(await (await promise).text()).toBe('first');
+  expect(w.fetch).toHaveBeenCalledTimes(2);
+  fresh.resolve(response(path, { status: 503 }, 'busy'));
+  expect((await second).status).toBe(503);
+});
+
+it.each([true, false])('an older download wakes a new group only if cached: %s', async saved => {
+  const { path, w, old, fresh, request, flush } = overlappingDownloads();
+  w.fetch.mockImplementationOnce(() => old.promise).mockResolvedValueOnce(response(path, { status: 503 }))
+    .mockImplementationOnce(() => fresh.promise);
+  const first = request();
+  await flush();
+  const retry = request();
+  const [expire] = w.timers.values();
+  expire();
+  expect((await retry).status).toBe(503);
+  const next = request(), waiter = request();
+  await flush();
+  expect(w.fetch).toHaveBeenCalledTimes(3);
+  if (!saved) (await w.caches.open(current)).put.mockRejectedValueOnce(new Error('quota'));
+  old.resolve(response(path, {}, 'first'));
+  expect(await (await first).text()).toBe('first');
+  await flush();
+  const later = request();
+  await flush();
+  expect(w.timers.size).toBe(saved ? 0 : 2);
+  if (!saved) fresh.resolve(response(path, {}, 'next'));
+  for (const promise of [waiter, later]) expect(await (await promise).text()).toBe(saved ? 'first' : 'next');
+  if (saved) fresh.resolve(response(path, {}, 'next'));
+  expect(await (await next).text()).toBe('next');
+  expect(w.fetch).toHaveBeenCalledTimes(3);
+  expect(w.timers.size).toBe(0);
+});
+
+for (const waiting of [false, true]) for (const retry of ['cached', 'no-store', 'no space', 'timeout']) {
+  it.each(['offline', 'no-store', 'server error', 'no space'])(`late %s, retry ${retry}, third request already waiting: ${waiting}`, async late => {
+    const { path, w, old, fresh, request, flush } = overlappingDownloads();
+    const privateReply = { headers: { 'Cache-Control': 'no-store' } };
+    w.fetch.mockImplementationOnce(() => old.promise).mockImplementationOnce(() => fresh.promise);
+    const first = request();
+    await flush();
+    const second = request();
+    const early = waiting ? request() : undefined;
+    const [expireSecond, expireThird] = w.timers.values();
+    expireSecond();
+    await flush();
+    expect(w.fetch).toHaveBeenCalledTimes(2);
+
+    if (late === 'offline') {
+      old.reject(new Error('offline'));
+      await expect(first).rejects.toThrow('offline');
+    } else {
+      if (late === 'no space') (await w.caches.open(current)).put.mockRejectedValueOnce(new Error('quota'));
+      old.resolve(response(path, late === 'no-store' ? privateReply : { status: late === 'server error' ? 503 : 200 }, 'old'));
+      expect(await (await first).text()).toBe('old');
+    }
+    await flush();
+    const third = early ?? request();
+    await flush();
+    expect(w.fetch).toHaveBeenCalledTimes(2);
+    const [timer] = w.timers.values();
+    if (waiting) expect(timer).toBe(expireThird);
+    if (retry === 'timeout') {
+      timer();
+      await flush();
+      expect(w.fetch).toHaveBeenCalledTimes(3);
+    }
+    if (retry === 'no space') (await w.caches.open(current)).put.mockRejectedValueOnce(new Error('quota'));
+    fresh.resolve(response(path, retry === 'no-store' ? privateReply : {}, 'new'));
+    expect(await (await second).text()).toBe('new');
+    expect(await (await third).text()).toBe(retry === 'cached' ? 'new' : 'public bytes');
+    expect(w.fetch).toHaveBeenCalledTimes(retry === 'cached' ? 2 : 3);
+    expect(w.timers.size).toBe(0);
+  });
+}
+
 it('downloads a file one time for two requests, and asks the line again when the first download is held', async () => {
   const still = 'ui/pieces/rook-w.webp', w = worker(storage(), version, [...files, still]);
   const first = deferred<Response>(); w.fetch.mockImplementationOnce(() => first.promise);
   const one = w.request(still), two = w.request(still); await w.timerStarted.promise;
   first.resolve(response(still)); await Promise.all([one.response, two.response]);
   expect(w.fetch).toHaveBeenCalledTimes(1);
+  expect(w.timers.size).toBe(0);
   // The line holds the next download for ever. A reload asks for the same file.
   const other = 'ui/pawn.webp', before = w.timers.size; w.fetch.mockImplementationOnce(() => new Promise(() => {}));
   w.request(other); await vi.waitFor(() => expect(w.fetch).toHaveBeenCalledTimes(2));
