@@ -840,8 +840,8 @@ export function onlineHost(options: HostOptions) {
     /** The account games that wait for this player now, without the open one. It reads the list only, not each board. */
     async waitingGames(except: string) {
       if (!session) return [];
-      const mark = epoch, listed = await api.invitations({ limit: 1 });
-      return mark === epoch ? waitingGames(Array.isArray(listed) ? listed : listed.games ?? [], except) : [];
+      const mark = epoch, listed = await api.games();
+      return mark === epoch ? waitingGames(listed, except) : [];
     },
     /** The claim answer of a provider return, one time. */
     takeClaim() { const value = pendingClaim; pendingClaim = undefined; return value; },
