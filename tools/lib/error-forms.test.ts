@@ -21,3 +21,17 @@ it('refuses a form without a word, which would match every message', () => {
   expect(sourceErrorForms(dir)).toEqual([['Cannot load: ', ' ', ''], ['no']]);
  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+it('validates every file and reads error calls even with escapes or comments', () => {
+ const dir = mkdtempSync(join(tmpdir(), 'error-forms-'));
+ try {
+  writeFileSync(join(dir, 'identifier.ts'), String.raw`f\u0061il(code, 400, 'Escaped')`);
+  writeFileSync(join(dir, 'constructor.ts'), "const e = new /* note */ api.LoadError(code, 'Missing')");
+  writeFileSync(join(dir, 'helper.ts'), "if (bad) throw invalid(code, 'Rejected')");
+  writeFileSync(join(dir, 'nested.ts'), "const e = new api.LoadError<string>(failure(code, 400, 'Inner'), 'Outer') as unknown");
+  writeFileSync(join(dir, 'plain.ts'), "export const text = 'Unrelated'");
+  expect(sourceErrorForms(dir)).toEqual([['Escaped'], ['Inner'], ['Missing'], ['Outer'], ['Rejected']]);
+  writeFileSync(join(dir, 'plain.ts'), "export const =");
+  expect(() => sourceErrorForms(dir)).toThrow('Cannot read source error forms');
+ } finally { rmSync(dir, { recursive: true, force: true }); }
+});
