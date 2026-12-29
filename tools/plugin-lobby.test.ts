@@ -25,7 +25,9 @@ async function open() {
 }
 /** A player with no chosen figure has the one that the name gives: the picture beside a name is that one. */
 const figureFile = (name: string | null) => ICONS[figureOf(null, name)].split('/').at(-1)!;
-async function freeze(page: Page) {
+// Keep normal motion for the first handoff. Repeated outcomes use the same clock and poll schedule.
+async function freeze(page: Page, motion?: 'reduce') {
+  if (motion) await page.emulateMedia({ reducedMotion: motion });
   const now = new Date(); await page.clock.install({ time: new Date(now.getTime() - 60000) }); await page.clock.pauseAt(now);
 }
 // lobby: the game takes the options that Find in Open games sends, so that Find takes it back later (D1 a).
@@ -249,6 +251,8 @@ it('clears Casual rows before a held Ranked lobby reply and accepts only the ran
 });
 it('reads the visible lobby every fifteen seconds and pauses while hidden', async () => {
   const page = await open(), frame = page.frameLocator('iframe');
+  const errors: string[] = [];
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   let waiting: string | undefined;
   try {
     await freeze(page);
@@ -256,17 +260,25 @@ it('reads the visible lobby every fifteen seconds and pauses while hidden', asyn
     await hall(page); await chooseKind(frame, 'Random'); await frame.locator('#play-open').click();
     await frame.locator('#lobby-list .accept').first().waitFor();
     const reads = () => page.evaluate(() => (window as any).harnessCalls.filter((c: any) => c.name === 'kingdown_lobby').length);
+    // A clock jump also expires the network timeout on a reply still in transit.
+    const settled = () => expect.poll(() => frame.locator('html').evaluate(() => (window as any).harnessApp.client.inflight)).toBe(0);
+    const noRefresh = async (count: number) => {
+      await settled();
+      await page.clock.fastForward(30000);
+      expect(await reads()).toBe(count);
+    };
     const initial = await reads();
     await page.clock.runFor(14999); expect(await reads()).toBe(initial);
     await page.clock.runFor(1); await expect.poll(reads).toBe(initial + 1);
     await frame.locator('html').evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, value: true }); document.dispatchEvent(new Event('visibilitychange')); });
-    await page.clock.fastForward(30000); expect(await reads()).toBe(initial + 1);
+    await noRefresh(initial + 1);
     await frame.locator('html').evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, value: false }); document.dispatchEvent(new Event('visibilitychange')); });
     await expect.poll(reads).toBe(initial + 2);
     await frame.locator('#page-back').click();
-    await page.clock.fastForward(30000); expect(await reads()).toBe(initial + 2);
+    await noRefresh(initial + 2);
     await chooseKind(frame, 'Random'); await frame.locator('#play-open').click(); await expect.poll(reads).toBe(initial + 3);
-    await page.clock.resume();
+    await settled(); await page.clock.resume();
+    expect(errors).toEqual([]);
   } finally { if (waiting) await buddy(page, 'kingdown_cancel', { game_id: waiting }); await page.close(); }
 });
 it('offers a computer game after 25 seconds, watches without a board ID and switches', async () => {
@@ -294,8 +306,7 @@ it('offers a computer game after 25 seconds, watches without a board ID and swit
 it('keeps the five-second wait budget through the computer handoff, then uses fifteen seconds', async () => {
   const page = await open(), frame = page.frameLocator('iframe');
   try {
-    await page.emulateMedia({reducedMotion:'reduce'});
-    await freeze(page);
+    await freeze(page, 'reduce');
     await frame.locator('html').evaluate(() => {
       // The frame keeps its own read log: the host page cannot reach a frame on another origin.
       const host = window as any, app = host.harnessApp, send = app.client.call;
@@ -443,7 +454,7 @@ async function clearWait(page: Page) {
 it('starts the computer with default seat choices and keeps it after Not now', async () => {
   const page = await open(), frame = page.frameLocator('iframe');
   try {
-    await clearWait(page); await freeze(page);
+    await clearWait(page); await freeze(page, 'reduce');
     const waiting = await frame.locator('html').evaluate(async (_, options) => (window as any).harnessApp.start('random', { options: { ...options, arrangement: true }, colour: 'white' }), options);
     await page.clock.fastForward(25000); await frame.locator('#wait-computer').click(); await frame.locator('[data-screen="board"]:not([hidden])').waitFor();
     expect(await frame.locator('html').evaluate(() => (window as any).harnessApp.memory.view.status)).toBe('playing');
@@ -458,7 +469,7 @@ it('starts the computer with default seat choices and keeps it after Not now', a
 it('opens the human game when Abort is closed on the computer game', async () => {
   const page = await open(), frame = page.frameLocator('iframe');
   try {
-    await clearWait(page); await freeze(page);
+    await clearWait(page); await freeze(page, 'reduce');
     const solo = await start(page, 'solo');
     const waiting = await frame.locator('html').evaluate(async (_, options) => {
       const app = (window as any).harnessApp;
@@ -558,7 +569,7 @@ it('shows the lobby name beside Accept without a button over the text', async ()
 it('retries Switch after Abort succeeds and Resume loses its reply', async () => {
   const page = await open(), frame = page.frameLocator('iframe');
   try {
-    await clearWait(page); await freeze(page);
+    await clearWait(page); await freeze(page, 'reduce');
     const waiting = await start(page, 'random');
     await page.clock.runFor(26000); await frame.locator('#wait-computer').click();
     await frame.locator('[data-screen="board"]:not([hidden])').waitFor();
