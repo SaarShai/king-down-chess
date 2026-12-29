@@ -381,7 +381,6 @@ function denseNet2(seed: number): string {
 const DENSE = denseNet2(0x2b0a);
 const V1_RESIDUAL = (): EvalParams => ({ ...shippedEvalParams(), evaluator: 'residual' });
 const V2_DENSE = (): EvalParams => ({ ...shippedEvalParams(), evaluator: 'residual', net: { b64: DENSE, kind: 'residual' } });
-const V2_IDENTITY = (): EvalParams => ({ ...shippedEvalParams(), evaluator: 'residual', net: { b64: embedV1(netBlob()!.b64), kind: 'residual' } });
 
 const isDraw = (m: Move): boolean => m.power === 'growth' || m.power === 'growthb';
 /** Hands and piles of Growth cards: each Growth draws the next pile card, the next Growth among them. */
@@ -441,6 +440,8 @@ it('net v2: the kept sums, the context and the leaf match a fresh build from the
 }, 300_000);
 
 it('net v2: the identity net embedV1(shipped) gives the v1 residual leaf on every board without a Catapult, Reaver or Templar', () => {
+  // Only the encoding is reusable. Read the live v1 weights again after each probe.
+  let identity: { v1: string; v2: string } | undefined;
   const report: Record<string, { plies: number; compared: number; skipped: number }> = {};
   for (const group of ['pieces', 'powers', 'cards']) {
     const r = report[group] = { plies: 0, compared: 0, skipped: 0 };
@@ -450,7 +451,9 @@ it('net v2: the identity net embedV1(shipped) gives the v1 residual leaf on ever
       segment: (s, ms, as, w) => {
         setEvalParams(V1_RESIDUAL());
         const a = probeLine(s, ms);
-        setEvalParams(V2_IDENTITY());
+        const params = shippedEvalParams(), v1 = netBlob()!.b64;
+        if (!identity || identity.v1 !== v1) identity = { v1, v2: embedV1(v1) };
+        setEvalParams({ ...params, evaluator: 'residual', net: { b64: identity.v2, kind: 'residual' } });
         const b = probeLine(s, ms);
         const rows: [ProbeSnapshot, ProbeSnapshot, Position, string][] = [[a.root, b.root, s, w(-1)]];
         as.forEach((p, i) => { rows.push([a.down[i], b.down[i], p, w(i)], [a.up[i], b.up[i], i ? as[i - 1] : s, `undo of ${w(i)}`]); });
