@@ -252,7 +252,7 @@ export class Sync {
         writeLocal(this.store, s, more.length ? { ...cloud, done: [...cloud.done, ...more] } : cloud);
         if (more.length) this.later(this.delayMs);
       } else writeLocal(this.store, s, v, at);
-      stamps[s] = { at: s === 'lessons' ? Math.max(at, stamps[s]?.at ?? at) : at, json: canon(s === 'lessons' ? v : readLocal(this.store)[s]) };
+      stamps[s] = { at: s === 'lessons' ? Math.max(at, stamps[s]?.at ?? at) : at, json: canon(own(s, v)) };
       applied.push(s);
     }
     if (applied.length) this.onApply(applied);
