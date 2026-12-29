@@ -22,7 +22,7 @@ import { createMatch, type MatchSetup } from '../../src/match/index';
 import { mulberry32 } from '../../src/sim/rng';
 import { tournamentSpecOf } from '../../src/sim/tournament';
 import {
-  CONTRACT_MODES, PROBE_HAND, PROBE_KINGS, contractDigest, contractRules, contractText, differingKeys, digestOf, modeContract,
+  CONTRACT_MODES, PROBE_HAND, PROBE_KINGS, canonicalJson, contractDigest, contractRules, contractText, differingKeys, digestOf, modeContract,
   resolveRules, sha256, TREE_CONTRACT_FILE, type ContractMode,
 } from './mode-contract';
 
@@ -35,6 +35,27 @@ import { guideRules } from '../field-guide/compile';
 import { powersRules } from '../../src/powers-ui';
 
 afterEach(() => setRules());
+
+// Each path is deterministic. Its assertions and the summary inspect the same measured rows.
+// Compute lazily so either one also works when selected on its own.
+const results = new Map<string, ReturnType<typeof rowsOf>>();
+function checkedRows(name: string) {
+  const previous = results.get(name);
+  if (previous) return previous;
+  const rows = rowsOf(name);
+  results.set(name, rows);
+  return rows;
+}
+
+it('compares rule values by canonical JSON, including nested and missing values', () => {
+  const values = [undefined, null, false, true, 0, -0, 1, '1', '', NaN, Infinity,
+    ['Strike', 'Freeze'], ['Freeze', 'Strike'], { b: 1, a: true }, { a: true, b: 1 }];
+  for (const a of values) for (const b of values) {
+    const left = { before: a, unchanged: b, after: b }, right = { before: b, unchanged: b, after: a };
+    expect(differingKeys(left, right)).toEqual(canonicalJson(a) === canonicalJson(b) ? [] : ['after', 'before']);
+  }
+  expect(differingKeys({ a: undefined, b: false }, { c: 0 })).toEqual(['b', 'c']);
+});
 
 // saved.ts loads page assets (an svg import) that only the test runner resolves, so its reference row joins here.
 PATHS['interface/play/saved.ts rulesOf'] = { surface: 'reference', run: i => settle(rulesOf(i.mode, structuredClone(i.kings), structuredClone(i.hands))) };
@@ -100,7 +121,7 @@ describe('the contract equals the product', () => {
   for (const name of Object.keys(PATHS)) {
     const label = PATHS[name].surface === 'reference' ? `${name} (reference, equal by construction)` : `${name} (measured)`;
     it(`${label} resolves equal to the contract`, () => {
-      const rows = rowsOf(name);
+      const rows = checkedRows(name);
       expect(rows.length, `${name} ran on no input`).toBeGreaterThan(0);
       const bad = rows.filter(r => r.keys.length).slice(0, 3).map(r => ({ mode: r.input.mode, kings: r.input.kings, hands: r.input.hands, keys: r.keys }));
       expect(bad, `${name} differs from gameConfig('play').rules`).toEqual([]);
@@ -257,7 +278,7 @@ describe('the contract equals the product', () => {
     expect(() => tournamentSpecOf(['run', '--powers', 'Freeze,none', '--ruleBase', 'Product'])).toThrow(/ruleBase/);
   });
   it('run.ts with only king or hand flags plays the product rules in every mode row (measured rows)', () => {
-    const rows = rowsOf('sim/run.ts loadSpec --rule kingWhite/kingBlack/hands + playGame');
+    const rows = checkedRows('sim/run.ts loadSpec --rule kingWhite/kingBlack/hands + playGame');
     const modes = new Set(rows.map(r => r.input.mode));
     expect([...modes].sort()).toEqual(['both', 'cards', 'pieces', 'powers']);
     expect(rows.filter(r => r.keys.length)).toEqual([]);
@@ -443,7 +464,7 @@ describe('proof bar', () => {
     const rows = { measured: 0, reference: 0 };
     for (const [name, path] of Object.entries(PATHS)) {
       if (path.surface !== 'reference' && !(path.surface in surfaces)) continue;
-      for (const row of rowsOf(name)) {
+      for (const row of checkedRows(name)) {
         rows[path.surface === 'reference' ? 'reference' : 'measured']++;
         for (const k of row.keys) (path.surface === 'reference' ? reference : surfaces[path.surface]).add(`${row.input.mode}:${k}`);
       }
