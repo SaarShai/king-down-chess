@@ -6,12 +6,16 @@
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { commandSchema, createSchema, draftSchema, inviteSchema, type LoggedCommand } from './protocol';
 import { optionsSchema } from './setup-schema';
 import { DEAL_CARDS, DEFAULT_OPTIONS } from './setup';
-import { GameService } from './service';
 import { MatchServiceError, type Game, type Log, type PostgresMatchStore } from './store';
 import { handleProblem } from '../account/profile';
 
@@ -19,6 +23,19 @@ import { handleProblem } from '../account/profile';
 vi.setConfig({ testTimeout: 60_000 });
 vi.mock('./results', async original => ({ ...await original<typeof import('./results')>(), recordResult: vi.fn(async () => {}), opponentRating: vi.fn(async () => undefined), gameOutcome: vi.fn(async () => undefined) }));
 
+// Exercise the shipped runtime. Each match still owns a fresh worker.
+let folder: string, GameService: typeof import('./service').GameService;
+beforeAll(async () => {
+  folder = await mkdtemp(join(tmpdir(), 'kingdown-resilience-'));
+  const build = join(import.meta.dirname, '../../tools/plugin-runtime-build.mjs');
+  await promisify(execFile)(process.execPath, [build, folder], { timeout: 30_000 });
+  vi.doMock('./index', () => import(/* @vite-ignore */ pathToFileURL(join(folder, 'index.mjs')).href));
+  ({ GameService } = await import('./service'));
+}, 60_000);
+afterAll(async () => {
+  vi.doUnmock('./index');
+  if (folder) await rm(folder, { recursive: true, force: true });
+});
 const CLASSIC = { ...DEFAULT_OPTIONS, fairy: false, arrangement: false, classic: true };
 const ELEVEN = { ...CLASSIC, cards: true, cardPool: DEAL_CARDS.slice(0, 11) };
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
