@@ -60,7 +60,10 @@ async function setup(makeHost = onlineHost, named = true) {
       if (path.includes('/handle')) return Response.json({ me: { handle: 'alice-new', icon: null }, available: true });
       if (path.includes('/record')) return Response.json({ history: [] });
       if (path.includes('/friends')) return Response.json({ friends: [{ handle: `friend-of-${as!.slice(7)}`, icon: null }], next_after: null });
-      if (path.includes('/api/me/games')) return Response.json({ games: [{ game_id: `game-of-${as!.slice(7)}` }], invitations: [] });
+      if (path === '/api/me/games') {
+        const games = [{ game_id: `game-of-${as!.slice(7)}` }];
+        return Response.json(new URLSearchParams(search).has('invitations') ? { games, invitations: [] } : games);
+      }
       if (path === '/api/games') return Response.json({ view, ...(!noLink && { invite: { token: 'link-a' } }) });
       if (path.startsWith('/api/games/') && init!.method === 'GET') return Response.json({ ...view, game_id: path.split('/').at(-1) });
       if (path.endsWith('/redeem')) return Response.json(view);

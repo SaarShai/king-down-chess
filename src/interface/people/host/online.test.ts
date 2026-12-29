@@ -258,11 +258,14 @@ it('the next game is another game that waits for you, in the order of Home', () 
   expect(waitingGames([row('solo', { level: 'beginner', opponent: { computer: true } })], '')).toEqual([{ id: 'solo', name: 'Friendly Bot' }]);
   expect(waitingGames([row('open')], 'open')).toEqual([]);
 });
-it('reads the list for the next game with one request and no board', async () => {
+it('refreshes Next match on each read without fetching invitations or a board', async () => {
   const { onlineHost } = await import('./index'), reads: string[] = [];
+  const ready = (game_id: string, handle: string) => ({ game_id, seat: 0, turn: 0, action: 'ready', status: 'playing', kind: 'friend', deadline_at: null, opponent: { handle } });
+  let games = [ready('two', 'bo')];
   const send = vi.fn(async (input: RequestInfo | URL) => {
-    const path = new URL(String(input), 'https://kingdown.test').pathname; reads.push(path);
-    if (path === '/api/me/games') return Response.json({ games: [{ game_id: 'two', seat: 0, turn: 0, action: 'ready', status: 'playing', kind: 'friend', deadline_at: null, opponent: { handle: 'bo' } }], invitations: [] });
+    const { pathname, search } = new URL(String(input), 'https://kingdown.test');
+    reads.push(pathname + search);
+    if (pathname === '/api/me/games') return Response.json(search ? { games, invitations: [] } : games);
     return Response.json({ me: { handle: 'alice', icon: null } });
   });
   vi.stubGlobal('location', new URL('https://kingdown.test/next.html')); vi.stubGlobal('history', { state: {}, replaceState: vi.fn() }); vi.stubGlobal('navigator', {}); vi.stubGlobal('matchMedia', () => ({ matches: false }));
@@ -272,7 +275,9 @@ it('reads the list for the next game with one request and no board', async () =>
   expect(await host.waitingGames('one')).toEqual([]); // signed out, or a guest: no list
   await host.signIn(); reads.length = 0;
   expect(await host.waitingGames('one')).toEqual([{ id: 'two', name: 'bo' }]);
-  expect(reads).toEqual(['/api/me/games']);
+  games = [ready('three', 'cy')]; // The offered game ended before the tap.
+  expect(await host.waitingGames('one')).toEqual([{ id: 'three', name: 'cy' }]);
+  expect(reads).toEqual(['/api/me/games', '/api/me/games']);
 });
 it('a game whose move time ran out on your turn is not "Your turn" on Home', () => {
   const past = new Date(Date.now() - 60_000).toISOString(), future = new Date(Date.now() + 864e5).toISOString();
