@@ -34,6 +34,8 @@ const tree: Record<string, string> = {
   'src/plugin/entry.ts': '',
   'tools/build.test.ts': "run('npm', ['run', 'plugin:build']);",
   'tools/lint.test.ts': "for (const file of readdirSync('src/lint-me')) check(file);",
+  'tools/required.test.ts': "expect(files).toContain('src/lint-me/gone.test.ts');",
+  'src/lint-me/reader.test.ts': "import './gone.test';",
   'src/lint-me/one.ts': '',
   'src/lint-me/two.webp': '',
   'public/ui/art.webp': '',
@@ -62,6 +64,15 @@ it('keeps the docs and iOS plans (rule a)', () => {
   expect(select('ios/App/App.swift')).toMatchObject({ mode: 'docs', tests: expect.arrayContaining(['tools/ios-app.test.ts']) });
 });
 
+it('skips source reads when documentation or a wide change already decides the plan', () => {
+  const repo = { files: Object.keys(tree), read: () => { throw new Error('unexpected graph read'); } };
+  expect(selectTests(['docs/RULES.md'], repo)).toMatchObject({ mode: 'docs', tests: ['src/x.docs.test.ts'] });
+  for (const files of [['docs/RULES.md', 'package.json'], ['src/a.ts', 'package.json'], ['src/deleted.ts']]) {
+    expect(selectTests(files, repo)).toMatchObject({ mode: 'full' });
+  }
+  expect(select('docs/RULES.md', 'src/a.ts').tests).toEqual(['src/b.test.ts', 'src/x.docs.test.ts']);
+});
+
 it('gives the full suite for a wide file, an unplaced file, a deleted file or no change (rule b)', () => {
   expect(select('package.json')).toMatchObject({ mode: 'full', reason: expect.stringContaining('package.json') });
   expect(select('tools/lib/config-part.mjs')).toMatchObject({ mode: 'full', reason: expect.stringContaining('vite.config.ts') });
@@ -71,6 +82,49 @@ it('gives the full suite for a wide file, an unplaced file, a deleted file or no
   expect(select('.githooks/pre-push.mjs')).toMatchObject({ mode: 'full', reason: expect.stringContaining('outside src/ and tools/') });
   expect(select('src/gone.ts')).toMatchObject({ mode: 'full', reason: expect.stringContaining('src/gone.ts') });
   expect(select()).toMatchObject({ mode: 'full' });
+});
+
+it('keeps tests that name or import a deleted test, including when it moves', () => {
+  const gone = 'src/lint-me/gone.test.ts';
+  const readers = ['src/lint-me/reader.test.ts', 'tools/required.test.ts'];
+  expect(select(gone)).toMatchObject({ mode: 'selected', tests: readers });
+  expect(select(gone, 'src/lone.test.ts').tests).toEqual([...readers, 'src/lone.test.ts'].sort());
+  expect(select('src/lint-me/other.test.ts')).toMatchObject({ mode: 'selected', tests: [] });
+});
+
+it.each([
+  ['tools/list.ts', "export const path = 'src/lint-me/gone.test.ts';", "import { path } from './list';"],
+  ['tools/lists/core.ts', "export const path = 'src/lint-me/gone.test.ts';", "import.meta.glob('./lists/*.ts');"],
+  ['tools/src/lint-me/gone.test.ts', '', "expect(files).toContain('src/lint-me/gone.test.ts');"],
+  ['tools/src/lint-me/gone.test.ts', '', "readFileSync('./src/lint-me/gone.test.ts');"],
+  ['tools/src/lint-me/gone.test.ts', '', "readFileSync('/src/lint-me/gone.test.ts');"],
+])('keeps the guard for a deleted root path when %s exists (case %#)', (file, source, guard) => {
+  const files: Record<string, string> = {
+    [file]: source,
+    'tools/guard.test.ts': guard,
+    'tools/glob.test.ts': "globSync('src/lint-me/*.test.ts'); globSync('tools/lists/*.ts');",
+    'tools/lint.test.ts': "readdirSync('src/lint-me');",
+    'src/lint-me/one.ts': '',
+  };
+  const repo = { files: Object.keys(files), read: (file: string) => files[file] };
+  expect(selectTests(['src/lint-me/gone.test.ts'], repo)).toMatchObject({ mode: 'selected', tests: ['tools/guard.test.ts'] });
+  expect(selectTests(['src/lint-me/other.test.ts'], repo).tests).toEqual([]);
+});
+
+it.each(['src/a.ts', 'src/gone.test.ts'])('reaches tests that import a test affected by %s', changed => {
+  const files: Record<string, string> = {
+    'src/a.ts': '',
+    'src/b.test.ts': "import './a'; import './gone.test';",
+    'src/c.test.ts': "import './b.test';",
+    'src/d.test.ts': "readFileSync('src/b.test.ts');",
+    'src/e.test.ts': "import.meta.glob('./b*.test.ts', { eager: true }); globSync('src/b*.test.ts');",
+    'src/f.test.ts': "globSync('src/b*.test.ts'); import.meta.glob('./b*.test.ts', { eager: true });",
+    'src/read.test.ts': "readFileSync('src/a.ts');",
+  };
+  const repo = { files: Object.keys(files), read: (file: string) => files[file] };
+  const imported = ['src/b.test.ts', 'src/c.test.ts', 'src/e.test.ts', 'src/f.test.ts'];
+  expect(selectTests([changed], repo).tests).toEqual(changed === 'src/a.ts' ? [...imported, 'src/read.test.ts'] : imported);
+  expect(selectTests(['src/gone.test.ts', 'src/a.ts'], repo).tests).toEqual([...imported, 'src/read.test.ts']);
 });
 
 it('follows imports, CSS imports and import.meta.glob, and selects a changed test (rule c)', () => {
