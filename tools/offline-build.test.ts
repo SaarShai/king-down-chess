@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os';
 import { runInNewContext } from 'node:vm';
 import { join, resolve } from 'node:path';
 import type { OutputAsset, OutputBundle, OutputChunk } from 'rolldown';
-import { build, loadConfigFromFile, mergeConfig } from 'vite';
-import { expect, it } from 'vitest';
-import { offlineCacheFiles } from '../vite.config';
+import { build, mergeConfig } from 'vite';
+import { afterAll, expect, it, vi } from 'vitest';
+import viteConfig, { offlineCacheFiles } from '../vite.config';
+import * as runtime from './plugin-runtime-build.mjs';
 import { isCharacterRuntimePublic } from './lib/character-runtime-public.mjs';
 import { privateRuntimeData, validateManifest, validateRuntimeImage } from './lib/character-runtime-guard.mjs';
 
@@ -373,12 +374,21 @@ function site() {
   return { dir, write };
 }
 
-// A configFile build bundles and runs vite.config.ts again: it parses each file in src for the error forms, runs git
-// and builds the engine worker, about 0.3 s that is the same for each fixture. Under CI load one such build passed the
-// 5 s test limit (run 42361145582). Load the config once, at import, so a build does only the fixture (about 40 ms).
-const userConfig = (await loadConfigFromFile({ command: 'build', mode: 'production' }, resolve('vite.config.ts')))!.config;
-// The fixture names its own pages: the config's page inputs (index.html, next.html) point into the repository.
-const compile = (root: string) => build(mergeConfig({ ...userConfig, build: { ...userConfig.build, rollupOptions: {} } }, {
+// All sites use the same game sources for diagnostics and the page engine. Build
+// them once here. Each case still compiles its own site, including the AI worker.
+const config = viteConfig({ command: 'build', mode: 'production' });
+const pageEngine = Object.freeze(await runtime.buildWorker());
+const engine = vi.spyOn(runtime, 'buildWorker').mockImplementation(async (...args) => {
+  expect(args).toEqual([]); // Reuse is valid only for a site-independent build.
+  return pageEngine;
+});
+afterAll(() => engine.mockRestore());
+const fixtureConfig = {
+  ...config,
+  define: { ...config.define },
+  build: { ...config.build, rollupOptions: {} },
+};
+const compile = (root: string) => build(mergeConfig(fixtureConfig, {
   configFile: false, root, envFile: false, logLevel: 'silent',
   build: { assetsInlineLimit: 0, rollupOptions: { input: { index: join(root, 'index.html'), next: join(root, 'next.html'), play: join(root, 'play.html') } } },
 }));
@@ -391,10 +401,12 @@ it('installs one copy of the modules shared by the game worker and its inline fa
   const { dir, write } = site();
   try {
     write('src/main.ts', "import './game';");
-    write('src/game.ts', `window.start = () => new Worker(new URL('./ai/worker.ts', import.meta.url), { type: 'module' });
+    write('src/game.ts', `window.engine = __KINGDOWN_PAGE_ENGINE__;
+      window.start = () => new Worker(new URL('./ai/worker.ts', import.meta.url), { type: 'module' });
       window.fallback = () => import('./ai/shared');`);
     write('src/ai/worker.ts', "import { answer } from './shared'; self.onmessage = () => self.postMessage(answer());");
     write('src/ai/shared.ts', "export const answer = () => 'shared-search-fixture';");
+    engine.mockClear();
     await compile(dir);
     const read = (path: string) => readFileSync(join(dir, 'dist', path), 'utf8');
     const { precache } = lists(read('sw.js'));
@@ -405,6 +417,8 @@ it('installs one copy of the modules shared by the game worker and its inline fa
     expect(shared).toHaveLength(1);
     expect(read(entries[0])).toContain(shared[0].slice('assets/'.length));
     const game = read(modules.find(file => read(file).includes('window.fallback'))!);
+    expect(engine).toHaveBeenCalledExactlyOnceWith();
+    expect(game).toContain(pageEngine.engine);
     expect(game).toContain(entries[0].slice('assets/'.length));
     expect(game).toContain(shared[0].slice('assets/'.length));
   } finally { rmSync(dir, { recursive: true, force: true }); }
