@@ -682,7 +682,7 @@ describe('one-time game time upgrade', () => {
     expect(c.row?.saved_game).toMatchObject({ at: 900, v: { moves: ['e2-e4'] } });
   });
 
-  it.each([false, true])('upgrades an archived account save before the page reads or stamps it (failed write: %s)', async failUpgrade => {
+  it.each(['none', 'write', 'kingdown.save', 'kingdown.sync'])('upgrades an archived account before the page reads it (fault %s)', async fault => {
     const legacy = save(['e2-e4', 'e7-e5']);
     const record = { saved_game: { at: 900, json: stamp(store({ 'kingdown.save': legacy })).saved_game!.json } };
     const st = store({
@@ -691,10 +691,18 @@ describe('one-time game time upgrade', () => {
       'kingdown.local.B': [JSON.stringify(legacy), null, JSON.stringify(record)],
     });
     localAccess(st); // The page first loads account A in this tab.
-    const set = st.setItem;
+    const get = st.getItem, set = st.setItem;
     let failed = false;
+    st.getItem = key => {
+      // Only interrupt B's first read after the switch has restored all of its data.
+      if (key === fault && !failed && get('kingdown.sync') === JSON.stringify(record)) {
+        failed = true;
+        throw new DOMException('Storage unavailable', 'SecurityError');
+      }
+      return get(key);
+    };
     st.setItem = (key, value) => {
-      if (failUpgrade && !failed && key === 'kingdown.save' && JSON.parse(value).gameAt === 900) {
+      if (fault === 'write' && !failed && key === 'kingdown.save' && JSON.parse(value).gameAt === 900) {
         failed = true;
         throw new DOMException('Quota full', 'QuotaExceededError');
       }
@@ -710,15 +718,16 @@ describe('one-time game time upgrade', () => {
     }, { blocked: () => false, accepts: () => true });
     try {
       await sync.pull();
-      if (failUpgrade) {
+      if (fault !== 'none') {
         expect(failed).toBe(true);
+        expect(readLocal(st).saved_game).toMatchObject({ moves: legacy.moves });
         expect(canWriteLocal(st)).toBe(false);
         expect(pageTimes).toEqual([]);
         expect(c.pulls).toBe(0);
         expect(c.pushes).toBe(0);
         sync.changed();
-        expect(JSON.parse(st.getItem('kingdown.sync')!).saved_game.at).toBe(900);
         expect(readLocal(st).saved_game).toMatchObject({ moves: legacy.moves });
+        expect(JSON.parse(st.getItem('kingdown.sync')!).saved_game.at).toBe(900);
         await sync.pull();
       }
     } finally { sync.stop(); }
@@ -728,15 +737,17 @@ describe('one-time game time upgrade', () => {
     expect(c.row?.saved_game).toMatchObject({ at: 900, v: { moves: legacy.moves } });
   });
 
-  it('keeps writers closed after a failed startup time write and retries before an archive stamp', async () => {
+  it.each(['kingdown.save', 'kingdown.sync', 'write'])('retries an interrupted startup upgrade before archiving (fault %s)', async fault => {
     const st = store({ ...old(900), 'kingdown.sync-owner': { userId: 'A' } });
-    const set = st.setItem;
+    const get = st.getItem, set = st.setItem;
     let failed = false;
-    st.setItem = (key, value) => {
-      if (!failed && key === 'kingdown.save') { failed = true; throw new Error('write refused'); }
-      set(key, value);
-    };
+    function interrupt(step: string) {
+      if (step === fault && !failed) { failed = true; throw new Error('Storage unavailable'); }
+    }
+    st.getItem = key => { interrupt(key); return get(key); };
+    st.setItem = (key, value) => { if (key === 'kingdown.save') interrupt('write'); set(key, value); };
     expect(localAccess(st).blocked).toBe(true);
+    expect(failed).toBe(true);
     expect(canWriteLocal(st)).toBe(false);
     const b = cloud(null, 'B'), sync = new Sync(st, b.remote, () => {}, { blocked: () => false, accepts: () => true });
     try { await sync.pull(); } finally { sync.stop(); }
