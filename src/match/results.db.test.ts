@@ -98,6 +98,34 @@ suite('legacy finished game results in PostgreSQL', () => {
    expect(await Promise.all([a,b].map(actor => games[0].record(actor)))).toEqual(records);
   } finally { vi.useRealTimers(); }
  });
+ async function winHistoryReads(actor: string, id: string, input: ReturnType<typeof command>, winner: 0 | 1 | null) {
+  const query = vi.spyOn(pg.Client.prototype, 'query');
+  try {
+   expect((await games[0].command(actor, id, input)).result).toMatchObject({ winner });
+   return query.mock.calls.filter(([sql]) => typeof sql === 'string' && /^\s*select\s+distinct\b.*\bas\s+king\b/is.test(sql)).map(([, values]) => values);
+  } finally { query.mockRestore(); }
+ }
+ it('reads prior winning kings only for an eligible winner, once per finish', async () => {
+  const a = await user(), b = await user(), first = await friend(a, b);
+  const resign = command(first.revision, { type: 'resign' });
+  const white = await winHistoryReads(b, first.game_id, resign, 0);
+  const badges = (await games[0].record(a)).badges;
+  expect(badges.map(b => b.badge).sort()).toEqual(['first_win', 'friend_match', 'purist']);
+  expect((await games[0].record(b)).badges.map(b => b.badge)).toEqual(['friend_match']);
+  const retry = await winHistoryReads(b, first.game_id, resign, 0);
+  expect((await games[0].record(a)).badges).toEqual(badges);
+  const second = await friend(a, b);
+  const black = await winHistoryReads(a, second.game_id, command(second.revision, { type: 'resign' }), 1);
+  const c = await user(), d = await user(), tied = await friend(c, d);
+  await games[0].command(c, tied.game_id, command(tied.revision, { type: 'draw', choice: 'offer' }));
+  const draw = await winHistoryReads(d, tied.game_id, command(tied.revision + 1, { type: 'draw', choice: 'accept' }), null);
+  for (const actor of [c, d]) expect((await games[0].record(actor)).badges.map(b => b.badge)).toEqual(['friend_match']);
+  const solo = await games[0].create(a, { kind: 'solo' });
+  const loss = await winHistoryReads(a, solo.game_id, command(solo.revision, { type: 'resign' }), 1);
+  expect({ white, retry, black, draw, loss }).toEqual({
+   white: [[a, first.game_id]], retry: [], black: [[b, second.game_id]], draw: [], loss: [],
+  });
+ });
  it('stores each badge once across two wins and keeps its first date', async () => {
   const a = await user(), b = await user(), first = await friend(a, b);
   await games[0].command(b, first.game_id, command(first.revision, { type: 'resign' }));
@@ -238,6 +266,10 @@ suite('legacy finished game results in PostgreSQL', () => {
    await games[0].command(b, game.game_id, command(start.revision, { type: 'resign' }));
    expect((await games[0].record(a)).badges.some(b => b.badge === 'royal_collection')).toBe(index === 5);
   }
+  const earned = (await games[0].record(a)).badges.find(b => b.badge === 'royal_collection');
+  const next = await friend(a, b);
+  expect(await winHistoryReads(b, next.game_id, command(next.revision, { type: 'resign' }), 0)).toEqual([]);
+  expect((await games[0].record(a)).badges).toContainEqual(earned);
  });
  it('rolls the result, ratings, badges and receipt back when the final write fails', async () => {
   const a = await user(), b = await user(), game = await friend(a, b), resign = command(1, { type: 'resign' });
