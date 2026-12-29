@@ -6,7 +6,7 @@ import { parseSq } from '../../rules/engine';
 import { POWERS_BALANCED, type Rules } from '../../rules/rules';
 import { toFen, wireFen } from '../../rules/setup';
 import { DraftTurn } from '../play/turn';
-import { lastTurnOf, playCommands, positionOf, replicaOf, restage, turnActions } from './replica';
+import { lastTurnOf, playCommands, positionOf, previewDraft, replicaOf, restage, turnActions } from './replica';
 import { replayHistory } from '../../plugin/screens/board-model';
 
 function setup(fen: string, rules: Partial<Rules> = {}) {
@@ -63,6 +63,34 @@ it('stages moves again only while they are legal', () => {
 function viewOf(game: Game, initial: string, actions: string[], extra: Partial<View> = {}): View {
   return { game_id: 'g', revision: actions.length, seat: 0, fen: toFen(game.pos), rules: game.rules, history: { initial_fen: initial, actions }, last_commands: [], status: 'playing', action: 'ready', turn: game.pos.turn, ...extra } as unknown as View;
 }
+
+it('keeps only permitted first moves in preview order after Undo, including duplicates', () => {
+  const rules: Partial<Rules> = { hands: [['Haste'], ['Haste']] };
+  const { game } = setup(haste.initialFen, rules);
+  const frame = (g: Game) => ({
+    fen: toFen(g.pos), turn: g.pos.turn, status: g.status, in_check: g.inCheck,
+    moves: g.legal.map(move => ({ lan: g.context.toLan(g.pos, move), move })),
+  });
+  const first = frame(game), next = frame(setup(haste.fens[0], rules).game);
+  const play = first.moves.find(m => m.lan === haste.actions[0])!, again = structuredClone(play);
+  const [other, extra] = first.moves.filter(m => m !== play);
+  first.moves = [play, extra, other, again];
+  const actions = [play.lan], view = viewOf(game, haste.initialFen, [], { engine_fingerprint: haste.engine });
+  const preview = { game_id: view.game_id, revision: view.revision, engine_fingerprint: haste.engine, actions, positions: [first, next] };
+  const draftFor = (legal: string[]) => previewDraft(game, { ...view, legal }, actions, preview);
+  const exact = draftFor(first.moves.map(m => m.lan))!;
+  exact.undo();
+  expect(exact.serverStep!.moves).not.toBe(first.moves);
+  expect(exact.serverStep!.moves[1]).toBe(extra);
+  const draft = draftFor([other.lan, play.lan, other.lan, play.lan])!;
+  expect(draft.steps[0].move).toBe(play.move);
+  expect(draft.serverStep!.moves).toBe(next.moves);
+  draft.undo();
+  expect(draft.serverStep!.moves).toEqual([play, other, again]);
+  expect(draft.legal[2]).toBe(again.move);
+  expect(draftFor([play.lan, extra.lan, other.lan, 'missing'])).toBeUndefined();
+  expect(draftFor([other.lan])).toBeUndefined();
+});
 
 it('replays a pre-cap online history without changing its wire rules', () => {
   const fen = '7k/ppppppp1/S6p/2nnbbr1/8/8/8/7K w - - 0 1', actions = ['Sa6xa7xb7xc7xd7xe7xf7xg7xh6xg5xf5xe5xd5xc5'];

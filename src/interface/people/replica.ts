@@ -48,9 +48,17 @@ export function previewDraft(game: Game, view: View, actions: readonly string[],
     const frames = preview.positions.map(({ fen, moves, status, turn }, i) => {
       const position = game.context.fromFen(fen);
       if (position.turn !== turn || !matchesReplayedFen(position, fen)) throw new Error('Inconsistent position');
-      return { position, moves: i ? moves : moves.filter(m => view.legal.includes(m.lan)), status, played: actions[i - 1] };
+      return { position, moves, status, played: actions[i - 1] };
     });
-    if (!frames[0].moves.length || view.legal.some(lan => !frames[0].moves.some(m => m.lan === lan))) return;
+    const first = frames[0], { legal } = view;
+    // The worker normally lists the same moves in order. Keep a separate array either way.
+    if (legal.length === first.moves.length && legal.every((lan, i) => first.moves[i].lan === lan)) {
+      first.moves = first.moves.slice();
+    } else {
+      first.moves = first.moves.filter(m => legal.includes(m.lan));
+      if (legal.some(lan => !first.moves.some(m => m.lan === lan))) return;
+    }
+    if (!first.moves.length) return;
     const draft = new DraftTurn(game, frames);
     for (const lan of actions) {
       const choice = draft.serverStep!.moves.find(m => m.lan === lan);
