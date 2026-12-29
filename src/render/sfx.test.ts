@@ -337,6 +337,209 @@ function foleyAudio(fetchOk: boolean) {
   return { start, frequency, output, buffers, rates, fetcher };
 }
 
+function offlineEffects(worker = false) {
+  vi.resetModules();
+  vi.useFakeTimers();
+  const events = new EventTarget(), link = { onLine: false, connection: { saveData: false } };
+  vi.stubGlobal('addEventListener', events.addEventListener.bind(events));
+  vi.stubGlobal('navigator', link);
+  const { fetcher } = foleyAudio(true);
+  const cached = new Set(['/audio/armour/select-rook-v2-C.wav', '/audio/foley/move-piece-a.mp3']);
+  fetcher.mockImplementation(async url => {
+    if (!link.onLine && !cached.has(url)) {
+      if (worker) return { ok: false, status: 503 };
+      throw new TypeError('offline');
+    }
+    return { ok: true, arrayBuffer: async () => new ArrayBuffer(0) };
+  });
+  const log: { kind: string; cue: string }[] = [];
+  vi.stubGlobal('__kdAudioLog', log);
+  const reconnect = () => { link.onLine = true; events.dispatchEvent(new Event('online')); };
+  const counts = async (ms = 0) => {
+    await vi.advanceTimersByTimeAsync(ms);
+    return ['armour', 'foley'].map(group => fetcher.mock.calls.filter(([url]) => url.startsWith(`/audio/${group}/`)).length);
+  };
+  return { counts, cached, link, events, reconnect, log, fetcher };
+}
+
+it.each([false, true])('backs off bulk effects, keeps requested cues and retries on reconnect (worker=%s)', async worker => {
+  const { counts, cached, reconnect, log } = offlineEffects(worker);
+  try {
+    const sfx = await import('./sfx');
+    const taps = [];
+    for (let i = 0; i < 6; i++) { sfx.unlockSound(); taps.push(await counts(500)); }
+    sfx.playArmour('rookMove');
+    sfx.snd.move();
+    const hits = await counts();
+    // Two earlier misses become available locally. The bulk pause must not block first use.
+    cached.add('/audio/armour/select-armour-B.wav');
+    cached.add(sfx.FOLEY_SAMPLES['card-slide']);
+    sfx.playArmour('pawnSelect');
+    sfx.playDaylightSound('lift');
+    await vi.advanceTimersByTimeAsync(0);
+    sfx.playDaylightSound('lift');
+    const demand = await counts();
+    reconnect();
+    const reconnected = await counts();
+    sfx.unlockSound();
+    const trace = { taps, hits, demand, reconnected, next: await counts() };
+    expect(trace, JSON.stringify(trace)).toEqual({
+      taps: Array(6).fill([33, 4]), hits: [33, 4], demand: [34, 5], reconnected: [65, 47], next: [65, 47],
+    });
+    expect(log.map(({ kind, cue }) => [kind, cue])).toEqual([
+      ['foley', 'move-piece-a'], ['armour', 'rookMove'], ['synth', 'card-slide'], ['armour', 'pawnSelect'], ['foley', 'card-slide'],
+    ]);
+    expect(sfx.isFoleyReady('ui-rewind')).toBe(true);
+  } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+});
+
+it.each(['during', 'after', 'online-start'] as const)('restores the requested sounds on reconnect (%s)', async order => {
+  const { counts, link, events, reconnect, fetcher } = offlineEffects();
+  try {
+    const sfx = await import('./sfx');
+    const ok = fetcher.getMockImplementation()!;
+    let reject!: () => void;
+    const missing = new Promise<never>((_, fail) => { reject = () => fail(new TypeError('disconnected')); });
+    fetcher.mockImplementation(() => missing);
+    link.onLine = order === 'online-start';
+    sfx.unlockSound();
+    expect(await counts()).toEqual([33, 4]);
+    link.onLine = false;
+    events.dispatchEvent(new Event('offline'));
+    fetcher.mockImplementation(ok);
+    if (order === 'during') reconnect();
+    reject();
+    await counts();
+    if (order !== 'during') reconnect();
+    expect(await counts()).toEqual([66, 48]);
+    expect(sfx.isFoleyReady('ui-tick')).toBe(true);
+    sfx.unlockSound();
+    expect(await counts()).toEqual([66, 48]);
+  } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+});
+
+it('retries a requested cue if its offline request fails after reconnect', async () => {
+  const { counts, reconnect, fetcher } = offlineEffects();
+  try {
+    const sfx = await import('./sfx');
+    sfx.preloadFoley();
+    await counts();
+    let fail!: () => void;
+    fetcher.mockImplementationOnce(() => new Promise((_, reject) => { fail = () => reject(new TypeError('offline')); }));
+    sfx.playDaylightSound('tick');
+    await counts();
+    reconnect();
+    await counts();
+    fail();
+    await counts();
+    expect(sfx.isFoleyReady('ui-tick')).toBe(true);
+    expect(fetcher.mock.calls.filter(([path]) => path === sfx.FOLEY_SAMPLES['ui-tick'])).toHaveLength(2);
+  } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+});
+
+it('retries foley alone on reconnect and can still use a cached cue beyond the stopped queue', async () => {
+  const { counts, cached, reconnect, log } = offlineEffects();
+  try {
+    const sfx = await import('./sfx');
+    cached.add(sfx.FOLEY_SAMPLES['ui-rewind']);
+    sfx.preloadFoley();
+    expect(await counts()).toEqual([0, 4]);
+    sfx.preloadFoley();
+    for (let i = 0; i < 2; i++) {
+      sfx.playDaylightSound('rewind');
+      sfx.playDaylightSound('tick');
+      expect(await counts()).toEqual([0, 6]);
+    }
+    expect(log.map(e => e.kind)).toEqual(['synth', 'synth', 'foley', 'synth']);
+    reconnect();
+    expect(await counts()).toEqual([0, 6 + 42]);
+    expect(sfx.isFoleyReady('ui-tick')).toBe(true);
+  } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+});
+
+it.each(['mute', 'Save-Data', 'pagehide', 'hidden'])('does not restart bulk effects during %s', async gate => {
+  const { counts, link, events, reconnect } = offlineEffects();
+  try {
+    const sfx = await import('./sfx');
+    sfx.unlockSound(false);
+    expect(await counts()).toEqual([0, 0]);
+    sfx.unlockSound();
+    expect(await counts()).toEqual([33, 4]);
+    if (gate === 'mute') sfx.setSound(false);
+    if (gate === 'Save-Data') link.connection.saveData = true;
+    if (gate === 'pagehide') events.dispatchEvent(new Event('pagehide'));
+    if (gate === 'hidden') vi.stubGlobal('document', { hidden: true });
+    reconnect();
+    expect(await counts()).toEqual([33, 4]);
+    if (gate === 'Save-Data') {
+      sfx.unlockSound();
+      sfx.playArmour('pawnSelect');
+      sfx.playDaylightSound('tick');
+      expect(await counts()).toEqual([34, 5]);
+    }
+  } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+});
+
+it('keeps the widget on its injected samples even offline with Save-Data', async () => {
+  const { counts, link, log } = offlineEffects();
+  link.connection.saveData = true;
+  vi.stubGlobal('__KINGDOWN_ARMOUR_MODULE__', 'data:text/javascript,export default new Proxy({},{get:()=>""})');
+  try {
+    const sfx = await import('./sfx');
+    const decode = vi.spyOn(AudioContext.prototype, 'decodeAudioData');
+    sfx.unlockSound();
+    sfx.playArmour('pawnSelect');
+    sfx.playDaylightSound('tick');
+    expect(await counts()).toEqual([0, 0]);
+    expect(decode).toHaveBeenCalledTimes(33);
+    expect(log.map(e => e.kind)).toEqual(['synth', 'armour']);
+    decode.mockRestore();
+  } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+});
+
+it('retries a transient online miss on the next user action', async () => {
+  vi.resetModules();
+  vi.useFakeTimers();
+  const { fetcher } = foleyAudio(true);
+  const url = '/audio/armour/select-armour-B.wav';
+  fetcher.mockImplementation(async path => {
+    if (path === url) throw new TypeError('Temporary network failure');
+    return { ok: true, arrayBuffer: async () => new ArrayBuffer(0) };
+  });
+  try {
+    const sfx = await import('./sfx');
+    sfx.unlockSound();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetcher.mock.calls.filter(([path]) => path === url)).toHaveLength(1);
+    fetcher.mockClear();
+    sfx.unlockSound();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetcher.mock.calls.map(([path]) => path)).toEqual([url]);
+  } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+});
+
+it('retries missing bulk effects after 30 seconds without a connection event', async () => {
+  vi.stubGlobal('navigator', { onLine: false });
+  vi.resetModules();
+  vi.useFakeTimers();
+  const { fetcher } = foleyAudio(false);
+  try {
+    const sfx = await import('./sfx');
+    sfx.unlockSound();
+    vi.setSystemTime(Date.now() - 60_000);
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(fetcher).toHaveBeenCalledTimes(33 + 44);
+    fetcher.mockImplementation(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(0) }));
+    sfx.unlockSound();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetcher).toHaveBeenCalledTimes(33 + 44);
+    sfx.unlockSound();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetcher).toHaveBeenCalledTimes(2 * (33 + 44));
+    expect(sfx.isFoleyReady('ui-rewind')).toBe(true);
+  } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
+});
+
 it('warms one room outside the gesture while the first hit can still use it immediately', async () => {
   vi.resetModules();
   const work: (() => void)[] = [];
