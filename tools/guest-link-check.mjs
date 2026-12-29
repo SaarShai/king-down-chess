@@ -20,6 +20,7 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { testDatabase } from './plugin-db-config.mjs';
 import { buildPluginServer } from './plugin-server-build.mjs';
 import { serveSite } from './web-online-check.mjs';
+import { guestCounts } from './lib/guest-counts.mjs';
 import { assertNoErrors, env, launch, sheetRests, shot, STEP, trapErrors } from './lib/checks.mjs';
 
 const unregister = register();
@@ -313,7 +314,6 @@ try {
   const storedSeat = page => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? 'null'), SEAT_STORE);
   // The browser requests bundled reads. Compare the route without that flag, retaining any unexpected query.
   const routeOf = response => `${response.request().method()} ${response.url().replace(origin, '').replace(/\?reads=1$/, '')}`;
-  const funnel = async () => Object.fromEntries((await pool.query("select event, sum(count)::int as n from public.funnel_counts where source='friend' and day=(now() at time zone 'UTC')::date group by event")).rows.map(row => [row.event, row.n]));
   /** The names of the visible controls of Home. */
   const homeControls = async (page, guest = false) => {
     await page.goto(origin + '/');
@@ -385,6 +385,8 @@ try {
     }
   }
   await guestSwitches(true, true);
+  const { rows: [day] } = await pool.query("select (now() at time zone 'UTC')::date::text as start");
+  const funnel = () => guestCounts(pool, FUNNEL_STEPS, day.start);
   const before = await funnel();
 
   // 2. The journey at each size.
@@ -705,8 +707,6 @@ try {
     await new Promise(done => setTimeout(done, 250));
   }
   for (const event of FUNNEL_STEPS) assert((after[event] ?? 0) - (before[event] ?? 0) >= 1, `The count ${event} (friend) grows: ${JSON.stringify({ before, after })}`);
-  const details = (await pool.query("select distinct detail from public.funnel_counts where source='friend' and day=(now() at time zone 'UTC')::date and event=any($1)", [FUNNEL_STEPS])).rows.map(row => row.detail);
-  assert.deepEqual(details, [''], 'The loop counts carry no detail');
 
   // 4. The seat key never goes into an address; only the claim body holds it.
   for (const key of seatKeys) {

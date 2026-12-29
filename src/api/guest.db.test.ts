@@ -10,6 +10,7 @@ import { createServer, type Server } from 'node:http';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { guestCounts } from '../../tools/lib/guest-counts.mjs';
 import { ownTestDatabase } from '../../tools/plugin-db/own-test-db';
 import { withRoleLock } from '../../tools/plugin-db/role-lock.mjs';
 import { createFunnelWriter } from '../diagnostics/funnel-server';
@@ -260,6 +261,34 @@ suite('guest seats over the website API (runtime role)', () => {
   for (let i = 0; i < 121; i++) replies.push((await call(`POST /api/games/${gameId}/commands`, { seat: key, body: {} })).status);
   expect(replies.slice(0, 120).every(status => status === 400)).toBe(true);
   expect(replies[120]).toBe(429);
+ });
+
+ it.each([0, 1])('keeps the guest journey across UTC midnight and rejects detail on day %i', async offset => {
+  const steps = ['land', 'first_move', 'guest_upgraded'];
+  const client = await admin.connect();
+  try {
+   await client.query('begin');
+   const { rows: [day] } = await client.query("select ((now() at time zone 'UTC')::date - 1)::text as start");
+   const add = (offset: number, event: string, source = 'friend', detail = '') =>
+    client.query('insert into public.funnel_counts(day, event, source, detail) values ($1::date + $2::int, $3, $4, $5)',
+     [day.start, offset, event, source, detail]);
+   await add(-1, 'land', 'friend', 'old');
+   await add(0, 'land');
+   const before = await guestCounts(client, steps, day.start);
+   expect(before).toEqual({ land: 1 });
+   await add(1, 'land');
+   await add(1, 'guest_upgraded');
+   await add(1, 'first_move', 'direct', 'other');
+   await add(2, 'first_move');
+   expect(await guestCounts(client, steps, day.start)).toEqual({ land: 2, guest_upgraded: 1 });
+   await add(0, 'first_move');
+   const after = await guestCounts(client, steps, day.start);
+   for (const step of steps) expect((after[step] ?? 0) - (before[step] ?? 0)).toBe(1);
+   await add(offset, 'first_move', 'friend', 'extra');
+   await expect(guestCounts(client, steps, day.start)).rejects.toThrow('no detail');
+  } finally {
+   try { await client.query('rollback'); } finally { client.release(); }
+  }
  });
 
  it('answers every count beacon with 204 and stores only an allowed land count', async () => {
