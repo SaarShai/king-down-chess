@@ -1,19 +1,28 @@
 // The client race journeys (design §7.1), moved out of plugin-journeys.test.ts. Each test waits for a fact
 // (settled) and not for a time: no fixed wait stays here (design §7.7).
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { afterAll, aroundEach, beforeAll, expect, it, vi } from 'vitest';
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright';
 import { pauseClock } from './lib/page-clock.mjs';
-import { remountWidget, startHarness, waitForSourceApp } from './plugin-ui-harness';
+import { createHarnessAssets, remountWidget, startHarness, waitForSourceApp } from './plugin-ui-harness';
 // A frame read can take more than the 1 s poll default under full-suite load in CI (plugin-app runs 40225675633, 40223950211).
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000, expect: { poll: { timeout: 5000 } } });
-let folder: string, harness: Awaited<ReturnType<typeof startHarness>>, browser: Browser;
-beforeAll(async () => { folder = await mkdtemp(join(tmpdir(), 'kingdown-races-test-'));
-  const boardPath = join(folder, 'board.html'); await writeFile(boardPath, await readFile('src/plugin/index.html'));
-  harness = await startHarness({ boardPath, sourcePage: true }); browser = await chromium.launch({ headless: true }); });
-afterAll(async () => { await browser?.close(); await harness?.close(); await rm(folder, { recursive: true, force: true }); });
+let folder: string, assets: Awaited<ReturnType<typeof createHarnessAssets>>, browser: Browser;
+let harness: Awaited<ReturnType<typeof startHarness>>;
+beforeAll(async () => {
+  folder = await mkdtemp(join(tmpdir(), 'kingdown-races-test-'));
+  await writeFile(join(folder, 'board.html'), await readFile('src/plugin/index.html'));
+  assets = await createHarnessAssets(join(folder, '.harness-cache'));
+  browser = await chromium.launch({ headless: true });
+});
+// Share the page bundle. Close each case's games and match workers before the next one.
+aroundEach(async run => {
+  harness = await startHarness({ boardPath: join(folder, 'board.html'), sourcePage: true, assets });
+  try { await run(); } finally { await harness.close(); }
+});
+afterAll(async () => { await browser?.close(); await assets?.close(); if (folder) await rm(folder, { recursive: true, force: true }); });
 const CLASSIC = { fairy: false, pool: [], arrangement: false, classic: true, cards: false, cardPool: [], kingPowers: false };
 // A phone host in fullscreen: touch on, so the touch hit layers (and their z-index) apply.
 async function open({ width = 393, height = 852, top = 0, bottom = 0 } = {}) {
@@ -373,8 +382,13 @@ it('sends a start that a chat result detached only once, and keeps the chat resu
     await page.evaluate(() => { (window as any).holdNext = 'kingdown_create'; });
     await html(page).evaluate(async (_, options) => { void (window as any).harnessApp.start('solo', { options, colour: 'white' }); }, CLASSIC);
     await page.waitForFunction(() => !!(window as any).releaseHeld);
-    await page.evaluate(result => (window as any).harnessShow(result), await tool(page, '/fixture-tool', 'kingdown_open', { screen: 'play' }));
-    await page.waitForFunction(() => (window as any).harnessCalls.filter((c: any) => c.name === 'kingdown_games').length > 0);
+    const result = await tool(page, '/fixture-tool', 'kingdown_open', { screen: 'play' });
+    const before = await page.evaluate(result => {
+      const host = window as any, start = host.harnessCalls.length;
+      host.harnessShow(result);
+      return start;
+    }, result);
+    await page.waitForFunction(start => (window as any).harnessCalls.slice(start).some((c: any) => c.name === 'kingdown_games'), before);
     await page.evaluate(() => (window as any).releaseHeld());
     await settled(page);
     const creates = await page.evaluate(() => (window as any).harnessCalls.filter((c: any) => c.name === 'kingdown_create' || c.name === 'kingdown_find').map((c: any) => c.arguments.command_id));
@@ -419,11 +433,6 @@ it.each([
   try {
     await soloBoard(page);
     await frame.locator('[data-screen="board"]:not([hidden])').waitFor();
-    if (button === 'Accept') {
-      // Find would join Alice's open table from an earlier test instead of opening Bob's table.
-      const inbox = await tool(page, '/fixture-tool', 'kingdown_games');
-      for (const game of inbox._meta.games) if (game.kind === 'random' && game.status === 'waiting') await tool(page, '/fixture-tool', 'kingdown_cancel', { game_id: game.game_id });
-    }
     const made = await tool(page, '/fixture-friend-tool', 'kingdown_create', { kind: button === 'Join' ? 'friend' : 'random', colour: 'white', options: CLASSIC });
     const joined = made._meta.view.game_id as string;
     if (button === 'Join') {
