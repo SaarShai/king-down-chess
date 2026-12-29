@@ -4,6 +4,28 @@ import { DEFAULT_OPTIONS, RANKED_OPTIONS } from '../src/match/setup';
 import * as matchEngine from '../src/match';
 import { UNFINISHED } from '../src/match/service';
 
+it('lists active games without an engine save and keeps full reads and polls distinct', async () => {
+ const s = fixtureService();
+ const save = vi.spyOn(matchEngine.LocalMatch.prototype,'exportSave');
+ try {
+  await s.handle('alice',{handle:'alice'}); await s.handle('bob',{handle:'bob'});
+  const first = await s.create('alice',{kind:'solo',colour:'white',setup:{}});
+  const friend = await s.create('alice',{kind:'friend',colour:'white',options:{...DEFAULT_OPTIONS,fairy:false,arrangement:false,classic:true}});
+  await s.accept('bob',friend.game_id,friend.rating_policy);
+  const game = await s.view('alice',friend.game_id);
+  save.mockClear();
+  const list = await s.inbox('alice');
+  expect(save).not.toHaveBeenCalled();
+  expect(list.map(g=>g.game_id).sort()).toEqual([first.game_id,friend.game_id].sort());
+  expect(list.find(g=>g.game_id===friend.game_id)).toMatchObject({opponent:game.opponent,action:game.action,revision:game.revision});
+  expect((await s.inbox('bob')).map(g=>g.game_id)).toEqual([friend.game_id]);
+  expect((await s.view('alice',game.game_id,game.revision)).history).toBeUndefined();
+  expect(save).not.toHaveBeenCalled();
+  expect((await s.view('alice',game.game_id)).history).toEqual(game.history);
+  expect(save).toHaveBeenCalledOnce();
+ } finally {save.mockRestore();await s.close();}
+});
+
 it('keeps full reads and polls open while a refused turn restores the fixture', async () => {
  const s = fixtureService(), loadMatch = matchEngine.loadMatch;
  const reads:Promise<PromiseSettledResult<unknown>[]>[] = [];
