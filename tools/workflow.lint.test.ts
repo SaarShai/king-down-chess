@@ -37,6 +37,16 @@ describe('plugin-checks workflow', () => {
     expect(job('record-tree')).toContain('name: tested-tree-${{ steps.tree.outputs.hash }}');
   });
 
+  it('lets checkout retry a stalled transfer without changing test limits', () => {
+    const steps = job('checks').split('\n      - ');
+    const sources = steps.filter(step => step.includes('GIT_HTTP_LOW_SPEED_'));
+    expect(sources).toHaveLength(1);
+    expect(sources[0]).toMatch(/^uses: actions\/checkout@/);
+    const env = sources[0].split('\n        env:\n')[1]?.split(/\n {8}\S/)[0];
+    expect(env).toContain("          GIT_HTTP_LOW_SPEED_LIMIT: '1024'");
+    expect(env).toContain("          GIT_HTTP_LOW_SPEED_TIME: '120'");
+  });
+
   it('runs the shard plan and keeps the deploy browser gate', () => {
     const shard = job('checks');
     expect(shard).toContain('matrix: ${{ fromJSON(needs.reuse.outputs.matrix) }}');

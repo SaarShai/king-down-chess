@@ -137,6 +137,10 @@ jobs:
       PLAYABLE_CPU_CANVAS: ${{ (matrix.browser == 'webkit' || matrix.name == 'browser-ui (http)') && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
+        # Give checkout a chance to retry a stalled fetch before the hour runs out.
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '1024'
+          GIT_HTTP_LOW_SPEED_TIME: '120'
         with:
           # The document lints verify links to old commits.
           fetch-depth: ${{ matrix.history && '0' || '1' }}
