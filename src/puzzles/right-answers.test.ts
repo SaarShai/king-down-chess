@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Game } from '../game';
 import { SCENES } from '../interface/finish/scenes';
@@ -8,7 +9,6 @@ import { wall } from '../interface/play/first/wall';
 import { SealRound } from '../interface/play/seals';
 import { tryGame } from '../interface/play/try-piece';
 import { Q, colorOf, inCheck, legalMoves, makeMove, status, typeOf, type Color, type Position } from '../rules/engine';
-import { positionKey } from '../rules/position-key';
 import { RULES } from '../rules/rules';
 import { toLan } from '../rules/setup';
 import { CAMPAIGN } from './campaign';
@@ -30,42 +30,54 @@ const use = (game: Game) => { Object.assign(RULES, game.rules); return game; };
 
 /** One complete turn: a free mark and a move, both moves of a Haste, a Beast chain, or a mark and End turn. */
 interface Turn { lans: string[]; end: Position; status: ReturnType<typeof status>; passed: boolean }
-function turnsOf(pos: Position, line: string[] = [], side = pos.turn, out: Turn[] = []): Turn[] {
+// A passed turn cannot continue. Only build notation for the turns we replay.
+function* complete(pos: Position, line?: string[]): Generator<{ end: Position; lans?: string[] }> {
   for (const m of legalMoves(pos)) {
-    const end = makeMove(pos, m), lans = [...line, toLan(pos, m)], passed = end.turn !== side, s = status(end);
-    if (passed || s !== 'playing') out.push({ lans, end, status: s, passed });
-    else turnsOf(end, lans, side, out);
+    const end = makeMove(pos, m), lans = line && [...line, toLan(pos, m)];
+    if (end.turn === pos.turn && status(end) === 'playing') yield* complete(end, lans);
+    else yield { end, lans };
   }
-  return out;
 }
 
-const known = new Map<string, boolean>();
-const memo = (kind: string, pos: Position, n: number, find: () => boolean) => {
-  // Near the fifty-move draw the count decides, and it is not in the position key.
-  const key = `${kind}${n}|${positionKey(pos)}|${pos.halfmove > 80 ? pos.halfmove : ''}`;
-  if (!known.has(key)) known.set(key, find());
-  return known.get(key)!;
-};
+function turnsOf(pos: Position): Turn[] {
+  return Array.from(complete(pos, []), ({ end, lans }) => ({ lans: lans!, end, status: status(end), passed: end.turn !== pos.turn }));
+}
+
 /** The turn gives checkmate, or every defence loses within `n - 1` more turns. */
 const wins = (t: Turn, n: number): boolean => t.passed && (t.status === 'checkmate' || n > 1 && t.status === 'playing' && loses(t.end, n - 1));
 /** The side to move is mated within `n` turns of the other side, whatever it plays. */
-const loses = (pos: Position, n: number): boolean => memo('d', pos, n, () => turnsOf(pos).every(d => d.passed && d.status === 'playing' && mates(d.end, n)));
+function loses(pos: Position, n: number): boolean {
+  for (const { end } of complete(pos)) {
+    if (end.turn === pos.turn || status(end) !== 'playing' || !mates(end, n)) return false;
+  }
+  return true;
+}
 /** The side to move mates within `n` of its turns. */
-const mates = (pos: Position, n: number): boolean => memo('a', pos, n, () => turnsOf(pos).some(t => t.passed && inCheck(t.end) && t.status === 'checkmate') || n > 1 && turnsOf(pos).some(t => wins(t, n)));
+function mates(pos: Position, n: number): boolean {
+  const later: Position[] = [];
+  for (const { end } of complete(pos)) {
+    if (end.turn === pos.turn || (n <= 1 && !inCheck(end))) continue;
+    const s = status(end);
+    if (s === 'checkmate') return true;
+    if (n > 1 && s === 'playing') later.push(end);
+  }
+  return later.some(end => loses(end, n - 1));
+}
 
 const POINTS = [0, 1, 3, 3, 5, 9, 0, 3, 4, 1, 3, 4, 3, 4, 4, 4];
 const material = (pos: Position, side: Color) => pos.board.reduce((sum, p) => sum + (p ? (colorOf(p) === side ? 1 : -1) * POINTS[typeOf(p)] : 0), 0);
 /** The material that `side` keeps against the best answer, `depth` complete turns later. */
-function kept(pos: Position, side: Color, depth: number, alpha = -Infinity, beta = Infinity): number {
+function kept(pos: Position, side: Color, depth: number, alpha = -Infinity, beta = Infinity, points?: number): number {
   const now = status(pos), mine = pos.turn === side;
   if (now === 'checkmate') return mine ? -1000 : 1000;
   if (now !== 'playing') return 0;
-  if (!depth) return material(pos, side);
+  if (!depth) return points ?? material(pos, side);
   let best = mine ? -Infinity : Infinity;
-  // The best capture first: the same value with far fewer positions.
-  const order = (t: Turn) => (mine ? -1 : 1) * material(t.end, side);
-  for (const t of turnsOf(pos).sort((a, b) => order(a) - order(b))) {
-    const v = t.passed ? kept(t.end, side, depth - 1, alpha, beta) : 0;
+  // Score each board once. A cutoff needs neither the status nor the notation of the remaining replies.
+  const replies = Array.from(complete(pos), ({ end }) => ({ end, points: material(end, side) }));
+  replies.sort((a, b) => mine ? b.points - a.points : a.points - b.points);
+  for (const { end, points } of replies) {
+    const v = end.turn !== pos.turn ? kept(end, side, depth - 1, alpha, beta, points) : 0;
     if (mine) { best = Math.max(best, v); alpha = Math.max(alpha, v); } else { best = Math.min(best, v); beta = Math.min(beta, v); }
     if (alpha >= beta) break;
   }
@@ -77,10 +89,14 @@ const after = (p: TacticPuzzle, lans: readonly string[]) => { const game = puzzl
 
 /** Each turn of the solver after `line` that the judge and the rules see differently. `shown`: the turns on the screen. */
 function disputes(p: TacticPuzzle, line: string[], shown: number, trap?: PuzzleTrap): string[] {
-  const base = use(after(p, line));
-  return turnsOf(base.pos).flatMap(t => {
+  const base = use(after(p, line)), start = base.pos;
+  return turnsOf(start).flatMap(t => {
     const right = mateGoal(p) ? wins(t, shown) : t.passed && t.status === 'checkmate' || p.goal === 'only-save' && t.status !== 'playing' && t.status !== 'checkmate';
-    const game = after(p, [...line, ...t.lans]), accepted = judgeTurn(p, game, trap).kind !== 'wrong';
+    assert.equal(base.playLan(t.lans), t.lans.length, `${p.id}: ${[...line, ...t.lans].join(' ')}`);
+    const accepted = judgeTurn(p, base, trap).kind !== 'wrong';
+    for (let i = 0; i < t.lans.length; i++) assert(base.undo());
+    assert.equal(base.pos, start);
+    assert.equal(base.history.length, line.length);
     // A won-material turn has no exact end. Its own test compares the values.
     if (right === accepted || accepted && !mateGoal(p) && p.goal !== 'only-save') return [];
     return [`${p.id}: ${[...line, ...t.lans].join(' ')} ${right ? 'reaches the goal and is called wrong' : 'is accepted and does not reach the goal'}`];
@@ -102,12 +118,11 @@ function starts(p: TacticPuzzle): { line: string[]; shown: number }[] {
 
 describe('a right answer is never called wrong', () => {
   it('the Daily: at every position of all 250 puzzles', () => {
-    expect(SEASON_1.flatMap(p => { known.clear(); return starts(p).flatMap(s => disputes(p, s.line, s.shown, p.trap)); })).toEqual([]);
+    expect(SEASON_1.flatMap(p => starts(p).flatMap(s => disputes(p, s.line, s.shown, p.trap)))).toEqual([]);
   }, 60_000);
 
   it('Learn: all 20 puzzles, also after the reply', () => {
     expect(CAMPAIGN.flatMap(({ puzzle: p, trap }) => {
-      known.clear();
       const turns = solutionTurns(p), total = turns.filter(t => t.solver).length;
       return turns.flatMap((t, i) => t.solver ? disputes(p, turns.slice(0, i).flatMap(x => x.lans), total - i / 2, trap) : []);
     })).toEqual([]);
@@ -117,7 +132,6 @@ describe('a right answer is never called wrong', () => {
     const saves = SEASON_1.filter(p => p.goal === 'only-save');
     expect(saves).toHaveLength(12);
     for (const p of saves) {
-      known.clear();
       for (const t of turnsOf(use(puzzleGame(p)).pos)) if (t.status === 'playing') expect(mates(t.end, 2), `${p.id}: ${t.lans.join(' ')}`).toBe(true);
     }
   }, 30_000);
@@ -158,7 +172,6 @@ describe('a right answer is never called wrong', () => {
   it('finds an answer that is missing from a tree, and one that a new piece gives', () => {
     const known2 = structuredClone(seasonPuzzle('a-single-vacancy')!);
     delete (known2.tree!.moves as Record<string, PuzzleTreeNode>)['Gg5-c1!'];
-    known.clear();
     expect(disputes(known2, [], 2)).toEqual(['a-single-vacancy: Gg5-c1! reaches the goal and is called wrong']);
   });
 
