@@ -25,7 +25,6 @@ const UNBOUNDED: Record<string, number> = {
   'tools/animation-coverage.test.ts': 1,
   'tools/board-grain.test.ts': 1,
   'tools/character-runtime-package.test.ts': 5,
-  'tools/child-timeouts.test.ts': 1, // a parser artifact: the stripper leaves one call shape from the sample text
   'tools/ci-green-tree.test.ts': 2,
   'tools/deploy-plugin-env.test.ts': 1,
   'tools/engines.test.ts': 4,

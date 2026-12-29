@@ -1,14 +1,35 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { parseSync, Visitor } from 'rolldown/utils';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.setConfig({ testTimeout: 60_000 });
 
 function childLimits(text: string) {
-  // Skip comments and strings together: Python code and comments can contain calls or quotes.
-  const source = text.replace(/\/\/[^\n]*|\/\*.*?\*\/|(['"`])(?:\\.|(?!\1).)*\1/gs, '');
-  const calls = source.match(/\bexecFileSync\([\s\S]*?\);/g) ?? [];
-  return calls.map(call => Number(call.match(/\btimeout:\s*([\d_]+)/)?.[1].replaceAll('_', '') ?? NaN));
+  const { program, errors } = parseSync('calls.ts', text, { preserveParens: false });
+  if (errors.length) throw new Error(errors[0].message);
+  const limits: number[] = [];
+  new Visitor({
+    CallExpression({ callee, arguments: args }) {
+      const key = callee.type === 'MemberExpression' ? callee.property : callee;
+      const name = key.type === 'Identifier' ? key.name : key.type === 'Literal' ? key.value
+        : key.type === 'TemplateLiteral' && !key.expressions.length ? key.quasis[0].value.cooked : undefined;
+      if (name !== 'execFileSync') return;
+      const fixed = (args.length === 2 || args.length === 3) && !args.some(arg => arg.type === 'SpreadElement');
+      const options = fixed ? args.at(-1) : undefined;
+      let ms: unknown;
+      for (const prop of options?.type === 'ObjectExpression' ? options.properties : []) {
+        // A later spread or computed key can override an earlier timeout.
+        if (prop.type === 'SpreadElement' || prop.computed) ms = undefined;
+        else if ((prop.key.type === 'Identifier' && prop.key.name === 'timeout') ||
+                 (prop.key.type === 'Literal' && prop.key.value === 'timeout')) {
+          ms = prop.value.type === 'Literal' ? prop.value.value : undefined;
+        }
+      }
+      limits.push(typeof ms === 'number' && Number.isInteger(ms) ? ms : NaN);
+    },
+  }).visit(program);
+  return limits;
 }
 const timeouts = (file: string) => childLimits(readFileSync(new URL(file, import.meta.url), 'utf8'));
 
@@ -20,6 +41,44 @@ describe('synchronous child limits', () => {
       'execFileSync("python3", ["-c", `print("execFileSync();")`], { timeout: 4_000 });',
       'execFileSync("node", [], {});',
     ].join('\n'))).toEqual([4000, NaN]);
+  });
+
+  it('reads equivalent timeout literals on both sides of every strict limit', () => {
+    for (const bound of [5_000, 60_000, 120_000]) {
+      for (const ms of [bound - 1, bound, bound + 1]) {
+        const forms = [String(ms), String(ms).replace(/(\d{3})$/, '_$1'), `${ms / 1000}e3`, `0x${ms.toString(16)}`];
+        const calls = forms.map(value => `execFileSync(cmd, [], { timeout: ${value} });`);
+        expect(childLimits(calls.join('\n')), forms.join(', ')).toEqual(forms.map(() => ms));
+      }
+    }
+  });
+
+  it('requires an explicit numeric timeout on the call itself', () => {
+    const unsafe = [
+      'timeout: 5 * 1000', 'timeout: 4_999 /* ms */ + 1', 'timeout: "4000"', 'timeout', 'timeout: 0.5',
+      'timeout: _4000', 'timeout: 4000n', 'env: { timeout: 1 }', 'timeout: 1, ...options', 'timeout: 1, [key]: 0',
+    ];
+    const calls = unsafe.map(fields => `execFileSync(cmd, [], { ${fields} });`);
+    expect(childLimits(calls.join('\n'))).toEqual(calls.map(() => NaN));
+    expect(childLimits([
+      'execFileSync(cmd)',
+      'execFileSync(cmd, ["timeout: 1"], /* timeout: 1 */ options)',
+      'execFileSync(cmd, [], { timeout: 0 })',
+      'child.execFileSync (cmd, { ...options, timeout: /* ms */ 4_999 })',
+      'execFileSync(cmd, [], { timeout: 1, "timeout": 5e3 })',
+      'execFileSync(cmd, ...[[], { timeout: 0 }], { timeout: 1 })',
+      'child[`execFileSync`](cmd, [], {})',
+    ].join('\n'))).toEqual([NaN, NaN, 0, 4999, 5000, NaN, NaN]);
+  });
+
+  it('checks calls inside expressions without treating a quoted call as code', () => {
+    const text = [
+      "const quote = 'execFileSync(cmd)';",
+      'const value = `output: ${execFileSync(cmd, { timeout: 1e3 })}`;',
+      'function run() { return child.execFileSync(cmd, [], { timeout: 2_000 }) }',
+      "child['execFileSync'](cmd, { timeout: 3_000 })",
+    ].join('\n');
+    expect(childLimits(text)).toEqual([1000, 2000, 3000]);
   });
 
   it('bounds the single build shared by all widget suites', () => {
@@ -52,12 +111,11 @@ describe('synchronous child limits', () => {
   });
 
   it('stops a child that does not end at a configured limit', () => {
-    const timeout = timeouts('results-store.test.ts')[0];
-    const start = Date.now();
+    // The checks above enforce the real deadlines. Probe termination with a short deadline.
+    const timeout = 150;
     let failure: unknown;
     try { execFileSync(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { timeout }); }
     catch (error) { failure = error; }
     expect(failure).toMatchObject({ code: 'ETIMEDOUT', signal: 'SIGTERM' });
-    console.log(`Child probe: ETIMEDOUT at ${timeout} ms; elapsed ${Date.now() - start} ms`);
   });
 });
