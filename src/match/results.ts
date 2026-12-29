@@ -37,12 +37,12 @@ export async function recordResult(client: PoolClient, game: Game): Promise<void
  }
  for (const p of game.players) if (p.user_id) {
   const badges: Badge[] = (await client.query('select badge from public.player_badges where user_id=$1', [p.user_id])).rows.map(r => r.badge);
-  const wonKings: KingName[] = (await client.query(`select distinct coalesce(g.rules->'kings'->(p.seat::int)->>'king',case p.seat when 0 then 'Spirit' else 'Shadow' end) as king
-   from public.game_players p join public.games g on g.id=p.game_id where p.user_id=$1 and g.id<>$2 and g.status='finished' and g.result=case p.seat when 0 then 'white' else 'black' end`, [p.user_id, game.id])).rows.map(r => r.king);
   const opponent = game.players[1 - p.seat];
   const finished: HistoryEntry = { rating_policy: game.rating_policy, game_id: game.id, finished_at: at.toISOString(), kind: game.kind, colour: p.seat === 0 ? 'white' : 'black',
    result: game.result === 'draw' ? 'drawn' : game.result === (p.seat === 0 ? 'white' : 'black') ? 'won' : 'lost', reason: game.end_reason!,
    opponent: { handle: opponent.handle, icon: null, computer: opponent.computer, deleted: !opponent.user_id && !opponent.computer && !opponent.guest_id, level: opponent.computer ? game.level : null }, features: features(game, p.seat) };
+  const wonKings: KingName[] = finished.result === 'won' && !badges.includes('royal_collection') ? (await client.query(`select distinct coalesce(g.rules->'kings'->(p.seat::int)->>'king',case p.seat when 0 then 'Spirit' else 'Shadow' end) as king
+   from public.game_players p join public.games g on g.id=p.game_id where p.user_id=$1 and g.id<>$2 and g.status='finished' and g.result=case p.seat when 0 then 'white' else 'black' end`, [p.user_id, game.id])).rows.map(r => r.king) : [];
   for (const badge of earnedBadges(finished, { badges, wonKings })) await client.query('insert into public.player_badges(user_id,badge,earned_at,game_id) values($1,$2,$3,$4) on conflict do nothing', [p.user_id, badge, at, game.id]);
  }
 }
