@@ -232,20 +232,24 @@ async function keepOldPage(cache, request, response) {
   if (await has(cache, files)) await cache.put(INDEX, response);
 }
 
+async function withinPageTimeout(work) {
+  let timer;
+  const timeout = new Promise(resolve => { timer = setTimeout(resolve, PAGE_TIMEOUT_MS, null); });
+  try { return await Promise.race([work, timeout]); }
+  finally { clearTimeout(timer); }
+}
+
 /** Network first. Keep the install shell for offline use and for a host that fails. */
 async function page(request, event) {
   const key = publicKey(request);
   const cache = await caches.open(CACHE).catch(() => null);
   const network = fetch(request);
   event.waitUntil(network.then(() => {}, () => {}));
-  let timer;
-  const timeout = new Promise(resolve => { timer = setTimeout(resolve, PAGE_TIMEOUT_MS, null); });
   try {
-    const first = await Promise.race([network, timeout]);
+    const first = await withinPageTimeout(network);
     if (first && cache && key === INDEX) event.waitUntil(keepOldPage(cache, request, first.clone()).catch(() => {}));
     if (first && first.status < 500) return first;
   } catch { /* Use the cache when offline. */ }
-  finally { clearTimeout(timer); }
   // next.html is the page of the root link: the install keeps one copy.
   const kept = await cache?.match(key === NEXT ? START : key, { ignoreVary: true }).catch(() => undefined);
   // Offline, the address of an old page that was never open here goes to the game, which has the same saved games.
@@ -275,18 +279,34 @@ async function fresh(request, event) {
  *  enough; WebKit does not join them itself. A line can hold a download for ever, so the next request waits for it only
  *  as long as for a page, and then asks the line itself: a reload gets the file. */
 const loading = new Map();
+function startDownload(key) {
+  let wake;
+  const ready = new Promise(resolve => { wake = resolve; });
+  const group = {
+    ready, attempts: 0,
+    finish() {
+      if (loading.get(key) !== group) return;
+      loading.delete(key);
+      wake();
+    },
+  };
+  loading.set(key, group);
+  return group;
+}
 async function asset(request) {
   const key = publicKey(request), first = loading.get(key);
-  if (first) await Promise.race([first, new Promise(resolve => setTimeout(resolve, PAGE_TIMEOUT_MS, null))]);
-  const answer = load(request);
-  loading.set(key, answer.then(() => {}, () => {}).then(() => { loading.delete(key); }));
-  return answer;
+  if (first) await withinPageTimeout(first.ready);
+  // A cached copy, even from an earlier group, releases every waiter. Only the newest failure can end the wait.
+  const group = loading.get(key) ?? startDownload(key);
+  const attempt = ++group.attempts;
+  try { return await load(request, () => loading.get(key)?.finish()); }
+  finally { if (attempt === group.attempts) group.finish(); }
 }
-async function load(request) {
+async function load(request, cached) {
   const cache = await caches.open(CACHE).catch(() => null);
   // Module requests carry Origin; install requests do not. Ignore only Vary.
   const hit = await cache?.match(request, { ignoreVary: true }).catch(() => undefined);
-  if (hit) return hit;
+  if (hit) { cached(); return hit; }
   let response;
   try { response = await fetch(request); }
   catch (error) {
@@ -297,7 +317,7 @@ async function load(request) {
     throw error;
   }
   if (cache && cacheable(request, response)) {
-    try { await cache.put(publicKey(request), response.clone()); } catch { /* Keep the network response. */ }
+    try { await cache.put(publicKey(request), response.clone()); cached(); } catch { /* Keep the network response. */ }
   }
   return response;
 }
