@@ -31,12 +31,14 @@ export const canon = (v: unknown): string => JSON.stringify(v, (_k, x) =>
  * the record holds this exact game, no recovery step and a time above 0. Else the time stays unknown.
  */
 function upgradeGameTime(store: LocalStore): void {
-  let save, record;
-  try {
-    save = JSON.parse(store.getItem(LOCAL_KEYS[0]) ?? 'null');
-    record = JSON.parse(store.getItem(LOCAL_KEYS[2]) ?? 'null');
-  } catch { return; } // Unreadable data keeps the time unknown; a failed write must close writers.
+  // A storage failure must block writers until retry. Only malformed data leaves the time unknown.
+  function read(key: string) {
+    const raw = store.getItem(key);
+    try { return JSON.parse(raw ?? 'null'); } catch { return null; }
+  }
+  const save = read(LOCAL_KEYS[0]);
   if (!save || typeof save !== 'object' || !Array.isArray(save.moves) || 'gameAt' in save || 'recovery' in save) return;
+  const record = read(LOCAL_KEYS[2]);
   const old = record?.saved_game, at = gameTime({ gameAt: old?.at });
   if (!at || record.recovery !== undefined || canon(pick(save, GAME)) !== old.json) return;
   store.setItem(LOCAL_KEYS[0], JSON.stringify({ ...save, gameAt: at }));
