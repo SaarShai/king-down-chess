@@ -3,7 +3,7 @@
 // Edges: "imports" (import, export from, import(), require(), new URL, CSS @import, HTML src and href);
 // "names" (a path in the text of a test, of a file under tools/ or of a git hook, outside comments, or in a
 // package.json script that such a file names); "matches" (a glob in such a file, or an import.meta.glob);
-// "holds" (a folder that a test names) and "lists" (a file in a data list). The walk stops at a test, and a
+// "holds" (a folder that a test names) and "lists" (a file in a data list). Only imports run another test. A
 // "holds" or "lists" edge counts only from the changed file itself. A "holds" or "lists" edge adds tests but does
 // not place a file. The full suite runs for: a wide file, a tools/ file of the test config, a deleted file that is
 // not a test, a file outside src/ and tools/ (a hook, a migration, a public file: tests load them through paths
@@ -59,7 +59,9 @@ export const slowTests = new Map([
   ['tools/deploy-publish.test.ts', 36], ['tools/deploy-live-check.test.ts', 24],
 ]);
 
-const isTest = file => testGlobs.some(glob => matchesGlob(file, glob));
+// Most paths are not tests. Skip the glob engine only while every test pattern requires this marker.
+const markedTests = testGlobs.every(glob => /\.test\.\w+$/.test(glob));
+const isTest = file => (!markedTests || file.includes('.test.')) && testGlobs.some(glob => matchesGlob(file, glob));
 
 // A glob as a regular expression: path.matchesGlob is too slow for some hundred globs on each file.
 function globPattern(glob) {
@@ -73,8 +75,8 @@ function globPattern(glob) {
 }
 
 /** The graph of the repository: `files` lists every file, `read(file)` gives its text. */
-function testGraph({ files, read }) {
-  const has = new Set(files), dirs = new Set();
+function testGraph({ files, read }, has, deletedTests) {
+  const dirs = new Set();
   for (const file of files) for (let dir = dirname(file); dir !== '.'; dir = dirname(dir)) dirs.add(dir);
   const back = new Map(), imports = new Map(), globs = new Map(), tests = new Set(files.filter(isTest));
   const edge = (to, from, kind) => back.get(to)?.push([from, kind]) ?? back.set(to, [[from, kind]]);
@@ -84,6 +86,7 @@ function testGraph({ files, read }) {
     // A path from the root needs a "/" ('src/x.ts'), except in a test: a test runs in the root and reads 'index.html'.
     const root = rootToo && !path.startsWith('.') && (path.includes('/') || tests.has(from));
     const bases = path.startsWith('/') ? [path.slice(1)] : root ? [join(dirname(from), path), path] : [join(dirname(from), path)];
+    let deleted;
     for (const base of bases.map(normalize)) {
       if (base === '.' || base.startsWith('..')) continue;
       // A bare word ('check') is a file only with its extension; an import or a relative path also gets the module forms.
@@ -91,7 +94,10 @@ function testGraph({ files, read }) {
       const found = forms.find(file => has.has(file));
       if (found) return { file: found };
       if (dirs.has(base.replace(/\/$/, ''))) return { dir: base.replace(/\/$/, '') };
+      // A helper can read the test too. Prefer live imports over deleted module forms.
+      if (deletedTests.size) deleted ??= forms.find(file => deletedTests.has(file));
     }
+    if (deleted) return { file: deleted };
   };
   let scripts = {};
   try { scripts = JSON.parse(read('package.json') ?? '{}').scripts ?? {}; } catch {}
@@ -112,13 +118,18 @@ function testGraph({ files, read }) {
     }
     const strings = [...source.matchAll(quoted)].map(match => match[2]);
     // A glob in a test or a tools file, or an import.meta.glob anywhere.
-    const globStrings = names ? strings : [...source.matchAll(/import\.meta\.glob[^)]*/g)].flatMap(match => [...match[0].matchAll(quoted)].map(part => part[2]));
+    const globImports = source.includes('import.meta.glob')
+      ? [...source.matchAll(/import\.meta\.glob[^)]*/g)].flatMap(match => [...match[0].matchAll(quoted)].map(part => part[2])) : [];
+    const globStrings = names ? strings : globImports;
     // A glob that starts with ** is a URL route or an ignore pattern ('**/*'): it matches every path, so it names no file.
     for (const glob of globStrings.filter(string => /^!?[\w./{},@-]*\*[\w./*{},@-]*$/.test(string) && /[/.]/.test(string) && !/^!?\*\*/.test(string))) {
       const pattern = glob.replace(/^!/, '');
       for (const base of pattern.startsWith('.') ? [join(dirname(file), pattern)] : [join(dirname(file), pattern), pattern]) {
         const key = normalize(base);
-        if (!key.startsWith('..')) globs.get(key)?.add(file) ?? globs.set(key, new Set([file]));
+        if (key.startsWith('..')) continue;
+        if (!globs.has(key)) globs.set(key, new Map());
+        const readers = globs.get(key);
+        if (readers.get(file) !== 'imports') readers.set(file, globImports.includes(glob) ? 'imports' : 'matches');
       }
     }
     if (!names) continue;
@@ -133,7 +144,16 @@ function testGraph({ files, read }) {
       for (const token of command.match(pathToken) ?? []) tokens.push([token, 'package.json']);
       for (const match of command.matchAll(scriptRun)) if (Object.hasOwn(scripts, match[1])) run.add(match[1]);
     }
-    const seen = new Set();
+    const seen = new Set(), kind = dataLists.includes(file) ? 'lists' : 'names';
+    // An exact root name still counts when resolve finds a live file beside the reader.
+    if (deletedTests.size) {
+      for (const [token] of tokens) {
+        if (markedTests && !token.includes('.test.')) continue;
+        const path = normalize(token.replace(/^\//, ''));
+        if (deletedTests.has(path)) seen.add(path);
+      }
+      for (const path of seen) edge(path, file, kind);
+    }
     for (const [token, from] of tokens) {
       const target = resolve(token, from, true);
       // A folder counts only for a test; a bare word ('src', as in getAttribute('src')) only if the test lists or copies folders.
@@ -141,23 +161,30 @@ function testGraph({ files, read }) {
       const key = target?.file ?? (target?.dir && lists && `${target.dir}/`);
       if (!key || key === file || seen.has(key) || imports.get(file)?.has(key)) continue;
       seen.add(key);
-      edge(key, file, !target.file ? 'holds' : dataLists.includes(file) ? 'lists' : 'names');
+      edge(key, file, target.file ? kind : 'holds');
     }
   }
   for (const row of extraImports) for (const to of row.imports) if (has.has(row.file) && has.has(to)) edge(to, row.file, 'imports');
-  return { has, back, imports, tests, globs: [...globs].map(([glob, from]) => [globPattern(glob), [...from]]) };
+  return { back, imports, tests, globs: [...globs].map(([glob, from]) => [globPattern(glob), [...from]]) };
 }
 
 // Walk back from `start`; give each node the step that reached it first, so the shortest reason wins.
-// `folders` adds the edges that select a test but do not place a file: "holds" and "lists".
-function reach(graph, start, folders) {
+// Only explicit references count for a deletion. Folders and lists cannot place a live file.
+function reach(graph, start, mode) {
   const steps = new Map([[start, null]]), queue = [start];
   for (const node of queue) {
-    if (node !== start && graph.tests.has(node)) continue; // a test that names a test reads it; it does not run it
+    // An import runs the test. A reader that only names its source cannot see changes to its inputs.
+    const throughTest = node !== start && graph.tests.has(node);
     // A folder or list edge ends after one step: the reader reads the listed file, not what it imports or names.
-    const next = (graph.back.get(node) ?? []).filter(([, kind]) => kind !== 'lists' || folders && node === start);
-    for (const [glob, from] of graph.globs) if (glob.test(node)) next.push(...from.map(file => [file, 'matches']));
-    if (folders && node === start) for (let dir = dirname(node); dir !== '.'; dir = dirname(dir)) next.push(...(graph.back.get(`${dir}/`) ?? []).map(([from]) => [from, 'holds']));
+    const next = (graph.back.get(node) ?? []).filter(([, kind]) =>
+      throughTest ? kind === 'imports' : kind !== 'lists' || mode !== 'place' && node === start);
+    // A deleted test drops out of globs. A live helper that refers to it can still run via import.meta.glob.
+    if (mode !== 'deleted' || node !== start) {
+      for (const [glob, readers] of graph.globs) if (glob.test(node)) {
+        for (const edge of readers) if (edge[1] === 'imports' || !throughTest && mode !== 'deleted') next.push(edge);
+      }
+    }
+    if (mode === 'select' && node === start) for (let dir = dirname(node); dir !== '.'; dir = dirname(dir)) next.push(...(graph.back.get(`${dir}/`) ?? []).map(([from]) => [from, 'holds']));
     for (const [from, kind] of next) if (!steps.has(from)) { steps.set(from, [node, kind]); queue.push(from); }
   }
   return steps;
@@ -172,30 +199,37 @@ function reason(steps, test) {
 /** The plan for a list of changed files: { mode: 'full', reason } or { mode: 'docs' | 'selected', tests, why }. */
 export function selectTests(changed, repo) {
   if (!changed.length) return { mode: 'full', reason: 'no file changed' };
-  const graph = testGraph(repo);
+  const has = new Set(repo.files), deletedTests = new Set(), inputs = [];
   const docsLints = repo.files.filter(file => file.endsWith('.docs.test.ts'));
   const why = new Map(), add = (test, line) => why.has(test) || why.set(test, line);
-  let docsOnly = true;
-  const closure = new Set(configs);
-  // Only the tools/ part: the HTML inputs of vite.config.ts (index.html and the game) are build inputs.
-  for (const file of closure) for (const next of graph.imports.get(file) ?? []) if (next.startsWith('tools/')) closure.add(next);
   for (const file of changed) {
     const docs = pathPlan([{ path: file }], true);
     if (docs.mode === 'docs') {
       for (const test of [...docsLints, ...docs.tests ?? []]) add(test, `${test} checks the docs file ${file}`);
       continue;
     }
-    docsOnly = false;
     if (wide.test(file)) return { mode: 'full', reason: `${file} is a wide file` };
-    if (closure.has(file)) return { mode: 'full', reason: `${file} is in the import graph of ${configs.join(' or ')}` };
-    if (!graph.has.has(file)) {
-      if (isTest(file)) continue;
-      return { mode: 'full', reason: `${file} is deleted` };
+    if (!has.has(file)) {
+      if (!isTest(file)) return { mode: 'full', reason: `${file} is deleted` };
+      deletedTests.add(file);
+    } else if (!isTest(file) && !/^(?:src|tools)\//.test(file)) {
+      return { mode: 'full', reason: `${file} is outside src/ and tools/` };
     }
-    if (!isTest(file) && !/^(?:src|tools)\//.test(file)) return { mode: 'full', reason: `${file} is outside src/ and tools/` };
-    if (![...reach(graph, file, false).keys()].some(node => graph.tests.has(node))) return { mode: 'full', reason: `no import, name or glob connects ${file} to a test` };
-    const steps = reach(graph, file, true);
+    inputs.push(file);
+  }
+  if (!inputs.length) return { mode: 'docs', tests: [...why.keys()].sort(), why };
+
+  const graph = testGraph(repo, has, deletedTests);
+  const closure = new Set(configs);
+  // Only tools/ belongs to the test configuration. The HTML entries are build inputs.
+  for (const entry of closure) for (const next of graph.imports.get(entry) ?? []) if (next.startsWith('tools/')) closure.add(next);
+  for (const file of inputs) {
+    if (closure.has(file)) return { mode: 'full', reason: `${file} is in the import graph of ${configs.join(' or ')}` };
+    if (!deletedTests.has(file) && !graph.tests.has(file) && ![...reach(graph, file, 'place').keys()].some(node => graph.tests.has(node))) {
+      return { mode: 'full', reason: `no import, name or glob connects ${file} to a test` };
+    }
+    const steps = reach(graph, file, deletedTests.has(file) ? 'deleted' : 'select');
     for (const node of steps.keys()) if (graph.tests.has(node)) add(node, reason(steps, node));
   }
-  return { mode: docsOnly ? 'docs' : 'selected', tests: [...why.keys()].sort(), why };
+  return { mode: 'selected', tests: [...why.keys()].sort(), why };
 }
