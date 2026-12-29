@@ -1,16 +1,17 @@
 /** Read error message literals at build time. Template values never enter a report. */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseSync } from 'rolldown/utils';
+import { parseSync, Visitor } from 'rolldown/utils';
 
 export function sourceErrorForms(root = 'src') {
  const forms = new Map();
  function visitFile(path) {
   const source = readFileSync(path, 'utf8');
-  const { program, errors } = parseSync(path, source);
-  if (errors.length) throw new Error('Cannot read source error forms');
+  const parsed = parseSync(path, source);
+  if (parsed.errors.length) throw new Error('Cannot read source error forms');
+  // Rolldown decodes the tree on demand. Keep escaped identifiers such as f\u0061il.
+  if (!/\b(?:throw|fail|failure)\b|\\u/.test(source) && !(/\bnew\b/.test(source) && source.includes('Error'))) return;
   function visit(node) {
-   if (!node || typeof node !== 'object') return;
    if (node.type === 'NewExpression' && /Error$/.test(source.slice(node.callee.start, node.callee.end)) || node.type === 'ThrowStatement' && node.argument?.type === 'CallExpression' || node.type === 'CallExpression' && ['fail', 'failure'].includes(node.callee.name)) {
     const args = node.type === 'ThrowStatement' ? node.argument.arguments : node.arguments;
     const call = node.type === 'ThrowStatement' ? node.argument : node;
@@ -23,12 +24,8 @@ export function sourceErrorForms(root = 'src') {
      if (parts.some(part => /[A-Za-z]{2}/.test(part ?? ''))) forms.set(JSON.stringify(parts), parts);
     }
    }
-   for (const value of Object.values(node)) {
-    if (Array.isArray(value)) value.forEach(visit);
-    else if (value && typeof value === 'object') visit(value);
-   }
   }
-  visit(program);
+  new Visitor({ NewExpression: visit, ThrowStatement: visit, CallExpression: visit }).visit(parsed.program);
  }
 
  function walk(dir) {
