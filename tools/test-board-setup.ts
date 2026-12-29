@@ -12,8 +12,10 @@ const builtBoard = /^plugin-(?:board(?:-drafts|-input)?|ios-size|motion(?:-conce
 
 // Each invocation owns the build, including an explicit file or CI shard. Workers only read it.
 export default async function setup(project: TestProject) {
-  const { testFiles } = await project.globTestFiles();
-  if (!testFiles.some(file => builtBoard.test(basename(file)))) return;
+  // Watch can expand the selection after setup. Fall back to discovery if the runner lacks selected paths.
+  const selected = project.vitest.config.watch ? undefined : project.vitest.state?.getPaths?.();
+  const files = selected?.length ? selected : (await project.globTestFiles()).testFiles;
+  if (!files.some(file => builtBoard.test(basename(file)))) return;
   const folder = mkdtempSync(join(tmpdir(), 'kingdown-test-board-'));
   const clean = () => rmSync(folder, { recursive: true, force: true });
   try {
